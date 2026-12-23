@@ -12,7 +12,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 1, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '' };
+const DEFAULTS = { input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 1, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '' };
 let S = load();
 function load() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { return Object.assign({}, DEFAULTS); } }
 function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
@@ -245,7 +245,8 @@ function placeForShot() {
 
 function ready() {
   G.phase = 'ready';
-  setStatus(S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', '');
+  const kb = S.input === 'keyboard';
+  setStatus(kb ? 'Press Space to swing' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
   sendState();
   hud();
@@ -468,15 +469,61 @@ function command(c) {
   }
 }
 
-// keyboard swing: hold Space and let go (for testing, or with no camera)
-let meterStart = 0, meterOn = false;
+// ---------------- keyboard swing: a three-press meter ----------------
+// Press Space (or click/tap the screen) to start the swing, again to set the power, and again as the
+// marker comes back across the white line. Early pulls or hooks it, late pushes or slices it, way off tops or chunks it.
+const M = { phase: 'off', t0: 0, power: 0, pos: 0, target: 0 };
+const POWER_TIME = 1.0, BACK_TIME = 0.75, SWEET = 0.08, ZONE = 0.035;
+function meterPress() {
+  if (!G || G.phase !== 'ready' || G.paused || current !== null) return;
+  const now = performance.now() / 1000;
+  if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; M.target = suggestedPower(); $('hud-meter').classList.remove('hidden'); $('hud-status').classList.add('hidden'); drawMeter(); return; }
+  if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; return; }
+  if (M.phase === 'acc') { finishMeter(meterAccAt(now)); }
+}
+function meterPowerAt(now) {
+  // rises to 110% then falls back if you wait
+  const u = (now - M.t0) / POWER_TIME;
+  return u <= 1.1 ? u : Math.max(0.05, 1.1 - (u - 1.1));
+}
+function meterAccAt(now) { return M.power - (now - M.t0) / BACK_TIME * (M.power + 0.2); }
+function finishMeter(pos) {
+  M.phase = 'off';
+  $('hud-meter').classList.add('hidden');
+  // e: how far from the white line, - = early, + = late, about -1..1
+  const e = (SWEET - pos) / 0.25;
+  keyboardSwing(Math.min(1.1, M.power), Math.abs(SWEET - pos) <= ZONE ? 0 : e);
+}
+function suggestedPower() {
+  if (!G) return 1;
+  if (G.clubId === 'P') return 0.75;
+  const carry = clubCarry(G.clubId), D = distToPin();
+  return G.mode === 'range' || D >= carry ? 1 : Math.pow(Math.max(0.05, D / carry), 0.62);
+}
+function drawMeter() {
+  if (M.phase === 'off') return;
+  const now = performance.now() / 1000;
+  const pos = M.phase === 'power' ? meterPowerAt(now) : meterAccAt(now);
+  if (M.phase === 'acc' && pos < -0.2) { finishMeter(-0.2); return; }   // never pressed: way late
+  const el = $('hud-meter'), W = 1.15;
+  const x = v => (Math.max(-0.1, Math.min(1.1, v)) + 0.1) / (W + 0.1) * 100 + '%';
+  el.querySelector('.fill').style.width = x(M.phase === 'power' ? pos : M.power);
+  el.querySelector('.mark').style.left = x(pos);
+  el.querySelector('.sweet').style.left = x(SWEET - ZONE); el.querySelector('.sweet').style.width = (ZONE * 2 / (W + 0.1) * 100) + '%';
+  el.querySelector('.target').style.left = x(M.target);
+  el.querySelector('.full').style.left = x(1);
+  $('meter-tip').textContent = M.phase === 'power' ? 'Press Space to set the power' : 'Press Space on the white line';
+  requestAnimationFrame(drawMeter);
+}
 window.addEventListener('keydown', e => {
   if (current !== null || !G) { if (e.key === 'Escape' && current === 'scr-settings') show(backTo); return; }
   if (e.target && e.target.tagName === 'INPUT') return;
   const k = e.key;
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) meterPress(); return; }
+  if (M.phase !== 'off') return;
   if (k === 'ArrowLeft') command('aimL'); else if (k === 'ArrowRight') command('aimR');
-  else if (k === 'q' || k === 'Q' || k === '[' || k === 'PageUp') command('clubUp');
-  else if (k === 'e' || k === 'E' || k === ']' || k === 'PageDown') command('clubDown');
+  else if (k === 'q' || k === 'Q' || k === '[' || k === 'PageUp' || k === 'ArrowUp') command('clubUp');
+  else if (k === 'e' || k === 'E' || k === ']' || k === 'PageDown' || k === 'ArrowDown') command('clubDown');
   else if (k === 'a' || k === 'A') command('autoClub');
   else if (k === 'm' || k === 'M') command('mulligan');
   else if (k === 'x' || k === 'X') command('practice');
@@ -484,25 +531,29 @@ window.addEventListener('keydown', e => {
   else if (k === 'c' || k === 'C') { S.showCam = !S.showCam; save(); hud(); }
   else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { }); }
   else if (k === 'Escape' || k === 'p' || k === 'P') pauseGame();
-  else if (k === ' ' && !meterOn && G.phase === 'ready') { meterOn = true; meterStart = performance.now(); $('hud-meter').classList.remove('hidden'); e.preventDefault(); }
 });
-window.addEventListener('keyup', e => {
-  if (e.key !== ' ' || !meterOn) return;
-  meterOn = false; $('hud-meter').classList.add('hidden');
-  const p = Math.min(1.15, (performance.now() - meterStart) / 1100);
-  keyboardSwing(p);
-});
-function keyboardSwing(p) {
+// click or tap the course to use the meter too (keyboard mode, or a phone plugged into the projector)
+$('view').addEventListener('pointerdown', () => { if (S.input === 'keyboard' || M.phase !== 'off') meterPress(); });
+
+// p: power (0 to 1.1 of a full swing), e: timing error (- early, + late, 0 perfect)
+function keyboardSwing(p, e = 0) {
   if (!G || G.phase !== 'ready') return;
   const prof = profile(curPlayer().name), club = clubById(G.clubId);
-  const jitter = () => (Math.random() - 0.5);
+  // swinging past full power makes timing harder
+  const over = Math.max(0, p - 1);
+  e = e * (1 + over * 4) + (over > 0 ? (Math.random() - 0.5) * over * 0.6 : 0);
   let handSpeed;
-  if (club.id === 'P') { const D = distToPin(); handSpeed = Math.sqrt(2 * 0.55 * (D + 0.35)) * p / 0.9 / prof.puttFactor; }
-  else handSpeed = expectedClubSpeed(prof, club) * p / (prof.factor * club.k);
-  const sw = { handSpeed, full: p > 0.7, tempo: 3 + jitter() * 0.6, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: jitter() * 0.1, lift: jitter() * 0.1, headLift: 0, sway: 0.2, handLead: jitter() * 0.15, shOpen: 0.9 + jitter() * 0.08, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: club.id === 'P', keyboard: true };
+  if (club.id === 'P') { const D = distToPin(); handSpeed = Math.sqrt(2 * 0.55 * (D + 0.35)) * (p / 0.75) / prof.puttFactor; }
+  else handSpeed = expectedClubSpeed(prof, club) * Math.min(p, 1.1) / (prof.factor * club.k);
+  const late = Math.max(0, e - 0.6), early = Math.max(0, -e - 0.6);
+  const sw = {
+    handSpeed, full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3,
+    handDip: early * 3 - late * 2.5, lift: late * 1.0, headLift: 0, sway: 0.15, handLead: e * 0.4,
+    shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: club.id === 'P', keyboard: true,
+    kb: { face: e * 16, path: -e * 6 }
+  };
   takeShot(sw, null);
 }
-setInterval(() => { if (meterOn) $('hud-meter').firstElementChild.style.width = Math.min(100, (performance.now() - meterStart) / 1100 * 87) + '%'; }, 30);
 
 // ---------------- HUD ----------------
 function hud() {
@@ -520,7 +571,7 @@ function hud() {
     $('hud-player').textContent = `${P.name} · ${par ? (tp > 0 ? '+' + tp : tp === 0 ? 'Even' : tp) : 'Even'}`;
   }
   const club = clubById(G.clubId);
-  $('hud-club').textContent = club.name + (G.autoClub ? '' : ' (you picked)');
+  $('hud-club').textContent = club.name + (G.autoClub || G.mode === 'range' ? '' : ' (you picked)');
   const ls = lie();
   const lieName = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', sand: 'Bunker', green: 'Green', fringe: 'Fringe', path: 'Path' }[ls] || ls;
   if (G.mode === 'range') $('hud-dist').innerHTML = `Usual carry <b>${yds(clubCarry(G.clubId))} ${U()}</b>`;
@@ -530,7 +581,8 @@ function hud() {
     const part = D < carry * 0.85 ? ` · <b>${Math.round(Math.min(1, D / carry) * 100)}%</b> swing` : '';
     $('hud-dist').innerHTML = `To the pin <b>${yds(D)} ${U()}</b> · ${lieName}${part}${G.aim ? ` · aim ${G.aim > 0 ? 'R' : 'L'}${Math.abs(G.aim).toFixed(1)}°` : ''}`;
   }
-  $('hud-cam').parentElement.classList.toggle('hidden', !(S.showCam && tracker && trackerStarted && S.device === 'solo'));
+  $('hud-cam').parentElement.classList.toggle('hidden', !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
+  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Space: start, power, line · arrows aim · up/down club · A auto club · M mulligan · N next · P pause' : 'Arrows aim · Q/E club · X practice swing · M mulligan · N next · C camera · Space keyboard swing';
   drawMinimap();
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
@@ -644,13 +696,16 @@ function renderMenu() {
     const add = () => { const v = inp.value.trim(); if (v && S.players.length < 4 && !S.players.includes(v)) { S.players.push(v); save(); } renderMenu(); };
     chip.querySelector('button').onclick = add; inp.onkeydown = e => { if (e.key === 'Enter') add(); };
   };
-  $('btn-setup').classList.toggle('hidden', S.device === 'screen');
-  $('menu-note').textContent = S.device === 'screen' ? 'No phone? Press and hold Space to swing with the keyboard.' : 'Tip: press F for full screen on the projector.';
+  $('btn-setup').classList.toggle('hidden', S.device === 'screen' || S.input === 'keyboard');
+  $('btn-input').textContent = S.input === 'keyboard' ? 'Controls: keyboard' : 'Controls: camera';
+  $('btn-input').classList.toggle('hidden', S.device !== 'solo');
+  $('menu-note').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line. Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
   renderLink();
 }
 $('btn-play').onclick = () => { renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
-$('btn-range').onclick = async () => { if (S.device === 'solo') { await startCamera($('hud-cam'), null); bindPlayTracker(); } startRound(RANGE, 'all'); hud(); };
+$('btn-range').onclick = async () => { if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); } startRound(RANGE, 'all'); hud(); };
 $('btn-setup').onclick = () => openSetup();
+$('btn-input').onclick = () => { S.input = S.input === 'keyboard' ? 'camera' : 'keyboard'; save(); renderMenu(); };
 $('btn-settings').onclick = () => openSettings();
 
 let selCourse = null, randomSeed = Math.floor(Math.random() * 900) + 100;
@@ -659,7 +714,7 @@ function renderCourses() {
   $('course-list').innerHTML = list.map((c, i) => `<button class="course" data-i="${i}"><b>${esc(c.name)}</b><span class="small">${esc(c.where)}</span><span class="meta">${c.holes.length} holes · par ${coursePar(c)} · ${S.units === 'yd' ? courseYards(c).toLocaleString() + ' yd' : Math.round(courseYards(c) * YD).toLocaleString() + ' m'}</span><span class="how">${esc(c.how)}</span></button>`).join('');
   $('course-list').querySelectorAll('.course').forEach(b => b.onclick = async () => {
     const c = list[+b.dataset.i];
-    if (S.device === 'solo') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
+    if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
     startRound(c, $('sel-holes').value);
   });
 }
@@ -722,6 +777,7 @@ function setupSwing(sw, reading) {
 // ---------------- settings screen ----------------
 const FIELDS = [
   ['device', 'This device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']]],
+  ['input', 'How you swing', [['camera', 'Camera reads my swing'], ['keyboard', 'Keyboard or tap (three-press meter)']]],
   ['units', 'Distances', [['yd', 'Yards'], ['m', 'Metres']]],
   ['assist', 'Shot help', [['low', 'Low: what you swing is what you get'], ['medium', 'Medium: smooths small misses'], ['high', 'High: forgiving']], 'Big mistakes, like a topped shot or a big slice, still happen on every setting.'],
   ['hand', 'Golfer', [['right', 'Right-handed'], ['left', 'Left-handed']]],
@@ -780,8 +836,11 @@ function setDevice(d) {
   else if (room && d === 'solo') { room.close(); room = null; $('link-box').classList.add('hidden'); }
 }
 document.querySelectorAll('[data-device]').forEach(b => b.onclick = () => {
-  setDevice(b.dataset.device);
-  if (b.dataset.device === 'camera') openPhone(); else { show('scr-menu'); renderMenu(); }
+  const d = b.dataset.device;
+  if (d === 'keyboard') { S.input = 'keyboard'; save(); setDevice('solo'); show('scr-menu'); renderMenu(); return; }
+  if (d === 'solo') { S.input = 'camera'; save(); }
+  setDevice(d);
+  if (d === 'camera') openPhone(); else { show('scr-menu'); renderMenu(); }
 });
 
 // ---------------- phone camera mode ----------------
@@ -842,6 +901,6 @@ else { setDevice(S.device); show('scr-menu'); renderMenu(); }
 window.__golf = {
   get G() { return G; }, get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
-  swing: (s, r) => onSwing(s, r, 'test'), keyboardSwing, command, skip: () => view.skipFly(),
+  swing: (s, r) => onSwing(s, r, 'test'), keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS
 };

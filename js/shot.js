@@ -123,6 +123,8 @@ export function makeShot(swing, club, player, lie, ball) {
   if (swing.full && swing.early > 0.55) face += 2.5;
   if (dSway > 0.35) face += (dSway - 0.35) * 6;                            // sliding toward the target more than usual leaves it open
   if (ball && ball.dir != null && ball.conf >= 0.6) face = face * 0.3 + ball.dir * 0.7;
+  // keyboard swings say their face and path directly
+  if (swing.kb) { face = swing.kb.face; path = swing.kb.path; }
   path *= A.faultMult; face *= A.faultMult;
   let startDir = 0.78 * face + 0.22 * path;
   let curve = face - path;                                                // + = curves right

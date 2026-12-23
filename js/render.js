@@ -54,7 +54,8 @@ export function createView(canvas) {
     const st = H.style;
     holeGroup = new THREE.Group();
     scene.background = skyTexture(st.sky[0], st.sky[1]);
-    scene.fog = new THREE.Fog(st.sky[1], 250, 900);
+    const seaView = course && course.backdrop === 'sea';
+    scene.fog = new THREE.Fog(seaView ? new THREE.Color(st.water).lerp(new THREE.Color(st.sky[1]), 0.55) : st.sky[1], seaView ? 350 : 250, seaView ? 2600 : 900);
     const hgt = (x, d) => H.height(x, d);
     const surf = (x, d) => H.surface(x, d);
     // ---------- ground ----------
@@ -198,12 +199,17 @@ export function createView(canvas) {
       const m = new THREE.Mesh(gg, waterMat.clone()); m.material.side = THREE.DoubleSide; holeGroup.add(m);
     }
     if (course && course.backdrop === 'sea') {
-      const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: st.water }));
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshLambertMaterial({ color: st.water }));
       sea.rotation.x = -Math.PI / 2; sea.position.set(0, -9, -H.total / 2); holeGroup.add(sea);
+    }
+    // land out to the horizon, under the hills
+    if (!(course && course.backdrop === 'sea')) {
+      const land = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshLambertMaterial({ color: st.deep }));
+      land.rotation.x = -Math.PI / 2; land.position.set(0, -3.5, -H.total / 2); holeGroup.add(land);
     }
     // distant hills
     {
-      const R0 = Math.max(b.x1 - b.x0, b.d1 - b.d0) * 0.9 + 250;
+      const R0 = Math.max(b.x1 - b.x0, b.d1 - b.d0) * 0.75 + 180;
       const segs = 48, P = [], idx = [];
       const cx = (b.x0 + b.x1) / 2, cd = (b.d0 + b.d1) / 2;
       for (let k = 0; k <= segs; k++) {
@@ -279,7 +285,7 @@ export function createView(canvas) {
         blob(t.x, t.d, t.r, t.r, 0, 0.08, overlayMat(st.green, 3), 28, 0.02);
         holeGroup.add(makeFlag(t.x, t.d, hgt(t.x, t.d), colors[i % 5]));
         const sign = makeLabel(String(t.yd), colors[i % 5]);
-        sign.position.set(t.x + 9, hgt(t.x, t.d) + 4, -t.d); holeGroup.add(sign);
+        sign.position.set(t.x + (t.x > 0 ? 14 : -14), hgt(t.x, t.d) + 3, -t.d); sign.scale.set(5, 2.5, 1); holeGroup.add(sign);
       });
     }
     scene.add(holeGroup);
@@ -390,6 +396,7 @@ export function createView(canvas) {
     build, setBall, setTrail, setAim, aimCamera, followCamera, landingCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     skipFly() { if (fly) fly.t = fly.dur; },
+    pose(p, l) { fly = null; wantPos.set(p.x, p.y, p.z); wantLook.set(l.x, l.y, l.z); snap = true; },
     setQuality(qv) { quality = qv; renderer.setPixelRatio(qv >= 1 ? Math.min(window.devicePixelRatio || 1, 1.5) : 0.75); resize(); },
     renderer, camera
   };

@@ -9,6 +9,7 @@ A home golf simulator that runs in a web page. Swing a real club in front of a l
 | **Laptop does everything** | Laptop with a webcam, HDMI to the projector | Open the page on the laptop, choose **Camera and game**. |
 | **Phone camera, projector screen** | iPhone (Safari) and a projector or TV with a web browser | On the projector open the page and choose **Big screen only**: it shows a 4-letter room code. On the phone open the page, choose **Phone camera** and type the code. |
 | **Phone does everything** | iPhone and an HDMI adapter | Open the page on the phone, choose **Camera and game**, turn the phone sideways and plug it into the projector. |
+| **Keyboard only** | Any computer | Choose **Keyboard only**. No camera: you swing with a three-press meter. |
 
 The phone and the big screen talk through Supabase Realtime (the same Canada-region project as the class games, broadcast only: nothing is stored). Without a connection, two tabs of one browser can still link, for testing.
 
@@ -25,7 +26,9 @@ The phone and the big screen talk through Supabase Realtime (the same Canada-reg
 2. Swing. The shot flies on the big screen with its carry, total, ball speed, launch and tempo.
 3. The game picks the club and aims along the hole for you. Change them with the phone buttons, or with the keys below.
 
-Keys: arrows aim, Q and E change club, A goes back to automatic club, M mulligan, N next, C shows the camera, F full screen, P or Esc pauses. Hold and let go of Space to swing with the keyboard (handy with no camera).
+Keys: left and right aim, up and down (or Q and E) change club, A goes back to automatic club, X practice swing, M mulligan, N next, C shows the camera, F full screen, P or Esc pauses.
+
+**Keyboard swing:** press Space to start, press it again to set the power (the blue tick is the power the game suggests for the distance), then press it as the marker comes back across the white line. Right on the line is pure. A little early draws or pulls, a little late fades or pushes, well off hooks or slices, and way off chunks it or tops it. Going past full power makes the timing harder. Clicking or tapping the course works like Space.
 
 **Wiffle ball (optional):** in Camera setup, tap the ball or press **Find my ball**. Then a swing only counts when the ball actually leaves the spot, and the camera reads how high it launched.
 

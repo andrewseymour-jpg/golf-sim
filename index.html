@@ -22,6 +22,7 @@
       <button class="choice" data-device="solo"><b>Camera and game</b><span>A laptop with a webcam, or a phone plugged into the projector. One device does everything.</span></button>
       <button class="choice" data-device="screen"><b>Big screen only</b><span>The projector's browser or a TV. A phone beside you is the camera.</span></button>
       <button class="choice" data-device="camera"><b>Phone camera</b><span>This phone watches your swing and sends it to the big screen.</span></button>
+      <button class="choice" data-device="keyboard"><b>Keyboard only</b><span>No camera. Swing with a three-press meter on the keyboard, or by tapping the screen.</span></button>
     </div>
     <p class="small">You can change this later in Settings.</p>
   </div>
@@ -37,6 +38,7 @@
       <button id="btn-range" class="big">Driving range</button>
       <button id="btn-setup" class="big">Camera setup</button>
       <button id="btn-settings" class="big">Settings</button>
+      <button id="btn-input" class="big">Controls: camera</button>
     </div>
     <div id="link-box" class="link-box hidden"></div>
     <p class="small" id="menu-note"></p>
@@ -129,7 +131,7 @@
   <div id="hud-result" class="hud-result hidden"></div>
   <div id="hud-banner" class="hud-banner hidden"></div>
   <div class="hud-br"><canvas id="hud-cam"></canvas></div>
-  <div id="hud-meter" class="meter hidden"><div></div></div>
+  <div id="hud-meter" class="meter hidden"><div class="track"><div class="fill"></div><div class="sweet"></div><div class="target"></div><div class="full"></div><div class="mark"></div></div><div id="meter-tip" class="tip"></div></div>
   <button id="hud-menu" class="hud-menu" title="Menu">Menu</button>
   <div id="hud-keys" class="hud-keys">Arrows aim · Q/E club · X practice swing · M mulligan · N next · C camera · Space keyboard swing</div>
 </div>

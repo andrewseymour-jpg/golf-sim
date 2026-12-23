@@ -119,10 +119,11 @@ export const COURSES = [
 const NAMES = ['Fundy Shore', 'North Mountain', 'Apple Valley', 'Blomidon Links', 'Gaspereau Pines', 'Cape Split', 'Minas View', 'Harbour Ridge', 'Cornwallis Woods', 'Halls Harbour', 'Wolfville Glen', 'Kingsport Dunes'];
 
 export function generateCourse(seed, nHoles = 9) {
-  const R = rng(seed * 2654435761);
-  const styles = ['parkland', 'links', 'coastal', 'autumn'];
-  const style = styles[Math.floor(R() * styles.length)];
+  const R = rng((seed * 2654435761) ^ 0x9e3779b9);
+  for (let i = 0; i < 5; i++) R();                       // stir the generator so close seeds differ
   const name = NAMES[seed % NAMES.length];
+  // the look follows the name: links and dunes, shore and harbour, woods and pines
+  const style = /Links|Dunes/.test(name) ? 'links' : /Shore|Harbour|Cape|View/.test(name) ? 'coastal' : (seed % 2 ? 'autumn' : 'parkland');
   // par patterns that add up nicely
   const p9 = [[4, 4, 3, 5, 4, 3, 4, 5, 4], [4, 5, 3, 4, 4, 3, 5, 4, 4], [5, 4, 3, 4, 4, 5, 3, 4, 4], [4, 3, 4, 5, 4, 4, 3, 4, 5]];
   let pars = p9[Math.floor(R() * p9.length)].slice();
