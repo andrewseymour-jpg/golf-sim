@@ -1,0 +1,207 @@
+// Turns a swing (and the wiffle ball reading, if any) into a golf shot.
+// The camera can't see the club face, so direction comes from body clues, and the game smooths
+// small errors (set by the assist level) while letting big mistakes through.
+
+import { flight, putt as rollPutt } from './physics.js';
+
+export const CLUBS = [
+  { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
+  { id: '3W', name: '3 wood', k: 0.95, smash: 1.45, launch: 11.5, spin: 3600, loft: 15 },
+  { id: '5W', name: '5 wood', k: 0.92, smash: 1.43, launch: 12.5, spin: 4200, loft: 19 },
+  { id: '4H', name: 'Hybrid', k: 0.90, smash: 1.41, launch: 13, spin: 4500, loft: 22 },
+  { id: '5i', name: '5 iron', k: 0.87, smash: 1.37, launch: 13, spin: 5200, loft: 26 },
+  { id: '6i', name: '6 iron', k: 0.85, smash: 1.35, launch: 14.5, spin: 6000, loft: 30 },
+  { id: '7i', name: '7 iron', k: 0.83, smash: 1.33, launch: 16.5, spin: 6800, loft: 34 },
+  { id: '8i', name: '8 iron', k: 0.81, smash: 1.31, launch: 18.5, spin: 7600, loft: 38 },
+  { id: '9i', name: '9 iron', k: 0.79, smash: 1.28, launch: 21, spin: 8400, loft: 42 },
+  { id: 'PW', name: 'Pitching wedge', k: 0.77, smash: 1.25, launch: 24, spin: 9200, loft: 46 },
+  { id: 'GW', name: 'Gap wedge', k: 0.75, smash: 1.22, launch: 27, spin: 9800, loft: 50 },
+  { id: 'SW', name: 'Sand wedge', k: 0.73, smash: 1.18, launch: 31, spin: 10200, loft: 56 },
+  { id: 'P',  name: 'Putter', k: 0, smash: 0, launch: 0, spin: 0, loft: 3 }
+];
+export const clubById = id => CLUBS.find(c => c.id === id) || CLUBS[6];
+
+// Player profile: how hand speed turns into club speed. Driver club speed for an average golfer: about 93 mph.
+export function defaultPlayer() {
+  return { driverMph: 93, factor: 6.2, puttFactor: 1.7, autoCal: true, calSwings: [], assist: 'medium', hand: 'right', gimme: 0.9, history: {} };
+}
+
+const ASSIST = {
+  low:    { speedKeep: 0.85, dirDead: 1.0, dirGain: 1.0,  curveGain: 1.0,  faultMult: 0.85, puttHelp: 0.1, topNeed: 1.0 },
+  medium: { speedKeep: 0.6,  dirDead: 2.5, dirGain: 0.8,  curveGain: 0.75, faultMult: 1.0,  puttHelp: 0.35, topNeed: 1.1 },
+  high:   { speedKeep: 0.4,  dirDead: 4.0, dirGain: 0.6,  curveGain: 0.5,  faultMult: 1.25, puttHelp: 0.55, topNeed: 1.6 }
+};
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// what an average swing looks like before we know the player
+const BASE0 = { handDip: 0, lift: 0, headLift: 0, openGap: 0.3, handLead: 0.05, sway: 0.15 };
+
+// Remember this player's usual swing: medians of their recent full swings
+export function learnSwing(player, swing) {
+  if (!swing.full || swing.putt || swing.keyboard) return player;
+  const p = Object.assign({}, player);
+  const hist = (p.baseHist || []).concat([{ handDip: swing.handDip, lift: swing.lift, headLift: swing.headLift || 0, openGap: swing.shOpen - swing.hipOpen, handLead: swing.handLead, sway: swing.sway || 0 }]).slice(-12);
+  p.baseHist = hist;
+  const b = { n: hist.length };
+  for (const k of Object.keys(BASE0)) { const v = hist.map(h => h[k]).sort((x, y) => x - y); b[k] = v[Math.floor(v.length / 2)]; }
+  p.base = b;
+  return p;
+}
+const MPH = 2.23694;
+
+// Club head speed (m/s) the player would make with a normal full swing of this club
+export function expectedClubSpeed(player, club) { return player.driverMph / MPH * club.k; }
+
+// Shrink small errors, keep big ones
+function shape(v, dead, gain) {
+  const a = Math.abs(v), big = dead * 2.5;
+  let out;
+  if (a <= dead) out = a * 0.25;
+  else if (a <= big) out = dead * 0.25 + (a - dead) * gain;
+  else out = dead * 0.25 + (big - dead) * gain + (a - big) * 1.1;     // big mistakes come through in full
+  return Math.sign(v) * out;
+}
+
+// swing: features from swing.js. ball: reading from ball.js or null. lie: surface name.
+export function makeShot(swing, club, player, lie, ball) {
+  const A = ASSIST[player.assist] || ASSIST.medium;
+  const handed = player.hand === 'left' ? -1 : 1;
+  const notes = [];
+  // ---- speed ----
+  const measured = swing.handSpeed * player.factor * club.k;            // club head m/s
+  const expected = expectedClubSpeed(player, club);
+  let clubSpeed;
+  if (swing.full) {
+    // full swings: pull toward this player's normal speed, so distances feel consistent
+    clubSpeed = expected + (measured - expected) * A.speedKeep;
+    // a really weak full swing is still weak (half-hearted or mistimed)
+    if (measured < expected * 0.6) clubSpeed = measured * 1.05;
+  } else {
+    clubSpeed = measured;                                                 // partial swings: what you swing is what you get
+  }
+  clubSpeed = clamp(clubSpeed, 4, 62);
+  let smash = club.smash, launch = club.launch, spin = club.spin * Math.sqrt(clamp(clubSpeed / Math.max(10, expected), 0.4, 1.4));
+  // ---- your normal swing ----
+  // Body clues are measured against this player's own usual swing, so camera height and build don't read as faults.
+  // Until a few swings are in, the clues count for less.
+  const base = player.base || {};
+  const n = (base.n || 0);
+  const trust = n >= 3 ? 1 : 0.35 + 0.2 * n;
+  const dev = (k, v) => (base[k] != null && n >= 2 ? v - base[k] : v - (BASE0[k] || 0)) * trust;
+  const dDip = dev('handDip', swing.handDip), dLift = dev('lift', swing.lift), dHead = dev('headLift', swing.headLift || 0);
+  const dGap = dev('openGap', (swing.shOpen - swing.hipOpen)), dLead = dev('handLead', swing.handLead), dSway = dev('sway', swing.sway || 0);
+  // ---- strike: thin, topped, fat ----
+  let strike = 'pure';
+  const topScore = Math.max(0, -dDip) * 3 + Math.max(0, dLift) * 1.5 + Math.max(0, dHead) * 0.8;
+  const fatScore = Math.max(0, dDip) * 2.4 + Math.max(0, -dLift) * 1.0;
+  if (ball && ball.launch != null && ball.conf >= 0.6) {
+    if (ball.launch < 4 && club.launch > 8) strike = 'topped';
+    else if (ball.launch > club.launch + 22) strike = 'skied';
+    else launch = clamp(0.5 * club.launch + 0.5 * ball.launch, club.launch - 10, club.launch + 12);
+  }
+  if (strike === 'pure') {
+    if (topScore > 1.4 * A.topNeed) strike = 'topped';
+    else if (topScore > 0.75 * A.topNeed) strike = 'thin';
+    else if (fatScore > 1.1 * A.topNeed) strike = 'fat';
+  }
+  if (strike === 'topped') { smash *= 0.42; launch = 2.5; spin = 900; notes.push('Topped it'); }
+  else if (strike === 'thin') { smash *= 0.88; launch = Math.max(4, launch - 5); spin *= 0.55; notes.push('Caught it thin'); }
+  else if (strike === 'fat') { smash *= 0.62; launch += 3; spin *= 0.85; notes.push('Hit it fat'); }
+  else if (strike === 'skied') { smash *= 0.55; launch = Math.min(60, club.launch + 28); spin *= 1.3; notes.push('Skied it'); }
+  // casting: speed peaks long before impact
+  if (swing.full && swing.early > 0.55) { smash *= 0.96; notes.push('Early release'); }
+  // ---- direction: path and face from body clues ----
+  // shoulders more open than hips at impact = over the top = out-to-in path
+  // Shoulder and hip turn seen from the front are noisy, so they only nudge the path a little
+  let path = clamp(dGap * 8, -5, 5);                                      // + = in-to-out (to the right), - = out-to-in
+  if (swing.pathDeg != null) path = path * 0.7 + clamp(swing.pathDeg, -8, 8) * 0.3;
+  // hands ahead = face held open; hands behind (flip) = face shut. Fast, rushed tempo shuts it too.
+  let face = clamp(dLead * 9, -7, 7) + path * 0.25;
+  if (swing.full && swing.tempo < 2.0) face -= (2.0 - swing.tempo) * 4;
+  if (swing.full && swing.early > 0.55) face += 2.5;
+  if (dSway > 0.35) face += (dSway - 0.35) * 6;                            // sliding toward the target more than usual leaves it open
+  if (ball && ball.dir != null && ball.conf >= 0.6) face = face * 0.3 + ball.dir * 0.7;
+  path *= A.faultMult; face *= A.faultMult;
+  let startDir = 0.78 * face + 0.22 * path;
+  let curve = face - path;                                                // + = curves right
+  startDir = clamp(shape(startDir, A.dirDead, A.dirGain), -22, 22);
+  curve = clamp(shape(curve, A.dirDead * 1.5, A.curveGain), -14, 14);
+  if (strike === 'topped') curve *= 0.3;
+  // face-to-path tilts the spin axis about two degrees per degree; side spin follows from the tilt
+  const tilt = clamp(curve * 2.8, -40, 40) * Math.PI / 180;
+  const sideSpin = spin * Math.tan(tilt);
+  // ---- lie ----
+  if (lie === 'rough') { smash *= 0.9; spin *= 0.65; notes.push('Out of the rough'); }
+  else if (lie === 'sand') { smash *= club.id === 'SW' || club.id === 'GW' ? 0.72 : 0.6; spin *= 0.5; launch += 2; }
+  else if (lie === 'tee' && club.id !== 'D' && club.id !== '3W') { /* irons off a tee: fine */ }
+  else if (lie !== 'tee' && club.id === 'D') { smash *= 0.88; launch -= 2; notes.push('Driver off the deck'); }
+  // ---- label ----
+  let label = strike === 'pure' ? '' : strike[0].toUpperCase() + strike.slice(1);
+  if (!label) {
+    const sd = startDir * handed, cv = curve * handed;
+    if (Math.abs(cv) > 5) label = cv > 0 ? "Slice" : "Hook";
+    else if (Math.abs(cv) > 2) label = cv > 0 ? "Fade" : "Draw";
+    if (Math.abs(sd) > 6) label = (sd > 0 ? 'Push' : 'Pull') + (label ? ' ' + label.toLowerCase() : '');
+    if (!label) label = Math.abs(sd) < 2 && Math.abs(cv) < 2 ? 'Pure' : 'Solid';
+  }
+  return {
+    club: club.id, clubSpeed, ballSpeed: clubSpeed * smash, launch: clamp(launch, 1, 62),
+    dir: startDir * handed, back: spin, side: sideSpin * handed,
+    strike, label, notes, measuredSpeed: measured, expectedSpeed: expected, tempo: swing.tempo,
+    launchMeasured: !!(ball && ball.launch != null && ball.conf >= 0.6), dirMeasured: !!(ball && ball.dir != null && ball.conf >= 0.6)
+  };
+}
+
+// Putts: speed from the stroke, helped toward the right pace by the assist level
+export function makePutt(swing, player, distToHole, slopeAlong) {
+  const A = ASSIST[player.assist] || ASSIST.medium;
+  let speed = swing.handSpeed * player.puttFactor;
+  // the speed that would roll the ball just past the hole on a flat green (green slow-down about 0.55 m/s^2)
+  const ideal = Math.sqrt(2 * 0.55 * (distToHole + 0.35) + 0.0) * (1 + clamp(slopeAlong || 0, -0.05, 0.05) * 6);
+  speed = speed + (ideal - speed) * A.puttHelp;
+  const dir = clamp(shape((swing.handLead || 0) * 5, 1.2, 0.6), -6, 6);
+  return { putt: true, ballSpeed: clamp(speed, 0.2, 9), dir, label: speed > ideal * 1.35 ? 'Too firm' : speed < ideal * 0.7 ? 'Short' : 'Good pace', measured: swing.handSpeed * player.puttFactor, ideal };
+}
+
+// Calibration: after a few full swings with one club, scale so their average gives the carry the player says they hit
+export function calibrate(player, swings, club, carryYards) {
+  if (!swings.length) return player;
+  const handAvg = swings.reduce((a, s) => a + s.handSpeed, 0) / swings.length;
+  // find the club speed that carries that far
+  const want = carryYards * 0.9144;
+  let lo = 10, hi = 65;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    const f = flight({ speed: mid * club.smash, launch: club.launch, dir: 0, back: club.spin, side: 0 }, { x: 0, y: 0, z: 0 }, 0, { height: () => 0, inBounds: () => true });
+    if (-f.land.z < want) lo = mid; else hi = mid;
+  }
+  const cs = (lo + hi) / 2;
+  const p = Object.assign({}, player);
+  p.factor = cs / club.k / Math.max(0.5, handAvg);
+  p.driverMph = cs / club.k * MPH;
+  p.autoCal = false;
+  return p;
+}
+
+// Auto calibration: the first few full swings set the scale so this player's normal swing is the profile's normal swing
+export function autoCalibrate(player, swing, club) {
+  if (!player.autoCal || !swing.full || swing.putt) return player;
+  const p = Object.assign({}, player);
+  p.calSwings = (p.calSwings || []).concat([{ hs: swing.handSpeed }]).slice(-8);
+  if (p.calSwings.length >= 2) {
+    const sorted = p.calSwings.map(s => s.hs).sort((a, b) => a - b);
+    const med = sorted[Math.floor(sorted.length / 2)];
+    p.factor = (p.driverMph / MPH) / Math.max(0.5, med);
+  }
+  return p;
+}
+
+// Carry and total (yards) for a club's normal full swing: used for auto club choice
+export function clubDistances(player) {
+  const env = { height: () => 0, inBounds: () => true, surface: () => 'fairway', slope: () => ({ gx: 0, gz: 0 }) };
+  return CLUBS.filter(c => c.id !== 'P').map(c => {
+    const cs = expectedClubSpeed(player, c);
+    const f = flight({ speed: cs * c.smash, launch: c.launch, dir: 0, back: c.spin, side: 0 }, { x: 0, y: 0, z: 0 }, 0, env);
+    return { id: c.id, carry: -f.land.z, apex: f.apex };
+  });
+}

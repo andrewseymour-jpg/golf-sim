@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123d2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Home Links</title>
+<meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- what this device is -->
+<section id="scr-device" class="screen">
+  <div class="panel wide">
+    <h1>Home Links</h1>
+    <p class="lead">Swing in front of a camera, play on the big screen.</p>
+    <h2>What is this device doing?</h2>
+    <div class="choices">
+      <button class="choice" data-device="solo"><b>Camera and game</b><span>A laptop with a webcam, or a phone plugged into the projector. One device does everything.</span></button>
+      <button class="choice" data-device="screen"><b>Big screen only</b><span>The projector's browser or a TV. A phone beside you is the camera.</span></button>
+      <button class="choice" data-device="camera"><b>Phone camera</b><span>This phone watches your swing and sends it to the big screen.</span></button>
+    </div>
+    <p class="small">You can change this later in Settings.</p>
+  </div>
+</section>
+
+<!-- main menu -->
+<section id="scr-menu" class="screen">
+  <div class="panel wide">
+    <h1>Home Links</h1>
+    <div id="menu-players" class="players"></div>
+    <div class="menu-grid">
+      <button id="btn-play" class="big primary">Play a course</button>
+      <button id="btn-range" class="big">Driving range</button>
+      <button id="btn-setup" class="big">Camera setup</button>
+      <button id="btn-settings" class="big">Settings</button>
+    </div>
+    <div id="link-box" class="link-box hidden"></div>
+    <p class="small" id="menu-note"></p>
+  </div>
+</section>
+
+<!-- course picker -->
+<section id="scr-courses" class="screen">
+  <div class="panel wide tall">
+    <div class="bar"><h2>Choose a course</h2><button class="back">Back</button></div>
+    <div id="course-list" class="course-list"></div>
+    <div class="row">
+      <label>Holes <select id="sel-holes"><option value="all">All</option><option value="front">Front 9</option><option value="back">Back 9</option></select></label>
+      <button id="btn-random">New random course</button>
+    </div>
+  </div>
+</section>
+
+<!-- camera setup -->
+<section id="scr-setup" class="screen">
+  <div class="panel wide tall setup">
+    <div class="bar"><h2>Camera setup</h2><button class="back">Done</button></div>
+    <div class="setup-grid">
+      <div class="cam-wrap"><canvas id="setup-cam"></canvas><div id="setup-msg" class="cam-msg">Starting camera...</div></div>
+      <div class="setup-side">
+        <svg viewBox="0 0 260 150" class="diagram" aria-label="Where to put the camera">
+          <rect x="0" y="0" width="260" height="150" rx="10" fill="#1d4d36"/>
+          <rect x="210" y="20" width="10" height="110" fill="#e8f0e8"/><text x="224" y="78" fill="#e8f0e8" font-size="10" transform="rotate(90 224 78)">screen</text>
+          <circle cx="110" cy="62" r="13" fill="#f1c27d"/><rect x="100" y="76" width="20" height="10" rx="3" fill="#2f7de1"/>
+          <circle cx="132" cy="92" r="4" fill="#fff"/><line x1="138" y1="92" x2="205" y2="80" stroke="#ffe36b" stroke-dasharray="4 3"/>
+          <rect x="96" y="118" width="30" height="20" rx="3" fill="#333"/><circle cx="111" cy="128" r="5" fill="#7fd1ff"/>
+          <text x="134" y="138" fill="#fff" font-size="10">camera, 2 to 3 m away, facing you</text>
+          <text x="10" y="18" fill="#fff" font-size="10">seen from above</text>
+        </svg>
+        <ul id="checks" class="checks"></ul>
+        <div class="row">
+          <select id="sel-camera"></select>
+        </div>
+        <h3>Wiffle ball (optional)</h3>
+        <p class="small">With a ball on the mat, only real hits count, and the camera reads how high it launched.</p>
+        <div class="row">
+          <button id="btn-findball">Find my ball</button>
+          <button id="btn-noball">No ball</button>
+        </div>
+        <p class="small" id="ball-msg">Or tap the ball in the picture.</p>
+        <h3>Try a swing</h3>
+        <div id="swing-test" class="swing-test">Stand still with the club behind the ball, then swing.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- phone camera mode -->
+<section id="scr-phone" class="screen">
+  <div class="phone">
+    <div class="phone-top"><b id="phone-room">Not linked</b><span id="phone-link"></span></div>
+    <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div></div>
+    <div id="phone-info" class="phone-info"></div>
+    <div class="phone-pad">
+      <button data-cmd="aimL">Aim left</button><button data-cmd="aimR">Aim right</button>
+      <button data-cmd="clubDown">Club down</button><button data-cmd="clubUp">Club up</button>
+      <button data-cmd="mulligan">Mulligan</button><button data-cmd="next">Next</button>
+    </div>
+    <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button></div>
+  </div>
+</section>
+
+<!-- settings -->
+<section id="scr-settings" class="screen">
+  <div class="panel wide tall">
+    <div class="bar"><h2>Settings</h2><button class="back">Back</button></div>
+    <div class="settings" id="settings"></div>
+  </div>
+</section>
+
+<!-- in-game HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-tl">
+    <div id="hud-hole" class="hud-big"></div>
+    <div id="hud-sub"></div>
+    <div id="hud-player" class="hud-player"></div>
+  </div>
+  <canvas id="minimap" class="hud-tr"></canvas>
+  <div class="hud-bl">
+    <div id="hud-club" class="hud-club"></div>
+    <div id="hud-dist" class="hud-dist"></div>
+  </div>
+  <div id="hud-status" class="hud-status"></div>
+  <div id="hud-result" class="hud-result hidden"></div>
+  <div id="hud-banner" class="hud-banner hidden"></div>
+  <div class="hud-br"><canvas id="hud-cam"></canvas></div>
+  <div id="hud-meter" class="meter hidden"><div></div></div>
+  <button id="hud-menu" class="hud-menu" title="Menu">Menu</button>
+  <div id="hud-keys" class="hud-keys">Arrows aim · Q/E club · M mulligan · N next · C camera · Space keyboard swing</div>
+</div>
+
+<div id="scorecard" class="overlay hidden"><div class="panel wide"><div id="sc-body"></div><div class="row"><button id="sc-next" class="primary">Next hole</button><button id="sc-menu">Menu</button></div></div></div>
+<div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
+<div id="toast" class="toast hidden"></div>
+<video id="video" playsinline muted></video>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errs = [];
+  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await page.goto('http://localhost:8123/?device=screen&local=1');
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: '/home/user/tests/shots/01-menu.png' });
+  await page.evaluate(() => __golf.startRound(0));
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: '/home/user/tests/shots/02-flyover.png' });
+  await page.evaluate(() => __golf.skip());
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: '/home/user/tests/shots/03-tee.png' });
+  const st = await page.evaluate(() => ({ phase: __golf.G.phase, club: __golf.G.clubId }));
+  console.log('state', JSON.stringify(st));
+  await page.evaluate(() => __golf.keyboardSwing(1.0));
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: '/home/user/tests/shots/04-flight.png' });
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: '/home/user/tests/shots/05-result.png' });
+  console.log('after', JSON.stringify(await page.evaluate(() => ({ phase: __golf.G.phase, ball: __golf.G.ball, strokes: __golf.G.strokes, last: __golf.G.lastShot && { label: __golf.G.lastShot.label, carry: __golf.G.lastShot.carry, total: __golf.G.lastShot.total } }))));
+  console.log('result panel', await page.evaluate(() => document.getElementById('hud-result').className + ' :: ' + document.getElementById('hud-result').textContent.slice(0,120)));
+  console.log(errs.slice(0, 20).join('\n'));
+  await browser.close();
+})();

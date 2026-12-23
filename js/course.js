@@ -1,0 +1,288 @@
+// Builds playable holes from short descriptions (par, yards, turns, hazards).
+// Map units: x metres right of the tee, d metres forward. World z = -d.
+
+export const YD = 0.9144;
+const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+
+// Course looks
+export const STYLES = {
+  parkland: { amp: 1.4, trees: 0.9, rough: '#5f8f3e', fairway: '#7fbf4d', fringe: '#86c65a', green: '#8fd85f', sand: '#e9d9a6', tee: '#86c65a', deep: '#4c7a31', water: '#3d86c6', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false },
+  links:    { amp: 0.9, trees: 0.12, rough: '#8f9a55', fairway: '#a6b865', fringe: '#adc06b', green: '#9fcd5f', sand: '#e6d6a3', tee: '#a6b865', deep: '#7b8648', water: '#4a7fa6', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true },
+  coastal:  { amp: 1.2, trees: 0.45, rough: '#6c9645', fairway: '#82c051', fringe: '#8ac85c', green: '#93d961', sand: '#eadcab', tee: '#8ac85c', deep: '#557f36', water: '#2f7fb8', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false },
+  autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
+};
+
+// Turn a hole description into a centreline in map units
+function centreline(spec) {
+  const total = spec.yd * YD;
+  const pts = [[0, 0]];
+  let h = 0, x = 0, d = 0, done = 0;
+  for (const [atYd, turn] of (spec.legs || [])) {
+    const at = Math.min(atYd * YD, total - 20);
+    const L = at - done;
+    if (L <= 0) continue;
+    x += Math.sin(h) * L; d += Math.cos(h) * L; done = at;
+    pts.push([x, d]);
+    h += turn * Math.PI / 180;
+  }
+  const L = total - done;
+  x += Math.sin(h) * L; d += Math.cos(h) * L;
+  pts.push([x, d]);
+  return pts;
+}
+
+// Point and heading at a distance along a polyline
+function along(line, s) {
+  let acc = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ad] = line[i], [bx, bd] = line[i + 1];
+    const L = Math.hypot(bx - ax, bd - ad);
+    if (acc + L >= s || i === line.length - 2) {
+      const k = L ? Math.max(0, Math.min(1.5, (s - acc) / L)) : 0;
+      const hx = (bx - ax) / (L || 1), hd = (bd - ad) / (L || 1);
+      return { x: ax + (bx - ax) * k, d: ad + (bd - ad) * k, hx, hd };
+    }
+    acc += L;
+  }
+  return { x: line[0][0], d: line[0][1], hx: 0, hd: 1 };
+}
+// Nearest point on a polyline: distance along it (s) and signed sideways offset (l, + = right)
+function project(line, px, pd) {
+  let best = { dist: Infinity, s: 0, l: 0 }, acc = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ad] = line[i], [bx, bd] = line[i + 1];
+    const vx = bx - ax, vd = bd - ad, L2 = vx * vx + vd * vd, L = Math.sqrt(L2) || 1;
+    let t = L2 ? ((px - ax) * vx + (pd - ad) * vd) / L2 : 0;
+    const first = i === 0, last = i === line.length - 2;
+    const tc = Math.max(first ? -10 : 0, Math.min(last ? 10 : 1, t));
+    const qx = ax + vx * tc, qd = ad + vd * tc;
+    const dist = Math.hypot(px - qx, pd - qd);
+    if (dist < best.dist) {
+      const l = ((px - ax) * vd - (pd - ad) * vx) / L;   // cross product: + right of travel
+      best = { dist, s: acc + tc * L, l };
+    }
+    acc += L;
+  }
+  return best;
+}
+function polyDist(line, px, pd) {
+  let m = Infinity;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ad] = line[i], [bx, bd] = line[i + 1];
+    const vx = bx - ax, vd = bd - ad, L2 = vx * vx + vd * vd;
+    const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * vx + (pd - ad) * vd) / L2)) : 0;
+    m = Math.min(m, Math.hypot(px - ax - vx * t, pd - ad - vd * t));
+  }
+  return m;
+}
+function ellipseK(px, pd, e) {
+  const c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0);
+  const dx = px - e.x, dd = pd - e.d;
+  const u = dx * c - dd * s, v = dx * s + dd * c;
+  return Math.sqrt((u / e.rx) ** 2 + (v / e.rd) ** 2);
+}
+function subLine(line, s0, s1) {
+  const out = [];
+  const a = along(line, s0); out.push([a.x, a.d]);
+  let acc = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const L = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+    acc += L;
+    if (acc > s0 && acc < s1 && i < line.length - 2) out.push(line[i + 1]);
+  }
+  const b = along(line, s1); out.push([b.x, b.d]);
+  return out;
+}
+
+export function buildHole(spec, styleName, holeNo, seed) {
+  const st = STYLES[styleName] || STYLES.parkland;
+  const R = rng(seed || (holeNo * 7919 + spec.yd));
+  const line = centreline(spec);
+  const total = spec.yd * YD;
+  const end = along(line, total);
+  const g = Object.assign({ r: 13, shape: 1.15, rot: 0, tilt: [0.008, -0.006] }, spec.green || {});
+  const gHead = Math.atan2(end.hx, end.hd);
+  const green = { x: end.x, d: end.d, rx: g.r * (g.shape >= 1 ? 1 : g.shape), rd: g.r * (g.shape >= 1 ? g.shape : 1), rot: -gHead + (g.rot || 0), tiltX: g.tilt[0], tiltD: g.tilt[1] };
+  // pin: a little off the centre unless given
+  const pinOff = spec.pin || [(R() - 0.5) * green.rx * 0.9, (R() - 0.5) * green.rd * 0.9];
+  const pin = { x: green.x + pinOff[0] * Math.cos(gHead) + pinOff[1] * Math.sin(gHead), d: green.d - pinOff[0] * Math.sin(gHead) + pinOff[1] * Math.cos(gHead) };
+  const fw = spec.fw || (spec.par === 3 ? 0 : 30);
+  const fwStartYd = spec.fwStart != null ? spec.fwStart : (spec.par === 3 ? spec.yd - 30 : Math.min(150, spec.yd * 0.4));
+  const fwEnd = total - green.rd * 0.6;
+  const fairway = fw ? subLine(line, fwStartYd * YD, fwEnd) : subLine(line, Math.max(0, total - 32), fwEnd);
+  const fwW = fw || 16;
+  const corridor = (spec.width || 58) + fwW / 2;     // how far either side play stays in bounds
+  const elev = spec.elev || 0;
+
+  // hazards in map units
+  const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
+  const at = (a, side) => { const p = along(line, a * YD); return { x: p.x + p.hd * side, d: p.d - p.hx * side, hx: p.hx, hd: p.hd }; };
+  for (const z of spec.hz || []) {
+    if (z.t === 'bunker' || z.t === 'pot') { const p = at(z.at, z.side || 0); bunkers.push({ x: p.x, d: p.d, r: z.r || (z.t === 'pot' ? 3 : 7), deep: z.t === 'pot' ? 0.9 : 0.45 }); }
+    else if (z.t === 'gbunker') {   // bunker beside the green: side -1 left, 1 right, 0 front, 2 back
+      const ang = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 }[z.pos] ?? 0;
+      const dist = (z.pos.includes('L') || z.pos.includes('R')) && !z.pos.includes('F') && !z.pos.includes('B') ? green.rx : green.rd;
+      const rr = z.r || 6;
+      const ox = Math.sin(ang) * (dist + rr * 0.75), od = Math.cos(ang) * (dist + rr * 0.75);
+      bunkers.push({ x: green.x + ox * Math.cos(gHead) + od * Math.sin(gHead), d: green.d - ox * Math.sin(gHead) + od * Math.cos(gHead), r: rr, deep: 0.55 });
+    }
+    else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) - Math.atan2(p.hx, p.hd) }); }
+    else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true }); }
+    else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; creeks.push({ line: [[p.x - nx * len, p.d - nd * len], [p.x + nx * len * 0.33, p.d + nd * len * 0.33], [p.x + nx * len, p.d + nd * len]], w: z.w || 5 }); }
+    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + 30) * YD, off: z.off != null ? z.off : fwW / 2 + 6 });
+    else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: 'pine', special: true }); }
+    else if (z.t === 'hollow' || z.t === 'mound') { const p = z.green ? { x: green.x + (z.side || 0), d: green.d + (z.dd || 0) } : at(z.at, z.side || 0); hollows.push({ x: p.x, d: p.d, r: z.r || 8, h: z.t === 'hollow' ? -(z.depth || 1.2) : (z.h || 1.5) }); }
+    else if (z.t === 'path') { const p0 = at(z.from, z.side), p1 = at(z.to, z.side); paths.push({ line: [[p0.x, p0.d], [p1.x, p1.d]], w: z.w || 4 }); }
+  }
+
+  const baseAmp = (spec.amp != null ? spec.amp : st.amp);
+  const ph = R() * 10;
+  const undul = (x, d) => baseAmp * (1.1 * Math.sin(0.027 * x + ph) * Math.sin(0.019 * d + 1.3 + ph) + 0.6 * Math.sin(0.011 * (x + 0.6 * d) + 2 + ph) + 0.35 * Math.sin(0.05 * x - 0.043 * d + ph)) + (st.gorse ? 0.35 * Math.sin(0.11 * x + ph) * Math.sin(0.09 * d) : 0);
+  const greenH = elev + undul(green.x, green.d) * 0.3 + 0.25;
+
+  function sideHit(p, kinds) {
+    for (const z of sides) {
+      if (!kinds.includes(z.kind)) continue;
+      if (p.s < z.s0 || p.s > z.s1) continue;
+      if (p.l * z.side > z.off) return z;
+    }
+    return null;
+  }
+
+  const H = {
+    no: holeNo, par: spec.par, yd: spec.yd, name: spec.name || '', note: spec.note || '', style: st, styleName,
+    tee: { x: 0, d: 0 }, pin, green, line, fairway, fw: fwW, bunkers, ponds, creeks, sides, paths, elev, total,
+    hasFairway: !!fw
+  };
+  H.surface = (x, d) => {
+    const p = project(line, x, d);
+    if (p.s < -30 || p.s > total + 45) return 'ob';
+    const gk = ellipseK(x, d, green);
+    if (gk < 1) return 'green';
+    for (const w of ponds) if (ellipseK(x, d, w) < 1) return 'water';
+    for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
+    if (sideHit(p, ['water', 'ocean'])) return 'water';
+    if (sideHit(p, ['ob'])) return 'ob';
+    if (Math.abs(p.l) > corridor + (p.s > total - 30 ? 15 : 0)) return 'ob';
+    for (const b of bunkers) if (Math.hypot(x - b.x, d - b.d) < b.r) return 'sand';
+    for (const q of paths) if (polyDist(q.line, x, d) < q.w / 2) return 'path';
+    if (gk < 1 + 2.4 / Math.min(green.rx, green.rd)) return 'fringe';
+    if (Math.abs(x) < 6 && d > -8 && d < 6) return 'tee';
+    if (polyDist(fairway, x, d) < fwW / 2) return 'fairway';
+    return 'rough';
+  };
+  H.height = (x, d) => {
+    const p = project(line, x, d);
+    const s = Math.max(0, Math.min(total, p.s));
+    let h = undul(x, d) + elev * smooth(0, total * 0.95, s);
+    // ocean and cliffs drop away
+    for (const z of sides) {
+      if (z.kind !== 'ocean' && z.kind !== 'water') continue;
+      const inS = smooth(z.s0 - 25, z.s0, p.s) * (1 - smooth(z.s1, z.s1 + 25, p.s));
+      const out = (p.l * z.side - z.off);
+      const drop = z.kind === 'ocean' ? 7 : 1.4;
+      h -= inS * drop * smooth(-6, 4, out);
+    }
+    // tee box
+    const td = Math.hypot(x / 7, d / 9);
+    const teeH = undul(0, 0) + 0.4;
+    h = h * smooth(0.8, 1.7, td) + teeH * (1 - smooth(0.8, 1.7, td));
+    // green plane
+    const k = ellipseK(x, d, green);
+    const gp = greenH + (x - green.x) * green.tiltX + (d - green.d) * green.tiltD;
+    const m = smooth(1.0, 1.9, k);
+    h = h * m + gp * (1 - m);
+    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (w.island && k < 1.35 ? 0 : 1); }
+    for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
+    for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
+    for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
+    return h;
+  };
+  H.waterY = (x, d) => {
+    // level of water at a point: a bit under the surrounding ground
+    const p = project(line, x, d);
+    for (const w of ponds) if (ellipseK(x, d, w) < 1.2) return Math.min(undul(w.x, w.d) + elev * smooth(0, total, project(line, w.x, w.d).s), greenH) - 0.9;
+    return undul(x, d) + elev * smooth(0, total, Math.max(0, Math.min(total, p.s))) - 1.0;
+  };
+  H.project = (x, d) => project(line, x, d);
+  H.corridor = corridor;
+
+  // trees, deterministic
+  const dens = spec.trees != null ? spec.trees : st.trees;
+  const box = bbox(line, corridor + 45);
+  H.box = box;
+  const area = (box.x1 - box.x0) * (box.d1 - box.d0);
+  const n = Math.round(area / 420 * dens);
+  let tries = 0;
+  while (trees.length < n + (spec.hz || []).filter(z => z.t === 'tree').length && tries++ < n * 30) {
+    const x = box.x0 + R() * (box.x1 - box.x0), d = box.d0 + R() * (box.d1 - box.d0);
+    const p = project(line, x, d);
+    const gap = fwW / 2 + (spec.treeGap != null ? spec.treeGap : 13) + R() * 8;
+    const lined = sides.some(z => z.kind === 'trees' && p.s > z.s0 && p.s < z.s1 && p.l * z.side > z.off - 4);
+    if (Math.abs(p.l) < gap && !lined) continue;
+    if (p.s < 12 && Math.abs(p.l) < 26) continue;
+    if (ellipseK(x, d, green) < 2.3) continue;
+    const s = H.surface(x, d);
+    if (s === 'water' || s === 'sand' || s === 'green' || s === 'path') continue;
+    if (bunkers.some(b => Math.hypot(x - b.x, d - b.d) < b.r + 3)) continue;
+    // keep the line of play a little open on links courses
+    if (st.gorse && Math.abs(p.l) < corridor && R() < 0.5) continue;
+    trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : 8 + R() * 10, r: st.gorse ? 1.5 + R() * 1.5 : 2.4 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < (st.fall ? 0.45 : 0.65) ? 'pine' : 'leaf'), tint: R() });
+  }
+  H.trees = trees;
+  // tree lookup grid for collisions
+  const cell = 12, grid = new Map();
+  for (const t of trees) { if (t.kind === 'gorse') continue; const k = Math.floor(t.x / cell) + ',' + Math.floor(t.d / cell); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); }
+  H.treeAt = (x, d, y) => {
+    const cx = Math.floor(x / cell), cd = Math.floor(d / cell);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const arr = grid.get((cx + i) + ',' + (cd + j)); if (!arr) continue;
+      for (const t of arr) {
+        const gy = t.gy != null ? t.gy : (t.gy = H.height(t.x, t.d));
+        const above = y - gy;
+        if (above < 0 || above > t.h) continue;
+        const base = t.kind === 'pine' ? t.h * 0.18 : t.h * 0.35;
+        if (above < base) { if (Math.hypot(x - t.x, d - t.d) < 0.35) return t; continue; }     // trunk
+        const k = t.kind === 'pine' ? 1 - (above - base) / (t.h - base) : Math.sqrt(Math.max(0, 1 - ((above - (base + (t.h - base) / 2)) / ((t.h - base) / 2)) ** 2));
+        if (Math.hypot(x - t.x, d - t.d) < t.r * k) return t;
+      }
+    }
+    return null;
+  };
+  H.playLine = [[0, 0], ...line.slice(1)];
+  return H;
+}
+
+function bbox(line, m) {
+  let x0 = Infinity, x1 = -Infinity, d0 = Infinity, d1 = -Infinity;
+  for (const [x, d] of line) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); d0 = Math.min(d0, d); d1 = Math.max(d1, d); }
+  return { x0: x0 - m, x1: x1 + m, d0: d0 - Math.min(m, 45), d1: d1 + m };
+}
+
+// World adapters for the physics: world z = -d
+export function worldEnv(H) {
+  const surface = (x, z) => H.surface(x, -z);
+  const height = (x, z) => H.height(x, -z);
+  return {
+    surface, height,
+    slope(x, z) { const e = 0.25; return { gx: (height(x + e, z) - height(x - e, z)) / (2 * e), gz: (height(x, z + e) - height(x, z - e)) / (2 * e) }; },
+    inBounds(x, z) { return surface(x, z) !== 'ob'; },
+    tree(x, y, z) { return H.treeAt(x, -z, y); },
+    cup: H.pin ? { x: H.pin.x, z: -H.pin.d } : null
+  };
+}
+
+// Point on the line of play about `dist` metres ahead of the ball, for auto-aim
+export function aimPoint(H, x, d, dist) {
+  const p = project(H.playLine, x, d);
+  const tot = H.total;
+  for (let s = Math.max(0, p.s); s <= tot; s += 2) {
+    const q = along(H.playLine, s);
+    if (Math.hypot(q.x - x, q.d - d) >= dist) return [q.x, q.d];
+  }
+  return [H.pin.x, H.pin.d];
+}
+
+export function courseYards(course) { return course.holes.reduce((a, h) => a + h.yd, 0); }
+export function coursePar(course) { return course.holes.reduce((a, h) => a + h.par, 0); }
