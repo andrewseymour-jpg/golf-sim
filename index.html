@@ -98,7 +98,8 @@
     <div class="phone-pad">
       <button data-cmd="aimL">Aim left</button><button data-cmd="aimR">Aim right</button>
       <button data-cmd="clubDown">Club down</button><button data-cmd="clubUp">Club up</button>
-      <button data-cmd="mulligan">Mulligan</button><button data-cmd="next">Next</button>
+      <button data-cmd="practice">Practice swing</button><button data-cmd="mulligan">Mulligan</button>
+      <button data-cmd="next">Next</button><button data-cmd="autoClub">Auto club</button>
     </div>
     <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button></div>
   </div>
@@ -124,13 +125,13 @@
     <div id="hud-club" class="hud-club"></div>
     <div id="hud-dist" class="hud-dist"></div>
   </div>
-  <div id="hud-status" class="hud-status"></div>
+  <div id="hud-status" class="hud-status hidden"></div>
   <div id="hud-result" class="hud-result hidden"></div>
   <div id="hud-banner" class="hud-banner hidden"></div>
   <div class="hud-br"><canvas id="hud-cam"></canvas></div>
   <div id="hud-meter" class="meter hidden"><div></div></div>
   <button id="hud-menu" class="hud-menu" title="Menu">Menu</button>
-  <div id="hud-keys" class="hud-keys">Arrows aim · Q/E club · M mulligan · N next · C camera · Space keyboard swing</div>
+  <div id="hud-keys" class="hud-keys">Arrows aim · Q/E club · X practice swing · M mulligan · N next · C camera · Space keyboard swing</div>
 </div>
 
 <div id="scorecard" class="overlay hidden"><div class="panel wide"><div id="sc-body"></div><div class="row"><button id="sc-next" class="primary">Next hole</button><button id="sc-menu">Menu</button></div></div></div>

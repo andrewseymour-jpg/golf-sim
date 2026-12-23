@@ -130,12 +130,13 @@ export function createSwingDetector(onEvent, opts = {}) {
         const line = A.y - 0.15 * A.s;
         if (fr.hy >= line) { hit = true; tImp = lerpT(prev, fr, (line - prev.hy) / ((fr.hy - prev.hy) || 1e-6)); }
         else {
-          // the hands bottomed out short of the address height (standing up through the ball): the low point is impact,
-          // as long as they came most of the way down and are now heading to the target side
-          const fell = (fr.hy - swing.top.y) / A.s, rise = (A.y - swing.top.y) / A.s;
-          const pastLow = fr.vy <= 0.2 && prev.vy > 0.2;
-          const towardTarget = (fr.hx - A.x) * Math.sign(A.x - swing.top.x) > -0.3 * A.s;
-          if (pastLow && towardTarget && rise > 0.6 && fell > rise - 0.55) { hit = true; tImp = prev.t; }
+          // the hands bottomed out short of the address height (standing up through the ball): once they have
+          // clearly started back up from their lowest point, that low point was impact, if they came most of the way down
+          if (!swing.low || fr.hy > swing.low.hy) swing.low = fr;
+          const rise = (A.y - swing.top.y) / A.s, fellLow = (swing.low.hy - swing.top.y) / A.s;
+          const back = (swing.low.hy - fr.hy) / A.s;
+          const towardTarget = (swing.low.hx - A.x) * Math.sign(A.x - swing.top.x) > -0.35 * A.s;
+          if (back > 0.1 && towardTarget && rise > 0.6 && fellLow > rise - 0.6) { hit = true; tImp = swing.low.t; }
         }
       }
       if (hit) { swing.tImp = tImp; swing.followUntil = tImp + o.followTime; set(STATES.FOLLOW); return; }

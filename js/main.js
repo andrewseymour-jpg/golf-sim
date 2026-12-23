@@ -12,7 +12,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 1, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '' };
+const DEFAULTS = { sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 1, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '' };
 let S = load();
 function load() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { return Object.assign({}, DEFAULTS); } }
 function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
@@ -39,6 +39,31 @@ document.querySelectorAll('.back').forEach(b => b.addEventListener('click', () =
   show(S.device === 'camera' ? 'scr-phone' : backTo);
 }));
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms); }
+
+// ---------------- sounds (made on the fly, no files) ----------------
+let actx = null;
+function audio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } if (actx && actx.state === 'suspended') actx.resume(); return actx; }
+document.addEventListener('pointerdown', audio, { once: false });
+document.addEventListener('keydown', audio, { once: false });
+function sound(kind) {
+  const a = audio(); if (!a || S.sound === false) return;
+  const t = a.currentTime;
+  if (kind === 'hit' || kind === 'putt') {
+    const len = kind === 'hit' ? 0.12 : 0.06, buf = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, kind === 'hit' ? 6 : 10);
+    const src = a.createBufferSource(); src.buffer = buf;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = kind === 'hit' ? 2400 : 1400; f.Q.value = 0.9;
+    const g = a.createGain(); g.gain.value = kind === 'hit' ? 0.9 : 0.5;
+    src.connect(f).connect(g).connect(a.destination); src.start(t);
+  } else if (kind === 'cup') {
+    [0, 0.09, 0.2].forEach((dt, i) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = [880, 1175, 1568][i]; g.gain.setValueAtTime(0.0001, t + dt); g.gain.exponentialRampToValueAtTime(0.25, t + dt + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.35); o.connect(g).connect(a.destination); o.start(t + dt); o.stop(t + dt + 0.4); });
+  } else if (kind === 'splash') {
+    const buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.5), a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2) * 0.6;
+    const src = a.createBufferSource(); src.buffer = buf; const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    src.connect(f).connect(a.destination); src.start(t);
+  }
+}
 
 // ---------------- 3D view ----------------
 const view = createView($('view'));
@@ -244,6 +269,14 @@ function onSwing(sw, reading, src) {
   EVENTS.push({ t: Date.now(), swing: true, seen: sw.seen, tempo: sw.tempo });
   if (current === 'scr-setup') { setupSwing(sw, reading); return; }
   if (!G || G.phase !== 'ready' || G.paused) return;
+  if (G.practice) {
+    G.practice = false;
+    const prof = profile(curPlayer().name), club = clubById(G.clubId === 'P' ? '7i' : G.clubId);
+    setStatus(`Practice swing: tempo ${sw.tempo.toFixed(1)} to 1, about ${Math.round(sw.handSpeed * prof.factor * club.k * MPH)} mph`, 'go');
+    setTimeout(() => G && G.phase === 'ready' && setStatus('Address the ball', ''), 3500);
+    sendState();
+    return;
+  }
   takeShot(sw, reading);
 }
 
@@ -292,6 +325,7 @@ function takeShot(sw, reading) {
     const left = Math.hypot(r.end.x - H.pin.x, -r.end.z - H.pin.d);
     if (left < S.gimme && left > 0.02) { shot.gimme = true; }
   }
+  sound(club.id === 'P' ? 'putt' : 'hit');
   animateShot(f, r, shot, start);
   hud();
 }
@@ -338,7 +372,9 @@ function finishShot(A) {
   let msg = '';
   let holed = r.result === 'holed' || shot.gimme;
   if (A.auto) holed = true;
+  if (holed) sound('cup');
   if (r.result === 'water') {
+    sound('splash');
     G.strokes += 1; msg = 'In the water: one stroke penalty';
     // drop where the ball was last over dry ground
     const pts = A.path; let drop = A.start;
@@ -355,6 +391,7 @@ function finishShot(A) {
   }
   if (shot.treeHits) msg = (msg ? msg + '. ' : '') + 'Clipped a tree';
   showResult(shot, msg, holed);
+  hud();
   sendState();
   if (G.mode === 'range') {
     G.rangeLog.unshift(shot); G.rangeLog = G.rangeLog.slice(0, 8);
@@ -425,6 +462,7 @@ function command(c) {
     G.clubId = ids[i]; G.autoClub = false; placeForShot(); hud();
   }
   if (c === 'autoClub') { G.autoClub = true; placeForShot(); hud(); }
+  if (c === 'practice') { G.practice = !G.practice; setStatus(G.practice ? 'Practice swing: this one won\'t count' : 'Address the ball', G.practice ? 'go' : ''); sendState(); }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
     G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
   }
@@ -441,6 +479,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'e' || k === 'E' || k === ']' || k === 'PageDown') command('clubDown');
   else if (k === 'a' || k === 'A') command('autoClub');
   else if (k === 'm' || k === 'M') command('mulligan');
+  else if (k === 'x' || k === 'X') command('practice');
   else if (k === 'n' || k === 'N' || k === 'Enter') command('next');
   else if (k === 'c' || k === 'C') { S.showCam = !S.showCam; save(); hud(); }
   else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { }); }
@@ -568,7 +607,7 @@ function sendState() {
   room.send('state', {
     armed: G.phase === 'ready' && !G.paused, putt: G.clubId === 'P', club: clubById(G.clubId).name, mode: G.mode,
     hole: spec ? spec._no : 0, par: spec ? spec.par : 0, toPin: G.mode === 'range' ? null : (G.clubId === 'P' ? shortDist(distToPin()) : yds(distToPin()) + ' ' + U()),
-    player: curPlayer().name, strokes: G.strokes, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
+    player: curPlayer().name, strokes: G.strokes, practice: !!G.practice, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
   });
 }
 
@@ -662,7 +701,7 @@ function renderChecks() {
   const items = [
     [f.seen, 'I can see you'],
     [f.seen && f.head && f.feet, 'Head to feet in the picture'],
-    [f.seen && f.faceOn, 'You\'re facing the camera'],
+    [f.seen && f.faceOn, 'Camera is in front of you'],
     [f.seen && f.roomAbove, 'Room above your head for the club'],
     [tracker.fps >= 24, `Camera speed: ${Math.round(tracker.fps)} frames a second${tracker.fps < 24 ? ' (more light helps)' : ''}`]
   ];
@@ -694,7 +733,8 @@ const FIELDS = [
   ['view', 'Camera position', [['face-on', 'In front, facing me (best)'], ['down-the-line', 'Behind me, looking at the target']], 'Facing you works at any height, as long as it sees you from head to feet and the club at the top.'],
   ['mirror', 'Camera preview', [[true, 'Mirror'], [false, 'Not mirrored']]],
   ['facing', 'Phone camera', [['user', 'Front (screen side)'], ['environment', 'Back (better quality)']], 'On a phone, the back camera is sharper. Prop the phone so it faces you.'],
-  ['flyover', 'Hole flyover', [[true, 'On'], [false, 'Off']]]
+  ['flyover', 'Hole flyover', [[true, 'On'], [false, 'Off']]],
+  ['sound', 'Sound', [[true, 'On'], [false, 'Off']]]
 ];
 function openSettings() {
   backTo = G ? null : (S.device === 'camera' ? 'scr-phone' : 'scr-menu');
@@ -774,7 +814,7 @@ function phoneState(d) {
   phoneArmed = !!d.armed;
   if (tracker) { tracker.setPutt(!!d.putt); tracker.setArmed(!!d.armed); }
   if (d.idle) { $('phone-info').textContent = 'Linked. Pick a course on the big screen.'; return; }
-  $('phone-info').innerHTML = `<b>${esc(d.player || '')}</b> · ${d.mode === 'range' ? 'Range' : 'Hole ' + d.hole + ' · Par ' + d.par} · ${esc(d.club)}${d.toPin ? ' · ' + esc(d.toPin) : ''}<br>${d.armed ? '<b style="color:var(--accent)">Your shot</b>' : 'Wait...'}${d.last ? ' · Last: ' + esc(d.last.label) + (d.last.carry ? ', ' + esc(d.last.carry) : '') : ''}`;
+  $('phone-info').innerHTML = `<b>${esc(d.player || '')}</b> · ${d.mode === 'range' ? 'Range' : 'Hole ' + d.hole + ' · Par ' + d.par} · ${esc(d.club)}${d.toPin ? ' · ' + esc(d.toPin) : ''}<br>${d.armed ? (d.practice ? '<b style="color:var(--accent)">Practice swing</b>' : '<b style="color:var(--accent)">Your shot</b>') : 'Wait...'}${d.last ? ' · Last: ' + esc(d.last.label) + (d.last.carry ? ', ' + esc(d.last.carry) : '') : ''}`;
 }
 document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => room && room.send('cmd', { c: b.dataset.cmd }));
 $('phone-ball').onclick = () => { const b = tracker && tracker.autoFindBall(); if (b) { S.ball = b; save(); toast('Ball found'); } else toast('No ball found. Use Settings, Camera setup, to tap it.'); };

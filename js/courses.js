@@ -122,7 +122,7 @@ export function generateCourse(seed, nHoles = 9) {
   const R = rng(seed * 2654435761);
   const styles = ['parkland', 'links', 'coastal', 'autumn'];
   const style = styles[Math.floor(R() * styles.length)];
-  const name = NAMES[seed % NAMES.length] + (seed >= NAMES.length ? ' ' + (1 + Math.floor(seed / NAMES.length)) : '');
+  const name = NAMES[seed % NAMES.length];
   // par patterns that add up nicely
   const p9 = [[4, 4, 3, 5, 4, 3, 4, 5, 4], [4, 5, 3, 4, 4, 3, 5, 4, 4], [5, 4, 3, 4, 4, 5, 3, 4, 4], [4, 3, 4, 5, 4, 4, 3, 4, 5]];
   let pars = p9[Math.floor(R() * p9.length)].slice();

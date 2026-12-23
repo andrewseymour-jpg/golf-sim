@@ -208,7 +208,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     const top = Math.min(...[0, 11, 12].map(i => L[i].y)), bottom = Math.max(...[27, 28].map(i => L[i].y));
     const height = bottom - top;
     const shW = Math.abs(L[11].x - L[12].x) * (video.videoWidth / video.videoHeight), torso = Math.abs((L[11].y + L[12].y) / 2 - (L[23].y + L[24].y) / 2);
-    return { seen: true, head, feet, hands, height, faceOn: shW / Math.max(0.01, torso) > 0.62, centred: Math.abs((L[23].x + L[24].x) / 2 - 0.5) < 0.25, roomAbove: top > 0.12 };
+    return { seen: true, head, feet, hands, height, faceOn: shW / Math.max(0.01, torso) > 0.3, centred: Math.abs((L[23].x + L[24].x) / 2 - 0.5) < 0.25, roomAbove: top > 0.12 };
   }
 
   return {
