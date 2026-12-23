@@ -88,7 +88,9 @@ export function makeShot(swing, club, player, lie, ball) {
   const n = (base.n || 0);
   const trust = n >= 3 ? 1 : 0.35 + 0.2 * n;
   const dev = (k, v) => (base[k] != null && n >= 2 ? v - base[k] : v - (BASE0[k] || 0)) * trust;
-  const dDip = dev('handDip', swing.handDip), dLift = dev('lift', swing.lift), dHead = dev('headLift', swing.headLift || 0);
+  // rising or dipping is already measured against your own address, so it counts in full from the first swing
+  const devS = (k, v) => base[k] != null && n >= 2 ? v - base[k] : v - (BASE0[k] || 0);
+  const dDip = devS('handDip', swing.handDip), dLift = devS('lift', swing.lift), dHead = devS('headLift', swing.headLift || 0);
   const dGap = dev('openGap', (swing.shOpen - swing.hipOpen)), dLead = dev('handLead', swing.handLead), dSway = dev('sway', swing.sway || 0);
   // ---- strike: thin, topped, fat ----
   let strike = 'pure';
