@@ -6,13 +6,14 @@ import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, lear
 import { createView } from './render.js';
 import { createTracker, listCameras } from './tracker.js';
 import { openRoom, newCode, online } from './net.js';
+import * as SND from './sound.js';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true };
+const DEFAULTS = { input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true };
 let S = load();
 function load() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { return Object.assign({}, DEFAULTS); } }
 function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
@@ -40,30 +41,11 @@ document.querySelectorAll('.back').forEach(b => b.addEventListener('click', () =
 }));
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms); }
 
-// ---------------- sounds (made on the fly, no files) ----------------
-let actx = null;
-function audio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } if (actx && actx.state === 'suspended') actx.resume(); return actx; }
-document.addEventListener('pointerdown', audio, { once: false });
-document.addEventListener('keydown', audio, { once: false });
-function sound(kind) {
-  const a = audio(); if (!a || S.sound === false) return;
-  const t = a.currentTime;
-  if (kind === 'hit' || kind === 'putt') {
-    const len = kind === 'hit' ? 0.12 : 0.06, buf = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, kind === 'hit' ? 6 : 10);
-    const src = a.createBufferSource(); src.buffer = buf;
-    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = kind === 'hit' ? 2400 : 1400; f.Q.value = 0.9;
-    const g = a.createGain(); g.gain.value = kind === 'hit' ? 0.9 : 0.5;
-    src.connect(f).connect(g).connect(a.destination); src.start(t);
-  } else if (kind === 'cup') {
-    [0, 0.09, 0.2].forEach((dt, i) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = [880, 1175, 1568][i]; g.gain.setValueAtTime(0.0001, t + dt); g.gain.exponentialRampToValueAtTime(0.25, t + dt + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.35); o.connect(g).connect(a.destination); o.start(t + dt); o.stop(t + dt + 0.4); });
-  } else if (kind === 'splash') {
-    const buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.5), a.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2) * 0.6;
-    const src = a.createBufferSource(); src.buffer = buf; const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
-    src.connect(f).connect(a.destination); src.start(t);
-  }
-}
+// ---------------- sounds (all made on the fly in sound.js) ----------------
+const unlockAudio = () => { SND.unlock(); SND.setOptions({ sound: S.sound, ambience: S.ambience, music: S.music }); };
+document.addEventListener('pointerdown', unlockAudio);
+document.addEventListener('keydown', unlockAudio);
+function sound(kind) { if (kind === 'cup') SND.cup(); else if (kind === 'splash') SND.splash(); }
 
 // ---------------- 3D view ----------------
 const view = createView($('view'));
@@ -183,6 +165,7 @@ function loadHole(i) {
   G.H = H; G.env = worldEnv(H);
   G.turn = 0;
   applyWind();
+  SND.startScene({ style: course.style || 'parkland', wind: G.wind ? G.wind.speed : 1, water: H.ponds.length + H.creeks.length + H.sides.filter(z => z.kind === 'water').length, sea: course.backdrop === 'sea' || H.sides.some(z => z.kind === 'ocean') });
   if (G.game) gameMarks();
   startTurn(true);
 }
@@ -281,6 +264,7 @@ function placeForShot() {
   const show = putting ? Math.min(distToPin() + 1, 30) : Math.min(clubCarry(G.clubId), goal() ? Math.max(10, distToPin()) : 400);
   view.setAim({ x: b.x, y, z: -b.d }, h, Math.max(2, show), true);
   view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
+  if (S.device !== 'camera') view.golfer.place(b.x, y, -b.d, h, G.clubId, S.hand === 'left');
   if (tracker) tracker.setPutt(putting);
   sendState();
 }
@@ -289,7 +273,7 @@ function ready() {
   G.phase = 'ready';
   gust();
   const kb = S.input === 'keyboard';
-  setStatus(kb ? 'Press Space to swing' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
+  setStatus(kb ? (TOUCH ? 'Tap Swing to start' : 'Press Space to swing') : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
   sendState();
   hud();
@@ -298,6 +282,8 @@ function ready() {
 // ---------------- swing handling ----------------
 function onTrackState(st) {
   if (!G || G.phase !== 'ready') return;
+  if (st === 'backswing') view.golfer.backswing(G.clubId === 'P' ? 0.6 : 1, G.clubId === 'P' ? 0.6 : 0.85);
+  else if (st === 'address' || st === 'idle' || st === 'nobody') { if (view.golfer.phase === 'held' || view.golfer.phase === 'back') view.golfer.address(); }
   const text = { nobody: 'Step into view of the camera', idle: 'Address the ball', address: 'Ready: swing when you like', backswing: 'Backswing...', downswing: '...', follow: '...', cooldown: '' }[st];
   if (text) setStatus(text, st === 'address' ? 'go' : '');
 }
@@ -317,14 +303,23 @@ function onSwing(sw, reading, src) {
   if (G.practice) {
     G.practice = false;
     if (src === 'local' && tracker) showReplay(tracker.takeClip(), sw);
+    if (view.golfer.root.visible) { view.golfer.strike(() => SND.whoosh(1, G.clubId), { fast: true }); setTimeout(() => G && G.phase === 'ready' && view.golfer.address(), 1600); }
     const prof = profile(curPlayer().name), club = clubById(G.clubId === 'P' ? '7i' : G.clubId);
     setStatus(`Practice swing: tempo ${sw.tempo.toFixed(1)} to 1, about ${Math.round(sw.handSpeed * prof.factor * club.k * MPH)} mph`, 'go');
     setTimeout(() => G && G.phase === 'ready' && setStatus('Address the ball', ''), 3500);
     sendState();
     return;
   }
-  takeShot(sw, reading);
-  if (src === 'local' && tracker && !sw.keyboard) showReplay(tracker.takeClip(), sw);
+  const clip = src === 'local' && tracker && !sw.keyboard ? tracker.takeClip() : null;
+  swingThenShoot(() => takeShot(sw, reading), true);
+  if (clip) showReplay(clip, sw);
+}
+// the on-screen golfer swings down, and the ball leaves at impact
+function swingThenShoot(go, fast) {
+  if (!view.golfer.root.visible || S.device === 'camera') { go(); return; }
+  G.phase = 'swing';
+  if (tracker) tracker.setArmed(false);
+  view.golfer.strike(() => { if (!G || G.phase !== 'swing') return; G.phase = 'ready'; go(); }, { fast });
 }
 
 function takeShot(sw, reading) {
@@ -374,7 +369,15 @@ function takeShot(sw, reading) {
     const left = Math.hypot(r.end.x - H.pin.x, -r.end.z - H.pin.d);
     if (left < S.gimme && left > 0.02) { shot.gimme = true; }
   }
-  sound(club.id === 'P' ? 'putt' : 'hit');
+  SND.strike(club.id, shot.strike || 'pure', lie(), club.id === 'P' ? Math.min(1, (shot.ballSpeed || 2) / 4) : Math.min(1.1, (shot.ballSpeed || 40) / (expectedClubSpeed(prof, club) * club.smash || 1)));
+  if (club.id !== 'P') {
+    const L = lie(), at = { x: start.x, y: start.y, z: start.z };
+    view.burst('impact', at, h);
+    if (L === 'sand') view.burst('sand', at, h);
+    else if (L === 'rough') view.burst('rough', at, h);
+    else if (L === 'tee') view.burst('tee', at, h);
+    else if (shot.strike !== 'topped') { view.burst('divot', at, h); if (!['D', '3W', '5W'].includes(club.id)) view.divotMark(at, h); }
+  }
   animateShot(f, r, shot, start);
   hud();
 }
@@ -388,7 +391,8 @@ function animateShot(f, r, shot, start) {
   const tFly = f.t || 0;
   const roll = (r.pts || []).map(p => ({ x: p.x, y: p.y, z: p.z, t: tFly + p.t * 0.75 }));
   const path = pts.concat(roll);
-  G.anim = { path, i: 0, t: 0, tFly, end: path.length ? path[path.length - 1].t : 0, shot, r, f, start, trail: [] };
+  const evs = (r.events || []).map(e => ({ ...e, at: tFly + e.t * 0.75 })).concat((f.treeT || []).map(t => ({ kind: 'tree', at: t })));
+  G.anim = { path, i: 0, t: 0, tFly, end: path.length ? path[path.length - 1].t : 0, shot, r, f, start, trail: [], evs };
   sendState();
 }
 
@@ -410,6 +414,15 @@ function stepAnim(dt) {
   const k = q.t > p.t ? Math.min(1, (A.t - p.t) / (q.t - p.t)) : 1;
   const x = p.x + (q.x - p.x) * k, y = p.y + (q.y - p.y) * k, z = p.z + (q.z - p.z) * k;
   view.setBall(x, y, z, true);
+  if (A.evs) for (const e of A.evs) if (!e.done && A.t >= e.at) {
+    e.done = true;
+    const pan = Math.max(-1, Math.min(1, (x - A.start.x) / 40));
+    if (e.kind === 'tree') SND.tree(pan);
+    else if (e.kind === 'splash') { SND.splash(1, pan); view.burst && view.burst('splash', { x, y, z }); }
+    else if (e.kind === 'skip') { SND.splash(0.35, pan); view.burst && view.burst('skip', { x, y, z }); }
+    else if (e.kind === 'cup') SND.cup();
+    else if (e.kind === 'bounce' && e.speed > 0.8) { SND.land(e.surf, e.speed, pan); if (e.speed > 6 && view.burst) view.burst(e.surf === 'sand' ? 'sandland' : 'land', { x, y, z }); }
+  }
   if (A.t <= A.tFly + 0.05) { A.trail.push({ x, y, z }); view.setTrail(A.trail); }
   if (A.t < A.tFly) view.followCamera({ x, y, z }, { x: q.x - p.x, y: 0, z: q.z - p.z || -0.001 });
   else view.landingCamera({ x, y, z }, A.start);
@@ -421,9 +434,9 @@ function finishShot(A) {
   let msg = '';
   let holed = r.result === 'holed' || shot.gimme;
   if (A.auto) holed = true;
-  if (holed) sound('cup');
+  if (holed && !(r.events || []).some(e => e.kind === 'cup')) sound('cup');
+  if (r.plugged && shot.notes) shot.notes.push('Plugged in the bunker');
   if (r.result === 'water') {
-    sound('splash');
     G.strokes += 1; msg = 'In the water: one stroke penalty';
     // drop where the ball was last over dry ground
     const pts = A.path; let drop = A.start;
@@ -478,6 +491,8 @@ function holeOut(pickedUp) {
   const name = pickedUp ? 'Picked up' : G.strokes === 1 ? 'Hole in one!' : ({ '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', '0': 'Par', '1': 'Bogey', '2': 'Double bogey', '3': 'Triple bogey' })[diff] || ('+' + diff);
   let extra = '';
   if (G.format === 'stableford') { const pts = stbl(G.strokes, spec.par, pickedUp); extra = ` · ${pts} point${pts === 1 ? '' : 's'}`; }
+  if (!pickedUp && diff <= -1) SND.applause(diff <= -2 || G.strokes === 1);
+  else if (!pickedUp && diff === 0 && G.strokes >= 3) SND.applause(false);
   banner(name, `${P.name}: ${pickedUp ? 'no score' : G.strokes + ' on a par ' + spec.par}${extra}`);
   setStatus('', '');
   G.phase = 'holed';
@@ -565,7 +580,7 @@ const POWER_TIME = 1.0, BACK_TIME = 0.75, SWEET = 0.08, ZONE = 0.035;
 function meterPress() {
   if (!G || G.phase !== 'ready' || G.paused || current !== null) return;
   const now = performance.now() / 1000;
-  if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; M.target = suggestedPower(); $('hud-meter').classList.remove('hidden'); $('hud-status').classList.add('hidden'); drawMeter(); return; }
+  if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; M.target = suggestedPower(); $('hud-meter').classList.remove('hidden'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
   if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; return; }
   if (M.phase === 'acc') { finishMeter(meterAccAt(now)); }
 }
@@ -577,10 +592,12 @@ function meterPowerAt(now) {
 function meterAccAt(now) { return M.power - (now - M.t0) / BACK_TIME * (M.power + 0.2); }
 function finishMeter(pos) {
   M.phase = 'off';
-  $('hud-meter').classList.add('hidden');
+  $('hud-meter').classList.add('hidden'); $('hud-touch').classList.remove('meter-on');
   // e: how far from the white line, - = early, + = late, about -1..1
   const e = (SWEET - pos) / 0.25;
-  keyboardSwing(Math.min(1.1, M.power), Math.abs(SWEET - pos) <= ZONE ? 0 : e);
+  const pw = Math.min(1.1, M.power), ee = Math.abs(SWEET - pos) <= ZONE ? 0 : e;
+  SND.whoosh(pw, G ? G.clubId : '7i');
+  swingThenShoot(() => keyboardSwing(pw, ee), false);
 }
 function suggestedPower() {
   if (!G) return 1;
@@ -592,6 +609,7 @@ function drawMeter() {
   if (M.phase === 'off') return;
   const now = performance.now() / 1000;
   const pos = M.phase === 'power' ? meterPowerAt(now) : meterAccAt(now);
+  if (M.phase === 'power') view.golfer.followMeter(G && G.clubId === 'P' ? pos * 0.8 : pos);
   if (M.phase === 'acc' && pos < -0.2) { finishMeter(-0.2); return; }   // never pressed: way late
   const el = $('hud-meter'), W = 1.15;
   const x = v => (Math.max(-0.1, Math.min(1.1, v)) + 0.1) / (W + 0.1) * 100 + '%';
@@ -600,7 +618,8 @@ function drawMeter() {
   el.querySelector('.sweet').style.left = x(SWEET - ZONE); el.querySelector('.sweet').style.width = (ZONE * 2 / (W + 0.1) * 100) + '%';
   el.querySelector('.target').style.left = x(M.target);
   el.querySelector('.full').style.left = x(1);
-  $('meter-tip').textContent = M.phase === 'power' ? 'Press Space to set the power' : 'Press Space on the white line';
+  const how = TOUCH ? 'Tap Swing' : 'Press Space';
+  $('meter-tip').textContent = M.phase === 'power' ? how + ' to set the power' : how + ' on the white line';
   requestAnimationFrame(drawMeter);
 }
 window.addEventListener('keydown', e => {
@@ -621,8 +640,28 @@ window.addEventListener('keydown', e => {
   else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { }); }
   else if (k === 'Escape' || k === 'p' || k === 'P') pauseGame();
 });
-// click or tap the course to use the meter too (keyboard mode, or a phone plugged into the projector)
-$('view').addEventListener('pointerdown', () => { if (S.input === 'keyboard' || M.phase !== 'off') meterPress(); });
+// touch controls: only the Swing button swings; the club button opens the club list
+const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+$('t-swing').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); if (G && (G.phase === 'result' || G.phase === 'intro')) { command('next'); return; } meterPress(); });
+document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (M.phase === 'off') command(b.dataset.t); }));
+$('t-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleClubPick(); });
+$('hud-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleClubPick(); });
+function closeClubPick() { $('club-pick').classList.add('hidden'); }
+function toggleClubPick() {
+  const el = $('club-pick');
+  if (!el.classList.contains('hidden')) { closeClubPick(); return; }
+  if (!G || G.phase !== 'ready' || M.phase !== 'off') return;
+  if (G.game && (G.game.kind === 'bag' || G.game.kind === 'long')) { toast(G.game.kind === 'bag' ? 'Club distances goes through the bag in order' : 'Long drive is driver only'); return; }
+  const tab = clubTable();
+  el.innerHTML = `<button data-c="auto" class="${G.autoClub ? 'on' : ''}"><b>Auto</b><span>picks for the distance</span></button>` + CLUBS.map(c => { const t = tab.find(x => x.id === c.id); return `<button data-c="${c.id}" class="${!G.autoClub && G.clubId === c.id ? 'on' : ''}"><b>${c.name}</b><span>${c.id === 'P' ? 'on the green' : (t ? yds(t.carry) + ' ' + U() + ' carry' : '')}</span></button>`; }).join('');
+  el.querySelectorAll('[data-c]').forEach(b => b.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (b.dataset.c === 'auto') G.autoClub = true; else { G.clubId = b.dataset.c; G.autoClub = false; }
+    closeClubPick(); placeForShot(); hud();
+  }));
+  el.classList.remove('hidden');
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#club-pick') && !e.target.closest('#t-club') && !e.target.closest('#hud-club')) closeClubPick(); });
 
 // p: power (0 to 1.1 of a full swing), e: timing error (- early, + late, 0 perfect)
 function keyboardSwing(p, e = 0) {
@@ -964,6 +1003,13 @@ function hud() {
     $('hud-dist').innerHTML = `To the ${G.mode === 'range' && G.game.kind === 'target' ? 'target' : 'pin'} <b>${yds(D)} ${U()}</b>${pl} · ${G.mode === 'range' ? clubById(G.clubId).name : lieName}${part}${G.aim ? ` · aim ${G.aim > 0 ? 'R' : 'L'}${Math.abs(G.aim).toFixed(1)}°` : ''}`;
   }
   renderWind();
+  const showTouch = S.input === 'keyboard' || (TOUCH && S.device === 'solo');
+  $('hud-touch').classList.toggle('hidden', !showTouch);
+  $('t-swing').classList.toggle('hidden', S.input !== 'keyboard');
+  $('t-club').textContent = club.name + (G.autoClub && G.mode !== 'range' ? ' (auto)' : '');
+  $('hud-keys').classList.toggle('hidden', TOUCH);
+  $('hud-cam').parentElement.style.bottom = $('hud-replay').style.bottom = showTouch ? 'calc(3vh + 104px)' : '';
+  { const st = $('hud-status').style; if (showTouch) { st.bottom = 'calc(3vh + 104px)'; st.left = 'auto'; st.right = '2vw'; st.transform = 'none'; } else { st.bottom = st.left = st.right = st.transform = ''; } } $('hud-meter').style.bottom = showTouch ? 'calc(6vh + 110px)' : '';
   $('hud-cam').parentElement.classList.toggle('hidden', RP.playing || !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
   $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Space: start, power, line · arrows aim · up/down club · A auto club · M mulligan · N next · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · Space keyboard swing';
   drawMinimap();
@@ -1033,7 +1079,7 @@ $('p-skip').onclick = () => { $('pause').classList.add('hidden'); G.paused = fal
 $('p-setup').onclick = () => { $('pause').classList.add('hidden'); openSetup(); };
 $('p-settings').onclick = () => { $('pause').classList.add('hidden'); openSettings(); };
 $('p-quit').onclick = () => { $('pause').classList.add('hidden'); quit(); };
-function quit() { G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
+function quit() { SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
 
 // ---------------- state to the phone ----------------
 function sendState() {
@@ -1194,7 +1240,9 @@ const FIELDS = [
   ['greens', 'Green speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']]],
   ['replay', 'Swing replay', [[true, 'On: slow motion after each swing'], [false, 'Off']], 'Press R to watch your last swing again.'],
   ['flyover', 'Hole flyover', [[true, 'On'], [false, 'Off']]],
-  ['sound', 'Sound', [[true, 'On'], [false, 'Off']]]
+  ['sound', 'Sound', [[true, 'On'], [false, 'Off']]],
+  ['ambience', 'Course sounds', [[true, 'On: wind, birds and water'], [false, 'Off']]],
+  ['music', 'Music', [[true, 'On: soft background music'], [false, 'Off']]]
 ];
 function openSettings() {
   backTo = G ? null : (S.device === 'camera' ? 'scr-phone' : 'scr-menu');
@@ -1211,6 +1259,7 @@ function openSettings() {
     const k = s.dataset.k; let v = s.value;
     if (v === 'true') v = true; else if (v === 'false') v = false; else if (!isNaN(+v) && k !== 'device') v = +v;
     S[k] = v; save();
+    if (k === 'sound' || k === 'ambience' || k === 'music') SND.setOptions({ sound: S.sound, ambience: S.ambience, music: S.music });
     if (k === 'device') { setDevice(v); }
     if (k === 'quality') view.setQuality(v);
     if (k === 'model' && tracker) tracker.loadModel(v);

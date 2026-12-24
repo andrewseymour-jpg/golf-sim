@@ -116,3 +116,17 @@ table.card td.name { text-align: left; font-weight: 700; }
 .hud-replay canvas { width: 100%; display: block; }
 .hud-result .game { font-size: 1.05em; font-weight: 800; color: #fff; background: rgba(255,255,255,0.12); border-radius: 999px; padding: 0.15em 0.9em; display: inline-block; margin-bottom: 0.2em; }
 table.card tr.sub td { color: var(--muted); font-size: 13px; }
+
+.hud-club { pointer-events: auto; cursor: pointer; }
+.hud-touch { right: 2vw; bottom: 3vh; display: flex; gap: 10px; align-items: center; pointer-events: auto; }
+.hud-touch button { min-width: 64px; min-height: 64px; font-size: 22px; border-radius: 16px; background: rgba(10,30,20,0.78); color: #fff; border: 1px solid rgba(255,255,255,0.25); }
+.hud-touch .t-club { min-width: 120px; font-size: 18px; font-weight: 700; }
+.hud-touch .t-swing { min-width: 120px; min-height: 84px; font-size: 24px; font-weight: 900; background: var(--accent); color: #1b2a12; }
+.hud-touch.meter-on .t-swing { animation: pulse 0.6s ease-in-out infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+.club-pick { right: 2vw; bottom: calc(3vh + 96px); background: rgba(10,30,20,0.92); border-radius: 16px; padding: 10px; display: grid; grid-template-columns: repeat(3, minmax(110px, 1fr)); gap: 8px; pointer-events: auto; max-width: 96vw; }
+.club-pick button { padding: 10px 8px; font-size: 16px; text-align: left; border-radius: 12px; }
+.club-pick button b { display: block; font-size: 17px; }
+.club-pick button span { color: var(--muted); font-size: 13px; }
+.club-pick button.on { outline: 3px solid var(--accent); }
+@media (max-width: 700px) { .hud-touch button { min-width: 54px; min-height: 54px; } .hud-touch .t-club { min-width: 96px; } .hud-touch .t-swing { min-width: 96px; min-height: 70px; } .hud-br, .hud-replay { bottom: calc(3vh + 96px); } }

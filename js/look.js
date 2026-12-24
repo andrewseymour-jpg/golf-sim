@@ -109,16 +109,23 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind;`)
   if (uSway > 0.0) {
     float ph = lw.x * 0.13 + lw.z * 0.11;
     float bend = uSway * max(0.0, transformed.y) * max(0.0, transformed.y);
-    vec2 push = (uWind * 0.7 + vec2(0.35)) * (sin(uTime * 1.7 + ph) * 0.6 + sin(uTime * 2.9 + ph * 1.7) * 0.3 + 0.3);
+    vec2 wd = uWind + vec2(0.25, 0.1);
+    // gusts roll across the ground as waves
+    float wave = sin(dot(lw.xz, normalize(wd)) * 0.11 - uTime * 2.1) * 0.5 + 0.5;
+    vec2 push = (uWind * 0.8 + vec2(0.3)) * (sin(uTime * 1.7 + ph) * 0.5 + sin(uTime * 2.9 + ph * 1.7) * 0.25 + 0.35) * (0.45 + 0.9 * wave * wave);
     transformed.xz += push * bend;
     lw.xz += push * bend;
+#if LOOK_KIND == 11
+    // leaves shimmer
+    transformed += objectNormal * sin(uTime * 6.0 + lw.x * 2.3 + lw.z * 1.9 + transformed.y * 9.0) * 0.006;
+#endif
   }
   vLookW = lw.xyz;
 }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vLookW;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind;
 ${NOISE}
 ${PATTERN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -130,6 +137,9 @@ ${PATTERN}`)
   vec3 vdir = normalize(vViewPosition);
   float rim = pow(1.0 - clamp(dot(normal, vdir), 0.0, 1.0), 3.0);
   outgoingLight += uSunCol * rim * uRim * (0.4 + 0.6 * clamp(dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz) + 0.5, 0.0, 1.0));
+  // cloud shadows drifting over the land
+  float cs = smoothstep(0.5, 0.72, lfbm(vLookW.xz * 0.0032 + uWind * uTime * 0.004 + vec2(uTime * 0.0035, uTime * 0.0012)));
+  outgoingLight *= 1.0 - 0.26 * cs;
 #if LOOK_KIND == 9
   vec3 wv = normalize(vLookW - cameraPosition);
   float fres = pow(1.0 - abs(wv.y), 5.0);

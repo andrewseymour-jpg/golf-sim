@@ -46,7 +46,15 @@ Keys: left and right aim, up and down (or Q and E) change club, A goes back to a
 
 **Swing replay:** after each camera swing, a slow-motion clip shows your body lines and the path of your hands (blue going back, yellow coming down). Press R to see it again. With the phone as the camera, the big screen replays the body lines.
 
-**Graphics (Settings):** Best adds soft shadows, a glow over the picture and thick grass around the ball. Normal keeps the shadows with less grass. Fast is for older laptops and projectors.
+**Touch screens:** in keyboard mode, or on a phone or tablet, buttons sit at the bottom right: aim left and right, the club (tap it for a list of clubs with their carries) and **Swing**. Only the Swing button swings.
+
+**The golfer:** an on-screen golfer stands at the ball and swings with you. The club, stance and swing change from a long wide driver swing to a short putting stroke, and the club leaves a streak through the ball. Turf, sand, grass and the tee fly at impact, and irons leave a divot.
+
+**How the ball reacts to the ground:** each bounce comes off the real slope, so a bank kicks the ball away and a cart path fires it on. Steep landings stop quicker than low running ones, backspin bites on the greens (wedges check or spin back), rough grabs the ball and bounces it unpredictably, sand stops it and can plug it, and a low, fast ball can skip across water.
+
+**Sound:** club strikes that change with the club and the strike, landings for each surface, trees, splashes, the cup and applause. Around you: wind and rustling leaves that follow the gusts, birds (gulls by the sea), waves, crickets in autumn, and soft music. Each can be switched off in Settings.
+
+**Graphics (Settings):** Best adds soft shadows, a glow over the picture, thick grass around the ball, butterflies, falling leaves in autumn and specks of light in the air. Every level has birds, cloud shadows and wind moving the grass and trees. Normal keeps the shadows with less grass. Fast is for older laptops and projectors.
 
 ## How swings are read
 

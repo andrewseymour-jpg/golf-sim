@@ -26,6 +26,7 @@ const BASE_SURF = JSON.parse(JSON.stringify(SURF));
 // greens: 'slow' | 'medium' | 'fast' (about 8, 10 and 12 on the stimpmeter)
 export const GREEN_ROLL = { slow: 0.72, medium: 0.55, fast: 0.42 };
 export function setConditions({ firm = 'normal', greens = 'medium' } = {}) {
+  setGroundFirmness(firm);
   const k = { soft: { keep: 0.8, roll: 1.25, e: 0.85 }, normal: { keep: 1, roll: 1, e: 1 }, firm: { keep: 1.16, roll: 0.82, e: 1.12 } }[firm] || { keep: 1, roll: 1, e: 1 };
   for (const name of Object.keys(BASE_SURF)) {
     const b = BASE_SURF[name], s = SURF[name];
@@ -62,7 +63,7 @@ export function flight(shot, start, heading, env) {
   const tilt = Math.atan2(side, back);
   const dt = 1 / 240;
   const pts = [{ x, y, z, t: 0 }];
-  let t = 0, apex = y, treeHits = 0, treeCool = 0;
+  let t = 0, apex = y, treeHits = 0, treeCool = 0, treeT = null;
   const wx0 = env.wind ? env.wind.x || 0 : 0, wz0 = env.wind ? env.wind.z || 0 : 0;
   for (let i = 0; i < 240 * 20; i++) {
     // air speed: the ball's speed through the moving air
@@ -95,7 +96,7 @@ export function flight(shot, start, heading, env) {
         const ang = (h - 0.5) * 2.6;
         const nx = Math.cos(ang) * vx - Math.sin(ang) * vz, nz = Math.sin(ang) * vx + Math.cos(ang) * vz;
         vx = -nx * keep * 0.6; vz = -nz * keep * 0.6; vy = Math.min(vy, 0) * 0.3 - sp * 0.02;
-        w *= 0.3; treeHits++; treeCool = 30;
+        w *= 0.3; treeHits++; treeCool = 30; (treeT || (treeT = [])).push(t);
       }
     }
     treeCool--;
@@ -104,7 +105,7 @@ export function flight(shot, start, heading, env) {
     if (y <= gh && vy < 0) {
       y = gh;
       pts.push({ x, y, z, t });
-      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), t, apex: apex - start.y, treeHits };
+      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), t, apex: apex - start.y, treeHits, treeT };
     }
     if (!env.inBounds(x, z) && y < gh + 40) {
       return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, out: true, t, apex: apex - start.y };
@@ -113,66 +114,130 @@ export function flight(shot, start, heading, env) {
   return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, t, apex: apex - start.y };
 }
 
+// ---------- the ground: how the ball bounces and rolls on each surface ----------
+// e: bounce (normal restitution at low speed), v0: how fast the bounce dies with impact speed,
+// mu: grip at impact (sliding friction), grip: how much backspin can bite, jit: how bumpy the ground is
+export const GROUND = {
+  tee:     { e: 0.4, v0: 30, mu: 0.68, grip: 0.33, jit: 0.02 },
+  fairway: { e: 0.4, v0: 30, mu: 0.68, grip: 0.33, jit: 0.025 },
+  fringe:  { e: 0.36, v0: 26, mu: 0.8, grip: 0.75, jit: 0.02 },
+  green:   { e: 0.34, v0: 24, mu: 0.78, grip: 0.88,  jit: 0.0 },
+  rough:   { e: 0.26, v0: 18, mu: 0.95, grip: 0.25, jit: 0.13 },
+  sand:    { e: 0.05, v0: 10, mu: 1.1,  grip: 0.15, jit: 0.05, plug: 21 },
+  path:    { e: 0.66, v0: 60, mu: 0.22, grip: 0.15, jit: 0.04 },
+  ob:      { e: 0.26, v0: 18, mu: 0.8,  grip: 0.25, jit: 0.13 }
+};
+const BASE_GROUND = JSON.parse(JSON.stringify(GROUND));
+export function setGroundFirmness(firm) {
+  const k = { soft: { e: 0.8, mu: 1.25 }, normal: { e: 1, mu: 1 }, firm: { e: 1.15, mu: 0.82 } }[firm] || { e: 1, mu: 1 };
+  for (const n of Object.keys(BASE_GROUND)) { const soft = ['tee', 'fairway', 'fringe', 'green', 'rough'].includes(n); GROUND[n].e = BASE_GROUND[n].e * (soft ? k.e : 1); GROUND[n].mu = BASE_GROUND[n].mu * (soft ? k.mu : 1); }
+}
+// a little random bump for each bounce; seeded so a replayed shot bounces the same
+let bumpSeed = 1;
+const bump = () => { bumpSeed = (bumpSeed * 16807) % 2147483647; return bumpSeed / 2147483647 - 0.5; };
+
 // After landing: bounces then roll, until the ball stops, finds water, the cup or leaves the course.
 // env: { height(x,z), surface(x,z), slope(x,z) -> {gx,gz}, inBounds(x,z), cup: {x,z} | null }
+// Each bounce reflects off the real slope of the ground, so banks kick the ball, cart paths fire it on,
+// steep landings stop quicker than shallow ones, and backspin bites on the greens.
 export function bounceRoll(f, env) {
-  const pts = [];
+  const pts = [], events = [];
   let { x, y, z } = f.land;
   let vx = f.vel.x, vy = f.vel.y, vz = f.vel.z;
-  let back = f.back || 0;
-  const dt = 1 / 120;
-  let t = 0, bounces = 0, rolling = !!env.forceRoll;
-  for (let i = 0; i < 120 * 40; i++) {
+  bumpSeed = 1 + Math.abs(Math.round(x * 131 + z * 71)) % 100000;
+  // backspin as a contact speed (m/s): w*R
+  let wR = rpmToRad(f.back || 0) * R;
+  const dt = 1 / 240;
+  let t = 0, bounces = 0, rolling = !!env.forceRoll, plugged = false, skips = 0;
+  if (rolling) wR = -Math.hypot(vx, vz) / Math.max(0.15, (GROUND[env.surface(x, z)] || GROUND.green).grip);      // a putt starts rolling true
+  for (let i = 0; i < 240 * 40; i++) {
     const s = env.surface(x, z);
-    if (s === 'water') return { pts, end: { x, y: env.height(x, z), z }, result: 'water' };
-    if (!env.inBounds(x, z)) return { pts, end: { x, y, z }, result: 'ob' };
-    const P = SURF[s] || SURF.rough;
+    if (s === 'water') {
+      // a fast, flat ball can skip across water
+      const sp = Math.hypot(vx, vy, vz), ang = sp > 0 ? Math.asin(Math.min(1, Math.abs(vy) / sp)) : 1;
+      if (!rolling && vy < 0 && sp > 18 && ang < 0.16 && skips < 3) { vy = -vy * 0.35; vx *= 0.72; vz *= 0.72; skips++; events.push({ t, kind: 'skip', surf: 'water', speed: sp }); y = env.height(x, z) + 0.01; }
+      else { events.push({ t, kind: 'splash', surf: 'water', speed: sp }); pts.push({ x, y: env.height(x, z), z, t }); return { pts, end: { x, y: env.height(x, z), z }, result: 'water', events }; }
+    }
+    if (!env.inBounds(x, z)) return { pts, end: { x, y, z }, result: 'ob', events };
+    const P = SURF[s] || SURF.rough, Gd = GROUND[s] || GROUND.rough;
     if (!rolling) {
-      // airborne hop
+      // in the air between bounces
       vy -= G * dt;
       x += vx * dt; y += vy * dt; z += vz * dt;
       const gh = env.height(x, z);
-      if (y <= gh) {
+      if (y <= gh && vy < 0) {
         y = gh;
-        const hv = Math.hypot(vx, vz);
-        const angle = Math.atan2(-vy, hv || 1e-6);
-        // steeper landings and backspin take more speed off
-        let keep = P.keep * (1 - 0.35 * Math.sin(angle));
-        if (s === 'green' || s === 'fringe') keep -= Math.min(0.35, back / 30000) * Math.sin(angle);
-        keep = Math.max(0, keep);
-        vx *= keep; vz *= keep;
-        vy = -vy * P.e;
-        back *= 0.5;
+        const s2 = env.surface(x, z), Q = GROUND[s2] || GROUND.rough;
+        if (s2 === 'water') continue;
+        // ground normal from the slope, with a bump for rough ground
+        const sl = env.slope(x, z);
+        let nx = -sl.gx + bump() * Q.jit, ny = 1, nz = -sl.gz + bump() * Q.jit;
+        const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+        const vn = vx * nx + vy * ny + vz * nz;           // negative: into the ground
+        let tx = vx - vn * nx, ty = vy - vn * ny, tz = vz - vn * nz;
+        const vt = Math.hypot(tx, ty, tz);
+        events.push({ t, kind: 'bounce', surf: s2, speed: -vn });
+        if (Q.plug && -vn > Q.plug) { plugged = true; pts.push({ x, y, z, t }); break; }
+        // bounce: weaker the harder it lands
+        const e = Q.e / (1 + (-vn) / Q.v0);
+        // friction at impact: the contact point slides forward (speed + backspin); grip stops it
+        const ux = vt > 1e-4 ? tx / vt : 0, uy = vt > 1e-4 ? ty / vt : 0, uz = vt > 1e-4 ? tz / vt : 0;
+        const slip = vt + wR * Q.grip;
+        const Jmax = Q.mu * (1 + e) * (-vn);
+        // turf grabs the ball much harder than a rigid surface would
+        const J = Math.sign(slip) * Math.min(Math.abs(slip) * 0.72, Jmax);
+        const vt2 = vt - J;                               // may go below zero: the ball checks or spins back
+        let wEff = wR * Q.grip - J * 1.1;
+        if (wEff < -Math.abs(vt2)) wEff = -Math.abs(vt2);
+        wR = wEff / Math.max(0.15, Q.grip);
+        vx = ux * vt2 - e * vn * nx; vy = uy * vt2 - e * vn * ny; vz = uz * vt2 - e * vn * nz;
         bounces++;
-        if (vy < 0.6 || bounces > 6) { rolling = true; vy = 0; }
+        y = gh + 0.001;
+        if (vy * ny < 0.45 || bounces > 8) { rolling = true; const gh2 = env.height(x, z); y = gh2; vy = 0; }
       }
     } else {
       const sp = Math.hypot(vx, vz);
       const sl = env.slope(x, z);
       // gravity along the slope (rolling sphere: 5/7 g)
       const gx = -sl.gx * G * 5 / 7, gz = -sl.gz * G * 5 / 7;
+      const nxh = sp > 0 ? vx / sp : 0, nzh = sp > 0 ? vz / sp : 0;
+      // leftover spin skids against the ground until the ball rolls true
+      const skid = sp + wR * Gd.grip;
+      let dec = P.roll;
+      if (skid > 0.05) { const a = Math.min(skid / dt * 2 / 7, Gd.mu * G * 0.6); dec += a; wR -= 2.5 * a * dt / Math.max(0.15, Gd.grip); }
+      else wR = -sp / Math.max(0.15, Gd.grip);
       if (sp < 0.02) {
         if (Math.hypot(gx, gz) < P.roll * 0.9) break;    // friction holds it on the slope
       }
-      const dec = P.roll;
-      const nx = sp > 0 ? vx / sp : 0, nz = sp > 0 ? vz / sp : 0;
-      vx += (gx - nx * dec) * dt; vz += (gz - nz * dec) * dt;
-      if (sp > 0 && vx * nx + vz * nz < 0 && Math.hypot(gx, gz) < dec) { vx = 0; vz = 0; }
+      const before = sp;
+      vx += (gx - nxh * dec) * dt; vz += (gz - nzh * dec) * dt;
+      // friction only slows the ball; it never turns it around by itself
+      if (before > 0 && vx * nxh + vz * nzh < 0 && Math.hypot(gx, gz) < P.roll && Math.abs(skid) <= 0.05) { vx = 0; vz = 0; }
+      const ox = x, oz = z, oy = y;
       x += vx * dt; z += vz * dt;
-      y = env.height(x, z);
+      const ny2 = env.height(x, z);
+      // over a crest or off a bank lip the ground falls away faster than the ball: it takes off
+      const vyRoll = (ny2 - oy) / dt;
+      if (sp > 4 && i > 2 && ny2 < oy - 0.004 && rollVy < vyRoll - 2.2) { rolling = false; vy = rollVy; y = oy + rollVy * dt; }
+      else y = ny2;
+      rollVy = vyRoll;
+      void ox; void oz;
       if (env.cup && s === 'green') {
         const d = Math.hypot(x - env.cup.x, z - env.cup.z);
         const spd = Math.hypot(vx, vz);
-        if (d < CUP_R + 0.012 && spd < 1.6) return { pts: pts.concat([{ x: env.cup.x, y: y - 0.06, z: env.cup.z, t }]), end: { x: env.cup.x, y, z: env.cup.z }, result: 'holed' };
+        if (d < CUP_R + 0.012 && spd < 1.6) { events.push({ t, kind: 'cup', surf: 'green', speed: spd }); return { pts: pts.concat([{ x: env.cup.x, y: y - 0.06, z: env.cup.z, t }]), end: { x: env.cup.x, y, z: env.cup.z }, result: 'holed', events }; }
+        // a firm putt over the edge of the hole can lip out and change line
+        if (d < CUP_R + 0.03 && spd >= 1.6 && spd < 2.3) { const k = 0.6 * (2.3 - spd); const ax = (x - env.cup.x) / (d || 1), az = (z - env.cup.z) / (d || 1); vx += ax * k; vz += az * k; vx *= 0.85; vz *= 0.85; }
       }
     }
     t += dt;
-    if (i % 3 === 0) pts.push({ x, y, z, t });
+    if (i % 6 === 0) pts.push({ x, y, z, t });
   }
   y = env.height(x, z);
   pts.push({ x, y, z, t });
-  return { pts, end: { x, y, z }, result: env.surface(x, z) === 'water' ? 'water' : 'stop' };
+  return { pts, end: { x, y, z }, result: env.surface(x, z) === 'water' ? 'water' : 'stop', events, plugged };
 }
+let rollVy = 0;
 
 // Putts start rolling at once
 export function putt(speed, heading, start, env) {

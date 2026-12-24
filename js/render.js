@@ -1,6 +1,7 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
 import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js';
+import { createGolfer } from './golfer.js';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -59,7 +60,7 @@ export function createView(canvas) {
   }
 
   function build(hole, course, extras = {}) {
-    setMarks(null); nearAt = null; if (near) near.visible = false;
+    setMarks(null); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
     if (holeGroup) { scene.remove(holeGroup); holeGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
     H = hole;
     const st = H.style;
@@ -184,7 +185,7 @@ export function createView(canvas) {
     // tee box
     const teeMesh = new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 8), toon(C(st.tee).multiplyScalar(0.9), K.tee));
     teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
-    for (const sx of [-3, 3]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 })); m.position.set(sx, hgt(0, 0) + 0.15, -0.5); holeGroup.add(m); }
+    for (const sx of [-2.6, 2.6]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.14, 8), toon('#2f6fd6')); m.position.set(sx, hgt(0, 0) + 0.1, -0.6); holeGroup.add(m); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')); cap.position.set(sx, hgt(0, 0) + 0.17, -0.6); holeGroup.add(cap); }
 
     // ---------- water ----------
     const waterMat = toon(st.water, K.water, { flat: false, mat: { transparent: true, opacity: 0.94, side: THREE.DoubleSide } });
@@ -297,7 +298,7 @@ export function createView(canvas) {
     // ---------- trees ----------
     const pines = H.trees.filter(t => t.kind === 'pine'), leafs = H.trees.filter(t => t.kind === 'leaf'), gorse = H.trees.filter(t => t.kind === 'gorse');
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), cc = new THREE.Color();
-    const treeMat = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.012 });
+    const treeMat = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.022 });
     const fallC = ['#c8642c', '#d9a23a', '#a8401f', '#7a8f35'];
     const plant = (list, models, size, color) => {
       const groups = models.map(() => []);
@@ -359,6 +360,75 @@ export function createView(canvas) {
       }
       rocks.count = k; rocks.castShadow = quality >= 1; rocks.receiveShadow = true; holeGroup.add(rocks);
     }
+    // ---------- understory and course furniture ----------
+    {
+      // shrubs gather under and around the trees, so the woods don't stand on bare grass
+      const bushes = [];
+      H.trees.forEach((t, i) => {
+        if (t.kind === 'gorse') return;
+        const n = hash(t.x * 1.3, t.d * 0.7) < 0.65 ? 1 + Math.floor(hash(t.d, t.x * 2) * 3) : 0;
+        for (let k = 0; k < n; k++) {
+          const a = hash(i, k * 7) * 6.28, r0 = t.r * (0.6 + 0.9 * hash(k, i));
+          const x = t.x + Math.cos(a) * r0, d = t.d + Math.sin(a) * r0;
+          const s2 = surf(x, d); if (s2 !== 'rough' && s2 !== 'ob') continue;
+          bushes.push({ x, d, s: 0.6 + 1.2 * hash(x, d), tint: hash(d, x) });
+        }
+      });
+      // and a few along the edge of the rough
+      for (let i = 0; i < 60; i++) {
+        const a = alongLine(H.line, 30 + hash(i, 41) * Math.max(10, H.total - 50)), side = hash(i, 43) < 0.5 ? -1 : 1;
+        const off = H.fw / 2 + 14 + hash(i, 47) * 18, x = a.x + a.hd * off * side, d = a.d - a.hx * off * side;
+        if (surf(x, d) === 'rough' && hash(i, 53) < 0.5) bushes.push({ x, d, s: 0.5 + 0.9 * hash(i, 59), tint: hash(i, 61) });
+      }
+      if (bushes.length) {
+        const im = new THREE.InstancedMesh(MODELS.gorse[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.03 }), bushes.length);
+        bushes.forEach((bu, i) => {
+          ps.set(bu.x, hgt(bu.x, bu.d) - 0.05, -bu.d); sc.set(bu.s * 1.4, bu.s, bu.s * 1.3); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bu.tint * 6.28);
+          m4.compose(ps, q, sc); im.setMatrixAt(i, m4);
+          im.setColorAt(i, cc.set(st.fall ? ['#7a8f35', '#a56b2c', '#5f7a35'][Math.floor(bu.tint * 3)] : ['#4f7f34', '#5d8a3a', '#46733a'][Math.floor(bu.tint * 3)]));
+        });
+        im.castShadow = quality >= 1; im.receiveShadow = true; holeGroup.add(im);
+      }
+      const wood = toon('#8a6a46'), metal = toon('#4a4f58'), white = toon('#f2f2f2');
+      const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = quality >= 1; holeGroup.add(m); return m; };
+      if (!extras.range) {
+        // tee sign, a bench and a ball washer beside the tee
+        const ty = hgt(-6, 0);
+        const sign = document.createElement('canvas'); sign.width = 256; sign.height = 160;
+        const g2 = sign.getContext('2d'); g2.fillStyle = '#1f3d2b'; g2.fillRect(0, 0, 256, 160); g2.strokeStyle = '#e8d9a8'; g2.lineWidth = 6; g2.strokeRect(6, 6, 244, 148);
+        g2.fillStyle = '#e8d9a8'; g2.font = 'bold 64px serif'; g2.textAlign = 'center'; g2.fillText(String(H.no || 1), 128, 78);
+        g2.font = 'bold 26px sans-serif'; g2.fillText(`PAR ${H.par}  ·  ${H.yd} YDS`, 128, 128);
+        const tex = new THREE.CanvasTexture(sign); tex.colorSpace = THREE.SRGBColorSpace;
+        add(new THREE.BoxGeometry(0.08, 1.1, 0.08), wood, -6.2, ty + 0.55, 2.2);
+        const board = add(new THREE.BoxGeometry(0.06, 0.62, 0.98), [wood, wood, wood, wood, new THREE.MeshLambertMaterial({ map: tex }), wood], -6.2, ty + 1.25, 2.2);
+        board.rotation.y = -Math.PI / 2 + 0.35;
+        const by = hgt(-7.5, 5);
+        add(new THREE.BoxGeometry(1.6, 0.06, 0.4), wood, -7.5, by + 0.45, 5, 0.3);
+        add(new THREE.BoxGeometry(1.6, 0.4, 0.05), wood, -7.6, by + 0.72, 5.2, 0.3);
+        for (const sx of [-0.7, 0.7]) add(new THREE.BoxGeometry(0.06, 0.45, 0.36), metal, -7.5 + sx * Math.cos(0.3), by + 0.22, 5 - sx * Math.sin(0.3), 0.3);
+        const wy = hgt(5.5, 3);
+        add(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), metal, 5.5, wy + 0.45, 3);
+        add(new THREE.BoxGeometry(0.22, 0.26, 0.14), toon('#2f6fd6'), 5.5, wy + 1.0, 3);
+        // yardage posts: red 100, white 150, blue 200 from the middle of the green
+        const gx = H.green.x, gd = H.green.d;
+        for (const [yd, col] of [[100, '#d83a2e'], [150, '#f2f2f2'], [200, '#2f6fd6']]) {
+          const dist = yd * 0.9144; if (dist > H.total - 20) continue;
+          let best = null;
+          for (let s2 = 0; s2 < H.total; s2 += 2) { const a = alongLine(H.line, s2); const e = Math.abs(Math.hypot(a.x - gx, a.d - gd) - dist); if (!best || e < best.e) best = { e, a }; }
+          if (!best || best.e > 4) continue;
+          for (const side of [-1, 1]) {
+            const off = H.fw / 2 + 2.5, x = best.a.x + best.a.hd * off * side, d = best.a.d - best.a.hx * off * side;
+            add(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 6), toon(col), x, hgt(x, d) + 0.3, -d);
+          }
+        }
+        // a rake by each bunker
+        for (const bk of H.bunkers.slice(0, 8)) {
+          const a = hash(bk.x, bk.d) * 6.28, x = bk.x + Math.cos(a) * (bk.r + 1.2), d = bk.d + Math.sin(a) * (bk.r + 1.2);
+          const r1 = add(new THREE.CylinderGeometry(0.015, 0.015, 1.5, 4), white, x, hgt(x, d) + 0.04, -d); r1.rotation.set(Math.PI / 2, 0, a);
+          r1.rotation.order = 'YXZ'; r1.rotation.y = -a;
+        }
+      }
+    }
     // out of bounds stakes
     const obs = [];
     for (let s = 0; s < H.total + 30; s += 18) {
@@ -386,6 +456,7 @@ export function createView(canvas) {
       });
     }
     scene.add(holeGroup);
+    makeLife(st, H.styleName, course);
   }
 
   function makeFlag(x, d, y, color) {
@@ -442,15 +513,20 @@ export function createView(canvas) {
   }
   // flags fly downwind: dir is where the air goes (radians, 0 = toward -z, + to the right), speed in m/s
   let windAng = 0, windSpd = 0;
-  function setWind(dir, speed) { windAng = Math.atan2(Math.cos(dir), Math.sin(dir)); windSpd = speed || 0; }
+  function setWind(dir, speed) { windAng = Math.atan2(Math.cos(dir), Math.sin(dir)); windSpd = speed || 0; U.uWind.value.set(Math.sin(dir) * (speed || 0) / 5, -Math.cos(dir) * (speed || 0) / 5); }
 
   // ---------- ball, tracer, aim ----------
   function setBall(x, y, z, visible = true) {
     ballGroup.position.set(x, y + 0.055, z); ballGroup.visible = visible;
     const gy = H ? H.height(x, -z) : 0;
     shadow.position.set(x, gy + 0.03, z); shadow.visible = visible && y - gy < 60;
+    scaleBall();
+  }
+  // the ball grows a little with distance so it stays visible on the projector
+  function scaleBall() {
+    const gy = H ? H.height(ballGroup.position.x, -ballGroup.position.z) : 0;
     const k = Math.max(1, Math.min(8, camera.position.distanceTo(ballGroup.position) / 14));
-    ball.scale.setScalar(k); shadow.scale.setScalar(k * Math.max(0.3, 1 - (y - gy) / 60));
+    ball.scale.setScalar(k); shadow.scale.setScalar(k * Math.max(0.3, 1 - (ballGroup.position.y - 0.055 - gy) / 60));
   }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
@@ -470,6 +546,172 @@ export function createView(canvas) {
     const tx = from.x + Math.sin(heading) * dist, tz = from.z - Math.cos(heading) * dist;
     target.position.set(tx, H.height(tx, -tz) + 0.12, tz);
     const k = Math.max(0.3, dist / 120); target.scale.setScalar(k * 2.2);
+  }
+
+  // ---------- the golfer ----------
+  const golfer = createGolfer();
+  scene.add(golfer.root, golfer.trail);
+  golfer.hide();
+
+  // ---------- little bits that fly: turf, sand, water, the tee ----------
+  const PN = 500;
+  const partMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), toon(0xffffff, 0), PN);
+  partMesh.frustumCulled = false; partMesh.count = PN;
+  const parts = [];
+  const pm4 = new THREE.Matrix4(), pq = new THREE.Quaternion(), pe = new THREE.Euler(), psc = new THREE.Vector3(), ppos = new THREE.Vector3(), pcol = new THREE.Color();
+  for (let i = 0; i < PN; i++) { parts.push({ life: 0 }); partMesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); partMesh.setColorAt(i, pcol.set('#ffffff')); }
+  scene.add(partMesh);
+  let pNext = 0;
+  function emit(n, at, opts) {
+    for (let i = 0; i < n; i++) {
+      const p = parts[pNext]; pNext = (pNext + 1) % PN;
+      const a = (opts.heading || 0) + (Math.random() - 0.5) * (opts.spread || 1.2);
+      const sp = opts.speed[0] + Math.random() * (opts.speed[1] - opts.speed[0]);
+      const up = opts.up[0] + Math.random() * (opts.up[1] - opts.up[0]);
+      const fwd = opts.back ? -1 : 1;
+      p.x = at.x + (Math.random() - 0.5) * (opts.jit || 0.05); p.y = at.y + 0.02; p.z = at.z + (Math.random() - 0.5) * (opts.jit || 0.05);
+      p.vx = Math.sin(a) * sp * fwd; p.vy = up; p.vz = -Math.cos(a) * sp * fwd;
+      p.life = p.max = opts.life[0] + Math.random() * (opts.life[1] - opts.life[0]);
+      p.size = opts.size[0] + Math.random() * (opts.size[1] - opts.size[0]);
+      p.drag = opts.drag || 0.6; p.g = opts.g == null ? 9.8 : opts.g; p.rot = Math.random() * 6; p.spin = (Math.random() - 0.5) * 20;
+      p.sx = opts.shape ? opts.shape[0] : 1; p.sy = opts.shape ? opts.shape[1] : 1;
+      partMesh.setColorAt(pNext === 0 ? PN - 1 : pNext - 1, pcol.set(opts.colors[Math.floor(Math.random() * opts.colors.length)]));
+    }
+    partMesh.instanceColor.needsUpdate = true;
+  }
+  function burst(kind, at, heading = 0) {
+    const st = H ? H.style : { rough: '#5f8f3e', sand: '#e9d9a6', fairway: '#7fbf4d' };
+    if (kind === 'divot') {
+      emit(26, at, { heading, spread: 0.7, speed: [2, 6], up: [2, 5], life: [0.8, 1.5], size: [0.02, 0.045], colors: [st.fairway, st.rough, '#6b4a2b', '#7a5a35'], drag: 0.9 });
+      emit(2, at, { heading, spread: 0.3, speed: [3, 5], up: [3, 4.5], life: [1.2, 1.6], size: [0.07, 0.1], shape: [1.6, 0.35], colors: ['#5c7a34'], drag: 0.4 });
+    } else if (kind === 'rough') emit(36, at, { heading, spread: 1.0, speed: [1.5, 4.5], up: [1.5, 4], life: [0.7, 1.3], size: [0.01, 0.025], shape: [0.3, 2.4], colors: [st.rough, '#9ab65a', '#7e9c44'], drag: 1.6, g: 4 });
+    else if (kind === 'sand') emit(80, at, { heading, spread: 1.4, speed: [1, 5], up: [2, 5.5], life: [0.8, 1.6], size: [0.012, 0.03], colors: [st.sand, '#d9c48c', '#f2e4b8'], drag: 1.2 });
+    else if (kind === 'tee') { emit(1, at, { heading, spread: 0.4, speed: [2.5, 4], up: [3, 4], life: [1.2, 1.4], size: [0.02, 0.02], shape: [0.35, 2.6], colors: ['#ffffff'], drag: 0.3, back: false }); emit(8, at, { heading, spread: 1.2, speed: [1, 3], up: [1, 2.5], life: [0.5, 0.9], size: [0.008, 0.015], colors: [st.fairway, st.rough], drag: 1.2 }); }
+    else if (kind === 'impact') emit(10, at, { heading, spread: 1.6, speed: [3, 7], up: [0.5, 2.5], life: [0.12, 0.25], size: [0.006, 0.012], colors: ['#ffffff', '#fff6c8'], drag: 2, g: 0 });
+    else if (kind === 'land') emit(8, at, { heading, spread: 3.1, speed: [0.5, 1.5], up: [0.8, 1.8], life: [0.4, 0.7], size: [0.008, 0.016], colors: [st.rough, st.fairway], drag: 1.4 });
+    else if (kind === 'sandland') emit(30, at, { heading, spread: 3.1, speed: [0.5, 2], up: [1, 2.5], life: [0.6, 1.1], size: [0.01, 0.025], colors: [st.sand, '#f2e4b8'], drag: 1.2 });
+    else if (kind === 'splash') emit(60, at, { heading, spread: 3.1, speed: [0.3, 2.2], up: [2.5, 6], life: [0.7, 1.3], size: [0.015, 0.04], colors: ['#ffffff', '#d8ecf8', '#a9d2ee'], drag: 0.5 });
+    else if (kind === 'skip') emit(18, at, { heading, spread: 3.1, speed: [0.3, 1.5], up: [1.5, 3], life: [0.5, 0.8], size: [0.012, 0.025], colors: ['#ffffff', '#d8ecf8'], drag: 0.6 });
+  }
+  function stepParts(dt) {
+    let any = false;
+    for (let i = 0; i < PN; i++) {
+      const p = parts[i];
+      if (p.life <= 0) continue;
+      any = true;
+      p.life -= dt;
+      p.vy -= p.g * dt; const dr = Math.exp(-p.drag * dt); p.vx *= dr; p.vz *= dr; p.vy *= Math.exp(-p.drag * 0.4 * dt);
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;
+      const gy = H ? H.height(p.x, -p.z) : 0;
+      if (p.y < gy) { p.y = gy; p.vy *= -0.2; p.vx *= 0.4; p.vz *= 0.4; p.spin *= 0.5; }
+      const k = p.life <= 0 ? 0 : p.size * Math.min(1, p.life / Math.min(0.25, p.max));
+      ppos.set(p.x, p.y, p.z); pq.setFromEuler(pe.set(p.rot, p.rot * 0.7, 0)); psc.set(k * p.sx, k * p.sy, k);
+      pm4.compose(ppos, pq, psc); partMesh.setMatrixAt(i, pm4);
+    }
+    if (any) partMesh.instanceMatrix.needsUpdate = true;
+  }
+  // divot marks left behind
+  let divots = [];
+  function divotMark(at, heading) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.24), toon('#6b5536', 0, { mat: { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 } }));
+    m.rotation.set(-Math.PI / 2, 0, -heading); m.position.set(at.x + Math.sin(heading) * 0.12, (H ? H.height(at.x, -at.z) : at.y) + 0.06, at.z - Math.cos(heading) * 0.12);
+    scene.add(m); divots.push(m);
+  }
+  function clearDivots() { for (const d of divots) { scene.remove(d); d.geometry.dispose(); } divots = []; }
+
+  // ---------- birds, butterflies, leaves and motes ----------
+  const life = new THREE.Group(); scene.add(life);
+  let birds = [], flutter = [], leaves = null, motes = null;
+  function wingGeo(span, chord) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -chord * 0.5, span, 0, 0, 0, 0, chord * 0.5], 3));
+    g.computeVertexNormals(); return g;
+  }
+  function makeLife(st, styleName, course) {
+    life.clear(); birds = []; flutter = [];
+    const sea = styleName === 'links' || styleName === 'coastal';
+    const bodyCol = sea ? '#f4f4f0' : '#2c2a2e', wingCol = sea ? '#e8e8e4' : '#3a373c';
+    const nB = quality >= 1 ? 9 : 4;
+    const Lh = H.total || 300;
+    for (let f = 0; f < (quality >= 1 ? 2 : 1); f++) {
+      const cx = (hash(f, 3) - 0.5) * 120, cd = Lh * (0.25 + 0.5 * hash(f, 9)), R0 = 50 + 60 * hash(f, 5), hgt0 = 30 + 35 * hash(f, 7);
+      for (let i = 0; i < nB; i++) {
+        const b = new THREE.Group();
+        const bd = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.45, 5), toon(bodyCol)); bd.rotation.x = Math.PI / 2; b.add(bd);
+        const wl = new THREE.Mesh(wingGeo(0.55, 0.22), toon(wingCol, 0, { mat: { side: THREE.DoubleSide } }));
+        const wr = new THREE.Mesh(wingGeo(-0.55, 0.22), toon(wingCol, 0, { mat: { side: THREE.DoubleSide } }));
+        b.add(wl, wr);
+        const sc = sea ? 1.4 : 1; b.scale.setScalar(sc * (0.8 + 0.4 * hash(i, f)));
+        life.add(b);
+        birds.push({ g: b, wl, wr, cx: cx + (hash(i, 11) - 0.5) * 18, cd: cd + (hash(i, 13) - 0.5) * 18, R: R0 + (hash(i, 17) - 0.5) * 14, h: hgt0 + (hash(i, 19) - 0.5) * 8, ph: hash(i, 23) * 6, w: (0.12 + 0.05 * hash(f, 29)) * (f % 2 ? -1 : 1), flap: 7 + 3 * hash(i, 31), glide: hash(i, 37) * 10 });
+      }
+    }
+    // butterflies near the ball
+    const fc = ['#ffffff', '#ffd23f', '#ff9a3c', '#a8d8ff'];
+    for (let i = 0; i < (quality >= 1 ? 5 : 0); i++) {
+      const b = new THREE.Group();
+      const m = toon(fc[i % 4], 0, { mat: { side: THREE.DoubleSide } });
+      const wl = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.06), m); wl.position.x = 0.035;
+      const wr = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.06), m); wr.position.x = -0.035;
+      const pl = new THREE.Group(), pr = new THREE.Group(); pl.add(wl); pr.add(wr); b.add(pl, pr);
+      life.add(b);
+      flutter.push({ g: b, pl, pr, x: 0, y: 0.6, z: 0, tx: 0, ty: 0.6, tz: 0, ph: Math.random() * 6, t: 0 });
+    }
+    // autumn leaves drifting down, and motes in the sunlight
+    if (leaves) { scene.remove(leaves); leaves = null; }
+    if (st.fall && quality >= 1) {
+      leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.08, 0.06), toon(0xffffff, 0, { mat: { side: THREE.DoubleSide } }), 70);
+      leaves.userData.p = [];
+      const lc = ['#c8642c', '#d9a23a', '#a8401f', '#e0b04a'];
+      for (let i = 0; i < 70; i++) { leaves.userData.p.push({ x: 0, y: -99, z: 0, s: Math.random() * 6, r: Math.random() * 6 }); leaves.setColorAt(i, pcol.set(lc[i % 4])); }
+      leaves.frustumCulled = false; scene.add(leaves);
+    }
+    if (motes) { scene.remove(motes); motes = null; }
+    if (quality >= 1) {
+      const n = 120, pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 30; pos[i * 3 + 1] = Math.random() * 5; pos[i * 3 + 2] = -Math.random() * 30; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      motes = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff6d8, size: 0.05, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      motes.frustumCulled = false; scene.add(motes);
+    }
+  }
+  function stepLife(dt) {
+    const t = U.uTime.value;
+    for (const b of birds) {
+      const a = b.ph + t * b.w;
+      const x = b.cx + Math.cos(a) * b.R, d = b.cd + Math.sin(a) * b.R * 0.7, y = b.h + Math.sin(t * 0.3 + b.ph) * 4;
+      b.g.position.set(x, y, -d);
+      const dx = -Math.sin(a) * b.w, dd = Math.cos(a) * b.R * 0.7 * b.w / b.R;
+      b.g.rotation.set(0, Math.atan2(dx, -dd) + Math.PI, Math.sign(b.w) * 0.25);
+      const gliding = Math.sin(t * 0.35 + b.glide) > 0.45;
+      const fl = gliding ? 0.12 : Math.sin(t * b.flap + b.ph) * 0.7;
+      b.wl.rotation.z = fl; b.wr.rotation.z = -fl;
+    }
+    if (flutter.length && near && near.visible && nearAt) {
+      const hx = nearAt.x, hd = nearAt.d;
+      for (const f of flutter) {
+        f.t -= dt;
+        if (f.t <= 0 || Math.hypot(f.x - hx, -f.z - hd) > 40) {
+          if (Math.hypot(f.x - hx, -f.z - hd) > 40) { f.x = hx + (Math.random() - 0.5) * 24; f.z = -(hd + 14 + Math.random() * 20); f.y = 0.5; }
+          f.tx = hx + (Math.random() - 0.5) * 26; f.tz = -(hd + 12 + Math.random() * 22); f.ty = 0.3 + Math.random() * 1.0; f.t = 1 + Math.random() * 2;
+        }
+        f.x += (f.tx - f.x) * dt * 0.6 + Math.sin(t * 3 + f.ph) * dt * 0.4; f.z += (f.tz - f.z) * dt * 0.6; f.y += (f.ty - f.y) * dt * 1.2 + Math.sin(t * 9 + f.ph) * dt * 0.3;
+        const gy = H ? H.height(f.x, -f.z) : 0;
+        f.g.position.set(f.x, gy + f.y, f.z); f.g.rotation.y = Math.atan2(f.tx - f.x, f.tz - f.z);
+        const fl = Math.sin(t * 22 + f.ph) * 1.1; f.pl.rotation.z = fl; f.pr.rotation.z = -fl;
+      }
+    }
+    if (leaves) {
+      const P = leaves.userData.p, wx = U.uWind.value.x, wz = U.uWind.value.y;
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i];
+        if (p.y < (H ? H.height(p.x, -p.z) : 0) || Math.hypot(p.x - camPos.x, p.z - camPos.z) > 40) { p.x = camLook.x + (Math.random() - 0.5) * 40; p.z = camLook.z + (Math.random() - 0.5) * 40; p.y = (H ? H.height(p.x, -p.z) : 0) + 4 + Math.random() * 8; }
+        p.y -= dt * (0.5 + 0.3 * Math.sin(t * 2 + p.s)); p.x += (wx * 0.8 + Math.sin(t + p.s) * 0.4) * dt; p.z += (wz * 0.8 + Math.cos(t * 1.3 + p.s) * 0.4) * dt; p.r += dt * 2;
+        ppos.set(p.x, p.y, p.z); pq.setFromEuler(pe.set(p.r, p.r * 1.3, p.r * 0.7)); psc.set(1, 1, 1); pm4.compose(ppos, pq, psc); leaves.setMatrixAt(i, pm4);
+      }
+      leaves.instanceMatrix.needsUpdate = true;
+    }
+    if (motes) { motes.position.set(camPos.x, camPos.y - 2, camPos.z); motes.rotation.y = -0.0; const a = motes.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { a[i + 1] += Math.sin(t * 0.7 + i) * 0.002; a[i] += Math.cos(t * 0.5 + i) * 0.002; } motes.geometry.attributes.position.needsUpdate = true; }
   }
 
   // ---------- thick grass around the ball, rebuilt as the ball moves ----------
@@ -508,8 +750,8 @@ export function createView(canvas) {
   let camMode = 'aim', snap = true, fly = null;
   function aimCamera(ball, heading, putting, lookDist) {
     nearGrass(ball.x, -ball.z, heading);
-    const back = putting ? 2.4 : 4.2, up = putting ? 1.0 : 1.8;
-    wantPos.set(ball.x - Math.sin(heading) * back, ball.y + up, ball.z + Math.cos(heading) * back);
+    const back = putting ? 3.0 : 6.2, up = putting ? 1.3 : 2.3, side = putting ? 0.3 : 0.9;
+    wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const L = putting ? Math.min(lookDist || 6, 12) : 70;
     wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : 2), ball.z - Math.cos(heading) * L);
@@ -545,6 +787,7 @@ export function createView(canvas) {
     }
     camera.position.copy(camPos); camera.lookAt(camLook);
     U.uTime.value += dt;
+    golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall();
     sky.position.copy(camPos);
     sun.target.position.copy(camLook); sun.position.copy(camLook).addScaledVector(U.uSunDir.value, 300); sun.target.updateMatrixWorld();
     const wig = Math.sin(performance.now() / (windSpd > 5 ? 260 : 600)) * (windSpd > 0.5 ? 0.12 + Math.min(0.2, windSpd / 40) : 0.25);
@@ -559,7 +802,7 @@ export function createView(canvas) {
   }
   window.addEventListener('resize', resize); resize();
   return {
-    build, setBall, setTrail, setAim, setMarks, setWind, aimCamera, followCamera, landingCamera, flyover, snapCamera, update, resize,
+    build, setBall, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, aimCamera, followCamera, landingCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     skipFly() { if (fly) fly.t = fly.dur; },
     pose(p, l) { fly = null; wantPos.set(p.x, p.y, p.z); wantLook.set(l.x, l.y, l.z); snap = true; },
