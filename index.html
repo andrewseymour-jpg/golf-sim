@@ -52,8 +52,24 @@
     <div id="course-list" class="course-list"></div>
     <div class="row">
       <label>Holes <select id="sel-holes"><option value="all">All</option><option value="front">Front 9</option><option value="back">Back 9</option></select></label>
+      <label>Game <select id="sel-format"><option value="stroke">Stroke play</option><option value="stableford">Stableford (points)</option><option value="match">Match play (2 players)</option><option value="skins">Skins (2 to 4 players)</option></select></label>
       <button id="btn-random">New random course</button>
     </div>
+  </div>
+</section>
+
+<!-- range games -->
+<section id="scr-range" class="screen">
+  <div class="panel wide">
+    <div class="bar"><h2>Driving range</h2><button class="back">Back</button></div>
+    <div class="choices">
+      <button class="choice" data-game="free"><b>Free practice</b><span>Hit as many as you like with any club. Targets at 50 to 250 yards.</span></button>
+      <button class="choice" data-game="ctp"><b>Closest to the pin</b><span>5 balls each at one flag. The closest finish wins.</span></button>
+      <button class="choice" data-game="long"><b>Long drive</b><span>6 drives each. It only counts if it stops inside the grid.</span></button>
+      <button class="choice" data-game="target"><b>Target points</b><span>10 balls each across the five targets. Land in the rings for 100, 50 or 20.</span></button>
+      <button class="choice" data-game="bag"><b>Club distances</b><span>A few good shots with each club. The game then picks clubs from your own numbers.</span></button>
+    </div>
+    <p class="small">With more than one player, you take turns ball by ball.</p>
   </div>
 </section>
 
@@ -102,6 +118,7 @@
       <button data-cmd="clubDown">Club down</button><button data-cmd="clubUp">Club up</button>
       <button data-cmd="practice">Practice swing</button><button data-cmd="mulligan">Mulligan</button>
       <button data-cmd="next">Next</button><button data-cmd="autoClub">Auto club</button>
+      <button data-cmd="replay">Replay swing</button>
     </div>
     <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button></div>
   </div>
@@ -126,11 +143,13 @@
   <div class="hud-bl">
     <div id="hud-club" class="hud-club"></div>
     <div id="hud-dist" class="hud-dist"></div>
+    <div id="hud-wind" class="hud-wind hidden"></div>
   </div>
   <div id="hud-status" class="hud-status hidden"></div>
   <div id="hud-result" class="hud-result hidden"></div>
   <div id="hud-banner" class="hud-banner hidden"></div>
   <div class="hud-br"><canvas id="hud-cam"></canvas></div>
+  <div id="hud-replay" class="hud-replay hidden"><canvas></canvas></div>
   <div id="hud-meter" class="meter hidden"><div class="track"><div class="fill"></div><div class="sweet"></div><div class="target"></div><div class="full"></div><div class="mark"></div></div><div id="meter-tip" class="tip"></div></div>
   <button id="hud-menu" class="hud-menu" title="Menu">Menu</button>
   <div id="hud-keys" class="hud-keys">Arrows aim · Q/E club · X practice swing · M mulligan · N next · C camera · Space keyboard swing</div>

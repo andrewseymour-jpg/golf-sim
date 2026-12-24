@@ -20,6 +20,24 @@ export const SURF = {
   water:   { e: 0, keep: 0, roll: 99 },
   ob:      { e: 0.2, keep: 0.4, roll: 3.2 }
 };
+const BASE_SURF = JSON.parse(JSON.stringify(SURF));
+
+// Course conditions. firm: 'soft' | 'normal' | 'firm' (how much the ball bounces and runs out)
+// greens: 'slow' | 'medium' | 'fast' (about 8, 10 and 12 on the stimpmeter)
+export const GREEN_ROLL = { slow: 0.72, medium: 0.55, fast: 0.42 };
+export function setConditions({ firm = 'normal', greens = 'medium' } = {}) {
+  const k = { soft: { keep: 0.8, roll: 1.25, e: 0.85 }, normal: { keep: 1, roll: 1, e: 1 }, firm: { keep: 1.16, roll: 0.82, e: 1.12 } }[firm] || { keep: 1, roll: 1, e: 1 };
+  for (const name of Object.keys(BASE_SURF)) {
+    const b = BASE_SURF[name], s = SURF[name];
+    const ground = ['tee', 'fairway', 'fringe', 'green', 'rough'].includes(name);
+    s.keep = ground ? Math.min(0.9, b.keep * k.keep) : b.keep;
+    s.e = ground ? Math.min(0.6, b.e * k.e) : b.e;
+    s.roll = ground && name !== 'green' ? b.roll * k.roll : b.roll;
+  }
+  SURF.green.roll = GREEN_ROLL[greens] || GREEN_ROLL.medium;
+  SURF.fringe.roll = BASE_SURF.fringe.roll * (SURF.green.roll / GREEN_ROLL.medium) * (firm === 'firm' ? 0.9 : firm === 'soft' ? 1.15 : 1);
+}
+export const greenRoll = () => SURF.green.roll;
 
 const rpmToRad = rpm => rpm * 2 * Math.PI / 60;
 
@@ -33,6 +51,7 @@ function coeffs(v, w) {
 
 // shot: { speed (m/s), launch (deg up), dir (deg, + right), back (rpm), side (rpm, + curves right) }
 // start: {x,y,z}, heading: radians of the aim line (0 = -z, + turns right)
+// env.wind: {x, z} in m/s, the way the air moves (measured about 10 m up; it is lighter near the ground)
 export function flight(shot, start, heading, env) {
   const la = shot.launch * Math.PI / 180, az = heading + (shot.dir || 0) * Math.PI / 180;
   const fx = Math.sin(az), fz = -Math.cos(az);          // horizontal unit vector of travel
@@ -44,20 +63,24 @@ export function flight(shot, start, heading, env) {
   const dt = 1 / 240;
   const pts = [{ x, y, z, t: 0 }];
   let t = 0, apex = y, treeHits = 0, treeCool = 0;
+  const wx0 = env.wind ? env.wind.x || 0 : 0, wz0 = env.wind ? env.wind.z || 0 : 0;
   for (let i = 0; i < 240 * 20; i++) {
-    const v = Math.hypot(vx, vy, vz);
+    // air speed: the ball's speed through the moving air
+    const wk = wx0 || wz0 ? Math.min(1, Math.max(0.6, 0.6 + 0.4 * (y - start.y) / 12)) : 0;
+    const rx = vx - wx0 * wk, ry = vy, rz = vz - wz0 * wk;
+    const v = Math.hypot(rx, ry, rz);
     const { cl, cd } = coeffs(v, w);
     const q = 0.5 * RHO * AREA * v * v / M;
     // Spin axis: backspin axis = cross(travel, up) = (-dz, 0, dx); side spin (+ = curves right) tilts it toward -up
-    const hl = Math.hypot(vx, vz) || 1, dx = vx / hl, dz = vz / hl;
+    const hl = Math.hypot(rx, rz) || 1, dx = rx / hl, dz = rz / hl;
     const ax_ = -dz * Math.cos(tilt), ay_ = -Math.sin(tilt), az_ = dx * Math.cos(tilt);
     // lift direction = axis x v, normalised
-    let lx = ay_ * vz - az_ * vy, ly = az_ * vx - ax_ * vz, lz = ax_ * vy - ay_ * vx;
+    let lx = ay_ * rz - az_ * ry, ly = az_ * rx - ax_ * rz, lz = ax_ * ry - ay_ * rx;
     const ll = Math.hypot(lx, ly, lz) || 1;
     lx /= ll; ly /= ll; lz /= ll;
-    const ax = -q * cd * vx / (v || 1) + q * cl * lx;
-    const ay = -G - q * cd * vy / (v || 1) + q * cl * ly;
-    const az2 = -q * cd * vz / (v || 1) + q * cl * lz;
+    const ax = -q * cd * rx / (v || 1) + q * cl * lx;
+    const ay = -G - q * cd * ry / (v || 1) + q * cl * ly;
+    const az2 = -q * cd * rz / (v || 1) + q * cl * lz;
     vx += ax * dt; vy += ay * dt; vz += az2 * dt;
     x += vx * dt; y += vy * dt; z += vz * dt;
     w *= Math.exp(-dt / 22);

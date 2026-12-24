@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt } from './physics.js';
+import { flight, putt as rollPutt, greenRoll } from './physics.js';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -160,8 +160,8 @@ export function makeShot(swing, club, player, lie, ball) {
 export function makePutt(swing, player, distToHole, slopeAlong) {
   const A = ASSIST[player.assist] || ASSIST.medium;
   let speed = swing.handSpeed * player.puttFactor;
-  // the speed that would roll the ball just past the hole on a flat green (green slow-down about 0.55 m/s^2)
-  const ideal = Math.sqrt(2 * 0.55 * (distToHole + 0.35) + 0.0) * (1 + clamp(slopeAlong || 0, -0.05, 0.05) * 6);
+  // the speed that would roll the ball just past the hole on a flat green (slow-down set by the green speed)
+  const ideal = Math.sqrt(2 * greenRoll() * (distToHole + 0.35) + 0.0) * (1 + clamp(slopeAlong || 0, -0.05, 0.05) * 6);
   speed = speed + (ideal - speed) * A.puttHelp;
   const dir = clamp(shape((swing.handLead || 0) * 5, 1.2, 0.6), -6, 6);
   return { putt: true, ballSpeed: clamp(speed, 0.2, 9), dir, label: speed > ideal * 1.35 ? 'Too firm' : speed < ideal * 0.7 ? 'Short' : 'Good pace', measured: swing.handSpeed * player.puttFactor, ideal };
@@ -200,9 +200,10 @@ export function autoCalibrate(player, swing, club) {
   return p;
 }
 
-// Carry and total (yards) for a club's normal full swing: used for auto club choice
-export function clubDistances(player) {
-  const env = { height: () => 0, inBounds: () => true, surface: () => 'fairway', slope: () => ({ gx: 0, gz: 0 }) };
+// Carry (metres) for a club's normal full swing: used for auto club choice.
+// wind (optional): {tail, cross} in m/s relative to the shot, tail + = helping, cross + = blowing to the right
+export function clubDistances(player, wind) {
+  const env = { height: () => 0, inBounds: () => true, surface: () => 'fairway', slope: () => ({ gx: 0, gz: 0 }), wind: wind ? { x: wind.cross || 0, z: -(wind.tail || 0) } : null };
   return CLUBS.filter(c => c.id !== 'P').map(c => {
     const cs = expectedClubSpeed(player, c);
     const f = flight({ speed: cs * c.smash, launch: c.launch, dir: 0, back: c.spin, side: 0 }, { x: 0, y: 0, z: 0 }, 0, env);

@@ -26,13 +26,27 @@ The phone and the big screen talk through Supabase Realtime (the same Canada-reg
 2. Swing. The shot flies on the big screen with its carry, total, ball speed, launch and tempo.
 3. The game picks the club and aims along the hole for you. Change them with the phone buttons, or with the keys below.
 
-Keys: left and right aim, up and down (or Q and E) change club, A goes back to automatic club, X practice swing, M mulligan, N next, C shows the camera, F full screen, P or Esc pauses.
+Keys: left and right aim, up and down (or Q and E) change club, A goes back to automatic club, X practice swing, R replays your last swing, M mulligan, N next, C shows the camera, F full screen, P or Esc pauses.
 
 **Keyboard swing:** press Space to start, press it again to set the power (the blue tick is the power the game suggests for the distance), then press it as the marker comes back across the white line. Right on the line is pure. A little early draws or pulls, a little late fades or pushes, well off hooks or slices, and way off chunks it or tops it. Going past full power makes the timing harder. Clicking or tapping the course works like Space.
 
 **Wiffle ball (optional):** in Camera setup, tap the ball or press **Find my ball**. Then a swing only counts when the ball actually leaves the spot, and the camera reads how high it launched.
 
 **Your distances:** the game learns your normal swing from your first few full swings. To match your real distances, type your usual 7-iron carry in Settings.
+
+**Games on a course:** pick one beside Holes on the course list.
+- **Stroke play:** every shot counts.
+- **Stableford:** 2 points for par, 1 more for each stroke under, none for double bogey or worse. You pick up once no points are left.
+- **Match play (2 players):** win holes, not strokes. The card shows who is up, and the match ends when one player can't be caught.
+- **Skins (2 to 4 players):** the lowest score on a hole wins its skin. A tie carries the skin to the next hole.
+
+**Range games:** Free practice, Closest to the pin (5 balls at one flag), Long drive (6 drives, must stop in the grid), Target points (10 balls through the five targets, rings worth 100, 50 and 20) and Club distances (3 good shots with each club; your own carries then set the club picks and the meter). With more players you take turns ball by ball.
+
+**Wind and conditions (Settings):** each hole gets its own wind, shown with an arrow by the club box and on the flags. The distance line says what the shot plays like. Fairways can be soft, normal or firm, and greens slow, medium or fast.
+
+**Swing replay:** after each camera swing, a slow-motion clip shows your body lines and the path of your hands (blue going back, yellow coming down). Press R to see it again. With the phone as the camera, the big screen replays the body lines.
+
+**Graphics (Settings):** Best adds soft shadows, a glow over the picture and thick grass around the ball. Normal keeps the shadows with less grass. Fast is for older laptops and projectors.
 
 ## How swings are read
 

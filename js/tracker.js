@@ -22,6 +22,30 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   let refFrame = null, armed = true;
   let pendingSwing = null;
   const W = 320;
+  // swing replay: small colour frames and the body points for the last few seconds
+  const RW = 240, KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+  const replayFrames = [];
+  const pool = [];
+  let lastClip = null;
+  function keepReplayFrame(t, lm) {
+    if (settings.replay === false) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const rh = Math.round(RW * vh / vw);
+    let c = pool.pop();
+    if (!c) c = document.createElement('canvas');
+    if (c.width !== RW || c.height !== rh) { c.width = RW; c.height = rh; }
+    c.getContext('2d').drawImage(video, 0, 0, RW, rh);
+    replayFrames.push({ t, img: c, lm: lm ? KEEP.map(i => [Math.round(lm[i].x * 1000), Math.round(lm[i].y * 1000), lm[i].visibility > 0.4 ? 1 : 0]) : null });
+    while (replayFrames.length && t - replayFrames[0].t > 3.2) pool.push(replayFrames.shift().img);
+  }
+  function cutClip(e) {
+    const from = e.tStart - 0.35, to = e.tImpact + 0.6;
+    const picked = replayFrames.filter(f => f.t >= from && f.t <= to);
+    // the clip keeps its pictures; the recorder makes new ones
+    for (const f of picked) { const i = replayFrames.indexOf(f); if (i >= 0) replayFrames.splice(i, 1); }
+    if (picked.length < 5) return null;
+    return { frames: picked, tStart: e.tStart, tTop: e.tTop, tImpact: e.tImpact, mirror: !!settings.mirror, keep: KEEP };
+  }
 
   function handle(e) {
     if (e.type === 'state') {
@@ -109,6 +133,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     const res = landmarker.detectForVideo(video, Math.round(t * 1000) + 1);
     const lm = res.landmarks && res.landmarks[0], wl = res.worldLandmarks && res.worldLandmarks[0];
     if (lm) { lastLm = lm; lastSeenAt = t; }
+    keepReplayFrame(t, lm);
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
     draw(lm);
@@ -131,6 +156,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
 
   function finishSwing() {
     const e = pendingSwing.s; pendingSwing = null;
+    lastClip = cutClip(e);
     let reading = null;
     if (ball && settings.readBall !== false && refFrame) {
       const f0 = frames[0];
@@ -226,6 +252,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     feedTest: (f) => det.feed(f),
     setPreview(c) { preview = c; },
     get running() { return running; },
+    // the replay of the last swing (pictures and body points), taken once
+    takeClip() { const c = lastClip; lastClip = null; return c; },
     setHandlers(h) { if (h.onSwing) onSwing = h.onSwing; if (h.onState) onState = h.onState; if (h.onReject) onReject = h.onReject; if (h.onStatus) onStatus = h.onStatus; }
   };
 }

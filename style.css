@@ -108,3 +108,11 @@ table.card td.name { text-align: left; font-weight: 700; }
 .phone-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .phone-pad button { min-height: 60px; font-size: 18px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+.hud-wind { margin-top: 0.2em; color: var(--muted); }
+.hud-wind b { color: var(--ink); }
+.hud-wind .arrow { display: inline-block; font-weight: 900; color: #9fd8ff; font-size: 1.3em; line-height: 1; }
+.hud-replay { right: 2vw; bottom: 3vh; width: min(32vw, 460px); border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 6px 24px rgba(0,0,0,0.45); }
+.hud-replay canvas { width: 100%; display: block; }
+.hud-result .game { font-size: 1.05em; font-weight: 800; color: #fff; background: rgba(255,255,255,0.12); border-radius: 999px; padding: 0.15em 0.9em; display: inline-block; margin-bottom: 0.2em; }
+table.card tr.sub td { color: var(--muted); font-size: 13px; }
