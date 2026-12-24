@@ -12,7 +12,9 @@ export const U = {
   uRim: { value: 0.28 },
   // how much the sky shows in water seen at a low angle (less in a clear tropical lagoon, so its colour comes through)
   uWaterRefl: { value: 0.85 },
-  uWind: { value: new THREE.Vector2(0.6, 0.2) }
+  uWind: { value: new THREE.Vector2(0.6, 0.2) },
+  // a windswept course: the long grass moves more, and the clouds run lower and faster
+  uBreeze: { value: 0 }, uCloudSpd: { value: 1 }, uCloudLow: { value: 1 }
 };
 
 // ---------- moods by course style ----------
@@ -20,7 +22,7 @@ export const MOODS = {
   parkland: { sunEl: 34, sunAz: -38, sun: '#fff0d2', sunI: 2.2, sky: '#2a78d0', horizon: '#cfe3ef', haze: '#b7d0e2', hemiSky: '#bfdcf5', hemiGround: '#5c7a3a', hemiI: 0.72, hazeDist: 1500, cloud: 0.5, mtn: ['#5f7f8f', '#7b98aa', '#9db4c4'] },
   autumn:   { sunEl: 17, sunAz: -55, sun: '#ffcf8f', sunI: 2.1, sky: '#3f7cc0', horizon: '#f2d6b0', haze: '#d9c8b4', hemiSky: '#e8d2b8', hemiGround: '#6e5a32', hemiI: 0.75, hazeDist: 1200, cloud: 0.55, mtn: ['#6d6f80', '#8a8a98', '#aaa6ae'] },
   links:    { sunEl: 40, sunAz: 30, sun: '#fff3d8', sunI: 2.15, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#6f8442', hemiI: 0.85, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
-  capebreton: { sunEl: 26, sunAz: -62, sun: '#fff0d2', sunI: 2.25, sky: '#3a82c8', horizon: '#dbe8ef', haze: '#bcd2df', hemiSky: '#cfe2ef', hemiGround: '#5e6e3c', hemiI: 0.8, hazeDist: 1500, cloud: 0.55, mtn: ['#46644f', '#64806c', '#8ea292'] },
+  capebreton: { sunEl: 26, sunAz: -62, sun: '#fff0d2', sunI: 2.25, sky: '#3a82c8', horizon: '#dbe8ef', haze: '#bcd2df', hemiSky: '#cfe2ef', hemiGround: '#5e6e3c', hemiI: 0.8, hazeDist: 1500, cloud: 0.66, cloudSpd: 6, cloudLow: 0.55, mtn: ['#46644f', '#64806c', '#8ea292'] },
   winter:   { sunEl: 20, sunAz: -42, sun: '#ffe2c0', sunI: 2.0, sky: '#4c88c8', horizon: '#e6eff6', haze: '#d6e3ee', hemiSky: '#dbe8f6', hemiGround: '#b9c9cc', hemiI: 0.95, hazeDist: 1300, cloud: 0.62, mtn: ['#b8c8d8', '#cfdbe6', '#e8eff5'] },
   jurassic: { sunEl: 30, sunAz: -30, sun: '#fff0c8', sunI: 2.2, sky: '#3f88c8', horizon: '#e8e6c8', haze: '#c8d8b0', hemiSky: '#d4e8c4', hemiGround: '#4f7a32', hemiI: 0.85, hazeDist: 1000, cloud: 0.55, mtn: ['#5f7a6a', '#7a9484', '#9ab0a0'] },
   pirate:   { sunEl: 46, sunAz: -15, sun: '#fff6e0', sunI: 2.35, sky: '#1f8ae0', horizon: '#d8f0f7', haze: '#bce0ec', hemiSky: '#c4e8f8', hemiGround: '#6a9a48', hemiI: 0.9, hazeDist: 1800, cloud: 0.35, mtn: ['#5a8a7a', '#78a494', '#9cc0b0'] },
@@ -142,12 +144,12 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
 export function paint(mat, kind = 0, opts = {}) {
   const sway = opts.sway || 0;
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, { uSway: { value: sway } }, opts.uniforms || {});
+    Object.assign(sh.uniforms, U, { uSway: { value: sway }, uWhite: { value: 0 } }, opts.uniforms || {});
     sh.defines = Object.assign(sh.defines || {}, { LOOK_KIND: kind });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vLookW;
-uniform float uTime; uniform float uSway; uniform vec2 uWind;`)
+uniform float uTime; uniform float uSway; uniform vec2 uWind; uniform float uBreeze;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   vec4 lw = vec4(transformed, 1.0);
@@ -185,6 +187,7 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind;`)
     // gusts roll across the ground as waves
     float wave = sin(dot(lw.xz, normalize(wd)) * 0.11 - uTime * 2.1) * 0.5 + 0.5;
     vec2 push = (uWind * 0.8 + vec2(0.3)) * (sin(uTime * 1.7 + ph) * 0.5 + sin(uTime * 2.9 + ph * 1.7) * 0.25 + 0.35) * (0.45 + 0.9 * wave * wave);
+    push *= 1.0 + uBreeze * (1.2 + 0.8 * wave);
     transformed.xz += push * bend;
     lw.xz += push * bend;
   }
@@ -194,7 +197,7 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind;`)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vLookW;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind; uniform float uWaterRefl;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind; uniform float uWaterRefl; uniform float uWhite;
 ${NOISE}
 ${PATTERN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -221,6 +224,14 @@ ${PATTERN}`)
   vec3 wn = normalize(vec3(gx * 0.35, 1.0, gz * 0.35));
   float glint = pow(max(dot(reflect(wv, wn), uSunDir), 0.0), 220.0) * 2.5;
   outgoingLight += uSunCol * min(glint, 4.0);
+  // whitecaps on a windy sea: crests break into white flecks that come and go
+  if (uWhite > 0.0) {
+    vec2 wq = vLookW.xz * 0.045 + vec2(uTime * 0.05, uTime * 0.02);
+    float crest = lfbm(wq) * 0.6 + lfbm(wq * 3.1 + 7.0) * 0.4;
+    float life = 0.5 + 0.5 * sin(uTime * 0.9 + lvn(vLookW.xz * 0.02) * 12.0);
+    float wc = smoothstep(0.66, 0.74, crest + 0.06 * life) * smoothstep(0.35, 0.55, lvn(vLookW.xz * 0.6 + vec2(uTime * 0.4, 0.0)));
+    outgoingLight = mix(outgoingLight, vec3(0.96, 0.98, 1.0) * (0.75 + 0.35 * max(dot(uSunDir, vec3(0.0, 1.0, 0.0)), 0.0)), wc * uWhite * 0.85);
+  }
 #endif
 }
 #include <opaque_fragment>`)
@@ -253,9 +264,9 @@ export function toon(color, kind = 0, opts = {}) {
 export function makeSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: Object.assign({ uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uCloud: { value: 0.5 } }, U),
+    uniforms: Object.assign({ uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uCloud: { value: 0.5 } }, U),   // uCloudSpd and uCloudLow come from U
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
-    fragmentShader: `varying vec3 vDir; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uTime; uniform float uCloud;
+    fragmentShader: `varying vec3 vDir; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uTime; uniform float uCloud; uniform float uCloudSpd; uniform float uCloudLow;
 ${NOISE}
 void main(){
   vec3 d = normalize(vDir);
@@ -266,12 +277,12 @@ void main(){
   c += uSunCol * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.12);
   // clouds on a flat layer above
   if (y > 0.0) {
-    vec2 q = d.xz / (y + 0.12) * 1.6 + vec2(uTime * 0.004, uTime * 0.002);
+    vec2 q = d.xz / (y + 0.12) * 1.6 * uCloudLow + vec2(uTime * 0.004, uTime * 0.002) * uCloudSpd;
     float n = lfbm(q * 0.8) * 0.65 + lfbm(q * 2.3 + 4.0) * 0.35;
     float cov = smoothstep(0.66 - uCloud * 0.3, 0.8 - uCloud * 0.22, n);
     float lit = 0.75 + 0.35 * lfbm(q * 1.6 + 9.0) + 0.25 * s;
     vec3 cc = mix(vec3(0.78, 0.82, 0.9), vec3(1.0, 0.99, 0.96), lit) + uSunCol * pow(s, 8.0) * 0.4;
-    float fade = smoothstep(0.0, 0.25, y);
+    float fade = smoothstep(0.0, 0.25 * uCloudLow, y);
     c = mix(c, cc, cov * fade * 0.92);
   }
   gl_FragColor = vec4(c, 1.0);

@@ -59,8 +59,8 @@ export const STYLES = {
               leaf: '#4a7a3a', pine: '#2c5038', farLeaf: '#466e38', bounce: '#3a9aff', life: 'storm' },
   // the west coast of Cape Breton: golden fescue, spruce and fir bent by the wind, sea cliffs of grey and red rock over the Gulf
   capebreton: { amp: 1.6, trees: 0.7, rough: '#93a552', fairway: '#7cc04a', fringe: '#86c656', green: '#8fd85c', sand: '#e9d8a8', tee: '#86c656', deep: '#6a7a3c', water: '#23688f', sky: ['#7fb8e8', '#e4eef4'], hills: '#4f7048', gorse: false,
-              pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.3, rocks: 2.2, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', windswept: 0.5, bareRock: 0.35,
-              cliffs: { strata: ['#6e5a50', '#6a6764', '#7a5e52', '#5a5652', '#7f705f', '#4f4b48'], band: 1.7, ledge: '#7a9446', wet: '#33312f', stacks: 0.22, ledges: [{ at: 0.28, out: 1.6 }, { at: 0.55, out: 2.2 }, { at: 0.8, out: 1.4 }] }, nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
+              pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.3, rocks: 2.2, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', windswept: 0.5, bareRock: 0.35, heave: 0.9, outcrops: 6, whitecaps: 1,
+              cliffs: { strata: ['#7d685c', '#7a7672', '#8c6c5c', '#686460', '#908070', '#5d5955'], band: 1.7, ledge: '#7a9446', wet: '#33312f', stacks: 0.34, crest: 3.5, ledges: [{ at: 0.28, out: 1.6 }, { at: 0.55, out: 2.2 }, { at: 0.8, out: 1.4 }] }, nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
   // tropical islands. Hawaii: bright fairways cut through black lava rock, coconut palms and monkeypods, green ridges behind
   hawaii:   { width: 40, amp: 1.5, trees: 0.5, rough: '#4f9e3a', fairway: '#6fcf4a', fringe: '#7ad458', green: '#86e062', sand: '#e8dcb8', tee: '#7ad458', deep: '#3f7a2e', water: '#1f74b8', sky: ['#7fc4f2', '#e6f4fb'], hills: '#3f7a48', gorse: false,
               kinds: [['palm', 0.55], ['canopy', 0.3], ['jungle', 0.15]], leaf: '#4f9a3a', farPalm: 0.45, jungle: '#3f8f34', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'hawaii', lavaOut: true, lava: '#1f1e21', rock: '#2e2b2c', tuft: '#5aa842' },
@@ -295,18 +295,27 @@ export function buildHole(spec, styleName, holeNo, seed) {
 
   const baseAmp = (spec.amp != null ? spec.amp : st.amp);
   const ph = R() * 10;
-  const undul = (x, d) => baseAmp * (1.1 * Math.sin(0.027 * x + ph) * Math.sin(0.019 * d + 1.3 + ph) + 0.6 * Math.sin(0.011 * (x + 0.6 * d) + 2 + ph) + 0.35 * Math.sin(0.05 * x - 0.043 * d + ph)) + (st.gorse ? 0.35 * Math.sin(0.11 * x + ph) * Math.sin(0.09 * d) : 0);
+  const undul = (x, d) => baseAmp * (1.1 * Math.sin(0.027 * x + ph) * Math.sin(0.019 * d + 1.3 + ph) + 0.6 * Math.sin(0.011 * (x + 0.6 * d) + 2 + ph) + 0.35 * Math.sin(0.05 * x - 0.043 * d + ph)) + (st.gorse ? 0.35 * Math.sin(0.11 * x + ph) * Math.sin(0.09 * d) : 0)
+    + (st.heave ? st.heave * (0.6 * Math.sin(0.09 * x + ph) * Math.sin(0.075 * d + 1.1) + 0.4 * Math.sin(0.21 * x - 0.17 * d + 2 * ph) + 0.25 * Math.sin(0.37 * x + 0.29 * d + ph)) : 0);   // heaving, hummocky ground on a windswept coast
   const greenH = elev + undul(green.x, green.d) * 0.3 + 0.25;
 
   // Water beside the hole is a lake with a natural shore (it wanders, and its ends round off), and the sea has a
   // wandering coast whose ends curve away. shore(z, s) gives the near and far edge (metres out from the line of play).
   sides.forEach((z, i) => { z.ph = i * 1.7 + 0.4; });
+  // a rugged sea cliff: headlands push out to sea, and narrow gullies cut back into the land, with the cliff top
+  // rising and dipping along the coast (gully gives 0 to 1: how far into a gully, w its half-width in metres)
+  const cliffy = z => z.kind === 'ocean' && z.cliff >= 10 && !!st.cliffs;
+  const headland = (z, s) => 24 * Math.pow(Math.max(0, Math.sin(s / 47 + z.ph * 1.3)), 2.5) + 7 * Math.pow(Math.max(0, Math.sin(s / 19 + z.ph * 2.1)), 4);
+  const gully = (z, s, w) => { const q = (((s + z.ph * 37) % 67) + 67) % 67 - 33; return Math.exp(-q * q / (w * w)); };
+  // a rugged coast runs on past the green rather than curving round behind it
+  for (const z of sides) if (cliffy(z) && z.s1 >= total - 5) z.s1 = Math.max(z.s1, total + 200);
+  const crest = (z, s) => Math.max(-1, Math.min(0.4, 0.7 * Math.sin(s / 27 + z.ph) + 0.4 * Math.sin(s / 9.7 + 2 * z.ph) + 0.2 * Math.sin(s / 4.3) - 0.25));   // mostly broken down, so the face shows from the fairway
   function shore(z, s) {
     const L = Math.min(z.kind === 'ocean' ? 30 : 32, (z.s1 - z.s0) / 2);
     const u = Math.max(0, (z.s0 + L - s) / L, (s - (z.s1 - L)) / L);
     if (u >= 1) return null;
     const wob = 2.6 * Math.sin(s / 19 + z.ph) + 1.5 * Math.sin(s / 7.3 + 2 * z.ph);
-    if (z.kind === 'ocean') return { a: z.off + wob + 260 * u * u * u + 40 * u, b: 1e9 };
+    if (z.kind === 'ocean') return { a: z.off + wob + (cliffy(z) ? headland(z, s) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2) : 0) + 260 * u * u * u + 40 * u, b: 1e9 };
     const W = z.w || 42, c = z.off + W / 2 + wob * 0.6, hw = W / 2 * Math.sqrt(1 - u * u) + wob * 0.4 * Math.sqrt(1 - u * u);
     return { a: c - hw, b: c + hw * (1.1 + 0.15 * Math.sin(s / 31 + z.ph)) };
   }
@@ -384,6 +393,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
       // how far inside the water this point is (negative on land), for a bank that slopes down to it
       const inside = (z.kind === 'ocean' ? l - e.a : Math.min(l - e.a, e.b - l)) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);   // the sea has no far shore
       h -= drop * (z.cliff ? smooth(-1.5, 3.5, inside) : smooth(-6, 4, inside));
+      // the top of a rugged cliff rises and dips along the coast, and dips into each gully
+      if (cliffy(z)) { const sc = Math.max(z.s0, Math.min(z.s1, p.s)), calm = smooth(1.6, 3.4, ellipseK(x, d, green)) * smooth(14, 30, Math.hypot(x, d)); h += calm * (1 - smooth(1, 4, inside)) * ((st.cliffs.crest || 3.5) * crest(z, sc) * smooth(-13, -2.5, inside) - 6 * gully(z, sc, 6) * smooth(-16, -1, inside)); }   // not round the green or the tee
     }
     // tee box
     const td = Math.hypot(x / 7, d / 9);
@@ -477,6 +488,12 @@ export function buildHole(spec, styleName, holeNo, seed) {
       { const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1]; trees.push({ x, d, h: st.gorse ? 1.1 + R() * 1.3 : (9 + R() * 10) * (st.treeH || 1) * ts[1], r: st.gorse ? 1.6 + R() * 1.6 : (2.6 + R() * 2.4) * ts[0], kind, tint: R() }); } k++;
     }
   }
+  // on an exposed cliff top the trees near the edge grow stunted, and flagged away from the wind
+  if (st.lean && sides.some(cliffy)) for (const t of trees) {
+    const p = project(line, t.x, t.d);
+    for (const z of sides) { if (!cliffy(z) || p.s < z.s0 - 20 || p.s > z.s1 + 20) continue; const e = shore(z, Math.max(z.s0, Math.min(z.s1, p.s))); if (!e) continue;
+      const dist = e.a - p.l * z.side; if (dist > 0 && dist < 34) { const f = dist / 34; t.h *= 0.5 + 0.5 * f; t.flag = Math.max(t.flag || 0, 1 - f); } }
+  }
   H.trees = trees;
   // rocks out in the rough and the long grass: solid, the ball bounces off them
   const rocks = [];
@@ -491,6 +508,22 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (props.some(q => Math.hypot(x - q.x, d - q.d) < q.br + 3)) continue;
     const r = (0.5 + 1.6 * Math.pow(R(), 2)) * (st.rocks > 1 && R() < 0.3 ? 1.5 : 1);   // a rugged coast: more of them, some big
     rocks.push({ x, d, r, rot: R() * 6.28, tilt: R(), gy: H.height(x, d) });
+  }
+  // outcrops: clusters of bare rock breaking through the rough, the first one beside the tee
+  for (let c = 0, tries = 0; c < (st.outcrops || 0) && tries < 200; tries++) {
+    const sA = c === 0 ? 14 + R() * 30 : 40 + R() * Math.max(10, total - 60), a = along(line, sA), side = R() < 0.5 ? -1 : 1;
+    const off = fwW / 2 + 7 + R() * Math.max(4, corridor - fwW / 2 - 12);
+    const cx = a.x + a.hd * off * side, cd = a.d - a.hx * off * side;
+    const sf = H.surface(cx, cd);
+    if (sf !== 'rough' && sf !== 'native') continue;
+    if (trees.some(t => Math.hypot(t.x - cx, t.d - cd) < t.r + 3) || props.some(q => Math.hypot(cx - q.x, cd - q.d) < q.br + 5)) continue;
+    const n = 3 + Math.floor(R() * 4);
+    for (let k = 0; k < n; k++) {
+      const x = cx + (R() - 0.5) * 7, d = cd + (R() - 0.5) * 7, sf2 = H.surface(x, d);
+      if (sf2 !== 'rough' && sf2 !== 'native') continue;
+      rocks.push({ x, d, r: k === 0 ? 1.8 + R() * 1.2 : 0.7 + R() * 1.4, rot: R() * 6.28, tilt: R(), gy: H.height(x, d), slab: true });
+    }
+    c++;
   }
   H.rocks = rocks;
   H.props = props;

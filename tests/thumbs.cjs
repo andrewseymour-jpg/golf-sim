@@ -15,7 +15,7 @@ const SHOTS = {
   oldcourse: { hole: 10, back: 26, side: 8, up: 1.6 },
   pebble: { hole: 6, back: 100, side: -45, up: 38 },
   famous: { hole: 0, back: 95, side: 25, up: 22 },
-  margaree: { hole: 14, subj: [300, -23, -8], dist: 90, az: -50, up: 40 },
+  margaree: { hole: 8, subj: [250, -20, -10], dist: 85, az: -60, up: 30 },
   lavapoint: { hole: 5, back: 100, side: -40, up: 20 },
   corallagoon: { hole: 8, back: 130, side: -55, up: 18 },
   hiddencove: { hole: 4, back: 48, side: -8, up: 4 },
