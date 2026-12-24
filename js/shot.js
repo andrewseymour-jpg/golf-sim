@@ -131,6 +131,10 @@ export function makeShot(swing, club, player, lie, ball) {
   startDir = clamp(shape(startDir, A.dirDead, A.dirGain), -22, 22);
   curve = clamp(shape(curve, A.dirDead * 1.5, A.curveGain), -14, 14);
   if (strike === 'topped') curve *= 0.3;
+  // a shot shape picked on the keyboard: the ball starts out the other side of the line and bends back to it
+  // (bend: degrees of curve, - = curves left on screen)
+  let shapeStart = 0;
+  if (swing.kb && swing.kb.bend) { const bc = swing.kb.bend * handed * (strike === 'topped' ? 0.3 : 1); curve += bc; shapeStart = -bc * (club.id === 'PW' || club.id === 'GW' || club.id === 'SW' || club.id === 'LW' ? 1 : 1.2); startDir += shapeStart; }
   // face-to-path tilts the spin axis about two degrees per degree; side spin follows from the tilt
   const tilt = clamp(curve * 2.8, -40, 40) * Math.PI / 180;
   const sideSpin = spin * Math.tan(tilt);
@@ -142,10 +146,12 @@ export function makeShot(swing, club, player, lie, ball) {
   // ---- label ----
   let label = strike === 'pure' ? '' : strike[0].toUpperCase() + strike.slice(1);
   if (!label) {
-    const sd = startDir * handed, cv = curve * handed;
-    if (Math.abs(cv) > 5) label = cv > 0 ? "Slice" : "Hook";
-    else if (Math.abs(cv) > 2) label = cv > 0 ? "Fade" : "Draw";
-    if (Math.abs(sd) > 6) label = (sd > 0 ? 'Push' : 'Pull') + (label ? ' ' + label.toLowerCase() : '');
+    const sd = (startDir - shapeStart) * handed, cv = curve * handed;
+    // curve is measured from the golfer's side: + bends away from them (fade, slice) for either hand
+    if (Math.abs(cv) > 5.5) label = curve > 0 ? "Slice" : "Hook";
+    else if (Math.abs(cv) > 4) label = curve > 0 ? 'Big fade' : 'Big draw';
+    else if (Math.abs(cv) > 2) label = curve > 0 ? "Fade" : "Draw";
+    if (Math.abs(sd) > 6) label = (sd * handed > 0 ? 'Push' : 'Pull') + (label ? ' ' + label.toLowerCase() : '');
     if (!label) label = Math.abs(sd) < 2 && Math.abs(cv) < 2 ? 'Pure' : 'Solid';
   }
   return {

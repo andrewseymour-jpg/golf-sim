@@ -46,27 +46,58 @@ float lfbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a
 `;
 
 // kinds of surface pattern
-export const K = { plain: 0, rough: 1, fairway: 2, green: 3, fringe: 4, sand: 5, tee: 6, meadow: 7, forest: 8, water: 9, path: 10, foliage: 11, rock: 12, mountain: 13, grass: 14 };
+export const K = { plain: 0, rough: 1, fairway: 2, green: 3, fringe: 4, sand: 5, tee: 6, meadow: 7, forest: 8, water: 9, path: 10, foliage: 11, rock: 12, mountain: 13, grass: 14, course: 15 };
 
 const PATTERN = /* glsl */`
+vec3 patRough(vec3 c, vec2 p, float big, float mid, float fine) {
+  c *= 0.74 + 0.34 * big; c *= 0.88 + 0.2 * mid;
+  c = mix(c, c * vec3(1.12, 1.08, 0.78), smoothstep(0.58, 0.82, mid) * 0.55);
+  return c * (0.93 + 0.14 * fine);
+}
+vec3 patFair(vec3 c, vec3 wp, float big, float fine) {
+  c *= 0.93 + 0.14 * big;
+  float st = smoothstep(0.4, 0.6, abs(fract(wp.z / 14.0) * 2.0 - 1.0));
+  return c * mix(0.68, 1.0, st) * 0.88 * (0.97 + 0.06 * fine);
+}
+vec3 patGreen(vec3 c, vec3 wp, float fine) {
+  float ck = smoothstep(0.4, 0.6, abs(fract((wp.x + wp.z) / 7.0) * 2.0 - 1.0)) * 0.5 + smoothstep(0.4, 0.6, abs(fract((wp.x - wp.z) / 7.0) * 2.0 - 1.0)) * 0.5;
+  return c * mix(0.8, 1.0, ck) * 0.92 * (0.97 + 0.05 * fine);
+}
+vec3 patFringe(vec3 c, float mid, float fine) { return c * (0.94 + 0.1 * mid) * (0.97 + 0.06 * fine); }
+vec3 patSand(vec3 c, vec2 p, float big, float mid) { c *= 0.9 + 0.12 * lvn(p * 4.0) + 0.06 * mid; return mix(c, c * vec3(0.92, 0.88, 0.8), smoothstep(0.6, 0.9, big)); }
+vec3 patPath(vec3 c, vec2 p, float mid) { return c * (0.9 + 0.12 * lvn(p * 3.0) + 0.05 * mid); }
+#if LOOK_KIND == 15
+uniform sampler2D uMask; uniform vec4 uBox;
+uniform vec3 uColRough; uniform vec3 uColFair; uniform vec3 uColFringe; uniform vec3 uColGreen; uniform vec3 uColSand; uniform vec3 uColPath;
+#endif
 vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   vec2 p = wp.xz;
   float big = lfbm(p * 0.011), mid = lfbm(p * 0.075), fine = lvn(p * 1.9);
 #if LOOK_KIND == 1
-  c *= 0.74 + 0.34 * big; c *= 0.88 + 0.2 * mid;
-  c = mix(c, c * vec3(1.12, 1.08, 0.78), smoothstep(0.58, 0.82, mid) * 0.55);
-  c *= 0.93 + 0.14 * fine;
+  c = patRough(c, p, big, mid, fine);
+#elif LOOK_KIND == 15
+  // the course painted onto one ground: fairway, fringe, green, sand and paths come from a mask
+  vec2 muv = vec2((wp.x - uBox.x) * uBox.z, (-wp.z - uBox.y) * uBox.w);
+  vec4 mk = texture2D(uMask, muv);
+  float shade = dot(c / max(uColRough, vec3(0.02)), vec3(0.3333));
+  vec3 base = patRough(c, p, big, mid, fine);
+  float fwW = smoothstep(0.3, 0.7, mk.r);
+  float grW = smoothstep(0.66, 0.86, mk.g), frW = smoothstep(0.2, 0.42, mk.g) * (1.0 - grW);
+  float sdW = smoothstep(0.3, 0.7, mk.b), ptW = smoothstep(0.3, 0.7, mk.a);
+  base = mix(base, patFair(uColFair * shade, wp, big, fine), fwW);
+  base = mix(base, patFringe(uColFringe * shade, mid, fine), frW);
+  base = mix(base, patGreen(uColGreen * mix(1.0, shade, 0.5), wp, fine), grW);
+  base = mix(base, patSand(uColSand * mix(1.0, shade, 0.4), p, big, mid), sdW);
+  base = mix(base, patPath(uColPath * shade, p, mid), ptW);
+  c = base;
 #elif LOOK_KIND == 2
-  c *= 0.93 + 0.14 * big;
-  float st = smoothstep(0.4, 0.6, abs(fract(wp.z / 14.0) * 2.0 - 1.0));
-  c *= mix(0.68, 1.0, st) * 0.88; c *= 0.97 + 0.06 * fine;
+  c = patFair(c, wp, big, fine);
 #elif LOOK_KIND == 3
-  float ck = smoothstep(0.4, 0.6, abs(fract((wp.x + wp.z) / 7.0) * 2.0 - 1.0)) * 0.5 + smoothstep(0.4, 0.6, abs(fract((wp.x - wp.z) / 7.0) * 2.0 - 1.0)) * 0.5;
-  c *= mix(0.8, 1.0, ck) * 0.92; c *= 0.97 + 0.05 * fine;
+  c = patGreen(c, wp, fine);
 #elif LOOK_KIND == 4
-  c *= 0.94 + 0.1 * mid; c *= 0.97 + 0.06 * fine;
+  c = patFringe(c, mid, fine);
 #elif LOOK_KIND == 5
-  c *= 0.9 + 0.12 * lvn(p * 4.0) + 0.06 * mid; c = mix(c, c * vec3(0.92, 0.88, 0.8), smoothstep(0.6, 0.9, big));
+  c = patSand(c, p, big, mid);
 #elif LOOK_KIND == 6
   float st = smoothstep(0.42, 0.58, abs(fract(wp.x / 2.5) * 2.0 - 1.0)); c *= mix(0.95, 1.05, st);
 #elif LOOK_KIND == 7
@@ -76,7 +107,7 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   float tr = lfbm(p * 0.045 + 3.0); c = mix(c * 0.6, c * 1.08, smoothstep(0.38, 0.66, tr)); c *= 0.9 + 0.22 * lvn(p * 0.5);
   c = mix(c, c * vec3(1.1, 1.05, 0.82), smoothstep(0.7, 0.9, big) * 0.5);
 #elif LOOK_KIND == 10
-  c *= 0.9 + 0.12 * lvn(p * 3.0) + 0.05 * mid;
+  c = patPath(c, p, mid);
 #elif LOOK_KIND == 12
   c *= 0.85 + 0.25 * lvn(wp.xy * 0.9 + wp.zx * 0.7); c = mix(c, vec3(0.32, 0.45, 0.2), smoothstep(0.55, 0.9, nrm.y) * 0.55);
 #elif LOOK_KIND == 13
@@ -93,7 +124,7 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
 export function paint(mat, kind = 0, opts = {}) {
   const sway = opts.sway || 0;
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, { uSway: { value: sway } });
+    Object.assign(sh.uniforms, U, { uSway: { value: sway } }, opts.uniforms || {});
     sh.defines = Object.assign(sh.defines || {}, { LOOK_KIND: kind });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -106,6 +137,29 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind;`)
   lw = instanceMatrix * lw;
 #endif
   lw = modelMatrix * lw;
+#if LOOK_KIND == 11
+  if (uSway > 0.0) {
+    vec3 org = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    mat3 im3 = mat3(1.0);
+#ifdef USE_INSTANCING
+    org = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    im3 = mat3(instanceMatrix);
+#endif
+    float tall = length(im3[1]);
+    float ph = org.x * 0.071 + org.z * 0.053;
+    float hy = clamp(transformed.y, 0.0, 1.2), b = hy * hy;
+    vec2 wd = normalize(uWind + vec2(0.25, 0.1));
+    float gust = sin(dot(org.xz, wd) * 0.045 - uTime * 0.85) * 0.5 + 0.5;
+    float sw = sin(uTime * 0.72 + ph) * 0.65 + sin(uTime * 1.27 + ph * 1.9) * 0.22;
+    vec2 lean = (uWind * 0.5 + wd * 0.22) * (0.4 + 0.6 * gust * gust) * (0.55 + 0.45 * sw);
+    vec3 off = vec3(lean.x, 0.0, lean.y) * uSway * b * tall;
+    // leaves rustle a little at the crown, along the smooth surface so nothing opens up
+    float leafy = smoothstep(0.3, 0.5, transformed.y);
+    vec3 local = inverse(im3) * off;
+    transformed += local + objectNormal * leafy * (sin(uTime * 2.6 + dot(transformed, vec3(9.0, 7.0, 8.0)) + ph * 3.0) * 0.5 + 0.5) * 0.008 * (0.5 + gust);
+    lw.xyz += off;
+  }
+#else
   if (uSway > 0.0) {
     float ph = lw.x * 0.13 + lw.z * 0.11;
     float bend = uSway * max(0.0, transformed.y) * max(0.0, transformed.y);
@@ -115,11 +169,8 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind;`)
     vec2 push = (uWind * 0.8 + vec2(0.3)) * (sin(uTime * 1.7 + ph) * 0.5 + sin(uTime * 2.9 + ph * 1.7) * 0.25 + 0.35) * (0.45 + 0.9 * wave * wave);
     transformed.xz += push * bend;
     lw.xz += push * bend;
-#if LOOK_KIND == 11
-    // leaves shimmer
-    transformed += objectNormal * sin(uTime * 6.0 + lw.x * 2.3 + lw.z * 1.9 + transformed.y * 9.0) * 0.006;
-#endif
   }
+#endif
   vLookW = lw.xyz;
 }`);
     sh.fragmentShader = sh.fragmentShader
@@ -241,39 +292,149 @@ function rnd(seed) { let s = seed >>> 0 || 1; return () => { s = (s * 1664525 + 
 
 // Tree models, built 1 unit tall and 1 unit wide, coloured light on top and dark underneath.
 // Colours are kept near white so each tree's own colour tints them.
+// Trees in the Breath of the Wild manner: soft, lumpy canopies made of a few big clumps,
+// a tapered trunk that branches up into them, and conifers built from drooping, ragged tiers.
+// Every piece is one closed, welded surface so it shades smoothly and never cracks open when it moves.
+function weld(g) {
+  const p = g.attributes.position, map = new Map(), pos = [], idx = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const key = Math.round(x * 1e4) + ',' + Math.round(y * 1e4) + ',' + Math.round(z * 1e4);
+    let k = map.get(key);
+    if (k == null) { k = pos.length / 3; map.set(key, k); pos.push(x, y, z); }
+    idx.push(k);
+  }
+  if (g.index) { const gi = g.index.array; return { pos, idx: Array.from(gi, i => idx[i]) }; }
+  return { pos, idx };
+}
+const hn3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+function vnoise(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  const L = (a, b, t) => a + (b - a) * t;
+  const c = (dx, dy, dz) => hn3(ix + dx, iy + dy, iz + dz);
+  return L(L(L(c(0, 0, 0), c(1, 0, 0), u), L(c(0, 1, 0), c(1, 1, 0), u), v), L(L(c(0, 0, 1), c(1, 0, 1), u), L(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+// one part: welded positions plus a colour for each vertex
+function part(g, fn) {
+  const { pos, idx } = weld(g), col = new Array(pos.length).fill(1);
+  const v = new THREE.Vector3(), c = new THREE.Color();
+  for (let i = 0; i < pos.length; i += 3) {
+    v.set(pos[i], pos[i + 1], pos[i + 2]); c.setRGB(1, 1, 1);
+    fn(v, c);
+    pos[i] = v.x; pos[i + 1] = v.y; pos[i + 2] = v.z; col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b;
+  }
+  return { pos, idx, col };
+}
+function joinParts(parts) {
+  const pos = [], col = [], idx = [];
+  for (const p of parts) { const o = pos.length / 3; pos.push(...p.pos); col.push(...p.col); for (const i of p.idx) idx.push(i + o); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+// a lumpy clump of leaves: a sphere pushed in and out by noise, with a flatter, darker underside
+function clump(cx, cy, cz, r, sy, seed, detail, tint, top) {
+  return part(new THREE.IcosahedronGeometry(1, detail), (v, c) => {
+    const n = vnoise(v.x * 2.2 + seed, v.y * 2.2 + seed * 0.7, v.z * 2.2 - seed) * 0.5 + vnoise(v.x * 4.5 - seed, v.y * 4.5, v.z * 4.5 + seed) * 0.25;
+    let k = 0.82 + 0.4 * n;
+    if (v.y < -0.25) k *= 1 - (-0.25 - v.y) * 0.45;
+    const lit = Math.min(1, Math.max(0, (v.y * 0.5 + 0.5)));
+    v.multiplyScalar(k); v.y *= sy;
+    const ao = 0.62 + 0.5 * lit;
+    c.setRGB(ao, ao, ao * 0.96);
+    if (tint) c.multiplyScalar(tint);
+    if (lit > 0.75 && top) c.lerp(new THREE.Color('#fff4b8'), (lit - 0.75) * 0.5);
+    v.set(cx + v.x * r, cy + v.y * r, cz + v.z * r);
+  });
+}
+// a tapered limb from a to b, with a flared root when it is the trunk
+function limb(ax, ay, az, bx, by, bz, r0, r1, flare, shade) {
+  const dir = new THREE.Vector3(bx - ax, by - ay, bz - az), L = dir.length(); dir.normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  return part(new THREE.CylinderGeometry(1, 1, 1, 7, 3, false), (v, c) => {
+    const u = v.y + 0.5, r = r0 + (r1 - r0) * u;
+    const fl = flare ? 1 + 0.9 * Math.max(0, 0.18 - u) / 0.18 : 1;
+    const wob = 1 + 0.12 * (vnoise(v.x * 3 + ax * 9, u * 4, v.z * 3) - 0.5);
+    v.set(v.x * r * fl * wob, u * L, v.z * r * fl * wob).applyQuaternion(q).add(new THREE.Vector3(ax, ay, az));
+    const k = shade * (0.78 + 0.3 * u);
+    c.set('#7b5b3e').multiplyScalar(k);
+  });
+}
+// one tier of a conifer: a ragged, drooping skirt closed underneath
+function tier(y0, h, w, seed, n) {
+  const P = [0, y0 + h, 0], I = [], Cc = [1.06, 1.08, 1.02];
+  const ring = (rad, dy, jag, dark) => {
+    const o = P.length / 3;
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2 + seed, j = k % 2 ? 1 - jag : 1 + jag * (0.6 + 0.8 * hn3(k, seed, 1));
+      const rr = rad * j, droop = (j - 1) * h * 0.45;
+      P.push(Math.cos(a) * rr, y0 + dy - droop, Math.sin(a) * rr);
+      Cc.push(dark, dark, dark * 0.95);
+    }
+    return o;
+  };
+  const mid = ring(w * 0.58, h * 0.45, 0.06, 0.92), rim = ring(w, 0, 0.22, 0.7), und = ring(w * 0.4, h * 0.12, 0.05, 0.42);
+  const core = P.length / 3; P.push(0, y0 + h * 0.18, 0); Cc.push(0.35, 0.35, 0.33);
+  for (let k = 0; k < n; k++) {
+    const k1 = (k + 1) % n;
+    I.push(0, mid + k1, mid + k);
+    I.push(mid + k, mid + k1, rim + k1, mid + k, rim + k1, rim + k);
+    I.push(rim + k, rim + k1, und + k1, rim + k, und + k1, und + k);
+    I.push(und + k, und + k1, core);
+  }
+  return { pos: P, idx: I, col: Cc };
+}
 export function treeModels() {
   const models = { leaf: [], pine: [], gorse: [] };
-  const face = (cc, v, f, lo, hi, jit, r) => { const k = lo + (hi - lo) * Math.min(1, Math.max(0, v.y)); cc.multiplyScalar(k * (1 - jit / 2 + jit * r(f))); };
   for (let k = 0; k < 3; k++) {
     const r = rnd(11 + k * 7), parts = [];
-    const tr = 0.07;
-    parts.push({ g: new THREE.CylinderGeometry(tr * 0.7, tr, 0.45, 6), m: M4(0, 0.22, 0), color: '#7a5a3c', shade: (c, v, f) => c.multiplyScalar(0.85 + 0.2 * r()) });
-    const blobs = 4 + k;
-    for (let i = 0; i < blobs; i++) {
-      const a = i / blobs * Math.PI * 2 + r(), rad = i === 0 ? 0 : 0.18 + 0.12 * r();
-      const s = i === 0 ? 0.42 : 0.26 + 0.12 * r();
-      const y = i === 0 ? 0.68 : 0.5 + 0.3 * r();
-      parts.push({ g: new THREE.IcosahedronGeometry(1, 1), m: M4(Math.cos(a) * rad, y, Math.sin(a) * rad, s, s * 0.85, s, r() * 3), color: '#ffffff', shade: (c, v, f) => { face(c, v, f, 0.55, 1.12, 0.14, () => r()); if (v.y > 0.8 && r() < 0.25) c.lerp(new THREE.Color('#fff7c0'), 0.18); } });
+    const lean = (r() - 0.5) * 0.06;
+    parts.push(limb(0, -0.05, 0, lean, 0.6, 0, 0.08, 0.035, true, 1));
+    const nb = 2 + (k % 2);
+    for (let i = 0; i < nb; i++) { const a = i / nb * 6.28 + r(), y = 0.34 + 0.08 * r(); parts.push(limb(lean * y, y, 0, Math.cos(a) * 0.2, y + 0.24, Math.sin(a) * 0.2, 0.03, 0.014, false, 0.92)); }
+    // one big crown, a ring of side clumps and a cap, overlapping so it reads as one soft mass
+    parts.push(clump(lean, 0.66, 0, 0.34, 0.82, r() * 50, 1, 1, true));
+    const side = 3 + k;
+    for (let i = 0; i < side; i++) {
+      const a = i / side * Math.PI * 2 + r() * 0.6, rad = 0.2 + 0.07 * r(), s = 0.19 + 0.08 * r();
+      parts.push(clump(lean + Math.cos(a) * rad, 0.56 + 0.16 * r(), Math.sin(a) * rad, s, 0.85, r() * 50, 1, 0.92 + 0.14 * r(), true));
     }
-    models.leaf.push(merge(parts));
+    parts.push(clump(lean + (r() - 0.5) * 0.08, 0.86, (r() - 0.5) * 0.08, 0.2, 0.8, r() * 50, 1, 1.04, true));
+    models.leaf.push(joinParts(parts));
   }
   for (let k = 0; k < 3; k++) {
     const r = rnd(41 + k * 13), parts = [];
-    parts.push({ g: new THREE.CylinderGeometry(0.035, 0.06, 0.3, 5), m: M4(0, 0.15, 0), color: '#6e4e34' });
-    const tiers = 4 + (k % 2);
+    parts.push(limb(0, -0.05, 0, 0, 0.5, 0, 0.045, 0.02, true, 0.95));
+    const tiers = 5 + (k % 2);
     for (let i = 0; i < tiers; i++) {
-      const u = i / tiers, w = (1 - u * 0.78) * 0.5, h = 0.36 - u * 0.1;
-      parts.push({ g: new THREE.ConeGeometry(w, h, 7), m: M4((r() - 0.5) * 0.03, 0.22 + u * 0.68 + h / 2, (r() - 0.5) * 0.03, 1, 1, 1, r() * 6), color: '#ffffff', shade: (c, v, f) => face(c, v, f, 0.55, 1.08, 0.16, () => r()) });
+      const u = i / tiers, w = (1 - u * 0.8) * 0.5, h = 0.3 - u * 0.1;
+      const y0 = 0.16 + u * 0.66;
+      const tp = tier(y0, h, w, r() * 6, 11 + (i < 2 ? 3 : 0));
+      // the higher tiers catch more light
+      for (let j = 0; j < tp.col.length; j++) tp.col[j] *= 0.86 + 0.24 * u;
+      parts.push(tp);
     }
-    models.pine.push(merge(parts));
+    models.pine.push(joinParts(parts));
   }
   {
     const r = rnd(77), parts = [];
     for (let i = 0; i < 5; i++) {
-      const a = i / 5 * 6.28, s = 0.32 + 0.12 * r();
-      parts.push({ g: new THREE.DodecahedronGeometry(1, 0), m: M4(Math.cos(a) * 0.25, 0.32 + 0.1 * r(), Math.sin(a) * 0.25, s, s * 0.8, s), color: '#ffffff', shade: (c, v, f) => { face(c, v, f, 0.6, 1.1, 0.2, () => r()); if (r() < 0.22) c.set('#f3d34a'); } });
+      const a = i / 5 * 6.28, s = 0.3 + 0.12 * r();
+      const cl = clump(Math.cos(a) * 0.24, 0.3 + 0.1 * r(), Math.sin(a) * 0.24, s, 0.78, r() * 40, 1, 1, false);
+      for (let j = 0; j < cl.col.length; j += 3) if (hn3(j, i, 3) < 0.2) { cl.col[j] = 1.9; cl.col[j + 1] = 1.6; cl.col[j + 2] = 0.35; }
+      parts.push(cl);
     }
-    models.gorse.push(merge(parts));
+    models.gorse.push(joinParts(parts));
+  }
+  // light versions for the woods far off: one crown, a few tiers
+  models.farLeaf = joinParts([limb(0, -0.05, 0, 0, 0.5, 0, 0.08, 0.04, false, 1), clump(0, 0.64, 0, 0.4, 0.85, 7, 1, 1, true)]);
+  {
+    const parts = [limb(0, -0.05, 0, 0, 0.4, 0, 0.045, 0.02, false, 0.95)];
+    for (let i = 0; i < 3; i++) { const u = i / 3, tp = tier(0.18 + u * 0.62, 0.36 - u * 0.1, (1 - u * 0.75) * 0.5, i * 2.1, 8); for (let j = 0; j < tp.col.length; j++) tp.col[j] *= 0.86 + 0.24 * u; parts.push(tp); }
+    models.farPine = joinParts(parts);
   }
   return models;
 }

@@ -171,7 +171,7 @@ function loadHole(i) {
 }
 
 function startTurn(intro) {
-  G.ball = { x: 0, d: 0 }; G.prev = null; G.strokes = 0; G.aim = 0; G.lastShot = null; G.autoClub = true;
+  G.ball = { x: 0, d: 0 }; G.prev = null; G.strokes = 0; G.aim = 0; G.bend = 0; G.lastShot = null; G.autoClub = true;
   G.done = false;
   hideResult();
   const H = G.H, spec = holeSpecs[G.hole];
@@ -264,6 +264,7 @@ function placeForShot() {
   const show = putting ? Math.min(distToPin() + 1, 30) : Math.min(clubCarry(G.clubId), goal() ? Math.max(10, distToPin()) : 400);
   view.setAim({ x: b.x, y, z: -b.d }, h, Math.max(2, show), true);
   view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
+  showPreview();
   if (S.device !== 'camera') view.golfer.place(b.x, y, -b.d, h, G.clubId, S.hand === 'left');
   if (tracker) tracker.setPutt(putting);
   sendState();
@@ -271,11 +272,13 @@ function placeForShot() {
 
 function ready() {
   G.phase = 'ready';
+  $('hud-result').classList.add('mini');
   gust();
   const kb = S.input === 'keyboard';
   setStatus(kb ? (TOUCH ? 'Tap Swing to start' : 'Press Space to swing') : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
   sendState();
+  showPreview();
   hud();
 }
 
@@ -323,6 +326,7 @@ function swingThenShoot(go, fast) {
 }
 
 function takeShot(sw, reading) {
+  view.setPreview(null); G.preview = null;
   const P = curPlayer(), prof = profile(P.name);
   const H = G.H, env = G.env;
   const b = G.ball, start = { x: b.x, y: H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
@@ -464,7 +468,7 @@ function finishShot(A) {
       if (!G || G.mode !== 'range') return;
       if (over) { showRangeResults(); return; }
       if (G.game.kind !== 'free' && G.players.length > 1) G.turn = nextRangeTurn();
-      G.ball = { x: 0, d: 0 }; G.aim = 0; G.autoClub = true;
+      G.ball = { x: 0, d: 0 }; G.aim = 0; G.bend = 0; G.autoClub = true;
       if (G.game.kind === 'target') gameMarks();
       placeForShot(); view.snapCamera(); ready();
       if (G.game.kind !== 'free' && G.players.length > 1) { banner(curPlayer().name + ' to hit', ''); setTimeout(hideBanner, 1600); }
@@ -478,7 +482,7 @@ function finishShot(A) {
   G.phase = 'result';
   setTimeout(() => {
     if (!G || G.phase !== 'result') return;
-    G.aim = 0; G.autoClub = true; placeForShot(); ready();
+    G.aim = 0; G.bend = 0; G.autoClub = true; placeForShot(); ready();
   }, 2300);
 }
 
@@ -552,7 +556,7 @@ function command(c) {
   if (c === 'next') {
     if (!$('scorecard').classList.contains('hidden')) { $('sc-next').click(); return; }
     if (G.phase === 'intro') { view.skipFly(); return; }
-    if (G.phase === 'result' && G.mode !== 'range') { G.aim = 0; G.autoClub = true; placeForShot(); ready(); return; }
+    if (G.phase === 'result' && G.mode !== 'range') { G.aim = 0; G.bend = 0; G.autoClub = true; placeForShot(); ready(); return; }
     if (G.phase === 'ready' && G.game && G.game.kind === 'bag') { bagNextClub(true); return; }
     return;
   }
@@ -566,9 +570,10 @@ function command(c) {
     G.clubId = ids[i]; G.autoClub = false; placeForShot(); hud();
   }
   if (c === 'autoClub') { G.autoClub = true; placeForShot(); hud(); }
+  if ((c === 'bendL' || c === 'bendR') && G.clubId !== 'P') { G.bend = Math.max(-2, Math.min(2, (G.bend || 0) + (c === 'bendL' ? -1 : 1))); placeForShot(); hud(); }
   if (c === 'practice') { G.practice = !G.practice; setStatus(G.practice ? 'Practice swing: this one won\'t count' : 'Address the ball', G.practice ? 'go' : ''); sendState(); }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
-    G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
+    G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
   }
 }
 
@@ -601,6 +606,7 @@ function finishMeter(pos) {
 }
 function suggestedPower() {
   if (!G) return 1;
+  if (G.kbPower && G.clubId !== 'P' && S.input === 'keyboard') return G.kbPower;
   if (G.clubId === 'P') return 0.75;
   const carry = clubCarry(G.clubId), D = distToPin();
   return !goal() || D >= carry ? 1 : Math.pow(Math.max(0.05, D / carry), 0.62);
@@ -629,6 +635,7 @@ window.addEventListener('keydown', e => {
   if (k === ' ') { e.preventDefault(); if (!e.repeat) meterPress(); return; }
   if (M.phase !== 'off') return;
   if (k === 'ArrowLeft') command('aimL'); else if (k === 'ArrowRight') command('aimR');
+  else if (k === ',' || k === '<' || k === 'z' || k === 'Z') command('bendL'); else if (k === '.' || k === '>' || k === 'v' || k === 'V') command('bendR');
   else if (k === 'q' || k === 'Q' || k === '[' || k === 'PageUp' || k === 'ArrowUp') command('clubUp');
   else if (k === 'e' || k === 'E' || k === ']' || k === 'PageDown' || k === 'ArrowDown') command('clubDown');
   else if (k === 'a' || k === 'A') command('autoClub');
@@ -663,6 +670,46 @@ function toggleClubPick() {
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#club-pick') && !e.target.closest('#t-club') && !e.target.closest('#hud-club')) closeClubPick(); });
 
+// shot shapes on the keyboard: degrees of bend, - = curves left on screen
+const BEND = { '-2': -4.6, '-1': -2.8, 0: 0, 1: 2.8, 2: 4.6 };
+function bendName(b, left) {
+  if (!b) return 'Straight';
+  // for a right-hander a ball that bends left is a draw
+  const draw = (b < 0) !== !!left;
+  return Math.abs(b) > 1 ? (draw ? 'Big draw' : 'Big fade') : (draw ? 'Draw' : 'Fade');
+}
+// where a clean keyboard swing would land with this club, power, aim and shape (wind included, trees not)
+function simKb(p) {
+  const prof = profile(curPlayer().name), club = clubById(G.clubId);
+  const sw = { handSpeed: expectedClubSpeed(prof, club) * Math.min(p, 1.1) / (prof.factor * club.k), full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: 0, lift: 0, headLift: 0, sway: 0.15, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: false, keyboard: true, kb: { face: 0, path: 0, bend: BEND[G.bend || 0] || 0 } };
+  const shot = makeShot(sw, club, prof, lie(), null);
+  const b = G.ball, start = { x: b.x, y: G.H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
+  const f = flight({ speed: shot.ballSpeed, launch: shot.launch, dir: shot.dir, back: shot.back, side: shot.side }, start, heading(), { ...G.env, tree: null });
+  return { f, start, carry: Math.hypot(f.land.x - start.x, f.land.z - start.z) };
+}
+function predictShot() {
+  if (!G) return null;
+  G.kbPower = null;
+  if (G.clubId === 'P' || S.input !== 'keyboard' || G.phase !== 'ready') return null;
+  // the power that carries it to the pin when the pin is closer than a full swing
+  let p = 1, sim = simKb(1);
+  const g = goal();
+  if (g) {
+    const h = heading(), want = (g.x - G.ball.x) * Math.sin(h) + (g.d - G.ball.d) * Math.cos(h);
+    if (want > 3 && want < sim.carry) {
+      for (let k = 0; k < 4; k++) { p = Math.max(0.05, Math.min(1, p * Math.pow(want / Math.max(1, sim.carry), 0.8))); sim = simKb(p); }
+    }
+  }
+  G.kbPower = p;
+  const f = sim.f, r = f.out ? null : bounceRoll(f, G.env);
+  return { pts: f.pts, land: f.land, end: r ? r.end : f.land, carry: sim.carry, out: f.out, result: r && r.result, power: p };
+}
+function showPreview() {
+  const pr = predictShot();
+  G.preview = pr;
+  view.setPreview(pr);
+}
+
 // p: power (0 to 1.1 of a full swing), e: timing error (- early, + late, 0 perfect)
 function keyboardSwing(p, e = 0) {
   if (!G || G.phase !== 'ready') return;
@@ -678,7 +725,7 @@ function keyboardSwing(p, e = 0) {
     handSpeed, full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3,
     handDip: early * 3 - late * 2.5, lift: late * 1.0, headLift: 0, sway: 0.15, handLead: e * 0.4,
     shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: club.id === 'P', keyboard: true,
-    kb: { face: e * 16, path: -e * 6 }
+    kb: { face: e * 16, path: -e * 6, bend: BEND[G.bend || 0] || 0 }
   };
   takeShot(sw, null);
 }
@@ -997,21 +1044,31 @@ function hud() {
   else if (club.id === 'P') $('hud-dist').innerHTML = `To the hole <b>${shortDist(distToPin())}</b> · ${lieName}`;
   else {
     const D = distToPin(), carry = clubCarry(G.clubId);
-    const part = D < carry * 0.85 ? ` · <b>${Math.round(Math.min(1, D / carry) * 100)}%</b> swing` : '';
+    const sp = G.kbPower && S.input === 'keyboard' ? G.kbPower : Math.min(1, D / carry);
+    const part = sp < 0.85 ? ` · <b>${Math.round(sp * 100)}%</b> swing` : '';
     const plays = D * clubStill(G.clubId) / carry;
     const pl = Math.abs(yds(plays) - yds(D)) >= 3 ? ` (plays ${yds(plays)})` : '';
     $('hud-dist').innerHTML = `To the ${G.mode === 'range' && G.game.kind === 'target' ? 'target' : 'pin'} <b>${yds(D)} ${U()}</b>${pl} · ${G.mode === 'range' ? clubById(G.clubId).name : lieName}${part}${G.aim ? ` · aim ${G.aim > 0 ? 'R' : 'L'}${Math.abs(G.aim).toFixed(1)}°` : ''}`;
+    // keyboard: the shot shape and where a clean strike lands
+    const pr = G.preview;
+    if (pr && S.input === 'keyboard') {
+      const g = goal();
+      let rel = '';
+      if (g && !pr.out) { const h = heading(), dx = g.x - G.ball.x, dd = g.d - G.ball.d, along = dx * Math.sin(h) + dd * Math.cos(h); const short = along - pr.carry; rel = Math.abs(yds(short)) < 3 ? ', at the pin' : `, ${yds(Math.abs(short))} ${short > 0 ? 'short' : 'past'}`; }
+      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, S.hand === 'left')}</span> · lands <b>${pr.out ? 'out of bounds' : yds(pr.carry) + ' ' + U()}</b>${rel}`;
+    }
   }
   renderWind();
   const showTouch = S.input === 'keyboard' || (TOUCH && S.device === 'solo');
   $('hud-touch').classList.toggle('hidden', !showTouch);
   $('t-swing').classList.toggle('hidden', S.input !== 'keyboard');
+  document.querySelectorAll('.t-bend').forEach(b => b.classList.toggle('hidden', S.input !== 'keyboard' || club.id === 'P'));
   $('t-club').textContent = club.name + (G.autoClub && G.mode !== 'range' ? ' (auto)' : '');
   $('hud-keys').classList.toggle('hidden', TOUCH);
   $('hud-cam').parentElement.style.bottom = $('hud-replay').style.bottom = showTouch ? 'calc(3vh + 104px)' : '';
   { const st = $('hud-status').style; if (showTouch) { st.bottom = 'calc(3vh + 104px)'; st.left = 'auto'; st.right = '2vw'; st.transform = 'none'; } else { st.bottom = st.left = st.right = st.transform = ''; } } $('hud-meter').style.bottom = showTouch ? 'calc(6vh + 110px)' : '';
   $('hud-cam').parentElement.classList.toggle('hidden', RP.playing || !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
-  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Space: start, power, line · arrows aim · up/down club · A auto club · M mulligan · N next · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · Space keyboard swing';
+  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Space: start, power, line · arrows aim · Z/V curve · up/down club · A auto club · M mulligan · N next · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · Space keyboard swing';
   drawMinimap();
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
@@ -1035,37 +1092,103 @@ function showResult(shot, msg, holed) {
       </div>
       ${msg || shot.windNote || shot.notes && shot.notes.length ? `<div class="note">${esc([msg].concat(shot.notes || [], [shot.windNote]).filter(Boolean).join('. '))}</div>` : ''}`;
   }
-  el.classList.remove('hidden');
+  el.classList.remove('hidden'); el.classList.remove('mini');
+}
+// the hole map: a painted plan of the hole (fairway, green, sand, water, paths, trees and the lie of the land),
+// drawn once per hole, with the ball, the aim and yardage rings over it
+let miniCache = { key: '', can: null, view: null };
+function miniView(H, w, h) {
+  const end = H.green || { x: 0, d: H.total };
+  const ang = Math.atan2(end.x, end.d);
+  const rot = (x, d) => [x * Math.cos(ang) - d * Math.sin(ang), x * Math.sin(ang) + d * Math.cos(ang)];
+  const pts = H.line.map(([x, d]) => rot(x, d));
+  const xs = pts.map(p => p[0]), ds = pts.map(p => p[1]);
+  const pad = 30, x0 = Math.min(...xs) - pad - 20, x1 = Math.max(...xs) + pad + 20, d0 = -20, d1 = Math.max(...ds) + 25;
+  const sc = Math.min((w - 16) / (x1 - x0), (h - 16) / (d1 - d0));
+  const P = (x, d) => { const [rx, rd] = rot(x, d); return [w / 2 + (rx - (x0 + x1) / 2) * sc, h - 8 - (rd - d0) * sc]; };
+  const inv = (sx, sy) => { const rx = (sx - w / 2) / sc + (x0 + x1) / 2, rd = (h - 8 - sy) / sc + d0; return [rx * Math.cos(ang) + rd * Math.sin(ang), -rx * Math.sin(ang) + rd * Math.cos(ang)]; };
+  return { P, inv, sc, ang };
+}
+function paintMini(H, w, h, V) {
+  const R = 2, cw = Math.ceil(w * R), ch = Math.ceil(h * R);
+  const can = document.createElement('canvas'); can.width = cw; can.height = ch;
+  const g = can.getContext('2d');
+  const st = H.style, hex = c => { const v = parseInt(String(c).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+  const col = { rough: hex(st.rough), fairway: hex(st.fairway), tee: hex(st.fairway), fringe: hex(st.fringe), green: hex(st.green), sand: hex(st.sand), water: hex(st.water), path: [201, 180, 140] };
+  col.tee = col.tee.map(v => Math.min(255, v + 18));
+  // half resolution for the plan, smoothed up when drawn
+  const S2 = 2, iw = Math.ceil(cw / S2), ih = Math.ceil(ch / S2);
+  const img = g.createImageData(iw, ih), D = img.data;
+  const sun = [-0.55, 0.62, 0.55];
+  for (let j = 0; j < ih; j++) for (let i = 0; i < iw; i++) {
+    const [x, d] = V.inv((i + 0.5) * S2 / R, (j + 0.5) * S2 / R);
+    const s = H.surface(x, d);
+    const k = (j * iw + i) * 4;
+    if (s === 'ob') { D[k + 3] = 0; continue; }
+    let c = col[s] || col.rough;
+    // light and shade from the slope of the land
+    const e = 1.5, hx = H.height(x + e, d) - H.height(x - e, d), hd = H.height(x, d + e) - H.height(x, d - e);
+    const nx = -hx / (2 * e), nd = -hd / (2 * e), nl = Math.hypot(nx, 1, nd);
+    let lit = (nx * sun[0] + sun[1] + nd * sun[2]) / nl;
+    lit = 0.78 + 0.45 * (lit - 0.62);
+    if (s === 'fairway') lit *= (Math.floor(d / 9) % 2) ? 1.04 : 0.97;
+    if (s === 'green') lit *= 1.05;
+    D[k] = Math.min(255, c[0] * lit); D[k + 1] = Math.min(255, c[1] * lit); D[k + 2] = Math.min(255, c[2] * lit); D[k + 3] = 255;
+  }
+  const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih; tmp.getContext('2d').putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(tmp, 0, 0, cw, ch);
+  g.setTransform(R, 0, 0, R, 0, 0);
+  // trees: a soft shadow, the crown, and a highlight
+  const trees = [...H.trees].sort((a, b) => b.d - a.d);
+  for (const t of trees) {
+    if (H.surface(t.x, t.d) === 'ob' && t.kind !== 'gorse') continue;
+    const [a, b] = V.P(t.x, t.d), r = Math.max(1.4, t.r * V.sc * (t.kind === 'gorse' ? 0.8 : 0.95));
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.arc(a + r * 0.35, b + r * 0.3, r, 0, 7); g.fill();
+    g.fillStyle = t.kind === 'pine' ? '#2b5a36' : t.kind === 'gorse' ? '#5d7232' : (st.fall ? '#b8642e' : '#4f8a36'); g.beginPath(); g.arc(a, b, r, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,230,0.22)'; g.beginPath(); g.arc(a - r * 0.3, b - r * 0.3, r * 0.5, 0, 7); g.fill();
+  }
+  // tee box
+  const [tx, ty] = V.P(0, 0); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(tx - 2.5, ty - 1.5, 5, 3);
+  return can;
 }
 function drawMinimap() {
   const c = $('minimap'); if (!G || !G.H) return;
   const H = G.H, w = c.clientWidth, h = c.clientHeight; if (!w) return;
   if (c.width !== w * 2) { c.width = w * 2; c.height = h * 2; }
   const g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, w, h);
-  const end = H.green || { x: 0, d: H.total };
-  const ang = Math.atan2(end.x, end.d);
-  const rot = (x, d) => [x * Math.cos(ang) - d * Math.sin(ang), x * Math.sin(ang) + d * Math.cos(ang)];
-  let pts = H.line.map(([x, d]) => rot(x, d));
-  const xs = pts.map(p => p[0]), ds = pts.map(p => p[1]);
-  const pad = 30, x0 = Math.min(...xs) - pad - 20, x1 = Math.max(...xs) + pad + 20, d0 = -20, d1 = Math.max(...ds) + 25;
-  const sc = Math.min((w - 16) / (x1 - x0), (h - 16) / (d1 - d0));
-  const P = (x, d) => { const [rx, rd] = rot(x, d); return [w / 2 + (rx - (x0 + x1) / 2) * sc, h - 8 - (rd - d0) * sc]; };
-  const st = H.style;
+  const key = (G.mode === 'range' ? 'range' : course && course.name) + '|' + G.hole + '|' + w + 'x' + h + '|' + (H.pin ? H.pin.x.toFixed(1) + H.pin.d.toFixed(1) : '');
+  if (miniCache.key !== key) { const V = miniView(H, w, h); miniCache = { key, view: V, can: paintMini(H, w, h, V) }; }
+  const V = miniCache.view, P = V.P;
+  g.drawImage(miniCache.can, 0, 0, w, h);
   g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = st.rough; g.lineWidth = H.corridor * 2 * sc; g.beginPath(); H.line.forEach(([x, d], i) => { const [a, b] = P(x, d); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
-  for (const z of H.sides) if (z.kind === 'water' || z.kind === 'ocean') { /* drawn as a band */ }
-  g.fillStyle = st.water;
-  for (const p of H.ponds) { const [a, b] = P(p.x, p.d); g.beginPath(); g.ellipse(a, b, p.rx * sc, p.rd * sc, 0, 0, 7); g.fill(); }
-  g.strokeStyle = st.water; for (const cr of H.creeks) { g.lineWidth = Math.max(2, cr.w * sc); g.beginPath(); cr.line.forEach(([x, d], i) => { const [a, b] = P(x, d); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); }
-  g.strokeStyle = st.fairway; g.lineWidth = H.fw * sc; g.beginPath(); H.fairway.forEach(([x, d], i) => { const [a, b] = P(x, d); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
-  if (H.green && G.mode !== 'range') { const [a, b] = P(H.green.x, H.green.d); g.fillStyle = st.green; g.beginPath(); g.ellipse(a, b, Math.max(3, H.green.rx * sc), Math.max(3, H.green.rd * sc), 0, 0, 7); g.fill(); }
-  g.fillStyle = st.sand; for (const bk of H.bunkers) { const [a, b] = P(bk.x, bk.d); g.beginPath(); g.arc(a, b, Math.max(1.5, bk.r * sc), 0, 7); g.fill(); }
   if (G.mode === 'range' && G.game.kind === 'long') { g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1; for (const sx of [-LONG_HALF, LONG_HALF]) { const [a1, b1] = P(sx, 40); const [a2, b2] = P(sx, 340); g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); } }
-  if (G.mode === 'range' && G.targets) for (const t of G.targets) { const [a, b] = P(t.x, t.d); g.fillStyle = st.green; g.beginPath(); g.arc(a, b, Math.max(2, t.r * sc), 0, 7); g.fill(); }
-  if (H.pin && G.mode !== 'range') { const [a, b] = P(H.pin.x, H.pin.d); g.fillStyle = '#e8322c'; g.fillRect(a - 1, b - 9, 2, 9); g.beginPath(); g.moveTo(a + 1, b - 9); g.lineTo(a + 7, b - 7); g.lineTo(a + 1, b - 5); g.fill(); }
+  if (G.mode === 'range' && G.targets) for (const t of G.targets) { const [a, b] = P(t.x, t.d); g.fillStyle = H.style.green; g.beginPath(); g.arc(a, b, Math.max(2, t.r * V.sc), 0, 7); g.fill(); }
   const [bx, by] = P(G.ball.x, G.ball.d);
-  if (G.phase === 'ready') { const hh = heading(), L = Math.min(clubCarry(G.clubId), 400); const [tx, ty] = P(G.ball.x + Math.sin(hh) * L, G.ball.d + Math.cos(hh) * L); g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]); }
-  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.arc(bx, by, 4, 0, 7); g.fill(); g.stroke();
+  // yardage rings from the ball every 50 (yards or metres)
+  if (G.phase === 'ready' && G.clubId !== 'P') {
+    const step = 50 * (S.units === 'yd' ? 0.9144 : 1);
+    g.font = '600 8px system-ui, sans-serif'; g.textAlign = 'center';
+    for (let k = 1; k <= 6; k++) {
+      const r = k * step * V.sc; if (r > h * 1.2) break;
+      g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 0.8; g.setLineDash([2, 3]); g.beginPath(); g.arc(bx, by, r, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); g.setLineDash([]);
+      const lx = bx, ly = by - r; if (ly > 6) { g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillText(String(k * 50), lx, ly - 1.5); }
+    }
+  }
+  if (H.pin && G.mode !== 'range') { const [a, b] = P(H.pin.x, H.pin.d); g.fillStyle = '#fff'; g.fillRect(a - 0.6, b - 10, 1.2, 10); g.fillStyle = '#e8322c'; g.beginPath(); g.moveTo(a + 0.6, b - 10); g.lineTo(a + 7, b - 8); g.lineTo(a + 0.6, b - 6); g.fill(); }
+  if (G.phase === 'ready') {
+    if (G.preview && G.preview.pts) {
+      // the shot as it will fly, and where it lands
+      g.strokeStyle = 'rgba(255,224,102,0.95)'; g.lineWidth = 1.6; g.setLineDash([4, 3]); g.beginPath();
+      G.preview.pts.forEach((p, i) => { const [a, b] = P(p.x, -p.z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]);
+      const [lx, ly] = P(G.preview.land.x, -G.preview.land.z); g.strokeStyle = G.preview.out ? '#ff5a4a' : '#ffe066'; g.lineWidth = 1.5; g.beginPath(); g.arc(lx, ly, 3.5, 0, 7); g.stroke();
+    } else {
+      const hh = heading(), L = G.clubId === 'P' ? distToPin() : Math.min(clubCarry(G.clubId), 400); const [tx, ty] = P(G.ball.x + Math.sin(hh) * L, G.ball.d + Math.cos(hh) * L); g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
+    }
+  }
+  // the last shot's path
+  if (G.lastShot && G.lastShot.land && G.prev && G.phase !== 'ready') { const [ax, ay] = P(G.prev.x, G.prev.d), [lx, ly] = P(G.lastShot.land.x, G.lastShot.land.d); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ax, ay); g.lineTo(lx, ly); g.stroke(); }
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.2; g.beginPath(); g.arc(bx, by, 3.6, 0, 7); g.fill(); g.stroke();
 }
 
 // ---------------- pause ----------------

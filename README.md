@@ -48,7 +48,7 @@ Keys: left and right aim, up and down (or Q and E) change club, A goes back to a
 
 **Touch screens:** in keyboard mode, or on a phone or tablet, buttons sit at the bottom right: aim left and right, the club (tap it for a list of clubs with their carries) and **Swing**. Only the Swing button swings.
 
-**The golfer:** an on-screen golfer stands at the ball and swings with you. The club, stance and swing change from a long wide driver swing to a short putting stroke, and the club leaves a streak through the ball. Turf, sand, grass and the tee fly at impact, and irons leave a divot.
+**At impact:** turf, sand, grass or the tee fly up, and irons leave a divot. The club strike sound changes with the club and how well you hit it.
 
 **How the ball reacts to the ground:** each bounce comes off the real slope, so a bank kicks the ball away and a cart path fires it on. Steep landings stop quicker than low running ones, backspin bites on the greens (wedges check or spin back), rough grabs the ball and bounces it unpredictably, sand stops it and can plug it, and a low, fast ball can skip across water.
 

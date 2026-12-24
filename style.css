@@ -64,7 +64,7 @@ h3 { font-size: 18px; margin: 14px 0 6px; }
 .hud-tl { left: 2vw; top: 2vh; background: rgba(10,30,20,0.72); border-radius: 16px; padding: 12px 18px; }
 .hud-big { font-size: 1.7em; font-weight: 800; line-height: 1.1; }
 .hud-player { color: var(--accent); font-weight: 700; }
-.hud-tr { right: 2vw; top: 2vh; width: min(18vw, 230px); height: min(30vh, 320px); background: rgba(10,30,20,0.6); border-radius: 14px; }
+.hud-tr { right: 2vw; top: 2vh; width: min(19vw, 250px); height: min(36vh, 360px); background: rgba(10,30,20,0.6); border-radius: 14px; }
 .hud-bl { left: 2vw; bottom: 3vh; background: rgba(10,30,20,0.72); border-radius: 16px; padding: 12px 18px; }
 .hud-club { font-size: 1.5em; font-weight: 800; }
 .hud-dist { color: var(--muted); }
@@ -84,7 +84,7 @@ h3 { font-size: 18px; margin: 14px 0 6px; }
 .hud-banner .s { font-size: 1.1em; color: var(--muted); margin-top: 0.3em; }
 .hud-br { right: 2vw; bottom: 3vh; width: min(20vw, 260px); border-radius: 12px; overflow: hidden; background: #000; }
 .hud-br canvas { width: 100%; display: block; }
-.hud-menu { right: 2vw; top: calc(2vh + min(30vh, 320px) + 10px); pointer-events: auto; font-size: 16px; opacity: 0.8; }
+.hud-menu { right: 2vw; top: calc(2vh + min(36vh, 360px) + 10px); pointer-events: auto; font-size: 16px; opacity: 0.8; }
 .hud-keys { left: 50%; bottom: 0.6vh; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,0.55); white-space: nowrap; }
 .meter { left: 50%; bottom: 12vh; transform: translateX(-50%); width: min(60vw, 760px); }
 .meter .track { position: relative; height: 1.6em; background: rgba(0,0,0,0.6); border: 2px solid rgba(255,255,255,0.5); border-radius: 0.8em; overflow: hidden; }
@@ -130,3 +130,20 @@ table.card tr.sub td { color: var(--muted); font-size: 13px; }
 .club-pick button span { color: var(--muted); font-size: 13px; }
 .club-pick button.on { outline: 3px solid var(--accent); }
 @media (max-width: 700px) { .hud-touch button { min-width: 54px; min-height: 54px; } .hud-touch .t-club { min-width: 96px; } .hud-touch .t-swing { min-width: 96px; min-height: 70px; } .hud-br, .hud-replay { bottom: calc(3vh + 96px); } }
+
+/* shot result: compact, at the top, out of the way of the course */
+.hud-result { top: 1.6vh; min-width: 0; padding: 0.35em 0.9em 0.45em; font-size: 0.78em; border-radius: 14px; max-width: min(560px, 40vw); }
+.hud-result .lbl { font-size: 1.55em; }
+.hud-result .nums { gap: 0.9em; margin-top: 0.15em; flex-wrap: nowrap; }
+.hud-result .nums b { font-size: 1.15em; }
+.hud-result .nums span { font-size: 0.68em; }
+.hud-result .note { font-size: 0.75em; }
+.hud-result .game { font-size: 0.9em; padding: 0.1em 0.7em; }
+.hud-result.mini { padding: 0.25em 0.8em; }
+.hud-result.mini .nums div:nth-child(n+3), .hud-result.mini .note, .hud-result.mini .game { display: none; }
+.hud-result.mini .lbl { font-size: 1.15em; display: inline-block; margin-right: 0.6em; }
+.hud-result.mini .nums { display: inline-flex; }
+@media (max-width: 760px) { .hud-result { max-width: 60vw; font-size: 0.66em; } .hud-result .nums div:nth-child(n+5) { display: none; } }
+
+.hud-touch .t-bend { font-size: 1.5em; }
+#hud-dist .shape { color: #ffd84a; font-weight: 700; }

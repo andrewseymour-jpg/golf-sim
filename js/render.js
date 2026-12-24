@@ -1,7 +1,6 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
 import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js';
-import { createGolfer } from './golfer.js';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -32,6 +31,9 @@ export function createView(canvas) {
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   ballGroup.add(ball);
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,250,210,0.55)'); gr.addColorStop(1, 'rgba(255,250,210,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
+  glow.renderOrder = 10; ballGroup.add(glow);
   scene.add(ballGroup, shadow);
   // tracer
   const MAXP = 2000;
@@ -62,7 +64,7 @@ export function createView(canvas) {
   function build(hole, course, extras = {}) {
     setMarks(null); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
     if (holeGroup) { scene.remove(holeGroup); holeGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
-    H = hole;
+    H = hole; Hcur = hole;
     const st = H.style;
     holeGroup = new THREE.Group();
     const seaView = course && course.backdrop === 'sea';
@@ -110,7 +112,14 @@ export function createView(canvas) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    const groundMesh = new THREE.Mesh(g, toon(0xffffff, K.rough, { mat: { vertexColors: true } }));
+    // where the fairway, fringe, green, sand and paths are, painted into one mask over the hole
+    const mask = buildMask(H, b, extras);
+    const groundMesh = new THREE.Mesh(g, toon(0xffffff, K.course, { mat: { vertexColors: true }, uniforms: {
+      uMask: { value: mask.tex }, uBox: { value: new THREE.Vector4(b.x0, b.d0, 1 / (b.x1 - b.x0), 1 / (b.d1 - b.d0)) },
+      uColRough: { value: rich(st.rough) }, uColFair: { value: C(st.fairway).lerp(C(st.rough), 0.3).offsetHSL(0, -0.04, -0.02) },
+      uColFringe: { value: rich(st.fringe) }, uColGreen: { value: rich(st.green) }, uColSand: { value: C(st.sand) }, uColPath: { value: C('#c9b48c') }
+    } }));
+    groundGrid = { b, cell, nx, nd, vx, vd, vy, tee: { x0: -3.5, x1: 3.5, d0: -5.5, d1: 2.5, y: hgt(0, 0) + 0.03 } };
     groundMesh.receiveShadow = true;
     holeGroup.add(groundMesh);
 
@@ -174,14 +183,7 @@ export function createView(canvas) {
       gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx); gg.computeVertexNormals();
       const m = new THREE.Mesh(gg, mat); m.material.side = THREE.DoubleSide; m.receiveShadow = true; holeGroup.add(m); return m;
     }
-    if (H.hasFairway || H.fairway.length) ribbon(H.fairway, H.fw, 0.04, overlayMat(C(st.fairway).lerp(C(st.rough), 0.3).offsetHSL(0, -0.04, -0.02), 1, K.fairway));
-    if (!extras.range) {
-      const G = H.green;
-      blob(G.x, G.d, G.rx + 2.4, G.rd + 2.4, -G.rot, 0.05, overlayMat(st.fringe, 2, K.fringe), 32, 0.04);
-      blob(G.x, G.d, G.rx, G.rd, -G.rot, 0.07, overlayMat(st.green, 3, K.green), 40, 0.02);
-    }
-    for (const bk of H.bunkers) blob(bk.x, bk.d, bk.r, bk.r * 0.85, hash(bk.x, bk.d) * 3, 0.06, overlayMat(st.sand, 3, K.sand), 18, 0.12);
-    for (const pth of H.paths) ribbon(pth.line, pth.w, 0.05, overlayMat('#c9b48c', 2, K.path));
+    void overlayMat;
     // tee box
     const teeMesh = new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 8), toon(C(st.tee).multiplyScalar(0.9), K.tee));
     teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
@@ -271,7 +273,7 @@ export function createView(canvas) {
       skirt.receiveShadow = true; skirt.frustumCulled = false; holeGroup.add(skirt);
       // woods on the hills
       const nF = quality >= 2 ? 2600 : quality >= 1 ? 1300 : 400;
-      const im1 = new THREE.InstancedMesh(MODELS.pine[1], toon(0xffffff, K.foliage, { mat: { vertexColors: true } }), nF), im2 = new THREE.InstancedMesh(st.gorse ? MODELS.gorse[0] : MODELS.leaf[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true } }), nF);
+      const im1 = new THREE.InstancedMesh(MODELS.farPine, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF), im2 = new THREE.InstancedMesh(st.gorse ? MODELS.gorse[0] : MODELS.farLeaf, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF);
       let n1 = 0, n2c = 0; const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ss = new THREE.Vector3(), pp = new THREE.Vector3(), co = new THREE.Color();
       for (let i = 0; i < nF * 6 && (n1 < nF || n2c < nF); i++) {
         const x = X0 + hash(i, 31) * (X1 - X0), d = D0 + hash(77, i) * (D1 - D0);
@@ -298,7 +300,7 @@ export function createView(canvas) {
     // ---------- trees ----------
     const pines = H.trees.filter(t => t.kind === 'pine'), leafs = H.trees.filter(t => t.kind === 'leaf'), gorse = H.trees.filter(t => t.kind === 'gorse');
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), cc = new THREE.Color();
-    const treeMat = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.022 });
+    const treeMat = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.016, flat: false });
     const fallC = ['#c8642c', '#d9a23a', '#a8401f', '#7a8f35'];
     const plant = (list, models, size, color) => {
       const groups = models.map(() => []);
@@ -445,12 +447,11 @@ export function createView(canvas) {
       holeGroup.add(stakes);
     }
     // flag
-    if (H.pin && !extras.range) holeGroup.add(makeFlag(H.pin.x, H.pin.d, hgt(H.pin.x, H.pin.d), '#e8322c'));
+    if (H.pin && !extras.range) holeGroup.add(makeFlag(H.pin.x, H.pin.d, groundY(H.pin.x, H.pin.d), '#e8322c'));
     if (extras.range) {
       const colors = ['#e8322c', '#f2c12e', '#2f7de1', '#ffffff', '#8b3fd9'];
       extras.range.forEach((t, i) => {
-        blob(t.x, t.d, t.r, t.r, 0, 0.08, overlayMat(st.green, 3, K.green), 28, 0.02);
-        holeGroup.add(makeFlag(t.x, t.d, hgt(t.x, t.d), colors[i % 5]));
+        holeGroup.add(makeFlag(t.x, t.d, groundY(t.x, t.d), colors[i % 5]));
         const sign = makeLabel(String(t.yd), colors[i % 5]);
         sign.position.set(t.x + (t.x > 0 ? 14 : -14), hgt(t.x, t.d) + 3, -t.d); sign.scale.set(5, 2.5, 1); holeGroup.add(sign);
       });
@@ -516,17 +517,26 @@ export function createView(canvas) {
   function setWind(dir, speed) { windAng = Math.atan2(Math.cos(dir), Math.sin(dir)); windSpd = speed || 0; U.uWind.value.set(Math.sin(dir) * (speed || 0) / 5, -Math.cos(dir) * (speed || 0) / 5); }
 
   // ---------- ball, tracer, aim ----------
+  // the ball sits on the ground as drawn (not just the maths of the hill), and lifts off it in flight
+  const ballAt = { x: 0, y: 0, z: 0, above: 0, surfY: 0 };
   function setBall(x, y, z, visible = true) {
-    ballGroup.position.set(x, y + 0.055, z); ballGroup.visible = visible;
-    const gy = H ? H.height(x, -z) : 0;
-    shadow.position.set(x, gy + 0.03, z); shadow.visible = visible && y - gy < 60;
+    const d = -z, gh = H ? H.height(x, d) : 0;
+    ballAt.x = x; ballAt.z = z; ballAt.above = y - gh < -0.03 ? y - gh : Math.max(0, y - gh); ballAt.surfY = H ? groundY(x, d) : y;
+    ballGroup.visible = visible;
+    shadow.position.set(x, ballAt.surfY + 0.02, z); shadow.visible = visible && ballAt.above < 60;
     scaleBall();
   }
-  // the ball grows a little with distance so it stays visible on the projector
+  // the ball grows with distance so it stays easy to follow on the projector
+  const BALL_R = 0.055;
   function scaleBall() {
-    const gy = H ? H.height(ballGroup.position.x, -ballGroup.position.z) : 0;
-    const k = Math.max(1, Math.min(8, camera.position.distanceTo(ballGroup.position) / 14));
-    ball.scale.setScalar(k); shadow.scale.setScalar(k * Math.max(0.3, 1 - (ballGroup.position.y - 0.055 - gy) / 60));
+    const p = new THREE.Vector3(ballAt.x, ballAt.surfY + ballAt.above + BALL_R, ballAt.z);
+    const dist = camera.position.distanceTo(p);
+    const k = Math.max(1.7, Math.min(18, dist / 6.5));
+    ball.scale.setScalar(k);
+    ballGroup.position.set(ballAt.x, ballAt.surfY + ballAt.above + BALL_R * k, ballAt.z);
+    shadow.scale.setScalar(k * Math.max(0.3, 1 - ballAt.above / 60));
+    glow.material.opacity = Math.min(0.85, Math.max(0, (dist - 12) / 40)) * (ballGroup.visible ? 1 : 0);
+    glow.scale.setScalar(k * 0.55);
   }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
@@ -548,10 +558,61 @@ export function createView(canvas) {
     const k = Math.max(0.3, dist / 120); target.scale.setScalar(k * 2.2);
   }
 
+  // ---------- keyboard shot preview: the curve along the ground, where it lands and where it should stop ----------
+  const prevGroup = new THREE.Group(); prevGroup.visible = false; scene.add(prevGroup);
+  const prevGeo = new THREE.BufferGeometry(); prevGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(120 * 3), 3));
+  const prevLine = new THREE.Line(prevGeo, new THREE.LineDashedMaterial({ color: 0xffe066, dashSize: 1.6, gapSize: 1.1, transparent: true, opacity: 0.95, depthTest: false }));
+  prevLine.frustumCulled = false; prevLine.renderOrder = 6; prevGroup.add(prevLine);
+  const arcGeo = new THREE.BufferGeometry(); arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(120 * 3), 3));
+  const arcLine = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false }));
+  arcLine.frustumCulled = false; prevGroup.add(arcLine);
+  const landRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }));
+  landRing.rotation.x = -Math.PI / 2; landRing.renderOrder = 6; prevGroup.add(landRing);
+  const landDot = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
+  landDot.rotation.x = -Math.PI / 2; landDot.renderOrder = 6; prevGroup.add(landDot);
+  const rollGeo = new THREE.BufferGeometry(); rollGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * 3), 3));
+  const rollLine = new THREE.Line(rollGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false }));
+  rollLine.frustumCulled = false; rollLine.renderOrder = 6; prevGroup.add(rollLine);
+  // a marker over the landing spot that keeps the same size on screen however far away it is
+  const markTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.strokeStyle = '#1a1a1a'; g.lineWidth = 14; g.beginPath(); g.arc(64, 54, 34, 0, 7); g.stroke();
+    g.strokeStyle = '#ffe066'; g.lineWidth = 9; g.beginPath(); g.arc(64, 54, 34, 0, 7); g.stroke();
+    g.fillStyle = '#ffe066'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 4; g.beginPath(); g.moveTo(52, 96); g.lineTo(76, 96); g.lineTo(64, 122); g.closePath(); g.fill(); g.stroke();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const landMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex, transparent: true, depthTest: false, depthWrite: false }));
+  landMark.renderOrder = 11; landMark.center.set(0.5, 0); prevGroup.add(landMark);
+  function scalePreview() {
+    if (!prevGroup.visible) return;
+    const d = camera.position.distanceTo(landRing.position), k = Math.max(0.6, d * 0.045);
+    landMark.scale.set(k, k, 1); landMark.position.set(landRing.position.x, landRing.position.y + 0.1, landRing.position.z);
+  }
+  function setPreview(pr) {
+    prevGroup.visible = !!pr && !!H;
+    if (!pr || !H) { if (aimLine) aimLine.material.opacity = 1; return; }
+    aimLine.visible = false; target.visible = false;
+    const pts = pr.pts, n = Math.min(120, pts.length), a = prevGeo.attributes.position.array, b2 = arcGeo.attributes.position.array;
+    for (let i = 0; i < n; i++) {
+      const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))];
+      a[i * 3] = p.x; a[i * 3 + 1] = groundY(p.x, -p.z) + 0.15; a[i * 3 + 2] = p.z;
+      b2[i * 3] = p.x; b2[i * 3 + 1] = p.y; b2[i * 3 + 2] = p.z;
+    }
+    prevGeo.setDrawRange(0, n); arcGeo.setDrawRange(0, n);
+    prevGeo.attributes.position.needsUpdate = true; arcGeo.attributes.position.needsUpdate = true;
+    prevLine.computeLineDistances();
+    const L = pr.land, E = pr.end;
+    const k = Math.max(1, pr.carry / 45);
+    landRing.position.set(L.x, groundY(L.x, -L.z) + 0.12, L.z); landRing.scale.setScalar(k * 1.6);
+    landDot.visible = !pr.out; rollLine.visible = !pr.out;
+    landDot.position.set(E.x, groundY(E.x, -E.z) + 0.12, E.z); landDot.scale.setScalar(k);
+    const r = rollGeo.attributes.position.array;
+    r[0] = L.x; r[1] = groundY(L.x, -L.z) + 0.14; r[2] = L.z; r[3] = E.x; r[4] = groundY(E.x, -E.z) + 0.14; r[5] = E.z;
+    rollGeo.attributes.position.needsUpdate = true;
+    landRing.material.color.set(pr.out ? 0xff5a4a : 0xffe066);
+  }
+
   // ---------- the golfer ----------
-  const golfer = createGolfer();
-  scene.add(golfer.root, golfer.trail);
-  golfer.hide();
+  // no golfer on screen (Andrew's choice): a stand-in that does nothing keeps the swing timing code simple
+  const golfer = { root: { visible: false }, phase: 'address', place() {}, backswing() {}, holdTop() {}, followMeter() {}, strike(cb) { cb && cb(); }, address() {}, update() {}, hide() {}, show() {}, debugPose() {} };
 
   // ---------- little bits that fly: turf, sand, water, the tee ----------
   const PN = 500;
@@ -668,8 +729,8 @@ export function createView(canvas) {
     }
     if (motes) { scene.remove(motes); motes = null; }
     if (quality >= 1) {
-      const n = 120, pos = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 30; pos[i * 3 + 1] = Math.random() * 5; pos[i * 3 + 2] = -Math.random() * 30; }
+      const n = 160, pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 40; pos[i * 3 + 1] = -99; pos[i * 3 + 2] = (Math.random() - 0.5) * 40; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       motes = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff6d8, size: 0.05, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       motes.frustumCulled = false; scene.add(motes);
@@ -711,7 +772,19 @@ export function createView(canvas) {
       }
       leaves.instanceMatrix.needsUpdate = true;
     }
-    if (motes) { motes.position.set(camPos.x, camPos.y - 2, camPos.z); motes.rotation.y = -0.0; const a = motes.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { a[i + 1] += Math.sin(t * 0.7 + i) * 0.002; a[i] += Math.cos(t * 0.5 + i) * 0.002; } motes.geometry.attributes.position.needsUpdate = true; }
+    if (motes) {
+      // motes hang in the world and drift on the breeze; ones that fall too far from the camera wrap round to the other side
+      const a = motes.geometry.attributes.position.array, wx = U.uWind.value.x * 0.25 + 0.05, wz = U.uWind.value.y * 0.25;
+      const B = 20;
+      for (let i = 0; i < a.length; i += 3) {
+        a[i] += (wx + Math.cos(t * 0.5 + i) * 0.08) * dt; a[i + 1] += Math.sin(t * 0.7 + i) * 0.05 * dt; a[i + 2] += (wz + Math.sin(t * 0.43 + i * 1.3) * 0.08) * dt;
+        const wrap = (v, c) => { const r = v - c + B; return c - B + (((r % (2 * B)) + 2 * B) % (2 * B)); };
+        a[i] = wrap(a[i], camPos.x); a[i + 2] = wrap(a[i + 2], camPos.z);
+        const gy = H ? H.height(a[i], -a[i + 2]) : 0;
+        if (a[i + 1] < gy + 0.3 || a[i + 1] > gy + 7) a[i + 1] = gy + 0.3 + (hash(a[i], a[i + 2]) * 6.5);
+      }
+      motes.geometry.attributes.position.needsUpdate = true;
+    }
   }
 
   // ---------- thick grass around the ball, rebuilt as the ball moves ----------
@@ -750,7 +823,7 @@ export function createView(canvas) {
   let camMode = 'aim', snap = true, fly = null;
   function aimCamera(ball, heading, putting, lookDist) {
     nearGrass(ball.x, -ball.z, heading);
-    const back = putting ? 3.0 : 6.2, up = putting ? 1.3 : 2.3, side = putting ? 0.3 : 0.9;
+    const back = putting ? 2.6 : 4.8, up = putting ? 1.1 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const L = putting ? Math.min(lookDist || 6, 12) : 70;
@@ -787,7 +860,7 @@ export function createView(canvas) {
     }
     camera.position.copy(camPos); camera.lookAt(camLook);
     U.uTime.value += dt;
-    golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall();
+    golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall(); scalePreview();
     sky.position.copy(camPos);
     sun.target.position.copy(camLook); sun.position.copy(camLook).addScaledVector(U.uSunDir.value, 300); sun.target.updateMatrixWorld();
     const wig = Math.sin(performance.now() / (windSpd > 5 ? 260 : 600)) * (windSpd > 0.5 ? 0.12 + Math.min(0.2, windSpd / 40) : 0.25);
@@ -801,8 +874,8 @@ export function createView(canvas) {
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize); resize();
-  return {
-    build, setBall, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, aimCamera, followCamera, landingCamera, flyover, snapCamera, update, resize,
+  return { scene,
+    build, setBall, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, setPreview, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     skipFly() { if (fly) fly.t = fly.dur; },
     pose(p, l) { fly = null; wantPos.set(p.x, p.y, p.z); wantLook.set(l.x, l.y, l.z); snap = true; },
@@ -815,6 +888,64 @@ export function createView(canvas) {
     renderer, camera
   };
 }
+
+// the surface mask: R fairway or tee, G green (fringe at half), B sand, A path
+function buildMask(H, b, extras) {
+  const TEX = 0.35, tw = Math.min(4096, Math.ceil((b.x1 - b.x0) / TEX)), th = Math.min(4096, Math.ceil((b.d1 - b.d0) / TEX));
+  const sx = (b.x1 - b.x0) / tw, sd = (b.d1 - b.d0) / th;
+  const data = new Uint8Array(tw * th * 4);
+  const fill = (x0, x1, d0, d1) => {
+    const i0 = Math.max(0, Math.floor((x0 - b.x0) / sx)), i1 = Math.min(tw - 1, Math.ceil((x1 - b.x0) / sx));
+    const j0 = Math.max(0, Math.floor((d0 - b.d0) / sd)), j1 = Math.min(th - 1, Math.ceil((d1 - b.d0) / sd));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = (j * tw + i) * 4;
+      if (data[k + 3] === 1) continue;
+      const s2 = H.surface(b.x0 + (i + 0.5) * sx, b.d0 + (j + 0.5) * sd);
+      data[k] = s2 === 'fairway' || s2 === 'tee' ? 255 : 0;
+      data[k + 1] = s2 === 'green' ? 255 : s2 === 'fringe' ? 128 : 0;
+      data[k + 2] = s2 === 'sand' ? 255 : 0;
+      data[k + 3] = s2 === 'path' ? 255 : 1;   // 1 marks a texel already done
+    }
+  };
+  const seg = (line, half) => { for (let i = 0; i < line.length - 1; i++) { const [ax, ad] = line[i], [bx, bd] = line[i + 1]; const L = Math.hypot(bx - ax, bd - ad), n = Math.max(1, Math.ceil(L / 12)); for (let k = 0; k < n; k++) { const x = ax + (bx - ax) * (k + 0.5) / n, d = ad + (bd - ad) * (k + 0.5) / n, r = half + L / n / 2 + 2; fill(x - r, x + r, d - r, d + r); } } };
+  if (H.fairway && H.fairway.length > 1) seg(H.fairway, H.fw * 0.75);
+  if (H.green) { const r = Math.max(H.green.rx, H.green.rd) + 5; fill(H.green.x - r, H.green.x + r, H.green.d - r, H.green.d + r); }
+  for (const bk of H.bunkers) { const r = bk.r + 2; fill(bk.x - r, bk.x + r, bk.d - r, bk.d + r); }
+  for (const p of H.paths) seg(p.line, p.w / 2 + 1);
+  fill(-6, 6, -4, 10);
+  if (extras.range) for (const t of extras.range) { const r = t.r + 2; fill(t.x - r, t.x + r, t.d - r, t.d + r); }
+  for (let k = 3; k < data.length; k += 4) if (data[k] === 1) data[k] = 0;
+  const tex = new THREE.DataTexture(data, tw, th, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+  return { tex };
+}
+
+// height of the ground exactly as the mesh draws it (its triangles), so the ball and flags sit on it
+let groundGrid = null;
+function groundY(x, d) {
+  const G = groundGrid;
+  if (!G) return 0;
+  if (x > G.tee.x0 && x < G.tee.x1 && d > G.tee.d0 && d < G.tee.d1) return G.tee.y;
+  const { b, cell, nx, nd, vx, vd, vy } = G;
+  const ci = Math.floor((x - b.x0) / cell), cj = Math.floor((d - b.d0) / cell);
+  const tri = (p, q, r) => {
+    const ax = vx[p], ad = vd[p], bx = vx[q], bd = vd[q], cx = vx[r], cd = vd[r];
+    const den = (bd - cd) * (ax - cx) + (cx - bx) * (ad - cd);
+    if (Math.abs(den) < 1e-9) return null;
+    const w1 = ((bd - cd) * (x - cx) + (cx - bx) * (d - cd)) / den, w2 = ((cd - ad) * (x - cx) + (ax - cx) * (d - cd)) / den, w3 = 1 - w1 - w2;
+    if (w1 < -1e-6 || w2 < -1e-6 || w3 < -1e-6) return null;
+    return w1 * vy[p] + w2 * vy[q] + w3 * vy[r];
+  };
+  for (const [di, dj] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const i = ci + di, j = cj + dj;
+    if (i < 0 || j < 0 || i >= nx || j >= nd) continue;
+    const a = j * (nx + 1) + i, b1 = a + 1, c2 = a + nx + 1, d2 = c2 + 1;
+    const h = (i + j) % 2 ? (tri(a, b1, c2) ?? tri(b1, d2, c2)) : (tri(a, d2, c2) ?? tri(a, b1, d2));
+    if (h != null) return h;
+  }
+  return Hcur ? Hcur.height(x, d) : 0;
+}
+let Hcur = null;
 
 function alongLine(line, s) {
   let acc = 0;

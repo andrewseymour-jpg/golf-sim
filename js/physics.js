@@ -87,16 +87,48 @@ export function flight(shot, start, heading, env) {
     w *= Math.exp(-dt / 22);
     t += dt;
     if (y > apex) apex = y;
-    // trees knock the ball down
-    if (env.tree && i % 2 === 0 && treeCool <= 0) {
+    // trees: a trunk is hard and the ball ricochets off it at the angle it came in; the crown is
+    // leaves and branches, which slow the ball the deeper it goes, and now and then a branch takes it
+    // and sends it off down, sideways or back. A ball that only clips the edge can come through.
+    if (env.tree) {
       const tr = env.tree(x, y, z);
-      if (tr) {
-        const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
-        const keep = 0.18 + 0.25 * h, sp = Math.hypot(vx, vy, vz);
-        const ang = (h - 0.5) * 2.6;
-        const nx = Math.cos(ang) * vx - Math.sin(ang) * vz, nz = Math.sin(ang) * vx + Math.cos(ang) * vz;
-        vx = -nx * keep * 0.6; vz = -nz * keep * 0.6; vy = Math.min(vy, 0) * 0.3 - sp * 0.02;
-        w *= 0.3; treeHits++; treeCool = 30; (treeT || (treeT = [])).push(t);
+      if (tr && typeof tr === 'object' && tr.part) {
+        const hh = (a, b) => { const s2 = Math.sin(a * 12.9898 + b * 78.233 + t * 37.719) * 43758.5453; return s2 - Math.floor(s2); };
+        // env.tree works in x, d (d = -z): turn its normal into x, z
+        const nx = tr.nx, nz = -tr.nd;
+        if (tr.part === 'trunk') {
+          const vn = vx * nx + vz * nz;
+          if (vn < 0 && treeCool <= 0) {
+            const sp = Math.hypot(vx, vy, vz), e = 0.42 + 0.12 * hh(x, z) - Math.min(0.15, sp / 300);
+            const tx = vx - vn * nx, tz = vz - vn * nz;
+            vx = tx * 0.72 - e * vn * nx; vz = tz * 0.72 - e * vn * nz; vy *= 0.7;
+            // bark is rough: a little scatter up or down
+            vy += (hh(z, x) - 0.6) * Math.abs(vn) * 0.35;
+            w *= 0.35; treeHits++; treeCool = 24; (treeT || (treeT = [])).push(t);
+          }
+        } else {
+          const sp = Math.hypot(vx, vy, vz), ds = sp * dt;
+          // leaves: drag that grows with depth (pines are thicker)
+          const dens = (tr.pine ? 0.16 : 0.11) * (0.25 + tr.depth);
+          const slow = Math.exp(-dens * ds);
+          vx *= slow; vy *= slow; vz *= slow; w *= Math.exp(-0.25 * dens * ds);
+          // branches: the chance of hitting one is per metre travelled, more likely near the middle
+          const pHit = (tr.pine ? 0.42 : 0.22) * (0.2 + tr.depth * tr.depth * 1.6) * ds;
+          if (treeCool <= 0 && hh(x, y) < pHit) {
+            // a branch faces any way, but it can only push back against the ball's travel
+            let bx = hh(y, x) * 2 - 1, by = hh(x + 1, y) * 2 - 1.2, bz = hh(z, y) * 2 - 1;
+            const bl = Math.hypot(bx, by, bz) || 1; bx /= bl; by /= bl; bz /= bl;
+            let vn = vx * bx + vy * by + vz * bz;
+            if (vn > 0) { bx = -bx; by = -by; bz = -bz; vn = -vn; }
+            const e = 0.25 + 0.2 * hh(z + 2, x), keepT = 0.45 + 0.25 * hh(x + 3, z);
+            const tx = vx - vn * bx, ty = vy - vn * by, tz = vz - vn * bz;
+            vx = tx * keepT - e * vn * bx; vy = ty * keepT - e * vn * by; vz = tz * keepT - e * vn * bz;
+            w *= 0.4; treeHits++; treeCool = 40; (treeT || (treeT = [])).push(t);
+          }
+        }
+      } else if (tr && treeCool <= 0) {
+        // older tree lookups with no detail: knock it down
+        vx *= -0.2; vz *= -0.2; vy = Math.min(vy, 0) * 0.3; treeHits++; treeCool = 30; (treeT || (treeT = [])).push(t);
       }
     }
     treeCool--;
@@ -118,15 +150,16 @@ export function flight(shot, start, heading, env) {
 // e: bounce (normal restitution at low speed), v0: how fast the bounce dies with impact speed,
 // mu: grip at impact (sliding friction), grip: how much backspin can bite, jit: how bumpy the ground is
 export const GROUND = {
-  tee:     { e: 0.4, v0: 30, mu: 0.68, grip: 0.33, jit: 0.02 },
-  fairway: { e: 0.4, v0: 30, mu: 0.68, grip: 0.33, jit: 0.025 },
-  fringe:  { e: 0.36, v0: 26, mu: 0.8, grip: 0.75, jit: 0.02 },
-  green:   { e: 0.34, v0: 24, mu: 0.78, grip: 0.88,  jit: 0.0 },
-  rough:   { e: 0.26, v0: 18, mu: 0.95, grip: 0.25, jit: 0.13 },
-  sand:    { e: 0.05, v0: 10, mu: 1.1,  grip: 0.15, jit: 0.05, plug: 21 },
-  path:    { e: 0.66, v0: 60, mu: 0.22, grip: 0.15, jit: 0.04 },
-  ob:      { e: 0.26, v0: 18, mu: 0.8,  grip: 0.25, jit: 0.13 }
+  tee:     { e: 0.6, v0: 30, mu: 0.8, grip: 0.33, jit: 0.02 },
+  fairway: { e: 0.6, v0: 30, mu: 0.8, grip: 0.33, jit: 0.025 },
+  fringe:  { e: 0.52, v0: 26, mu: 0.8, grip: 0.75, jit: 0.02 },
+  green:   { e: 0.48, v0: 24, mu: 0.78, grip: 0.88,  jit: 0.0 },
+  rough:   { e: 0.36, v0: 18, mu: 0.95, grip: 0.25, jit: 0.13 },
+  sand:    { e: 0.06, v0: 10, mu: 1.1,  grip: 0.15, jit: 0.05, plug: 21 },
+  path:    { e: 0.66, v0: 60, mu: 0.22, grip: 0.15, jit: 0.04, hard: true },
+  ob:      { e: 0.36, v0: 18, mu: 0.8,  grip: 0.25, jit: 0.13 }
 };
+function pennerE(v) { const u = Math.min(v, 20.8); return Math.max(0.12, 0.51 - 0.0375 * u + 0.000903 * u * u); }
 const BASE_GROUND = JSON.parse(JSON.stringify(GROUND));
 export function setGroundFirmness(firm) {
   const k = { soft: { e: 0.8, mu: 1.25 }, normal: { e: 1, mu: 1 }, firm: { e: 1.15, mu: 0.82 } }[firm] || { e: 1, mu: 1 };
@@ -178,8 +211,9 @@ export function bounceRoll(f, env) {
         const vt = Math.hypot(tx, ty, tz);
         events.push({ t, kind: 'bounce', surf: s2, speed: -vn });
         if (Q.plug && -vn > Q.plug) { plugged = true; pts.push({ x, y, z, t }); break; }
-        // bounce: weaker the harder it lands
-        const e = Q.e / (1 + (-vn) / Q.v0);
+        // bounce: weaker the harder it lands. Turf follows Penner's measured curve for golf balls landing on
+        // grass (about 0.5 when slow, falling to about 0.12 near 20 m/s); hard ground (paths) keeps more of it.
+        const e = Q.hard ? Q.e / (1 + (-vn) / Q.v0) : Q.e * pennerE(-vn) / 0.51;
         // friction at impact: the contact point slides forward (speed + backspin); grip stops it
         const ux = vt > 1e-4 ? tx / vt : 0, uy = vt > 1e-4 ? ty / vt : 0, uz = vt > 1e-4 ? tz / vt : 0;
         const slip = vt + wR * Q.grip;
@@ -193,7 +227,7 @@ export function bounceRoll(f, env) {
         vx = ux * vt2 - e * vn * nx; vy = uy * vt2 - e * vn * ny; vz = uz * vt2 - e * vn * nz;
         bounces++;
         y = gh + 0.001;
-        if (vy * ny < 0.45 || bounces > 8) { rolling = true; const gh2 = env.height(x, z); y = gh2; vy = 0; }
+        if (vy * ny < 0.7 || bounces > 8) { rolling = true; const gh2 = env.height(x, z); y = gh2; vy = 0; }
       }
     } else {
       const sp = Math.hypot(vx, vz);

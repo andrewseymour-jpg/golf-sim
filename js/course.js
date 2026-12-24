@@ -234,6 +234,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // tree lookup grid for collisions
   const cell = 12, grid = new Map();
   for (const t of trees) { if (t.kind === 'gorse') continue; const k = Math.floor(t.x / cell) + ',' + Math.floor(t.d / cell); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); }
+  // what the ball meets at a point inside a tree: the trunk (hard, it ricochets) or the crown (leaves and
+  // branches: it slows, and a branch can knock it any which way). depth runs 0 at the edge to 1 at the core.
+  // Shapes match the drawn trees (see treeModels in look.js).
   H.treeAt = (x, d, y) => {
     const cx = Math.floor(x / cell), cd = Math.floor(d / cell);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
@@ -241,11 +244,18 @@ export function buildHole(spec, styleName, holeNo, seed) {
       for (const t of arr) {
         const gy = t.gy != null ? t.gy : (t.gy = H.height(t.x, t.d));
         const above = y - gy;
-        if (above < 0 || above > t.h) continue;
-        const base = t.kind === 'pine' ? t.h * 0.18 : t.h * 0.35;
-        if (above < base) { if (Math.hypot(x - t.x, d - t.d) < 0.35) return t; continue; }     // trunk
-        const k = t.kind === 'pine' ? 1 - (above - base) / (t.h - base) : Math.sqrt(Math.max(0, 1 - ((above - (base + (t.h - base) / 2)) / ((t.h - base) / 2)) ** 2));
-        if (Math.hypot(x - t.x, d - t.d) < t.r * k) return t;
+        const pine = t.kind === 'pine';
+        const H_ = pine ? t.h * 1.05 : Math.min(t.h, t.r * 3.2), W = (pine ? 2.1 : 1.9) * t.r;
+        if (above < -0.2 || above > H_) continue;
+        const dx = x - t.x, dd = d - t.d, rr = Math.hypot(dx, dd);
+        const u = above / H_;
+        const trunkR = Math.max(0.18, (pine ? 0.045 : 0.08) * W * (1 - 0.5 * Math.min(1, u / 0.6)));
+        const trunkTop = pine ? 0.45 : 0.55;
+        if (u < trunkTop && rr < trunkR) return { t, part: 'trunk', nx: dx / (rr || 1), nd: dd / (rr || 1), depth: 1, R: trunkR, pine };
+        let k;
+        if (pine) { if (u < 0.16) continue; k = 0.5 * W * Math.max(0, 1 - (u - 0.16) / 0.8); }
+        else { if (u < 0.36) continue; k = 0.44 * W * Math.sqrt(Math.max(0, 1 - ((u - 0.66) / 0.33) ** 2)); }
+        if (rr < k) return { t, part: 'crown', depth: 1 - rr / k, nx: dx / (rr || 1), nd: dd / (rr || 1), pine };
       }
     }
     return null;
