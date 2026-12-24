@@ -6,6 +6,25 @@ const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
 // Course looks
+// how each kind of tree is drawn, so the ball hits what you see: cone or round crown, width and height from its
+// size (r, h), where the trunk ends and where the foliage starts (fractions of its height)
+// the moose is drawn larger than life so it reads from the tee; MOOSE_SCALE is the model's scale, MOOSE_K how much the hit shape grows from the 1.12 it was measured at
+export const MOOSE_SCALE = 1.9;
+const MOOSE_K = MOOSE_SCALE / 1.12;
+export const TREE_SHAPE = {
+  pine:   { cone: true,  wk: 2.1, hk: 1.05, trunk: 0.45, low: 0.16 },
+  spruce: { cone: true,  wk: 1.45, hk: 1.08, trunk: 0.25, low: 0.08 },
+  leaf:   { cone: false, wk: 1.9, hk: 3.2, trunk: 0.55, low: 0.36 },
+  birch:  { cone: false, wk: 1.6, hk: 3.8, trunk: 0.6, low: 0.42 },
+  gorse:  { cone: false, wk: 1.5, hk: 0.9, trunk: 0.1, low: 0.05 }
+};
+// which trees grow on a course: its style's kinds list ([kind, share], ...), or pine and leaf
+function treeKind(st, R) {
+  if (st.gorse) return 'gorse';
+  if (st.kinds) { let u = R(); for (const [k, w] of st.kinds) { if ((u -= w) <= 0) return k; } return st.kinds[0][0]; }
+  return R() < (st.pineShare || (st.fall ? 0.45 : 0.65)) ? 'pine' : 'leaf';
+}
+const TREE_SIZE = { spruce: [0.75, 0.8], birch: [0.8, 0.85] };
 export const STYLES = {
   parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false },
   links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true },
@@ -24,6 +43,9 @@ export const STYLES = {
               tuft: '#a8563a', nativeCol: '#9a4a2a', bush: ['#8a4a2e', '#9a5232', '#7a4028'], mini: { native: [154, 74, 42] }, bounce: '#46d6c4', life: 'mars', noGrass: true },
   storm:    { amp: 1.4, trees: 0.8, rough: '#5f8a45', fairway: '#78a85a', fringe: '#7fae5f', green: '#84b864', sand: '#c9b98a', tee: '#7fae5f', deep: '#4a6a3a', water: '#3a5a6a', sky: ['#4a5560', '#9aa4a8'], hills: '#5a6a5a', gorse: false,
               leaf: '#4a7a3a', pine: '#2c5038', farLeaf: '#466e38', bounce: '#3a9aff', life: 'storm' },
+  // the west coast of Cape Breton: golden fescue, spruce and fir bent by the wind, sea cliffs of grey and red rock over the Gulf
+  capebreton: { amp: 1.6, trees: 0.7, rough: '#93a552', fairway: '#7cc04a', fringe: '#86c656', green: '#8fd85c', sand: '#e9d8a8', tee: '#86c656', deep: '#6a7a3c', water: '#23688f', sky: ['#7fb8e8', '#e4eef4'], hills: '#4f7048', gorse: false,
+              pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.14, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
   autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
 };
 
@@ -190,7 +212,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
   const at = (a, side) => { const p = along(line, a * YD); return { x: p.x + p.hd * side, d: p.d - p.hx * side, hx: p.hx, hd: p.hd }; };
   // themed obstacles (snowmen, candy canes, presents...): solid, the ball bounces off them like a rock
-  const props = [], twisters = [], pads = [];
+  const props = [], twisters = [], pads = [], moose = [];
   const GPOS = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 };
   function putProp(kind, x, d, rot, sc) {
     if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
@@ -231,10 +253,12 @@ export function buildHole(spec, styleName, holeNo, seed) {
     else if (z.t === 'pad') { const p = at(z.at, z.side || 0); const r = z.r || 8; pads.push({ x: p.x, d: p.d, r, kind: z.kind || 'cannon', tx: green.x, td: green.d }); hollows.push({ x: p.x, d: p.d, r: r + 4, h: -0.7 }); }
     // springy ground: the ball bounces high off it
     else if (z.t === 'bounce') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 8, rd: (z.r || 8) * (z.long || 1), rot: Math.atan2(p.hx, p.hd), bounce: true }); }
+    // a moose that wanders across the fairway now and then: solid, slow and never hurt
+    else if (z.t === 'moose') { const p = at(z.at, 0); moose.push({ x: p.x, d: p.d, hx: p.hx, hd: p.hd, span: z.span || (fwW / 2 + 26), speed: z.speed || 1.1, rest: z.rest || 35, ph: z.ph || 0 }); }
     else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true, beach: z.beach || 0 }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
-    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w });
+    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w, cliff: z.cliff || 0 });
     else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
     else if (z.t === 'hollow' || z.t === 'mound') { const p = z.green ? { x: green.x + (z.side || 0), d: green.d + (z.dd || 0) } : at(z.at, z.side || 0); hollows.push({ x: p.x, d: p.d, r: z.r || 8, h: z.t === 'hollow' ? -(z.depth || 1.2) : (z.h || 1.5) }); }
     else if (z.t === 'path') { const p0 = at(z.from, z.side), p1 = at(z.to, z.side); paths.push({ line: [[p0.x, p0.d], [p1.x, p1.d]], w: z.w || 4 }); }
@@ -312,13 +336,14 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // ocean and cliffs drop away
     for (const z of sides) {
       if (z.kind !== 'ocean' && z.kind !== 'water') continue;
-      const drop = z.kind === 'ocean' ? 7 : 1.4;
+      // a sea cliff drops sheer to the water; otherwise a bank slopes down to the shore
+      const drop = z.cliff || (z.kind === 'ocean' ? 7 : 1.4);
       if (p.s < z.s0 - 25 || p.s > z.s1 + 25) continue;
       const e = shore(z, Math.max(z.s0, Math.min(z.s1, p.s))), l = p.l * z.side;
       if (!e) continue;
       // how far inside the water this point is (negative on land), for a bank that slopes down to it
       const inside = Math.min(l - e.a, e.b - l) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);
-      h -= drop * smooth(-6, 4, inside);
+      h -= drop * (z.cliff ? smooth(-1.5, 3.5, inside) : smooth(-6, 4, inside));
     }
     // tee box
     const td = Math.hypot(x / 7, d / 9);
@@ -385,11 +410,13 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (ellipseK(x, d, green) < 2.3) continue;
     const s = H.surface(x, d);
     if (s === 'water' || s === 'ice' || s === 'sand' || s === 'green' || s === 'path') continue;
+    // nothing grows at the foot of a sea cliff
+    if (sides.some(z => z.cliff) && H.height(x, d) < Math.min(0, elev) - 5) continue;
     if (bunkers.some(b => Math.hypot(x - b.x, d - b.d) < b.r + 3)) continue;
     if (props.some(q => Math.hypot(x - q.x, d - q.d) < q.br + 4)) continue;
     // keep the line of play a little open on links courses
     if (st.gorse && Math.abs(p.l) < corridor && R() < 0.5) continue;
-    trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : 8 + R() * 10, r: st.gorse ? 1.5 + R() * 1.5 : 2.4 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < (st.fall ? 0.45 : 0.65) ? 'pine' : 'leaf'), tint: R() });
+    { const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1]; trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : (8 + R() * 10) * (st.treeH || 1) * ts[1], r: st.gorse ? 1.5 + R() * 1.5 : (2.4 + R() * 2.4) * ts[0], kind, tint: R() }); }
   }
   // the bands the hole notes call trees (or gorse on a links) are planted thickly
   for (const z of sides) {
@@ -402,7 +429,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       if (sf === 'water' || sf === 'ice' || sf === 'sand' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee') continue;
       if (ellipseK(x, d, green) < 1.6) continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < (st.gorse ? 1.6 : 3.5))) continue;
-      trees.push({ x, d, h: st.gorse ? 1.1 + R() * 1.3 : 9 + R() * 10, r: st.gorse ? 1.6 + R() * 1.6 : 2.6 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < 0.6 ? 'pine' : 'leaf'), tint: R() }); k++;
+      { const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1]; trees.push({ x, d, h: st.gorse ? 1.1 + R() * 1.3 : (9 + R() * 10) * (st.treeH || 1) * ts[1], r: st.gorse ? 1.6 + R() * 1.6 : (2.6 + R() * 2.4) * ts[0], kind, tint: R() }); } k++;
     }
   }
   H.trees = trees;
@@ -424,6 +451,35 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // whirlwinds: a column that lifts the ball and swings it round (stronger toward the middle and low down)
   H.twisters = twisters;
   H.pads = pads;
+  H.moose = moose;
+  H.mooseAt = T => moose.map(m => mooseAt(m, T));
+  // where the moose is at course time T: across one way, a rest in the rough, back the other way, a rest
+  function mooseAt(m, T) {
+    const walk = 2 * m.span / m.speed, cyc = 2 * (walk + m.rest), u = ((T + m.ph) % cyc + cyc) % cyc;
+    let l, dir, moving = true;
+    if (u < m.rest) { l = -m.span; dir = 1; moving = false; }
+    else if (u < m.rest + walk) { l = -m.span + (u - m.rest) * m.speed; dir = 1; }
+    else if (u < 2 * m.rest + walk) { l = m.span; dir = -1; moving = false; }
+    else { l = m.span - (u - 2 * m.rest - walk) * m.speed; dir = -1; }
+    // across the hole (the line of play's right is (hd, -hx)), with a gentle drift along it as it goes
+    const wob = Math.sin(l * 0.05 + m.ph) * 3;
+    const x = m.x + m.hd * l + m.hx * wob, d = m.d - m.hx * l + m.hd * wob;
+    const head = Math.atan2(m.hd * dir, -m.hx * dir);
+    return { x, d, head, moving, graze: !moving && Math.sin(T * 0.4 + m.ph) > 0 };
+  }
+  // the moose as a few spheres: body, chest, neck and head (its legs are thin: a ball can run between them)
+  function mooseHit(m, T, x, d, y) {
+    const p = mooseAt(m, T); if (Math.hypot(x - p.x, d - p.d) > 4.5 * MOOSE_K) return null;
+    const gy = H.height(p.x, p.d), c = Math.sin(p.head), s2 = Math.cos(p.head);
+    const parts = [[-0.9, 1.75, 0.95], [0.6, 1.85, 1.05], [1.6, 2.25, 0.55], [2.2, p.graze ? 0.9 : 2.3, 0.45]];
+    for (let [f, h, r] of parts) {
+      f *= MOOSE_K; h *= MOOSE_K; r *= MOOSE_K;
+      const cx = p.x + c * f, cd = p.d + s2 * f, cy = gy + h;
+      const dx = x - cx, dd = d - cd, dy = y - cy, q = Math.hypot(dx, dd, dy);
+      if (q < r) return { moose: true, nx: dx / (q || 1), ny: dy / (q || 1), nd: dd / (q || 1), q: q / r };
+    }
+    return null;
+  }
   H.gust = twisters.length ? (x, d, y) => {
     for (const w of twisters) {
       const dx = x - w.x, dd = d - w.d, r = Math.hypot(dx, dd); if (r > w.r) continue;
@@ -455,8 +511,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     return null;
   }
   // the ball against a rock: an ellipsoid as wide as the rock and a bit lower than it is wide
-  H.rockAt = (x, d, y) => {
+  H.rockAt = (x, d, y, T) => {
     if (props.length) { const pp = propAt(x, d, y); if (pp) return pp; }
+    if (moose.length && T != null) for (const m of moose) { const hit = mooseHit(m, T, x, d, y); if (hit) return hit; }
     for (const k of rocks) {
       const dx = x - k.x, dd = d - k.d; if (Math.abs(dx) > k.r * 1.5 || Math.abs(dd) > k.r * 1.5) continue;
       const rh = k.r * 1.15, rv = k.r * 0.72, dy = y - (k.gy + k.r * 0.12);
@@ -478,17 +535,17 @@ export function buildHole(spec, styleName, holeNo, seed) {
       for (const t of arr) {
         const gy = t.gy != null ? t.gy : (t.gy = H.height(t.x, t.d));
         const above = y - gy;
-        const pine = t.kind === 'pine';
-        const H_ = pine ? t.h * 1.05 : Math.min(t.h, t.r * 3.2), W = (pine ? 2.1 : 1.9) * t.r;
+        const sh = TREE_SHAPE[t.kind] || TREE_SHAPE.leaf, pine = sh.cone;
+        const H_ = sh.cone ? t.h * sh.hk : Math.min(t.h, t.r * sh.hk), W = sh.wk * t.r;
         if (above < -0.2 || above > H_) continue;
         const dx = x - t.x, dd = d - t.d, rr = Math.hypot(dx, dd);
         const u = above / H_;
         const trunkR = Math.max(0.18, (pine ? 0.045 : 0.08) * W * (1 - 0.5 * Math.min(1, u / 0.6)));
-        const trunkTop = pine ? 0.45 : 0.55;
+        const trunkTop = sh.trunk;
         if (u < trunkTop && rr < trunkR) return { t, part: 'trunk', nx: dx / (rr || 1), nd: dd / (rr || 1), depth: 1, R: trunkR, pine };
         let k;
-        if (pine) { if (u < 0.16) continue; k = 0.5 * W * Math.max(0, 1 - (u - 0.16) / 0.8); }
-        else { if (u < 0.36) continue; k = 0.44 * W * Math.sqrt(Math.max(0, 1 - ((u - 0.66) / 0.33) ** 2)); }
+        if (pine) { if (u < sh.low) continue; k = 0.5 * W * Math.max(0, 1 - (u - sh.low) / (1 - sh.low)); }
+        else { if (u < sh.low) continue; const mid = (sh.low + 1) / 2, half = (1 - sh.low) / 2; k = 0.44 * W * Math.sqrt(Math.max(0, 1 - ((u - mid) / half) ** 2)); }
         if (rr < k) return { t, part: 'crown', depth: 1 - rr / k, nx: dx / (rr || 1), nd: dd / (rr || 1), pine };
       }
     }
@@ -513,7 +570,7 @@ export function worldEnv(H) {
     slope(x, z) { const e = 0.25; return { gx: (height(x + e, z) - height(x - e, z)) / (2 * e), gz: (height(x, z + e) - height(x, z - e)) / (2 * e) }; },
     inBounds(x, z) { return surface(x, z) !== 'ob'; },
     tree(x, y, z) { return H.treeAt(x, -z, y); },
-    rock(x, y, z) { const r = H.rockAt(x, -z, y); return r ? { nx: r.nx, ny: r.ny, nz: -r.nd, q: r.q } : null; },
+    rock(x, y, z, T) { const r = H.rockAt(x, -z, y, T); return r ? { nx: r.nx, ny: r.ny, nz: -r.nd, q: r.q, moose: r.moose } : null; },
     cup: H.pin ? { x: H.pin.x, z: -H.pin.d } : null,
     pads: (H.pads || []).map(p => ({ x: p.x, z: -p.d, r: p.r, kind: p.kind, tx: p.tx, tz: -p.td })),
     gust: H.gust ? (x, y, z) => { const g = H.gust(x, -z, y); return g ? { x: g.x, y: g.y, z: -g.d } : null; } : null

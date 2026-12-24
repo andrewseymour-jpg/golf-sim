@@ -437,10 +437,12 @@ function watchBall(now) {
   const bs = tracker.ballStatus && tracker.ballStatus();
   if (bs && bs.yes) askClubBall();
 }
+let courseT = 0; window.__setCourseT = v => { courseT = v; };
 function takeShot(sw, reading) {
   view.setPreview(null); G.preview = null;
   const P = curPlayer(), prof = profile(P.name);
   const H = G.H, env = G.env;
+  env.t0 = courseT;
   const b = G.ball, start = { x: b.x, y: H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
   const club = clubById(G.clubId);
   const h = heading();
@@ -535,7 +537,7 @@ function animateShot(f, r, shot, start) {
   // the ground part plays in real time, like the flight: speeding it up made every landing look like a pinball
   const roll = (r.pts || []).map(p => ({ x: p.x, y: p.y, z: p.z, t: tFly + p.t, sx: p.sx, sz: p.sz }));
   const path = pts.concat(roll);
-  const evs = (r.events || []).map(e => ({ ...e, at: tFly + e.t })).concat((f.treeT || []).filter(t => !(f.rockT || []).includes(t)).map(t => ({ kind: 'tree', at: t })), (f.rockT || []).map(t => ({ kind: 'rock', at: t, speed: 14 })));
+  const evs = (r.events || []).map(e => ({ ...e, at: tFly + e.t })).concat((f.treeT || []).filter(t => !(f.rockT || []).includes(t)).map(t => ({ kind: 'tree', at: t })), (f.rockT || []).map(t => ({ kind: (f.mooseT || []).includes(t) ? 'moose' : 'rock', at: t, speed: 14 })));
   G.anim = { path, i: 0, t: 0, tFly, end: path.length ? path[path.length - 1].t : 0, shot, r, f, start, trail: [], evs };
   sendState();
 }
@@ -567,6 +569,7 @@ function stepAnim(dt) {
     else if (e.kind === 'rock') SND.land('path', Math.max(6, e.speed || 8), pan);
     else if (e.kind === 'splash') { SND.splash(1, pan); view.burst && view.burst('splash', { x, y, z }); }
     else if (e.kind === 'skip') { SND.splash(0.35, pan); view.burst && view.burst('skip', { x, y, z }); }
+    else if (e.kind === 'moose') { SND.land('rough', 8, pan); view.mooseLook(x, -z); callout('Off the moose!', 'good', 1400); }
     else if (e.kind === 'pad') { SND.launch(e.pad); view.burst && view.burst(e.pad === 'geyser' || e.pad === 'chimney' ? 'splash' : 'perfect', { x, y, z }, 0); callout(PAD_SAY[e.pad] || 'Launched!', 'good', 1500); }
     else if (e.kind === 'drop') SND.cup();
     else if (e.kind === 'rim') SND.land('path', Math.min(3, 0.6 + e.speed * 1.5), pan);
@@ -1554,6 +1557,9 @@ let lastFrame = performance.now();
 const NORENDER = /[?&]norender=1/.test(location.search);
 function frame(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  // the course clock: runs with the shot's own playback speed and stops while paused, so the moose is where
+  // the physics said it would be when the ball gets there
+  if (!(G && G.paused)) { courseT += dt * (window.__golfFast || 1) * (G && G.anim && G.anim.fast || 1); view.setCourseTime(courseT); }
   if (G && G.anim && !G.paused) stepAnim(dt * (window.__golfFast || 1));
   // while the ball is moving the screen belongs to the shot: the pre-shot panel and buttons step aside
   const inShot = !!(G && G.anim);

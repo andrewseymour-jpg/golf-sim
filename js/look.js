@@ -18,6 +18,7 @@ export const MOODS = {
   parkland: { sunEl: 34, sunAz: -38, sun: '#fff0d2', sunI: 2.2, sky: '#2a78d0', horizon: '#cfe3ef', haze: '#b7d0e2', hemiSky: '#bfdcf5', hemiGround: '#5c7a3a', hemiI: 0.72, hazeDist: 1500, cloud: 0.5, mtn: ['#5f7f8f', '#7b98aa', '#9db4c4'] },
   autumn:   { sunEl: 17, sunAz: -55, sun: '#ffcf8f', sunI: 2.1, sky: '#3f7cc0', horizon: '#f2d6b0', haze: '#d9c8b4', hemiSky: '#e8d2b8', hemiGround: '#6e5a32', hemiI: 0.75, hazeDist: 1200, cloud: 0.55, mtn: ['#6d6f80', '#8a8a98', '#aaa6ae'] },
   links:    { sunEl: 40, sunAz: 30, sun: '#fff3d8', sunI: 2.15, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#6f8442', hemiI: 0.85, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
+  capebreton: { sunEl: 26, sunAz: -62, sun: '#fff0d2', sunI: 2.25, sky: '#3a82c8', horizon: '#dbe8ef', haze: '#bcd2df', hemiSky: '#cfe2ef', hemiGround: '#5e6e3c', hemiI: 0.8, hazeDist: 1500, cloud: 0.55, mtn: ['#46644f', '#64806c', '#8ea292'] },
   winter:   { sunEl: 20, sunAz: -42, sun: '#ffe2c0', sunI: 2.0, sky: '#4c88c8', horizon: '#e6eff6', haze: '#d6e3ee', hemiSky: '#dbe8f6', hemiGround: '#b9c9cc', hemiI: 0.95, hazeDist: 1300, cloud: 0.62, mtn: ['#b8c8d8', '#cfdbe6', '#e8eff5'] },
   jurassic: { sunEl: 30, sunAz: -30, sun: '#fff0c8', sunI: 2.2, sky: '#3f88c8', horizon: '#e8e6c8', haze: '#c8d8b0', hemiSky: '#d4e8c4', hemiGround: '#4f7a32', hemiI: 0.85, hazeDist: 1000, cloud: 0.55, mtn: ['#5f7a6a', '#7a9484', '#9ab0a0'] },
   pirate:   { sunEl: 46, sunAz: -15, sun: '#fff6e0', sunI: 2.35, sky: '#1f8ae0', horizon: '#d8f0f7', haze: '#bce0ec', hemiSky: '#c4e8f8', hemiGround: '#6a9a48', hemiI: 0.9, hazeDist: 1800, cloud: 0.35, mtn: ['#5a8a7a', '#78a494', '#9cc0b0'] },
@@ -445,6 +446,50 @@ export function treeModels() {
     }
     models.gorse.push(joinParts(parts));
   }
+  // spruce and fir: tall and narrow, many short tiers right down to the ground, nearly no trunk showing
+  models.spruce = [];
+  for (let k = 0; k < 3; k++) {
+    const r = rnd(91 + k * 17), parts = [limb(0, -0.05, 0, 0, 0.3, 0, 0.035, 0.016, true, 0.9)];
+    const tiers = 7 + k;
+    for (let i = 0; i < tiers; i++) {
+      const u = i / tiers, w = (1 - u * 0.92) * 0.36 * (0.92 + 0.16 * r()), h = 0.17 - u * 0.05;
+      const tp = tier(0.05 + u * 0.86, h * 1.15, w, r() * 6, 8 + (i < 3 ? 1 : 0));
+      for (let j = 0; j < tp.col.length; j++) tp.col[j] *= 0.8 + 0.28 * u;
+      parts.push(tp);
+    }
+    parts.push(limb(0, 0.86, 0, 0, 1.02, 0, 0.012, 0.004, false, 0.6));
+    models.spruce.push(joinParts(parts));
+  }
+  // white birch: a slim white trunk with dark marks and a light, airy crown (its colours are its own, not tinted)
+  models.birch = [];
+  for (let k = 0; k < 2; k++) {
+    const r = rnd(131 + k * 11), parts = [];
+    const lean = (r() - 0.5) * 0.08;
+    parts.push(part(new THREE.CylinderGeometry(1, 1, 1, 7, 8, false), (v, c) => {
+      const u = v.y + 0.5, rad = 0.032 - 0.016 * u;
+      v.set(v.x * rad + lean * u, u * 0.82 - 0.04, v.z * rad);
+      const mark = Math.sin(u * 47 + k * 3) > 0.82 && vnoise(v.x * 90, u * 20, v.z * 90) > 0.45;
+      c.setRGB(mark ? 0.22 : 0.97, mark ? 0.2 : 0.96, mark ? 0.2 : 0.92);
+    }));
+    for (let i = 0; i < 2; i++) { const a = i * 3 + r() * 2, y = 0.48 + 0.1 * i; parts.push(limb(lean * y, y, 0, lean * y + Math.cos(a) * 0.16, y + 0.2, Math.sin(a) * 0.16, 0.012, 0.006, false, 1)); }
+    const leafC = new THREE.Color('#8cc04e');
+    const crown = [clump(lean * 0.7, 0.7, 0, 0.22, 1.25, r() * 50, 1, 1, true)];
+    for (let i = 0; i < 4; i++) { const a = i / 4 * 6.28 + r(); crown.push(clump(lean * 0.7 + Math.cos(a) * 0.13, 0.58 + 0.2 * r(), Math.sin(a) * 0.13, 0.13 + 0.04 * r(), 1.2, r() * 50, 1, 1, true)); }
+    for (const cp of crown) for (let j = 0; j < cp.col.length; j += 3) { cp.col[j] *= leafC.r * 1.1; cp.col[j + 1] *= leafC.g * 1.1; cp.col[j + 2] *= leafC.b * 1.1; }
+    parts.push(...crown);
+    models.birch.push(joinParts(parts));
+  }
+  // wild rose bushes: low, dense and green, dotted with pink flowers
+  {
+    const r = rnd(171), parts = [];
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * 6.28, s2 = 0.28 + 0.12 * r();
+      const cl = clump(Math.cos(a) * 0.24, 0.28 + 0.1 * r(), Math.sin(a) * 0.24, s2, 0.75, r() * 40, 1, 1, false);
+      for (let j = 0; j < cl.col.length; j += 3) if (hn3(j, i, 5) < 0.16) { cl.col[j] = 2.6; cl.col[j + 1] = 1.1; cl.col[j + 2] = 1.6; }
+      parts.push(cl);
+    }
+    models.rose = [joinParts(parts)];
+  }
   // light versions for the woods far off: one crown, a few tiers
   models.farLeaf = joinParts([limb(0, -0.05, 0, 0, 0.5, 0, 0.08, 0.04, false, 1), clump(0, 0.64, 0, 0.4, 0.85, 7, 1, 1, true)]);
   {
@@ -499,12 +544,13 @@ export function mountains(cx, cd, R0, colors, seed, opts = {}) {
       let ridge = 0, amp = 1;
       for (const fr of [3, 7, 13]) { ridge += amp * (1 - Math.abs(Math.sin(a * fr + ph + fr * 0.37))) ** 2; amp *= 0.45; }
       let hTop = L.h + L.amp * ridge * (0.55 + 0.45 * Math.sin(a * 2 + ph2));
-      if (opts.skip && opts.skip(a)) hTop *= 0.12;
+      const gone = opts.skip && opts.skip(a);
+      if (gone) hTop *= 0.12;
       for (let j = 0; j <= rows; j++) {
         const u = j / rows;
         const rad = L.R + (u - 0.5) * L.R * 0.18 * (1 + 0.5 * Math.sin(a * 5 + ph));
         const h = -20 + (hTop + 20) * Math.sin(u * Math.PI) ** 0.8 * (u < 0.5 ? 1 : 0.7 + 0.3 * Math.sin(a * 7 + ph));
-        P.push(cx + Math.sin(a) * rad + (r() - 0.5) * 14, h + (j > 0 && j < rows ? (r() - 0.5) * 30 : 0), -(cd + Math.cos(a) * rad) + (r() - 0.5) * 14);
+        P.push(cx + Math.sin(a) * rad + (r() - 0.5) * 14, (gone && opts.under != null ? opts.under : h) + (j > 0 && j < rows ? (r() - 0.5) * 30 : 0), -(cd + Math.cos(a) * rad) + (r() - 0.5) * 14);
       }
     }
     for (let k = 0; k < L.seg; k++) for (let j = 0; j < rows; j++) {

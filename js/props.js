@@ -267,6 +267,39 @@ Object.assign(BUILD, {
   }
 });
 
+// a bull moose, low-poly: long legs, a big dark body, a drooping nose and wide flat antlers. Local -z is forward.
+// userData: legs (to swing as it walks) and neck (to lower when it grazes, or turn to look at a ball)
+export function buildMoose() {
+  const g = new THREE.Group(), coat = M('#4a3326'), dark = M('#33241b'), leg = M('#6b5544'), antler = M('#d9c9a0'), nose = M('#2a1d16');
+  const body = mesh(new THREE.IcosahedronGeometry(1, 1), coat, 0, 1.75, 0.1); body.scale.set(0.62, 0.62, 1.35); g.add(body);
+  const hump = mesh(new THREE.IcosahedronGeometry(1, 1), dark, 0, 2.05, -0.65); hump.scale.set(0.55, 0.55, 0.6); g.add(hump);
+  const legs = [];
+  for (const [x, z] of [[-0.32, -0.8], [0.32, -0.8], [-0.3, 0.95], [0.3, 0.95]]) {
+    const pivot = new THREE.Group(); pivot.position.set(x, 1.45, z);
+    const up = mesh(new THREE.CylinderGeometry(0.13, 0.09, 0.8, 6), coat, 0, -0.4, 0); pivot.add(up);
+    const low = mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.75, 6), leg, 0, -1.08, 0); pivot.add(low);
+    const hoof = mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.08, 6), nose, 0, -1.44, 0); pivot.add(hoof);
+    g.add(pivot); legs.push(pivot);
+  }
+  const neck = new THREE.Group(); neck.position.set(0, 2.0, -1.05); g.add(neck);
+  const nk = mesh(new THREE.CylinderGeometry(0.26, 0.36, 0.8, 7), coat, 0, 0.05, -0.25); nk.rotation.x = 1.0; neck.add(nk);
+  const head = mesh(new THREE.BoxGeometry(0.34, 0.36, 0.75), dark, 0, 0.12, -0.75); head.rotation.x = 0.35; neck.add(head);
+  const muzzle = mesh(new THREE.BoxGeometry(0.3, 0.3, 0.32), nose, 0, -0.08, -1.12); muzzle.rotation.x = 0.45; neck.add(muzzle);
+  const bell = mesh(new THREE.ConeGeometry(0.08, 0.35, 5), dark, 0, -0.3, -0.62); neck.add(bell);
+  for (const sx of [-1, 1]) {
+    const ear = mesh(new THREE.ConeGeometry(0.07, 0.3, 4), dark, sx * 0.2, 0.42, -0.5); ear.rotation.z = -sx * 0.9; neck.add(ear);
+    // a palmate antler: a flat paddle with points along its edge
+    const a = new THREE.Group(); a.position.set(sx * 0.18, 0.38, -0.55); a.rotation.z = -sx * 0.25;
+    const beam = mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.4, 5), antler, sx * 0.2, 0.02, 0); beam.rotation.z = -sx * 1.3; a.add(beam);
+    const palm = mesh(new THREE.CircleGeometry(0.42, 9, 0, Math.PI), antler, sx * 0.5, 0.12, 0); palm.material = M('#d9c9a0', { mat: { side: THREE.DoubleSide } }); palm.rotation.set(-0.3, 0, -sx * 0.35); a.add(palm);
+    for (let i = 0; i < 5; i++) { const t = i / 4 * Math.PI; const tine = mesh(new THREE.ConeGeometry(0.035, 0.22, 4), antler, sx * (0.5 + Math.cos(t) * 0.42), 0.12 + Math.sin(t) * 0.42 + 0.08, 0); tine.rotation.z = Math.cos(t) * -0.9 * sx; a.add(tine); }
+    neck.add(a);
+  }
+  const tail = mesh(new THREE.ConeGeometry(0.07, 0.18, 4), dark, 0, 1.95, 1.5); tail.rotation.x = -2.4; g.add(tail);
+  g.userData.legs = legs; g.userData.neck = neck;
+  return g;
+}
+
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {
   cannon() { const g = BUILD.cannon(); g.scale.setScalar(2.2); return g; },
