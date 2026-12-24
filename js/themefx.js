@@ -13,12 +13,12 @@ const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 21
 
 export function createThemeFx(scene) {
   const group = new THREE.Group(); scene.add(group);
-  let twisters = [], smokers = [], cannons = [], ghosts = [], rain = null, flash = 0, nextBolt = 6, bolt = null, swayers = [], socks = [], life = null;
+  let twisters = [], steamers = [], spinners = [], smokers = [], cannons = [], ghosts = [], rain = null, flash = 0, nextBolt = 6, bolt = null, swayers = [], socks = [], life = null;
   const sprite = (color, opacity) => new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color, transparent: true, opacity, depthWrite: false }));
 
   function clear() {
     while (group.children.length) group.remove(group.children[0]);
-    twisters = []; smokers = []; cannons = []; ghosts = []; swayers = []; socks = []; rain = null; bolt = null; flash = 0;
+    twisters = []; steamers = []; spinners = []; smokers = []; cannons = []; ghosts = []; swayers = []; socks = []; rain = null; bolt = null; flash = 0;
   }
   // H: the hole; hgt(x, d): ground height; quality: 0 low, 1, 2
   function build(H, st, hgt, quality) {
@@ -63,6 +63,8 @@ export function createThemeFx(scene) {
   function adopt(obj) {
     obj.traverse(o => {
       if (o.userData.smoke) smokers.push({ o, sm: o.userData.smoke, parts: [] });
+      if (o.userData.steam) steamers.push({ o, st: o.userData.steam, parts: [] });
+      if (o.userData.spin) spinners.push(o);
       if (o.userData.cannon) cannons.push({ o, at: o.userData.cannon, next: 2 + rnd() * 6, parts: [] });
       if (o.userData.sway) swayers.push({ o, base: o.rotation.y, a: o.userData.sway, ph: rnd() * 6 });
       if (o.userData.sock) socks.push(o.userData.sock);
@@ -79,6 +81,14 @@ export function createThemeFx(scene) {
         } else { d.a += dt * d.sp; p.position.set(Math.cos(d.a) * d.r, d.y + Math.sin(t * 2 + d.a) * 0.6, Math.sin(d.a) * d.r); p.rotation.x += dt * 3; p.rotation.y += dt * 2; }
       }
     }
+    // steam from a geyser, smoke from a chimney or a rocket on its pad: small puffs that rise and fade
+    for (const s of steamers) {
+      if (s.parts.length < 10 && rnd() < dt * 4) {
+        const sp = sprite(s.st.col || '#f2f6f8', 0.55); s.o.getWorldPosition(v); sp.position.set(v.x + (rnd() - 0.5) * 0.8, v.y + s.st.y * s.o.scale.y, v.z + (rnd() - 0.5) * 0.8); sp.userData = { age: 0 }; sp.scale.setScalar(1.2 * s.st.big); group.add(sp); s.parts.push(sp);
+      }
+      for (let i = s.parts.length - 1; i >= 0; i--) { const p = s.parts[i]; p.userData.age += dt; p.position.y += dt * 2.2; p.scale.setScalar((1.2 + p.userData.age * 2.2) * s.st.big); p.material.opacity = Math.max(0, 0.55 - p.userData.age * 0.22); if (p.userData.age > 2.5) { group.remove(p); p.material.dispose(); s.parts.splice(i, 1); } }
+    }
+    for (const o of spinners) o.rotation.z += dt * o.userData.spin;
     for (const s of smokers) {
       if (s.parts.length < 26 && rnd() < dt * 3) {
         const sp = sprite('#8a8488', 0.6); s.o.getWorldPosition(v); sp.position.set(v.x + (rnd() - 0.5) * 20, v.y + s.sm.y * s.o.scale.y, v.z + (rnd() - 0.5) * 20); sp.userData = { age: 0 }; sp.scale.setScalar(30); group.add(sp); s.parts.push(sp);

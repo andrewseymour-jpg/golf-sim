@@ -12,7 +12,7 @@ export const STYLES = {
   coastal:  { amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false },
   // a snowy Christmas course: green fairways and greens, snow in the rough, snowdrifts for bunkers, frozen ponds
   winter:   { amp: 1.3, trees: 0.75, rough: '#dbe6ea', fairway: '#7fbf5e', fringe: '#88c766', green: '#8fd468', sand: '#c9dcea', tee: '#88c766', deep: '#eef3f6', water: '#2d6aa0', sky: ['#a9cbe8', '#eef4f8'], hills: '#dfe8ee', gorse: false, snow: true,
-              tuft: '#eef3f6', nativeCol: '#f3f6f9', pine: '#24513f', leaf: '#4f7a62', bush: ['#e9eff2', '#dfe8ec', '#d3dfe5'], farLeaf: '#557d68', mini: { native: [236, 242, 246], ice: [206, 232, 244] } },
+              tuft: '#eef3f6', nativeCol: '#f3f6f9', pine: '#24513f', leaf: '#4f7a62', bush: ['#e9eff2', '#dfe8ec', '#d3dfe5'], farLeaf: '#557d68', bounce: '#e8445a', mini: { native: [236, 242, 246], ice: [206, 232, 244] } },
   // themed courses
   jurassic: { amp: 1.9, trees: 1.05, rough: '#4f9a3a', fairway: '#78c84a', fringe: '#82cf55', green: '#8fdc5c', sand: '#e8d39a', tee: '#82cf55', deep: '#3c7a2c', water: '#2a8aa8', sky: ['#9fd0f5', '#e8f4fb'], hills: '#5d8a4a', gorse: false,
               tuft: '#5aa842', nativeCol: '#6f9c44', pine: '#2d5e36', leaf: '#3f8a3a', farLeaf: '#3d7a38', bush: ['#3f8a35', '#4a9a3a', '#357a30'], mini: { native: [100, 150, 70] }, life: 'jurassic' },
@@ -190,7 +190,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
   const at = (a, side) => { const p = along(line, a * YD); return { x: p.x + p.hd * side, d: p.d - p.hx * side, hx: p.hx, hd: p.hd }; };
   // themed obstacles (snowmen, candy canes, presents...): solid, the ball bounces off them like a rock
-  const props = [], twisters = [];
+  const props = [], twisters = [], pads = [];
   const GPOS = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 };
   function putProp(kind, x, d, rot, sc) {
     if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
@@ -227,6 +227,10 @@ export function buildHole(spec, styleName, holeNo, seed) {
     else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd), ice: !!z.ice }); }
     else if (z.t === 'prop' || z.t === 'props') addProps(z);
     else if (z.t === 'twister') { const p = at(z.at, z.side || 0); twisters.push({ x: p.x, d: p.d, r: z.r || 7, h: z.h || 45 }); }
+    // launch pads: a ball that comes to rest in one is fired toward the green (a cannon, a geyser, a rocket...)
+    else if (z.t === 'pad') { const p = at(z.at, z.side || 0); const r = z.r || 8; pads.push({ x: p.x, d: p.d, r, kind: z.kind || 'cannon', tx: green.x, td: green.d }); hollows.push({ x: p.x, d: p.d, r: r + 4, h: -0.7 }); }
+    // springy ground: the ball bounces high off it
+    else if (z.t === 'bounce') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 8, rd: (z.r || 8) * (z.long || 1), rot: Math.atan2(p.hx, p.hd), bounce: true }); }
     else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
@@ -280,7 +284,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (p.s < -30 || p.s > total + 45) return 'ob';
     const gk = ellipseK(x, d, green);
     if (gk < 1) return 'green';
-    for (const w of ponds) if (ellipseK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return w.ice ? 'ice' : 'water';
+    for (const w of ponds) if (ellipseK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return w.ice ? 'ice' : w.bounce ? 'bounce' : 'water';
     for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
     if (sideHit(p, ['water', 'ocean'])) return 'water';
     if (sideHit(p, ['ob'])) return 'ob';
@@ -324,7 +328,11 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const gp = greenH - gu * green.tiltX - gv * green.tiltD;
     const m = smooth(1.0, 1.9, k);
     h = h * m + gp * (1 - m);
-    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
+    // a green on a mesa (up > 0) or down in a bowl (up < 0), with banks round it
+    if (g.up) h += g.up * (1 - smooth(1.3, 2.6, k));
+    // a tee up on a high platform: a ship's deck, a crater rim, a rooftop
+    if (spec.teeUp) h += spec.teeUp * (1 - smooth(11, 24, Math.hypot(x, d * 0.8)));
+    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
@@ -412,6 +420,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.props = props;
   // whirlwinds: a column that lifts the ball and swings it round (stronger toward the middle and low down)
   H.twisters = twisters;
+  H.pads = pads;
   H.gust = twisters.length ? (x, d, y) => {
     for (const w of twisters) {
       const dx = x - w.x, dd = d - w.d, r = Math.hypot(dx, dd); if (r > w.r) continue;
@@ -503,6 +512,7 @@ export function worldEnv(H) {
     tree(x, y, z) { return H.treeAt(x, -z, y); },
     rock(x, y, z) { const r = H.rockAt(x, -z, y); return r ? { nx: r.nx, ny: r.ny, nz: -r.nd, q: r.q } : null; },
     cup: H.pin ? { x: H.pin.x, z: -H.pin.d } : null,
+    pads: (H.pads || []).map(p => ({ x: p.x, z: -p.d, r: p.r, kind: p.kind, tx: p.tx, tz: -p.td })),
     gust: H.gust ? (x, y, z) => { const g = H.gust(x, -z, y); return g ? { x: g.x, y: g.y, z: -g.d } : null; } : null
   };
 }

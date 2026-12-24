@@ -149,6 +149,17 @@ export function land(surf, speed = 10, pan = 0) {
     burst(t, { dur: 0.015, type: 'highpass', f: 2500, gain: 0.6 * k, pan, wet: 0.3 });
     ping(t, { f: rr(2100, 2400), dur: 0.05, gain: 0.15 * k, pan, wet: 0.3 });
   } else if (surf === 'water') splash(k, pan);
+  else if (surf === 'bounce') { ping(t, { f: rr(170, 210), dur: 0.28, gain: 0.32 * k, bend: 2.4, pan, wet: 0.2 }); ping(t, { f: 90, dur: 0.12, gain: 0.2 * k, bend: 0.7, pan }); }
+  else if (surf === 'ice') ping(t, { f: rr(1800, 2200), dur: 0.08, gain: 0.12 * k, pan, wet: 0.4 });
+}
+// a launch pad firing: a cannon's boom, a geyser's whoosh, a rocket's roar, a portal's shimmer
+export function launch(kind = 'cannon') {
+  if (!ensure() || !enabled) return;
+  const t = ctx.currentTime;
+  if (kind === 'portal' || kind === 'chimney') { for (let i = 0; i < 6; i++) ping(t + i * 0.05, { f: (kind === 'portal' ? 520 : 780) * (1 + i * 0.25), dur: 0.3, gain: 0.08, type: 'triangle', wet: 0.6 }); burst(t, { dur: 0.5, type: 'bandpass', f: 1600, f2: 4000, gain: 0.2, wet: 0.5 }); return; }
+  burst(t, { dur: kind === 'cannon' ? 0.5 : 0.9, type: 'lowpass', f: kind === 'cannon' ? 600 : 1400, f2: 120, gain: 0.8, wet: 0.35, curve: 4 });
+  ping(t, { f: kind === 'cannon' ? 70 : 110, dur: 0.5, gain: 0.5, bend: 0.4, wet: 0.2 });
+  if (kind !== 'cannon') burst(t + 0.05, { dur: 1.1, type: 'bandpass', f: 900, f2: 2600, q: 0.7, gain: 0.25, wet: 0.4 });
 }
 export function tree(pan = 0) {
   if (!ensure() || !enabled) return;

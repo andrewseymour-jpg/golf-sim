@@ -267,6 +267,39 @@ Object.assign(BUILD, {
   }
 });
 
+// launch pads: what stands at a pad and shows what it does. Local -z points at the green.
+const PADS = {
+  cannon() { const g = BUILD.cannon(); g.scale.setScalar(2.2); return g; },
+  geyser() {
+    // a ring of hot stones round a steaming vent
+    const g = new THREE.Group(), stone = M('#8a7a66'), wet = M('#5fb8c8');
+    for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; const st = mesh(new THREE.IcosahedronGeometry(0.55, 0), stone, Math.cos(a) * 1.6, 0.25, Math.sin(a) * 1.6); st.scale.y = 0.6; g.add(st); }
+    g.add(mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.12, 16), wet, 0, 0.06, 0));
+    g.userData.steam = { y: 0.4, big: 1 };
+    return g;
+  },
+  rocket() { const g = BUILD.rocket(); g.scale.setScalar(0.42); g.userData.steam = { y: 0.6, big: 0.6 }; return g; },
+  portal() {
+    // a glowing ring standing on its edge, turning slowly
+    const g = new THREE.Group(), ring = mesh(new THREE.TorusGeometry(2.6, 0.32, 10, 36), glowM('#b48cff'), 0, 3.0, 0);
+    g.add(ring); const inner = mesh(new THREE.CircleGeometry(2.4, 30), M('#3a1f6a', { mat: { transparent: true, opacity: 0.55, side: THREE.DoubleSide } }), 0, 3.0, 0); g.add(inner);
+    for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.8), M('#3a3448'), sx * 2.4, 0.3, 0));
+    ring.userData.spin = 0.8;
+    return g;
+  },
+  chimney() {
+    // a brick chimney with snow on top, puffing smoke
+    const g = new THREE.Group(), brick = M('#b0452e'), mortar = M('#8a3424'), snow = M('#f4f8fb');
+    g.add(mesh(new THREE.BoxGeometry(2.2, 4.4, 2.2), brick, 0, 2.2, 0));
+    for (let y = 0.6; y < 4.2; y += 0.7) g.add(mesh(new THREE.BoxGeometry(2.24, 0.08, 2.24), mortar, 0, y, 0));
+    g.add(mesh(new THREE.BoxGeometry(2.6, 0.4, 2.6), brick, 0, 4.5, 0));
+    g.add(mesh(new THREE.BoxGeometry(2.7, 0.3, 2.7), snow, 0, 4.85, 0));
+    g.userData.steam = { y: 5.0, big: 0.8, col: '#c8c8cc' };
+    return g;
+  }
+};
+export const PAD_COL = { cannon: '#f0b840', geyser: '#58c8e0', rocket: '#ff7a3a', portal: '#a878ff', chimney: '#e04a3a' };
+export function buildPad(kind) { return PADS[kind] ? PADS[kind]() : null; }
 export function buildProp(kind) { return BUILD[kind] ? BUILD[kind]() : null; }
 
 // a decorated tree: baubles, little lights and a star on top, for a tree of height h and spread r (as the pine model)

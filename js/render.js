@@ -1,7 +1,7 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
 import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js';
-import { buildProp, decorateTree, iceMat } from './props.js';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat } from './props.js';
 import { createThemeFx } from './themefx.js';
 
 const C = c => new THREE.Color(c);
@@ -305,6 +305,14 @@ export function createView(canvas) {
         for (let k = 0; k < 7; k++) { const a = k * 2.3, rr = 0.25 + 0.5 * hash(k, w.x); const bx = w.x + Math.cos(a) * w.rx * rr, bd = w.d + Math.sin(a) * w.rd * rr; const b = new THREE.Mesh(new THREE.TorusGeometry(0.25 + 0.2 * hash(w.d, k), 0.05, 4, 10), toon('#5a4428')); b.rotation.x = -Math.PI / 2; b.position.set(bx, hgt(bx, bd) + 0.08, -bd); holeGroup.add(b); }
         continue;
       }
+      if (w.bounce) {
+        // springy ground: a bright pad with a darker ring, so it reads as something to aim at (or avoid)
+        const bc = st.bounce || '#ff5fa2';
+        blob(w.x, w.d, w.rx * 1.04, w.rd * 1.04, w.rot, 0.05, toon(new THREE.Color(bc).multiplyScalar(0.7).getStyle(), 0, { flat: false }), 36, 0.02);
+        blob(w.x, w.d, w.rx * 0.86, w.rd * 0.86, w.rot, 0.08, toon(bc, 0, { flat: false }), 36, 0.02);
+        blob(w.x, w.d, w.rx * 0.35, w.rd * 0.35, w.rot, 0.1, toon('#fff6e8', 0, { flat: false }), 24, 0.02);
+        continue;
+      }
       if (w.ice) {
         // a frozen pond: a sheet of pale ice that follows the ground, with a frosty rim
         blob(w.x, w.d, w.rx * 1.01, w.rd * 1.01, w.rot, 0.06, iceMat(), 40, 0.03);
@@ -581,6 +589,29 @@ export function createView(canvas) {
     for (const pr of H.props || []) {
       const m = buildProp(pr.kind); if (!m) continue;
       m.position.set(pr.x, hgt(pr.x, pr.d) - 0.05, -pr.d); m.rotation.y = -pr.rot; m.scale.setScalar(pr.s);
+      if (quality < 1) m.traverse(o => { o.castShadow = false; });
+      holeGroup.add(m); m.updateMatrixWorld(true); fx.adopt(m);
+    }
+    // a balloon on a pole marks a pad or a bounce pad, so it can be seen from the tee
+    const balloon = (x, d, col) => {
+      const g = new THREE.Group(), y0 = hgt(x, d);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 9, 6), toon('#f4f0e6', 0)); pole.position.y = 4.5; g.add(pole);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 10), toon(col, 0, { flat: false })); b.scale.y = 1.2; b.position.y = 10.2; g.add(b);
+      const knot = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.5, 8), toon(col, 0)); knot.position.y = 8.4; knot.rotation.x = Math.PI; g.add(knot);
+      g.position.set(x, y0, -d); holeGroup.add(g);
+    };
+    for (const w of H.ponds) if (w.bounce) balloon(w.x, w.d, st.bounce || '#ff5fa2');
+    // launch pads: a coloured target in the ground and the thing that fires the ball, facing the green
+    for (const pd of H.pads || []) {
+      balloon(pd.x - Math.sin(Math.atan2(pd.tx - pd.x, pd.td - pd.d)) * (pd.r + 1), pd.d - Math.cos(Math.atan2(pd.tx - pd.x, pd.td - pd.d)) * (pd.r + 1), PAD_COL[pd.kind] || '#f0b840');
+      const col = PAD_COL[pd.kind] || '#f0b840', ang = Math.atan2(pd.tx - pd.x, pd.td - pd.d);
+      blob(pd.x, pd.d, pd.r * 1.03, pd.r * 1.03, 0, 0.05, toon(new THREE.Color(col).multiplyScalar(0.62).getStyle(), 0, { flat: false }), 40, 0.01);
+      blob(pd.x, pd.d, pd.r * 0.88, pd.r * 0.88, 0, 0.07, toon(col, 0, { flat: false }), 40, 0.01);
+      blob(pd.x, pd.d, pd.r * 0.5, pd.r * 0.5, 0, 0.09, toon('#fff4dc', 0, { flat: false }), 30, 0.01);
+      blob(pd.x, pd.d, pd.r * 0.3, pd.r * 0.3, 0, 0.11, toon(col, 0, { flat: false }), 24, 0.01);
+      const m = buildPad(pd.kind); if (!m) continue;
+      const at = pd.kind === 'geyser' ? 0 : pd.r + 1.8, mx = pd.x + Math.sin(ang) * at, md = pd.d + Math.cos(ang) * at;
+      m.position.set(mx, hgt(mx, md) - 0.05, -md); m.rotation.y = -ang;
       if (quality < 1) m.traverse(o => { o.castShadow = false; });
       holeGroup.add(m); m.updateMatrixWorld(true); fx.adopt(m);
     }

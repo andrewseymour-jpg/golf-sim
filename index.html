@@ -49,7 +49,7 @@
 <!-- course picker -->
 <section id="scr-courses" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2>Choose a course</h2><button class="back">Back</button></div>
+    <div class="bar"><h2>Choose a course</h2><button id="btn-board">Leaderboards</button><button class="back">Back</button></div>
     <div id="course-list" class="course-list"></div>
     <div class="row">
       <label>Holes <select id="sel-holes"><option value="all">All</option><option value="front">Front 9</option><option value="back">Back 9</option></select></label>
@@ -189,6 +189,11 @@
 </div>
 
 <div id="scorecard" class="overlay hidden"><div class="panel wide"><div id="sc-body"></div><div class="row"><button id="sc-next" class="primary">Next hole</button><button id="sc-menu">Menu</button></div></div></div>
+<div id="board" class="overlay hidden"><div class="panel wide tall"><div class="bar"><h2>Leaderboard</h2><button id="bd-close">Close</button></div>
+  <div class="row bd-pick"><label>Course <select id="bd-course"></select></label></div>
+  <div id="bd-tabs" class="tabs"><button data-in="" class="on">Everyone</button><button data-in="keys">Keyboard</button><button data-in="stick">Stick</button><button data-in="club">Club and ball</button></div>
+  <div id="bd-body" class="bd-body"></div>
+  <p class="help">Best round for each nickname and each way of playing. A round counts the easiest way used in it: keyboard, then stick, then a real club and ball. Rounds with a mulligan or a picked-up hole aren't posted.</p></div></div>
 <div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div id="p-quick" class="p-quick"></div><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <video id="video" playsinline muted></video>

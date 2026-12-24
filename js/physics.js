@@ -21,6 +21,7 @@ export const SURF = {
   sand:    { e: 0.06, keep: 0.12, roll: 9.0 },
   path:    { e: 0.5, keep: 0.75, roll: 0.9 },
   ice:     { e: 0.45, keep: 0.93, roll: 0.22 },
+  bounce:  { e: 0.8, keep: 0.9, roll: 1.2 },
   water:   { e: 0, keep: 0, roll: 99 },
   ob:      { e: 0.2, keep: 0.4, roll: 3.2 }
 };
@@ -199,11 +200,13 @@ export const GROUND = {
   path:    { e: 0.66, mu: 0.25, crater: 0.1,  jit: 0.03,  grip: 0.6, grass: 0, hard: true, v0: 60 },
   // a frozen pond: hard and slick, the ball skips and skates across it
   ice:     { e: 0.55, mu: 0.06, crater: 0.05, jit: 0.006, grip: 0.25, grass: 0, hard: true, v0: 60 },
+  // springy ground (a trampoline, a jelly, a bounce pad): most of the fall comes back up
+  bounce:  { e: 0.88, mu: 0.2, crater: 0.02, jit: 0.01, grip: 0.5, grass: 0, hard: true, v0: 80 },
   ob:      { e: 0.3,  mu: 0.55, crater: 0.8,  jit: 0.07,  grip: 0.5, grass: 0.07, drag: 7, keep: 0.6 }
 };
 // rolling: constant resistance plus grass drag that grows with speed (m/s² and 1/s). Long grass grabs a fast ball,
 // so a ball that skips on at speed still dies in the rough; greens are close to constant, which is what a stimpmeter measures.
-export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, path: 0.05, ice: 0.01, water: 0, ob: 1.4 };
+export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, path: 0.05, ice: 0.01, bounce: 1.2, water: 0, ob: 1.4 };
 export const TUNE = { hopMin: 0.6 };
 let HOP_MIN = 0.6;
 export function setHopMin(v) { HOP_MIN = v; }
@@ -509,4 +512,29 @@ function cupStep(st, cup, flagIn, dt, events, t, env, settling) {
 export function putt(speed, heading, start, env) {
   const vx = speed * Math.sin(heading), vz = -speed * Math.cos(heading);
   return bounceRoll({ land: { ...start }, vel: { x: vx, y: 0, z: vz }, back: 0 }, Object.assign({}, env, { forceRoll: true }));
+}
+
+// A launch pad: a ball that comes to rest in one is fired toward its target (the green), and the rest of the
+// path is added to the roll so the shot plays on in one go. Returns the joined roll, or null when no pad fires.
+export function padLaunch(r, env) {
+  if (!env.pads || !env.pads.length || !r || r.result !== 'stop' || !r.end) return null;
+  const e = r.end, pad = env.pads.find(p => Math.hypot(e.x - p.x, e.z - p.z) < p.r);
+  if (!pad) return null;
+  const start = { x: e.x, y: (env.height(e.x, e.z) || e.y || 0) + 0.05, z: e.z };
+  const dx = pad.tx - start.x, dd = -(pad.tz - start.z), dist = Math.hypot(dx, dd), dir = Math.atan2(dx, dd) * 180 / Math.PI;
+  const shoot = sp => flight({ speed: sp, launch: 44, back: 6500, dir, curve: 0 }, start, 0, { ...env, gust: null });
+  const along = f => ((f.land.x - start.x) * dx + -(f.land.z - start.z) * dd) / Math.max(1, dist);
+  let lo = 8, hi = 90;
+  for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (along(shoot(m)) < dist * 0.98) lo = m; else hi = m; }
+  const f2 = shoot((lo + hi) / 2);
+  const r2 = f2.out ? { pts: [], end: f2.land, result: 'ob', events: [] } : bounceRoll(f2, env);
+  const pts = r.pts || [], t0 = (pts.length ? pts[pts.length - 1].t : 0) + 0.7;
+  const hold = { ...e, t: t0 - 0.05 };
+  const tF = f2.t || 0;
+  return {
+    ...r2,
+    pts: pts.concat([hold], f2.pts.map(p => ({ x: p.x, y: p.y, z: p.z, t: t0 + p.t })), (r2.pts || []).map(p => ({ ...p, t: t0 + tF + p.t }))),
+    events: (r.events || []).concat([{ kind: 'pad', pad: pad.kind, t: t0 }], (f2.rockT || []).map(t => ({ kind: 'rock', t: t0 + t, speed: 8 })), (r2.events || []).map(ev => ({ ...ev, t: t0 + tF + ev.t }))),
+    launched: pad.kind, padT: t0
+  };
 }

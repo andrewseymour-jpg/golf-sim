@@ -1,0 +1,52 @@
+// The global leaderboard: rounds posted under a nickname, per course, with how each was played.
+// It talks to two functions made by supabase/leaderboard.sql and needs no sign-in. Everything here is
+// optional: if the functions aren't there or the network is down, the game carries on and says so.
+import { CONFIG } from './config.js';
+
+const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
+export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
+export let boardState = 'unknown';   // 'on', 'missing' (not set up on the server), 'offline'
+
+// one id per browser, so the server can stop one browser posting too often
+export function deviceId() {
+  let d = null; try { d = localStorage.getItem('homelinks_dev'); } catch (e) { }
+  if (!d || d.length < 8) { d = 'd' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('homelinks_dev', d); } catch (e) { } }
+  return d;
+}
+// a board for each course and each part of it (front or back nine of an 18) and each generated layout
+export function boardKey(c, which) {
+  const id = c.generated ? `gen${c.seed}-${c.holes.length}` : String(c.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return (id + (which && which !== 'all' && c.holes.length >= 18 ? ':' + which : '')).slice(0, 40);
+}
+// the same rules the server uses, so a nickname is fixed before it's sent
+export function cleanNick(s) { return String(s || '').replace(/[^A-Za-z0-9 ._'-]/g, '').replace(/\s+/g, ' ').trim().replace(/^[^A-Za-z0-9]+/, '').slice(0, 16); }
+
+async function rpc(fn, body) {
+  if (!base() || !CONFIG.supabaseKey) { boardState = 'offline'; throw new Error('The leaderboard is not connected'); }
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`${base()}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: CONFIG.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
+    const txt = await r.text(); let data = null; try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+    if (!r.ok) {
+      const m = (data && (data.message || data.msg || data.error)) || ('HTTP ' + r.status);
+      if (r.status === 404 || /could not find the function|schema cache|does not exist/i.test(m)) { boardState = 'missing'; throw new Error('The leaderboard is not set up on the server yet'); }
+      boardState = 'on'; throw new Error(m);
+    }
+    boardState = 'on'; return data;
+  } catch (e) {
+    if (e.name === 'AbortError' || /fetch|network/i.test(e.message)) { boardState = 'offline'; throw new Error('Could not reach the leaderboard'); }
+    throw e;
+  } finally { clearTimeout(t); }
+}
+// post a finished round; resolves to its place on the board
+export async function postRound({ course, courseName, nickname, input, card, pars, seconds }) {
+  const place = await rpc('hl_board_submit', { p_course: course, p_course_name: String(courseName).slice(0, 60), p_nickname: cleanNick(nickname), p_input: input, p_card: card, p_pars: pars, p_seconds: Math.round(seconds), p_device: deviceId() });
+  return typeof place === 'number' ? place : +place;
+}
+// the best rounds on a board: [{ place, nickname, input, strokes, to_par, played }]
+export async function topRounds(course, holes, input = null, limit = 20) {
+  const rows = await rpc('hl_board_top', { p_course: course, p_holes: holes, p_input: input || null, p_limit: limit });
+  return Array.isArray(rows) ? rows : [];
+}
+export const toPar = v => v === 0 ? 'E' : v > 0 ? '+' + v : String(v);
+export const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');

@@ -1,13 +1,15 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
 import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards } from './course.js';
 import { COURSES, generateCourse, RANGE } from './courses.js';
-import { flight, bounceRoll, putt as rollPutt, setConditions, greenRoll, puttSpeed } from './physics.js';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed } from './physics.js';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js';
 import { createView } from './render.js';
 import { createTracker, listCameras } from './tracker.js';
 import { openRoom, newCode, online } from './net.js';
 import * as SND from './sound.js';
 import * as CLOUD from './cloud.js';
+import * as BOARD from './board.js';
+import { PAD_COL } from './props.js';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -152,11 +154,12 @@ function startRound(c, which, game) {
   if (which === 'front' && specs.length >= 18) specs = specs.slice(0, 9);
   if (which === 'back' && specs.length >= 18) specs = specs.slice(9);
   holeSpecs = specs;
+  const boardKey = c.range ? null : BOARD.boardKey(c, which);
   G = {
     mode: c.range ? 'range' : 'course', hole: 0, H: null, env: null,
     players: playersList().map(name => ({ name, scores: [] })), turn: 0,
     ball: { x: 0, d: 0 }, prev: null, strokes: 0, clubId: 'D', autoClub: true, aim: 0, phase: 'intro', anim: null, lastShot: null, paused: false, rangeLog: [],
-    format: 'stroke', game: null, wind: null
+    format: 'stroke', game: null, wind: null, boardKey, startedAt: Date.now()
   };
   if (!c.range) {
     let f = S.format || 'stroke';
@@ -471,6 +474,8 @@ function takeShot(sw, reading) {
     if (sw.kbPerfect && !inReach) shot.ballSpeed *= 1.05;
     f = flight({ speed: shot.ballSpeed, launch: shot.launch, dir: shot.dir, back: shot.back, side: shot.side }, start, h, env);
     r = f.out ? { pts: [], end: f.land, result: 'ob' } : bounceRoll(f, env);
+    // a launch pad (a cannon, a geyser, a rocket...) fires a ball that stops in it on toward the green
+    { const pl = padLaunch(r, env); if (pl) { r = pl; shot.launched = pl.launched; } }
     if (sw.kbPerfect && inReach && r.result !== 'holed' && Math.random() < (window.__golfLucky != null ? window.__golfLucky : 0.1)) {
       const found = findHoleOut(shot, start, h, env, r);
       if (found) { f = found.f; r = found.r; shot.ballSpeed = found.speed; shot.dir = found.dir; shot.luckyHole = true; }
@@ -560,6 +565,7 @@ function stepAnim(dt) {
     else if (e.kind === 'rock') SND.land('path', Math.max(6, e.speed || 8), pan);
     else if (e.kind === 'splash') { SND.splash(1, pan); view.burst && view.burst('splash', { x, y, z }); }
     else if (e.kind === 'skip') { SND.splash(0.35, pan); view.burst && view.burst('skip', { x, y, z }); }
+    else if (e.kind === 'pad') { SND.launch(e.pad); view.burst && view.burst(e.pad === 'geyser' || e.pad === 'chimney' ? 'splash' : 'perfect', { x, y, z }, 0); callout(PAD_SAY[e.pad] || 'Launched!', 'good', 1500); }
     else if (e.kind === 'drop') SND.cup();
     else if (e.kind === 'rim') SND.land('path', Math.min(3, 0.6 + e.speed * 1.5), pan);
     else if (e.kind === 'pin') SND.land('path', Math.max(4, e.speed * 4), pan);
@@ -702,6 +708,7 @@ function showCard(final) {
     html += `<tr class="sub"><td class="name">skin</td>${cells}<td>${G.players.map((p, i) => esc(p.name.split(' ')[0]) + ' ' + k.won[i]).join(', ')}</td></tr>`;
   }
   html += '</table></div>';
+  if (final) html += boardPostHtml();
   if (G.format !== 'stroke') html = html.replace('</h2>', ` · ${FORMATS[G.format]}</h2>`);
   if (G.format === 'match' && matchState().decided) html += `<p class="lead">${esc(matchState().text)}</p>`;
   $('sc-body').innerHTML = html;
@@ -711,6 +718,7 @@ function showCard(final) {
   $('sc-next').textContent = final ? 'Play again' : 'Next hole';
   $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
   $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
+  if (final) bindBoardPost();
   $('scorecard').classList.remove('hidden');
   sendState();
 }
@@ -739,7 +747,7 @@ function command(c) {
   if ((c === 'bendL' || c === 'bendR') && G.clubId !== 'P') { G.bend = Math.max(-2, Math.min(2, (G.bend || 0) + (c === 'bendL' ? 1 : -1))); placeForShot(); hud(); }
   if (c === 'practice') { G.practice = !G.practice; setStatus(G.practice ? 'Practice swing: this one won\'t count' : 'Address the ball', G.practice ? 'go' : ''); sendState(); }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
-    G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
+    curPlayer().mull = true; G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
   }
 }
 
@@ -859,6 +867,7 @@ function drawMeter() {
   requestAnimationFrame(drawMeter);
 }
 window.addEventListener('keydown', e => {
+  if (!$('board').classList.contains('hidden')) { if (e.key === 'Escape') $('board').classList.add('hidden'); return; }
   if (current !== null || !G) { if (e.key === 'Escape' && current === 'scr-settings') $('scr-settings').querySelector('.back').click(); return; }
   if (e.target && e.target.tagName === 'INPUT') return;
   const k = e.key;
@@ -1312,7 +1321,7 @@ function hud() {
   const club = clubById(G.clubId);
   $('hud-club').textContent = club.name + (G.autoClub || G.mode === 'range' ? '' : ' (you picked)');
   const ls = lie();
-  const lieName = { tee: 'Tee', fairway: 'Fairway', first: 'First cut', rough: 'Rough', native: 'Long grass', sand: 'Bunker', green: 'Green', fringe: 'Fringe', path: 'Path', ice: 'Ice' }[ls] || ls;
+  const lieName = { tee: 'Tee', fairway: 'Fairway', first: 'First cut', rough: 'Rough', native: 'Long grass', sand: 'Bunker', green: 'Green', fringe: 'Fringe', path: 'Path', ice: 'Ice', bounce: 'Bounce pad' }[ls] || ls;
   if (G.mode === 'range' && !goal()) $('hud-dist').innerHTML = `${clubTable().find(c => c.id === G.clubId)?.own ? 'Your carry' : 'Usual carry'} <b>${yds(clubCarry(G.clubId))} ${U()}</b>`;
   else if (club.id === 'P') $('hud-dist').innerHTML = `To the hole <b>${feet(distToPin())}</b> · ${lieName}${greenSlopeText()}`;
   else {
@@ -1346,6 +1355,7 @@ function hud() {
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
 // big words for the moments that matter: impact, landing near the pin, holing out
+const PAD_SAY = { cannon: 'Boom! Fired at the green', geyser: 'The geyser blasts it on!', rocket: 'Lift off!', portal: 'Through the portal!', chimney: 'Up the chimney!', bounce: 'Boing!' };
 function callout(text, tone = 'good', ms = 1200) {
   const el = $('hud-callout'); if (!el) return;
   el.textContent = text; el.className = 'hud-callout ' + tone;
@@ -1408,6 +1418,7 @@ function paintMini(H, w, h, V) {
   const st = H.style, hex = c => { const v = parseInt(String(c).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
   const col = { rough: hex(st.rough), fairway: hex(st.fairway), tee: hex(st.fairway), fringe: hex(st.fringe), green: hex(st.green), sand: hex(st.sand), water: hex(st.water), path: [201, 180, 140], native: (st.mini && st.mini.native) || [176, 168, 98], ice: (st.mini && st.mini.ice) || [206, 232, 244] };
   col.first = col.fairway.map((v, i) => Math.round(v * 0.55 + col.rough[i] * 0.45));
+  col.bounce = hex(st.bounce || '#ff5fa2');
   col.tee = col.tee.map(v => Math.min(255, v + 18));
   // half resolution for the plan, smoothed up when drawn
   const S2 = 2, iw = Math.ceil(cw / S2), ih = Math.ceil(ch / S2);
@@ -1419,6 +1430,7 @@ function paintMini(H, w, h, V) {
     const k = (j * iw + i) * 4;
     if (s === 'ob') { D[k + 3] = 0; continue; }
     let c = col[s] || col.rough;
+    if (H.pads && H.pads.length) for (const pd of H.pads) if (Math.hypot(x - pd.x, d - pd.d) < pd.r) c = hex(PAD_COL[pd.kind] || '#f0b840');
     // light and shade from the slope of the land
     const e = 1.5, hx = H.height(x + e, d) - H.height(x - e, d), hd = H.height(x, d + e) - H.height(x, d - e);
     const nx = -hx / (2 * e), nd = -hd / (2 * e), nl = Math.hypot(nx, 1, nd);
@@ -1696,7 +1708,8 @@ let selCourse = null, randomSeed = Math.floor(Math.random() * 900) + 100;
 function renderCourses() {
   const list = [...COURSES, generateCourse(1, 9), generateCourse(2, 18), generateCourse(3, 9), generateCourse(4, 18), generateCourse(randomSeed, 9)];
   $('course-list').innerHTML = list.map((c, i) => `<button class="course" data-i="${i}"><b>${esc(c.name)}</b><span class="small">${esc(c.where)}</span><span class="meta">${c.holes.length} holes · par ${coursePar(c)} · ${S.units === 'yd' ? courseYards(c).toLocaleString() + ' yd' : Math.round(courseYards(c) * YD).toLocaleString() + ' m'}</span><span class="how">${esc(c.how)}</span><span class="rec" data-rec="${i}"></span></button>`).join('');
-  if (online() && S.cloud !== false) list.forEach(async (c, i) => { const rows = await CLOUD.topRecords(c.name, 'round', c.holes.length, 1); const el = document.querySelector(`[data-rec="${i}"]`); if (el && rows && rows[0]) el.textContent = `Course record: ${rows[0].value} by ${rows[0].player}`; });
+  if (online()) courseRecords(list);
+  boardList = list;
   $('course-list').querySelectorAll('.course').forEach(b => b.onclick = async () => {
     const c = list[+b.dataset.i];
     if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
@@ -1978,9 +1991,92 @@ function cloudRound() {
     if (P.scores.filter(x => x != null).length !== n) continue;
     const strokes = P.scores.reduce((a, b) => a + b, 0);
     CLOUD.saveRound({ player: P.name.slice(0, 24), course: course.name.slice(0, 60), holes: n, strokes, par, format: G.format || 'stroke', card: P.scores });
-    if ((G.format || 'stroke') === 'stroke' && !(P.picked || []).some(Boolean) && S.input !== 'keyboard') CLOUD.addRecord({ player: P.name.slice(0, 24), course: course.name.slice(0, 60), kind: 'round', holes: n, value: strokes });
   }
 }
+
+// ---------------- global leaderboard ----------------
+// A finished round can go on the course's board under a nickname, labelled with the easiest way it was played.
+// Rounds with a mulligan or a picked-up hole don't count. The game never waits on the board.
+function boardEligible(P) {
+  if (!G || G.mode !== 'course' || !G.boardKey) return 'not a course';
+  if (P.scores.filter(x => x != null).length !== holeSpecs.length) return 'not finished';
+  if ((P.picked || []).some(Boolean)) return 'a hole was picked up';
+  if (P.mull) return 'a mulligan was used';
+  if (!roundInput(P)) return 'no shots recorded';
+  return '';
+}
+function boardPostHtml() {
+  if (!online() || G.mode !== 'course') return '';
+  const rows = G.players.map((P, i) => {
+    const why = boardEligible(P), inp = roundInput(P);
+    if (why) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg">Not posted to the leaderboard: ${esc(why)}.</span></div>`;
+    if (P.posted) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg good">${esc(P.posted)}</span></div>`;
+    const nick = BOARD.cleanNick((S.nicks || {})[P.name] || P.name);
+    return `<div class="post-row" data-post="${i}"><b>${esc(P.name)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}</span><input maxlength="16" value="${esc(nick)}" placeholder="Nickname" aria-label="Nickname for the leaderboard"><button class="primary">Post to leaderboard</button><span class="msg"></span></div>`;
+  }).join('');
+  return `<div class="post-box"><h3>Global leaderboard</h3>${rows}<div class="post-row"><button id="sc-board">See the leaderboard</button></div></div>`;
+}
+function bindBoardPost() {
+  const sb = $('sc-board'); if (sb) sb.onclick = () => openBoard(course, G.boardKey, holeSpecs.length);
+  document.querySelectorAll('[data-post]').forEach(row => {
+    const P = G.players[+row.dataset.post], inp = row.querySelector('input'), btn = row.querySelector('button'), msg = row.querySelector('.msg');
+    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') btn.click(); };
+    inp.onkeyup = e => e.stopPropagation();
+    btn.onclick = async () => {
+      const nick = BOARD.cleanNick(inp.value);
+      if (nick.length < 2) { msg.textContent = 'Nicknames are 2 to 16 letters or numbers.'; inp.focus(); return; }
+      inp.value = nick; btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
+      try {
+        const place = await BOARD.postRound({ course: G.boardKey, courseName: course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''), nickname: nick, input: roundInput(P), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000 });
+        S.nicks = S.nicks || {}; S.nicks[P.name] = nick; save();
+        P.posted = `Posted as ${nick}: ${BOARD.ordinal(place)} on this course.`;
+        msg.className = 'msg good'; msg.textContent = P.posted; inp.disabled = true; btn.remove();
+      } catch (err) { btn.disabled = false; msg.className = 'msg'; msg.textContent = err.message.replace(/\.?$/, '.'); }
+    };
+  });
+}
+let boardList = [], boardIn = '', boardAt = null;
+function courseRecords(list) {
+  list.forEach(async (c, i) => {
+    try {
+      const rows = await BOARD.topRounds(BOARD.boardKey(c, 'all'), c.holes.length, null, 1);
+      const el = document.querySelector(`[data-rec="${i}"]`);
+      if (el && rows[0]) el.textContent = `Course record: ${rows[0].strokes} (${BOARD.toPar(rows[0].to_par)}) by ${rows[0].nickname}, ${BOARD.BADGE[rows[0].input].toLowerCase()}`;
+    } catch (e) { }
+  });
+}
+function boardChoices() {
+  const out = [];
+  const list = boardList.length ? boardList : COURSES;
+  for (const c of list) {
+    out.push({ key: BOARD.boardKey(c, 'all'), holes: c.holes.length, name: `${c.name} (${c.holes.length} holes)` });
+    if (c.holes.length >= 18) { out.push({ key: BOARD.boardKey(c, 'front'), holes: 9, name: `${c.name}, front 9` }); out.push({ key: BOARD.boardKey(c, 'back'), holes: 9, name: `${c.name}, back 9` }); }
+  }
+  return out;
+}
+function openBoard(c, key, holes) {
+  const ch = boardChoices();
+  if (key && !ch.some(x => x.key === key)) ch.unshift({ key, holes, name: c ? c.name : key });
+  boardAt = ch.find(x => x.key === key) || boardAt || ch[0];
+  $('bd-course').innerHTML = ch.map((x, i) => `<option value="${i}"${x.key === boardAt.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  $('bd-course').onchange = () => { boardAt = ch[+$('bd-course').value]; drawBoard(); };
+  document.querySelectorAll('#bd-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.in === boardIn); b.onclick = () => { boardIn = b.dataset.in; document.querySelectorAll('#bd-tabs button').forEach(x => x.classList.toggle('on', x === b)); drawBoard(); }; });
+  $('bd-close').onclick = () => $('board').classList.add('hidden');
+  $('board').classList.remove('hidden');
+  drawBoard();
+}
+async function drawBoard() {
+  const at = boardAt, body = $('bd-body'); if (!at) return;
+  body.innerHTML = '<p class="empty">Loading...</p>';
+  try {
+    const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
+    if (at !== boardAt) return;
+    const mine = new Set(Object.values(S.nicks || {}).map(n => n.toLowerCase()));
+    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span></td><td class="n">${r.strokes}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
+      : `<p class="empty">No rounds posted here yet${boardIn ? ' with ' + BOARD.BADGE[boardIn].toLowerCase() : ''}. Finish a round and post it from the final scorecard.</p>`;
+  } catch (e) { if (at === boardAt) body.innerHTML = `<p class="empty">${esc(e.message)}. The game works the same without it.</p>`; }
+}
+$('btn-board').onclick = () => openBoard(null, null, null);
 
 // ---------------- start ----------------
 // a starter scene behind the menus
@@ -2003,7 +2099,7 @@ if (S.device !== 'camera') cloudPull();
 window.__golf = {
   get G() { return G; }, get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
-  swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
+  BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   goHole: i => { G.hole = i; loadHole(i); },
