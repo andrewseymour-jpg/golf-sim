@@ -263,7 +263,12 @@ export function startScene({ style = 'parkland', wind = 2, water = 0, sea = fals
     if (!scene.on) return;
     if (ambOn && enabled) {
       const r = Math.random();
-      if (style === 'links' || (style === 'coastal' && r < 0.45)) gull();
+      const tropic = style === 'hawaii' || style === 'fiji' || style === 'cove' || style === 'pirate';
+      if (tropic) { if (r < 0.35) parrot(); else if (r < 0.7) whistler(); else if (r < 0.85 && sea) gull(); else songbird(); }
+      else if (style === 'capebreton') { if (sea && r < 0.35) gull(); else if (r < 0.6) chickadee(); else songbird(r < 0.8); }
+      else if (style === 'links' || (style === 'coastal' && r < 0.4)) gull();
+      else if (style === 'coastal' && sea && r > 0.9) seal();
+      else if ((style === 'parkland' || style === 'autumn') && r > 0.86) chickadee();
       else if (r < 0.45) songbird(); else if (r < 0.7) twitter(); else if (r < 0.85 && style !== 'autumn') dove(); else songbird(true);
     }
     scene.timers.push(setTimeout(birdLoop, rr(1800, 6500)));
@@ -304,6 +309,39 @@ function twitter() {
 function dove() {
   const t = ctx.currentTime, pan = rr(-0.7, 0.7), f = rr(430, 520);
   [[0, 0.35], [0.45, 0.25], [0.75, 0.5]].forEach(([d, l]) => ping(t + d, { f, dur: l, gain: 0.02, dest: amb, pan, wet: 0.5, bend: 0.9, attack: 0.08, type: 'sine' }));
+}
+// a black-capped chickadee's two whistled notes, high then lower ("fee-bee")
+function chickadee() {
+  const t = ctx.currentTime, pan = rr(-0.9, 0.9), f = rr(3700, 4100);
+  ping(t, { f, dur: 0.32, gain: 0.022, dest: amb, pan, wet: 0.45, bend: 0.98, attack: 0.03, type: 'sine' });
+  ping(t + 0.42, { f: f * 0.86, dur: 0.38, gain: 0.02, dest: amb, pan, wet: 0.45, bend: 0.99, attack: 0.03, type: 'sine' });
+}
+// a parrot far off in the trees: a short harsh squawk or two
+function parrot() {
+  const t = ctx.currentTime, pan = rr(-0.9, 0.9), n = Math.floor(rr(1, 3));
+  for (let i = 0; i < n; i++) {
+    const tt = t + i * rr(0.18, 0.3), o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(rr(900, 1300), tt); o.frequency.linearRampToValueAtTime(rr(1500, 2200), tt + 0.06); o.frequency.linearRampToValueAtTime(rr(800, 1100), tt + 0.16);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 2.5;
+    const g = out(amb, pan, 0.4); g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.02, tt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.18);
+    o.connect(bp).connect(g); o.start(tt); o.stop(tt + 0.2);
+  }
+}
+// a tropical songbird: a rising, liquid whistle
+function whistler() {
+  const t = ctx.currentTime, pan = rr(-0.9, 0.9), f = rr(1600, 2400), n = Math.floor(rr(2, 4));
+  for (let i = 0; i < n; i++) ping(t + i * rr(0.2, 0.3), { f: f * (1 + i * 0.12), dur: rr(0.14, 0.22), gain: 0.02, dest: amb, pan, wet: 0.5, bend: rr(1.25, 1.5), attack: 0.02, type: 'sine' });
+}
+// a harbour seal grunting on the rocks
+function seal() {
+  const t = ctx.currentTime, pan = rr(-0.8, 0.8);
+  for (let i = 0; i < 2; i++) {
+    const tt = t + i * 0.35, o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(rr(240, 300), tt); o.frequency.exponentialRampToValueAtTime(rr(150, 190), tt + 0.25);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+    const g = out(amb, pan, 0.5); g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.02, tt + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.28);
+    o.connect(lp).connect(g); o.start(tt); o.stop(tt + 0.3);
+  }
 }
 function gull() {
   const t = ctx.currentTime, pan = rr(-0.9, 0.9), n = Math.floor(rr(1, 4));

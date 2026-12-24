@@ -1,14 +1,15 @@
 // shots into a single tree: square at the trunk, glancing off it, through the edge of the crown and the middle
-import { buildHole, worldEnv } from '../js/course.js';
+import { buildHole, worldEnv, TREE_SHAPE } from '../js/course.js';
 import { COURSES } from '../js/courses.js';
 import { flight } from '../js/physics.js';
 const c = COURSES[0];
 const H = buildHole(c.holes[3], c.style, 4);
 const env = worldEnv(H);
-for (const kind of ['leaf', 'pine']) {
+for (const kind of ['maple', 'whitepine', 'pine']) {
   const t = H.trees.filter(t => t.kind === kind && env.inBounds(t.x, -(t.d - 14)) && env.inBounds(t.x, -(t.d + 75)) && Math.abs(H.height(t.x, t.d - 15) - H.height(t.x, t.d)) < 0.4 && !H.trees.some(o => o !== t && Math.hypot(o.x - t.x, o.d - t.d) < 14)).sort((a, b) => b.r - a.r)[0];
   const gy = H.height(t.x, t.d);
-  const TH = kind === 'pine' ? t.h * 1.05 : Math.min(t.h, t.r * 3.2), W = (kind === 'pine' ? 2.1 : 1.9) * t.r;
+  if (!t) { console.log(`no clear ${kind} tree on this hole`); continue; }
+  const sh = TREE_SHAPE[kind], TH = sh.cone ? t.h * sh.hk : Math.min(t.h, t.r * sh.hk), W = sh.wk * t.r;
   console.log(`\n${kind} tree: ${t.h.toFixed(1)} m tall (drawn ${TH.toFixed(1)}), crown ${(W).toFixed(1)} m across`);
   const shots = [
     ['square at the trunk', 0, 1.2],

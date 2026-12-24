@@ -495,6 +495,68 @@ export function treeModels() {
     }
     models.rose = [joinParts(parts)];
   }
+  // Nova Scotia woods. Sugar and red maple: a dense, rounded, lobed crown on a straight trunk
+  models.maple = [];
+  for (let k = 0; k < 3; k++) {
+    const r = rnd(301 + k * 11), parts = [limb(0, -0.05, 0, 0, 0.55, 0, 0.07, 0.03, true, 1)];
+    for (let i = 0; i < 3; i++) { const a = i / 3 * 6.28 + r(); parts.push(limb(0, 0.36, 0, Math.cos(a) * 0.18, 0.62, Math.sin(a) * 0.18, 0.026, 0.012, false, 0.92)); }
+    parts.push(clump(0, 0.66, 0, 0.3, 1.05, r() * 50, 1, 1, true));
+    const n = 7 + k;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2 + r() * 0.5, up = r(), rad = 0.24 + 0.06 * r();
+      parts.push(clump(Math.cos(a) * rad * (1 - up * 0.45), 0.5 + up * 0.38, Math.sin(a) * rad * (1 - up * 0.45), 0.15 + 0.06 * r(), 0.95, r() * 50, 0, 0.9 + 0.16 * up, true));
+    }
+    parts.push(clump(0, 0.9, 0, 0.16, 0.9, r() * 50, 1, 1.06, true));
+    models.maple.push(joinParts(parts));
+  }
+  // red oak: a thick short trunk, heavy limbs that spread wide, a broad crown
+  models.oak = [];
+  for (let k = 0; k < 2; k++) {
+    const r = rnd(331 + k * 7), parts = [limb(0, -0.05, 0, 0, 0.4, 0, 0.1, 0.06, true, 0.9)];
+    for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28 + r(), y = 0.34 + 0.06 * r(); parts.push(limb(0, y, 0, Math.cos(a) * 0.3, y + 0.24, Math.sin(a) * 0.3, 0.04, 0.016, false, 0.85)); }
+    parts.push(clump(0, 0.68, 0, 0.34, 0.85, r() * 50, 1, 1, true));
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + r() * 0.4, rad = 0.28 + 0.08 * r(); parts.push(clump(Math.cos(a) * rad, 0.56 + 0.18 * r(), Math.sin(a) * rad, 0.18 + 0.06 * r(), 0.9, r() * 50, 0, 0.9 + 0.15 * r(), true)); }
+    models.oak.push(joinParts(parts));
+  }
+  // eastern white pine: a tall straight trunk with soft, flat tufts of needles held out sideways in uneven layers
+  models.whitepine = [];
+  for (let k = 0; k < 3; k++) {
+    const r = rnd(361 + k * 17), parts = [limb(0, -0.05, 0, 0, 1.0, 0, 0.04, 0.01, true, 0.85)];
+    const layers = 4 + (k % 2);
+    for (let i = 0; i < layers; i++) {
+      const u = i / layers, y = 0.34 + u * 0.6, n = 3 + Math.floor(r() * 2), wmax = (1 - u * 0.5) * 0.46;
+      const a0 = r() * 6.28;
+      for (let j = 0; j < n; j++) {
+        // a long flat spray of needles held out sideways, thickest at its tip
+        const a = a0 + j / n * 6.28 + (r() - 0.5) * 0.8, rad = wmax * (0.55 + 0.45 * r());
+        for (const f of [0.3, 0.62, 0.92]) parts.push(clump(Math.cos(a) * rad * f, y + 0.01, Math.sin(a) * rad * f, (0.11 + 0.06 * (1 - u)) * (f > 0.5 ? 1 : 0.85), 0.32, r() * 50, 0, 0.86 + 0.22 * u, true));
+      }
+    }
+    parts.push(clump(0, 0.97, 0, 0.07, 0.8, r() * 50, 0, 1.05, true));
+    models.whitepine.push(joinParts(parts));
+  }
+  // Monterey cypress: a trunk bent by the sea wind and flat, layered pads of dark foliage swept to one side
+  models.cypress = [];
+  for (let k = 0; k < 2; k++) {
+    const r = rnd(391 + k * 13), lean = 0.12 + 0.06 * r(), parts = [limb(0, -0.05, 0, lean, 0.45, 0, 0.08, 0.05, true, 0.8)];
+    for (let i = 0; i < 4; i++) { const a = (i - 1.5) * 0.8 + r() * 0.3; parts.push(limb(lean, 0.42, 0, lean + Math.cos(a) * 0.3, 0.6 + 0.06 * i, Math.sin(a) * 0.3, 0.035, 0.016, false, 0.8)); }
+    // a broad, flat-topped, wind-shorn canopy: overlapping thick pads, swept to one side
+    parts.push(clump(lean + 0.05, 0.74, 0, 0.34, 0.5, r() * 50, 1, 1, true));
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * 6.28 + r() * 0.4, rad = 0.2 + 0.2 * r(), y = 0.64 + 0.22 * r();
+      parts.push(clump(lean + Math.cos(a) * rad * 1.15, y, Math.sin(a) * rad * 0.85, 0.17 + 0.07 * r(), 0.55, r() * 50, 0, 0.88 + 0.18 * r(), true));
+    }
+    models.cypress.push(joinParts(parts));
+  }
+  // heather: low mounds of purple and pink flowers among the rough (Scotland)
+  models.heather = part(new THREE.IcosahedronGeometry(1, 1), (v, c) => {
+    const n = vnoise(v.x * 3, v.y * 3, v.z * 3);
+    v.multiplyScalar(0.8 + 0.4 * n); const top = v.y; v.y = Math.max(-0.15, v.y) * 0.8;
+    const lit = 0.7 + 0.4 * (v.y + 0.15);
+    // flowers on top, wiry green-brown stems round the sides
+    c.set(top > 0.35 && n > 0.3 ? (n > 0.55 ? '#a070b4' : '#8a5c9e') : '#4f5e34').multiplyScalar(lit);
+  });
+  models.heather = joinParts([models.heather]);
   // tropical trees and shrubs. Their colours are their own (the instance colour only brightens or dims them).
   // a strip of triangles from raw points, given both faces so it shows from above and below
   const strip = (P, C, rows, cols) => {
@@ -568,6 +630,12 @@ export function treeModels() {
     }
     models.hibiscus = [joinParts(parts)];
   }
+  // jungle undergrowth: a big glossy mound of leaves, no flowers
+  {
+    const r = rnd(291), parts = [];
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28, s2 = 0.3 + 0.12 * r(); const cl = clump(Math.cos(a) * 0.26, 0.32 + 0.12 * r(), Math.sin(a) * 0.26, s2, 0.9, r() * 40, 0, 1, false); for (let j = 0; j < cl.col.length; j += 3) { const g2 = 0.5 + 0.35 * cl.col[j + 1]; cl.col[j] = 0.24 * g2; cl.col[j + 1] = 0.58 * g2; cl.col[j + 2] = 0.2 * g2; } parts.push(cl); }
+    models.leafbush = [joinParts(parts)];
+  }
   // tree fern: a thin dark trunk and a crown of arching feathery fronds (jungle understorey)
   models.fern = [];
   {
@@ -582,6 +650,29 @@ export function treeModels() {
       parts.push(strip(P, C, n, 3));
     }
     models.fern.push(joinParts(parts));
+  }
+  // jungle broadleaf: a tall pale trunk with buttress roots, a high, deep crown of big uneven clumps, vines hanging down
+  models.jungle = [];
+  for (let k = 0; k < 3; k++) {
+    const r = rnd(421 + k * 9), parts = [limb(0, -0.05, 0, 0, 0.5, 0, 0.05, 0.03, true, 1.15)];
+    for (let i = 0; i < 3; i++) { const a = i / 3 * 6.28 + r(); parts.push(limb(0, 0.05, 0, Math.cos(a) * 0.09, -0.04, Math.sin(a) * 0.09, 0.03, 0.01, false, 1.1)); }
+    for (let i = 0; i < 3; i++) { const a = i / 3 * 6.28 + r(); parts.push(limb(0, 0.42, 0, Math.cos(a) * 0.2, 0.6, Math.sin(a) * 0.2, 0.022, 0.01, false, 1)); }
+    parts.push(clump(0, 0.72, 0, 0.36, 0.78, r() * 50, 1, 1, true));
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + r() * 0.5, rad = 0.26 + 0.08 * r(); parts.push(clump(Math.cos(a) * rad, 0.6 + 0.2 * r(), Math.sin(a) * rad, 0.2 + 0.07 * r(), 0.8, r() * 50, 0, 0.82 + 0.26 * r(), true)); }
+    // vines: thin dark strands from the crown
+    for (let i = 0; i < 2; i++) { const a = r() * 6.28, rad = 0.15 + 0.2 * r(), x = Math.cos(a) * rad, z = Math.sin(a) * rad, L = 0.18 + 0.2 * r(); parts.push(limb(x, 0.66 - L, z, x, 0.68, z, 0.004, 0.004, false, 0.45)); }
+    models.jungle.push(joinParts(parts));
+  }
+  // far tropical woods: a cheap palm (trunk and a few fronds, its own colours) and a dark, flat jungle crown
+  {
+    const parts = [limb(0, -0.05, 0, 0.06, 0.86, 0, 0.02, 0.012, false, 1.2)];
+    for (let f = 0; f < 6; f++) {
+      const a = f / 6 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), P = [], C = [];
+      for (let i = 0; i < 3; i++) { const u = i / 2, out = 0.4 * u, y = 0.86 + 0.06 * Math.sin(u * 2) - 0.22 * u * u, w = 0.09 * Math.sin(Math.min(1, u * 1.2) * Math.PI) + 0.01; for (const s2 of [-1, 1]) { P.push([0.06 + ca * out - sa * w * s2, y, sa * out + ca * w * s2]); C.push([0.32, 0.6, 0.22]); } }
+      parts.push(strip(P, C, 3, 2));
+    }
+    models.farPalm = joinParts(parts);
+    models.farJungle = joinParts([limb(0, -0.05, 0, 0, 0.55, 0, 0.06, 0.03, false, 1), clump(0, 0.72, 0, 0.42, 0.55, 11, 1, 1, true), clump(0.2, 0.66, 0.1, 0.24, 0.55, 13, 0, 0.9, true)]);
   }
   // light versions for the woods far off: one crown, a few tiers
   models.farLeaf = joinParts([limb(0, -0.05, 0, 0, 0.5, 0, 0.08, 0.04, false, 1), clump(0, 0.64, 0, 0.4, 0.85, 7, 1, 1, true)]);

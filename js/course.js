@@ -20,7 +20,13 @@ export const TREE_SHAPE = {
   // coconut palm: a tall bare trunk and a crown of fronds at the top; monkeypod: a wide umbrella; tree fern
   palm:   { cone: false, wk: 2.0, hk: 6.0, trunk: 0.84, low: 0.66 },
   canopy: { cone: false, wk: 2.0, hk: 2.2, trunk: 0.5, low: 0.5 },
-  fern:   { cone: false, wk: 1.8, hk: 2.6, trunk: 0.7, low: 0.55 }
+  fern:   { cone: false, wk: 1.8, hk: 2.6, trunk: 0.7, low: 0.55 },
+  jungle: { cone: false, wk: 2.0, hk: 3.2, trunk: 0.5, low: 0.42 },
+  // the older courses: sugar and red maple, red oak, eastern white pine (Nova Scotia), Monterey cypress (Pebble Beach)
+  maple:  { cone: false, wk: 2.0, hk: 3.0, trunk: 0.45, low: 0.34 },
+  oak:    { cone: false, wk: 2.3, hk: 2.4, trunk: 0.45, low: 0.36 },
+  whitepine: { cone: false, wk: 1.8, hk: 4.2, trunk: 0.3, low: 0.26 },
+  cypress: { cone: false, wk: 2.3, hk: 1.9, trunk: 0.5, low: 0.48 }
 };
 // which trees grow on a course: its style's kinds list ([kind, share], ...), or pine and leaf
 function treeKind(st, R) {
@@ -28,18 +34,22 @@ function treeKind(st, R) {
   if (st.kinds) { let u = R(); for (const [k, w] of st.kinds) { if ((u -= w) <= 0) return k; } return st.kinds[0][0]; }
   return R() < (st.pineShare || (st.fall ? 0.45 : 0.65)) ? 'pine' : 'leaf';
 }
-const TREE_SIZE = { spruce: [0.75, 0.8], birch: [0.8, 0.85], palm: [0.85, 1.15], canopy: [1.4, 0.75], fern: [0.6, 0.45] };
+const TREE_SIZE = { spruce: [0.75, 0.8], birch: [0.8, 0.85], palm: [0.85, 1.15], canopy: [1.4, 0.75], fern: [0.6, 0.45], maple: [1.0, 0.95], oak: [1.2, 0.85], whitepine: [0.95, 1.3], cypress: [1.25, 0.75], jungle: [1.05, 1.1] };
 export const STYLES = {
-  parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false },
-  links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true },
-  coastal:  { amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false },
+  // Nova Scotia parkland: maples, red oaks, white pines and a few spruce-like pines, with deer at the edge of the woods
+  parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false,
+              kinds: [['maple', 0.34], ['whitepine', 0.26], ['oak', 0.16], ['pine', 0.24]], fauna: 'woods' },
+  links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true, heather: true },
+  // a Pacific coast: Monterey cypress and pines on the bluffs, harbour seals on the shore
+  coastal:  { amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false,
+              kinds: [['cypress', 0.5], ['pine', 0.35], ['oak', 0.15]], fauna: 'seals' },
   // a snowy Christmas course: green fairways and greens, snow in the rough, snowdrifts for bunkers, frozen ponds
   winter:   { amp: 1.3, trees: 0.75, rough: '#dbe6ea', fairway: '#7fbf5e', fringe: '#88c766', green: '#8fd468', sand: '#c9dcea', tee: '#88c766', deep: '#eef3f6', water: '#2d6aa0', sky: ['#a9cbe8', '#eef4f8'], hills: '#dfe8ee', gorse: false, snow: true,
               tuft: '#eef3f6', nativeCol: '#f3f6f9', pine: '#24513f', leaf: '#4f7a62', bush: ['#e9eff2', '#dfe8ec', '#d3dfe5'], farLeaf: '#557d68', bounce: '#e8445a', mini: { native: [236, 242, 246], ice: [206, 232, 244] } },
   // themed courses
   jurassic: { amp: 1.9, trees: 1.05, rough: '#4f9a3a', fairway: '#78c84a', fringe: '#82cf55', green: '#8fdc5c', sand: '#e8d39a', tee: '#82cf55', deep: '#3c7a2c', water: '#2a8aa8', sky: ['#9fd0f5', '#e8f4fb'], hills: '#5d8a4a', gorse: false,
               tuft: '#5aa842', nativeCol: '#6f9c44', pine: '#2d5e36', leaf: '#3f8a3a', farLeaf: '#3d7a38', bush: ['#3f8a35', '#4a9a3a', '#357a30'], mini: { native: [100, 150, 70] }, bounce: '#ff8a3a', life: 'jurassic' },
-  pirate:   { amp: 1.0, trees: 0.25, rough: '#7cb04a', fairway: '#8fd35a', fringe: '#96d862', green: '#9ce266', sand: '#f6e7b8', tee: '#96d862', deep: '#6a9a40', water: '#1fa9c4', sky: ['#8ccaf2', '#e6f3fb'], hills: '#7a9a5a', gorse: false,
+  pirate:   { kinds: [['palm', 0.8], ['canopy', 0.2]], farPalm: 0.5, shrub: 'hibiscus', amp: 1.0, trees: 0.25, rough: '#7cb04a', fairway: '#8fd35a', fringe: '#96d862', green: '#9ce266', sand: '#f6e7b8', tee: '#96d862', deep: '#6a9a40', water: '#1fa9c4', sky: ['#8ccaf2', '#e6f3fb'], hills: '#7a9a5a', gorse: false,
               leaf: '#3f9a3a', farLeaf: '#3f8a3a', bounce: '#ffb020', life: 'pirate' },
   haunted:  { amp: 1.6, trees: 0.7, rough: '#3d6a30', fairway: '#5a9442', fringe: '#62a048', green: '#6aac4e', sand: '#8a8070', tee: '#6a8050', deep: '#3a4232', water: '#1c2430', sky: ['#3a2a5a', '#c98a6a'], hills: '#3a3a4a', gorse: false,
               tuft: '#55643e', nativeCol: '#5f6046', pine: '#232f28', leaf: '#33352c', farLeaf: '#2e3230', bush: ['#3a4030', '#33382c', '#2e3428'], mini: { native: [90, 92, 70] }, bounce: '#a878ff', life: 'haunted' },
@@ -52,14 +62,14 @@ export const STYLES = {
               pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.14, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
   // tropical islands. Hawaii: bright fairways cut through black lava rock, coconut palms and monkeypods, green ridges behind
   hawaii:   { amp: 1.5, trees: 0.5, rough: '#4f9e3a', fairway: '#6fcf4a', fringe: '#7ad458', green: '#86e062', sand: '#e8dcb8', tee: '#7ad458', deep: '#3f7a2e', water: '#1f74b8', sky: ['#7fc4f2', '#e6f4fb'], hills: '#3f7a48', gorse: false,
-              kinds: [['palm', 0.55], ['canopy', 0.3], ['leaf', 0.15]], leaf: '#4f9a3a', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'hawaii', lavaOut: true, lava: '#1f1e21', rock: '#2e2b2c', tuft: '#5aa842' },
+              kinds: [['palm', 0.55], ['canopy', 0.3], ['jungle', 0.15]], leaf: '#4f9a3a', farPalm: 0.45, jungle: '#3f8f34', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'hawaii', lavaOut: true, lava: '#1f1e21', rock: '#2e2b2c', tuft: '#5aa842' },
   // Fiji's Coral Coast: white sand, a turquoise lagoon inside the reef, palms leaning over the beach
   fiji:     { amp: 1.2, trees: 0.45, rough: '#5aa83e', fairway: '#74d04c', fringe: '#7ed656', green: '#88e266', sand: '#f6eed6', tee: '#7ed656', deep: '#468a32', water: '#1fb4c0', sky: ['#7cc8f4', '#e4f6fb'], hills: '#4f8a54', gorse: false,
-              kinds: [['palm', 0.75], ['canopy', 0.15], ['leaf', 0.1]], leaf: '#4f9a3a', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffd23a', '#ffffff'], fauna: 'tropical', rock: '#8a7a68', tuft: '#62b046' },
+              kinds: [['palm', 0.75], ['canopy', 0.1], ['jungle', 0.15]], leaf: '#4f9a3a', farPalm: 0.6, jungle: '#3f8f34', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffd23a', '#ffffff'], fauna: 'tropical', rock: '#8a7a68', tuft: '#62b046' },
   // a hidden cove: jungle, tree ferns, waterfalls down rock walls, shots across the bay
-  cove:     { amp: 1.9, trees: 0.85, rough: '#3f9a34', fairway: '#6ccb48', fringe: '#76d052', green: '#84de60', sand: '#f0e4c0', tee: '#76d052', deep: '#2f7a28', water: '#1a98a8', sky: ['#82c2ec', '#e2f2f4'], hills: '#2f6a3a', gorse: false,
-              kinds: [['palm', 0.28], ['fern', 0.27], ['leaf', 0.37], ['canopy', 0.08]], leaf: '#2f7f2e', farLeaf: '#2a6a30', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'tropical', rock: '#5a6058', tuft: '#4aa03a' },
-  autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
+  cove:     { amp: 1.9, trees: 1.05, rough: '#3f9a34', fairway: '#6ccb48', fringe: '#76d052', green: '#84de60', sand: '#f0e4c0', tee: '#76d052', deep: '#2f7a28', water: '#1a98a8', sky: ['#82c2ec', '#e2f2f4'], hills: '#2f6a3a', gorse: false,
+              kinds: [['palm', 0.28], ['fern', 0.27], ['jungle', 0.37], ['canopy', 0.08]], leaf: '#2f7f2e', farLeaf: '#2a6a30', farPalm: 0.35, jungle: '#2f7f2e', under: 1.6, bands: 1.3, shrub: 'jungle', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'tropical', rock: '#5a6058', tuft: '#4aa03a' },
+  autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true, kinds: [['maple', 0.45], ['oak', 0.2], ['whitepine', 0.15], ['pine', 0.2]], fauna: 'woods' }
 };
 
 // Themed obstacles: the shapes the ball hits, in metres, local x right, y up, z forward; spheres [x, y, z, r] and
@@ -453,7 +463,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // the bands the hole notes call trees (or gorse on a links) are planted thickly
   for (const z of sides) {
     if (z.kind !== 'trees') continue;
-    const len = Math.min(z.s1, total + 20) - z.s0, want = Math.round(len / (st.gorse ? 3.2 : 7));
+    const len = Math.min(z.s1, total + 20) - z.s0, want = Math.round(len / (st.gorse ? 3.2 : 7) * (st.bands || 1));
     for (let k = 0, tries2 = 0; k < want && tries2 < want * 6; tries2++) {
       const sA = z.s0 + R() * len, a = along(line, sA), off = z.off + R() * (st.gorse ? 16 : 24);
       const x = a.x + a.hd * off * z.side, d = a.d - a.hx * off * z.side;

@@ -309,6 +309,21 @@ function baseHeading() {
   return Math.atan2(tx - b.x, td - b.d);
 }
 function heading() { return baseHeading() + G.aim * Math.PI / 180; }
+// how far one press turns the aim: small enough that it moves the landing point about a metre at this club's
+// distance (half a ball's width on a putt), so you can pick either side of a tree; holding the key or button
+// down speeds it up, so a big turn is still quick
+let aimRun = { c: null, t0: 0, last: 0 };
+function aimStep(c) {
+  const now = performance.now();
+  if (aimRun.c !== c || now - aimRun.last > 260) aimRun = { c, t0: now, last: now };
+  aimRun.last = now;
+  const putting = G.clubId === 'P';
+  const dist = putting ? Math.max(1, Math.min(distToPin(), 25)) : Math.max(20, Math.min(clubCarry(G.clubId), goal() ? distToPin() : 400));
+  const base = Math.atan((putting ? 0.04 : 0.9) / dist) * 180 / Math.PI;
+  const step = Math.min(putting ? 0.5 : 0.6, Math.max(putting ? 0.08 : 0.12, base));
+  const held = (now - aimRun.t0) / 1000;
+  return step * Math.min(8, 1 + Math.max(0, held - 0.25) * 6);
+}
 
 function placeForShot() {
   if (G.autoClub) pickClub();
@@ -438,7 +453,7 @@ function watchBall(now) {
   const bs = tracker.ballStatus && tracker.ballStatus();
   if (bs && bs.yes) askClubBall();
 }
-let courseT = 0; window.__setCourseT = v => { courseT = v; };
+let courseT = 0, movingT = 0; window.__setCourseT = v => { courseT = v; };
 function takeShot(sw, reading) {
   view.setPreview(null); G.preview = null;
   const P = curPlayer(), prof = profile(P.name);
@@ -505,7 +520,7 @@ function takeShot(sw, reading) {
   // how far off the aim line it finished (+ = right)
   const ex = r.end.x - start.x, ez = r.end.z - start.z;
   shot.offline = ex * Math.cos(h) + ez * Math.sin(h);
-  shot.apex = f.apex || 0; shot.treeHits = f.treeHits || 0;
+  shot.apex = f.apex || 0; shot.treeHits = f.treeHits || 0; G.lastLand = f.land;
   shot.result = r.result; shot.out = f.out;
   shot.land = { x: f.land.x, d: -f.land.z }; shot.end = { x: r.end.x, d: -r.end.z }; shot.club = shot.club || club.id;
   if (G.wind && G.wind.speed > 0.5 && club.id !== 'P') { const wr = windRel(h); shot.windNote = Math.abs(wr.tail) > 1.5 ? (wr.tail > 0 ? 'Wind helping' : 'Into the wind') : ''; }
@@ -743,7 +758,7 @@ function command(c) {
   }
   if (c === 'replay') { replayAgain(); return; }
   if (G.phase !== 'ready') return;
-  if (c === 'aimL' || c === 'aimR') { G.aim += (c === 'aimL' ? -1 : 1) * (G.clubId === 'P' ? 0.5 : 1.5); placeForShot(); hud(); }
+  if (c === 'aimL' || c === 'aimR') { G.aim += (c === 'aimL' ? -1 : 1) * aimStep(c); placeForShot(); hud(); }
   if ((c === 'clubUp' || c === 'clubDown') && G.game && G.game.kind === 'bag') { toast('Club distances goes through the bag in order. Press N to skip a club.'); return; }
   if (c === 'clubUp' || c === 'clubDown') {
     const ids = CLUBS.map(x => x.id); let i = ids.indexOf(G.clubId);
@@ -947,7 +962,16 @@ function lookUi() { const on = view.look.on && G && G.phase === 'ready'; $('hud-
 // touch controls: only the Swing button swings; the club button opens the club list
 const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 $('t-swing').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); if (G && (G.phase === 'result' || G.phase === 'intro')) { command('next'); return; } meterPress(e.timeStamp); });
-document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (M.phase === 'off') command(b.dataset.t); }));
+document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation(); if (M.phase !== 'off') return;
+  command(b.dataset.t);
+  // the aim buttons repeat while held, faster the longer they're held
+  if (b.dataset.t === 'aimL' || b.dataset.t === 'aimR') {
+    const c = b.dataset.t; let timer = setTimeout(function rep() { if (M.phase === 'off' && G && G.phase === 'ready') command(c); timer = setTimeout(rep, 45); }, 320);
+    const stop = () => { clearTimeout(timer); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => b.removeEventListener(k, stop)); };
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => b.addEventListener(k, stop));
+  }
+}));
 $('t-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleClubPick(); });
 // spin on a touch screen: none, then backspin, then topspin
 $('t-spin').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!G || G.phase !== 'ready' || G.clubId === 'P') return; G.spin = G.spin === 1 ? -1 : (G.spin || 0) + 1; placeForShot(); hud(); });
@@ -982,20 +1006,21 @@ function bendName(b, left) {
   return Math.abs(b) > 1 ? (draw ? 'Big draw' : 'Big fade') : (draw ? 'Draw' : 'Fade');
 }
 // where a clean keyboard swing would land with this club, power, aim and shape (wind included, trees not)
-function simKb(p) {
+function simKb(p, real = false) {
   const prof = profile(curPlayer().name), club = clubById(G.clubId);
   const sw = { handSpeed: expectedClubSpeed(prof, club) * Math.min(p, 1.1) / (swingFactor(prof) * lever(prof, club)), full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: 0, lift: 0, headLift: 0, sway: 0.15, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: false, keyboard: true, kb: { face: 0, path: 0, bend: BEND[G.bend || 0] || 0, spin: G.spin || 0 } };
   const shot = makeShot(sw, club, prof, lie(), null);
   const b = G.ball, start = { x: b.x, y: G.H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
-  const f = flight({ speed: shot.ballSpeed, launch: shot.launch, dir: shot.dir, back: shot.back, side: shot.side }, start, heading(), { ...G.env, tree: null });
+  // the club chooser looks past trees (it judges distance); the preview flies the real ball: trees, props and the moose where it will be
+  const f = flight({ speed: shot.ballSpeed, launch: shot.launch, dir: shot.dir, back: shot.back, side: shot.side }, start, heading(), real ? { ...G.env, t0: courseT } : { ...G.env, tree: null });
   return { f, start, carry: Math.hypot(f.land.x - start.x, f.land.z - start.z) };
 }
 // the preview is a full, clean swing with this club, aim and shape: choosing how much of it to use is yours
 function predictShot() {
   if (!G) return null;
   if (G.clubId === 'P' || S.input !== 'keyboard' || G.phase !== 'ready') return null;
-  const sim = simKb(1), f = sim.f, r = f.out ? null : bounceRoll(f, G.env);
-  return { pts: f.pts, land: f.land, end: r ? r.end : f.land, carry: sim.carry, out: f.out, result: r && r.result, power: 1 };
+  const sim = simKb(1, true), f = sim.f, env = { ...G.env, t0: courseT }, r = f.out ? null : bounceRoll(f, env);
+  return { pts: f.pts, land: f.land, end: r ? r.end : f.land, carry: sim.carry, out: f.out, result: r && r.result, power: 1, treeHits: f.treeHits || 0 };
 }
 function showPreview() {
   const pr = predictShot();
@@ -1563,6 +1588,8 @@ function frame(now) {
   // the course clock: runs with the shot's own playback speed and stops while paused, so the moose is where
   // the physics said it would be when the ball gets there
   if (!(G && G.paused)) { courseT += dt * (window.__golfFast || 1) * (G && G.anim && G.anim.fast || 1); view.setCourseTime(courseT); }
+  // something on the hole moves (the moose): keep the shot preview showing where it will be when you swing
+  if (G && G.phase === 'ready' && G.H && G.H.moose && G.H.moose.length && !G.paused && (movingT += dt) > 0.4) { movingT = 0; showPreview(); }
   if (G && G.anim && !G.paused) stepAnim(dt * (window.__golfFast || 1));
   // while the ball is moving the screen belongs to the shot: the pre-shot panel and buttons step aside
   const inShot = !!(G && G.anim);
@@ -2197,7 +2224,7 @@ window.__golf = {
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
-  goHole: i => { G.hole = i; loadHole(i); },
+  goHole: i => { G.hole = i; loadHole(i); }, headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)
   suggestedPower: () => {

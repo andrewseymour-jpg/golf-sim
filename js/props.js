@@ -191,18 +191,28 @@ Object.assign(BUILD, {
     // greenery along the top and down the sides
     for (let i = 0; i < 9; i++) { const a = i / 8; g.add(mesh(new THREE.IcosahedronGeometry(1.6 + (i % 3) * 0.5, 0), i % 2 ? moss : leaf, -9 + a * 18, 17.5 + Math.sin(i * 1.7) * 1.2, -5 + Math.cos(i) * 1.2)); }
     for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) g.add(mesh(new THREE.IcosahedronGeometry(1.8, 0), i % 2 ? moss : leaf, sx * (10.5 + i * 0.6), 2 + i * 5, -2 - i));
-    // the water: streaks of white on pale blue, scrolling down, wider at the bottom
-    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const c = cv.getContext('2d');
-    c.fillStyle = '#bfe8f6'; c.fillRect(0, 0, 64, 128);
-    for (let i = 0; i < 46; i++) { c.fillStyle = `rgba(255,255,255,${0.45 + Math.random() * 0.55})`; c.fillRect(Math.random() * 64, Math.random() * 128, 2 + Math.random() * 5, 14 + Math.random() * 34); }
-    const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 2);
-    const geo = new THREE.PlaneGeometry(1, 1, 1, 6), pp = geo.attributes.position;
-    for (let i = 0; i < pp.count; i++) { const y = pp.getY(i) + 0.5; pp.setX(i, pp.getX(i) * (3.4 + 2.2 * (1 - y))); pp.setY(i, y * 16.5); pp.setZ(i, 2.4 * (1 - y) * (1 - y) - 0.4); }
-    const sheet = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95, side: THREE.DoubleSide }));
-    sheet.position.set(0, 0.2, -1.2); g.add(sheet); sheet.userData.flow = { tex, speed: 1.8 };
+    // the water: two curtains of white streaks over clear blue, soft at the edges, sliding down at different speeds
+    const curtain = (seed, alpha) => {
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const c = cv.getContext('2d');
+      const gr = c.createLinearGradient(0, 0, 64, 0);
+      gr.addColorStop(0, 'rgba(170,220,240,0)'); gr.addColorStop(0.18, `rgba(170,220,240,${alpha})`); gr.addColorStop(0.82, `rgba(170,220,240,${alpha})`); gr.addColorStop(1, 'rgba(170,220,240,0)');
+      c.fillStyle = gr; c.fillRect(0, 0, 64, 256);
+      let q = seed; const rn = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+      for (let i = 0; i < 90; i++) { const x = 6 + rn() * 52, w = 1 + rn() * 3.5, y = rn() * 256, L = 20 + rn() * 70; const g2 = c.createLinearGradient(0, y, 0, y + L); g2.addColorStop(0, 'rgba(255,255,255,0)'); g2.addColorStop(0.5, `rgba(255,255,255,${0.55 + rn() * 0.45})`); g2.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g2; c.fillRect(x, y, w, L); c.fillRect(x, y - 256, w, L); }
+      const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return tex;
+    };
+    for (const [k, seed, alpha, speed, z] of [[0, 7, 0.55, 1.4, -1.25], [1, 19, 0.0, 2.3, -1.0]]) {
+      const tex = curtain(seed, alpha), geo = new THREE.PlaneGeometry(1, 1, 1, 8), pp = geo.attributes.position;
+      for (let i = 0; i < pp.count; i++) { const y = pp.getY(i) + 0.5; pp.setX(i, pp.getX(i) * (3.4 + 2.6 * (1 - y) + k * 0.4)); pp.setY(i, y * 16.6); pp.setZ(i, 2.6 * (1 - y) * (1 - y) - 0.3 + k * 0.15); }
+      const sheet = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      sheet.position.set(0, 0.2, z); sheet.renderOrder = 2 + k; g.add(sheet); sheet.userData.flow = { tex, speed };
+    }
+    // white water where it comes over the lip and where it lands
+    { const lip = mesh(new THREE.IcosahedronGeometry(1, 1), M('#f4fbff'), 0, 16.7, -1.3); lip.scale.set(2.2, 0.45, 0.9); g.add(lip); }
+    for (let i = 0; i < 5; i++) { const b = mesh(new THREE.IcosahedronGeometry(1, 1), M('#eef8fc'), (i - 2) * 1.6, 0.6, 1.6 + (i % 2) * 0.8); b.scale.set(1.3, 0.55, 1.1); g.add(b); }
     const pool = mesh(new THREE.CircleGeometry(7, 20), M('#3ab8cc'), 0, 0.14, 4.5); pool.rotation.x = -Math.PI / 2; g.add(pool);
     const foam = mesh(new THREE.CircleGeometry(3, 16), M('#f4fbff'), 0, 0.18, 2.2); foam.rotation.x = -Math.PI / 2; g.add(foam);
-    foam.userData.steam = { y: 0.8, col: '#ffffff', big: 1.8 };
+    foam.userData.steam = { y: 0.8, col: '#ffffff', big: 2.6 };
     return g;
   },
   kraken() {
@@ -293,6 +303,40 @@ Object.assign(BUILD, {
 
 // a bull moose, low-poly: long legs, a big dark body, a drooping nose and wide flat antlers. Local -z is forward.
 // userData: legs (to swing as it walks) and neck (to lower when it grazes, or turn to look at a ball)
+// a white-tailed deer: slim, tan, a white flag of a tail, big ears. Scenery only (it grazes at the edge of the woods)
+export function buildDeer() {
+  const g = new THREE.Group(), coat = M('#a8784a'), dark = M('#6e4e32'), white = M('#f2ece2'), hoof = M('#2a1d16');
+  const body = mesh(new THREE.IcosahedronGeometry(1, 1), coat, 0, 0.95, 0); body.scale.set(0.3, 0.32, 0.72); g.add(body);
+  const belly = mesh(new THREE.IcosahedronGeometry(1, 0), white, 0, 0.8, 0.05); belly.scale.set(0.22, 0.16, 0.5); g.add(belly);
+  const legs = [];
+  for (const [x, z] of [[-0.15, -0.45], [0.15, -0.45], [-0.14, 0.5], [0.14, 0.5]]) {
+    const pivot = new THREE.Group(); pivot.position.set(x, 0.82, z);
+    pivot.add(mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.8, 5), coat, 0, -0.4, 0));
+    pivot.add(mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.06, 5), hoof, 0, -0.8, 0));
+    g.add(pivot); legs.push(pivot);
+  }
+  const tail = mesh(new THREE.ConeGeometry(0.08, 0.26, 5), white, 0, 1.08, 0.74); tail.rotation.x = -2.4; g.add(tail);
+  const neck = new THREE.Group(); neck.position.set(0, 1.1, -0.58); g.add(neck);
+  const nk = mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.55, 6), coat, 0, 0.2, -0.05); nk.rotation.x = 0.35; neck.add(nk);
+  const head = mesh(new THREE.BoxGeometry(0.17, 0.18, 0.36), coat, 0, 0.46, -0.24); head.rotation.x = 0.5; neck.add(head);
+  neck.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 0.12), dark, 0, 0.36, -0.42));
+  for (const sx of [-1, 1]) { const ear = mesh(new THREE.ConeGeometry(0.06, 0.2, 4), coat, sx * 0.11, 0.62, -0.16); ear.rotation.z = -sx * 0.9; neck.add(ear); }
+  g.userData = { legs, neck, tail };
+  return g;
+}
+// a harbour seal hauled out on the shore: a fat grey body, a round head that lifts now and then (scenery only)
+export function buildSeal() {
+  const g = new THREE.Group(), coat = M('#7d8186'), spot = M('#5e6266'), pale = M('#a9adb0');
+  const body = mesh(new THREE.IcosahedronGeometry(1, 1), coat, 0, 0.28, 0); body.scale.set(0.38, 0.3, 0.85); g.add(body);
+  const back = mesh(new THREE.IcosahedronGeometry(1, 0), spot, 0.05, 0.42, 0.1); back.scale.set(0.22, 0.12, 0.4); g.add(back);
+  const tailF = mesh(new THREE.ConeGeometry(0.2, 0.4, 5), coat, 0, 0.18, 0.95); tailF.rotation.x = 1.6; g.add(tailF);
+  for (const sx of [-1, 1]) { const f = mesh(new THREE.BoxGeometry(0.28, 0.05, 0.16), spot, sx * 0.38, 0.08, -0.25); f.rotation.y = sx * 0.5; g.add(f); }
+  const neck = new THREE.Group(); neck.position.set(0, 0.36, -0.7); g.add(neck);
+  const head = mesh(new THREE.IcosahedronGeometry(0.24, 1), coat, 0, 0.08, -0.12); neck.add(head);
+  neck.add(mesh(new THREE.IcosahedronGeometry(0.12, 0), pale, 0, 0.02, -0.33));
+  g.userData = { neck };
+  return g;
+}
 export function buildMoose() {
   const g = new THREE.Group(), coat = M('#4a3326'), dark = M('#33241b'), leg = M('#6b5544'), antler = M('#d9c9a0'), nose = M('#2a1d16');
   const body = mesh(new THREE.IcosahedronGeometry(1, 1), coat, 0, 1.75, 0.1); body.scale.set(0.62, 0.62, 1.35); g.add(body);
