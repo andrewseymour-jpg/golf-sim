@@ -247,10 +247,14 @@ function pickClub() {
   const tab = clubTable();
   const tee = G.strokes === 0 && lie() === 'tee';
   let pick = 'SW';
+  // the shortest club whose full swing, from this lie and in this wind, carries far enough: what the swing
+  // really does here (the bag chart is for a clean fairway lie, so out of the rough it picked a club short)
+  const fullCarry = id => { const keep = G.clubId; G.clubId = id; const c = simKb(1).carry; G.clubId = keep; return c; };
   for (let i = tab.length - 1; i >= 0; i--) {
     const c = tab[i];
     if (!tee && c.id === 'D') continue;
-    if (c.carry * 1.08 >= D * 0.97) { pick = c.id; break; }
+    if (c.carry * 1.2 < D) { pick = tee ? 'D' : '3W'; continue; }     // nowhere near: skip the simulation
+    if (fullCarry(c.id) * 1.04 >= D) { pick = c.id; break; }
     pick = tee ? 'D' : '3W';
   }
   if (lie() === 'sand' && D < 60) pick = 'SW';
@@ -260,7 +264,17 @@ function pickClub() {
   // longest club that stays dry (the creek you can't carry, the lake round the corner)
   if (G.mode === 'course' && pick !== 'P') {
     const ids = tab.map(c => c.id).filter(id => id !== 'P'), at = ids.indexOf(pick);
-    const bad = () => { const sim = simKb(1), f = sim.f; if (f.out) return true; const r = bounceRoll(f, G.env); return r.result === 'water' || r.result === 'ob'; };
+    // only a club that has to be hit flat out is judged: one that can reach the flag with power to spare is
+    // the player's to throttle back (judging it at full power laid up short of greens with water behind them)
+    const bad = () => {
+      const sim = simKb(1); if (sim.carry > D * 1.02) return false;
+      const f = sim.f; if (f.out) return true;
+      const r = bounceRoll(f, G.env); if (r.result !== 'water' && r.result !== 'ob') return false;
+      // a hazard it can't carry or that it rolls into on the way is a reason to lay up; trickling through the
+      // green into a pond behind it is not (a shorter club only leaves you 20 yards short)
+      const g = goal(), past = Math.hypot(r.end.x - G.ball.x, -r.end.z - G.ball.d) > Math.hypot(g.x - G.ball.x, g.d - G.ball.d) + 3;
+      return !past;
+    };
     if (bad()) {
       for (let k = at + 1; k < ids.length && k < at + 6; k++) { G.clubId = ids[k]; if (!bad()) return; }
       G.clubId = pick;
@@ -292,7 +306,7 @@ function placeForShot() {
   const h = heading();
   const putting = G.clubId === 'P';
   const show = putting ? Math.min(distToPin() + 1, 30) : Math.min(clubCarry(G.clubId), goal() ? Math.max(10, distToPin()) : 400);
-  view.setAim({ x: b.x, y, z: -b.d }, h, Math.max(2, show), true);
+  view.setAim({ x: b.x, y, z: -b.d }, h, Math.max(2, show), true, putting);
   view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
   showPreview();
   if (S.device !== 'camera') view.golfer.place(b.x, y, -b.d, h, G.clubId, S.hand === 'left');
@@ -696,9 +710,11 @@ function command(c) {
 //            and well off it chunks or tops it.
 const M = { phase: 'off', t0: 0, power: 0, pos: 0, target: 0, tCross: 0 };
 const POWER_TIME = 1.05, RETURN_SPEED = 1.15, LINE = 0.06, PERFECT_MS = 40, GOOD_MS = 120, MISS_MS = 320;
-function meterPress() {
+// t: when the key or tap actually happened (the event's own time stamp), so a slow frame on a phone or a
+// busy projector laptop can't turn a press on the line into a late miss
+function meterPress(t) {
   if (!G || G.phase !== 'ready' || G.paused || current !== null) return;
-  const now = performance.now() / 1000;
+  const now = (t != null && t > 0 && Math.abs(performance.now() - t) < 1000 ? t : performance.now()) / 1000;
   if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'idle'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
   if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; M.tCross = now + Math.max(0.12, (M.power - LINE) / RETURN_SPEED); return; }
   if (M.phase === 'acc') { finishMeter((now - M.tCross) * 1000); }
@@ -793,7 +809,7 @@ window.addEventListener('keydown', e => {
   if (current !== null || !G) { if (e.key === 'Escape' && current === 'scr-settings') $('scr-settings').querySelector('.back').click(); return; }
   if (e.target && e.target.tagName === 'INPUT') return;
   const k = e.key;
-  if (k === ' ') { e.preventDefault(); if (!e.repeat) meterPress(); return; }
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) meterPress(e.timeStamp); return; }
   if (M.phase !== 'off') return;
   // arrows aim; with Shift they bend the shot (left and right) or change the spin (up for topspin, down for backspin)
   if (e.shiftKey && k === 'ArrowLeft') command('bendL'); else if (e.shiftKey && k === 'ArrowRight') command('bendR');
@@ -816,7 +832,7 @@ window.addEventListener('keydown', e => {
 });
 // touch controls: only the Swing button swings; the club button opens the club list
 const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-$('t-swing').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); if (G && (G.phase === 'result' || G.phase === 'intro')) { command('next'); return; } meterPress(); });
+$('t-swing').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); if (G && (G.phase === 'result' || G.phase === 'intro')) { command('next'); return; } meterPress(e.timeStamp); });
 document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (M.phase === 'off') command(b.dataset.t); }));
 $('t-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleClubPick(); });
 // spin on a touch screen: none, then backspin, then topspin
@@ -1211,7 +1227,7 @@ function hud() {
     // keyboard: the shot shape and where a clean strike lands
     const pr = G.preview;
     if (pr && S.input === 'keyboard') {
-      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, S.hand === 'left')}${G.spin ? (G.spin > 0 ? ' · backspin' : ' · topspin') : ''}</span> · full swing carries <b>${pr.out ? 'out of bounds' : yds(pr.carry) + ' ' + U()}</b>`;
+      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, S.hand === 'left')}${G.spin ? (G.spin > 0 ? ' · backspin' : ' · topspin') : ''}</span> · full swing carries <b>${yds(pr.carry)} ${U()}</b>${pr.out ? ' <span class="warn">(out of bounds)</span>' : pr.result === 'water' ? ' <span class="warn">(water)</span>' : ''}`;
     }
   }
   renderWind();
@@ -1417,6 +1433,9 @@ const NORENDER = /[?&]norender=1/.test(location.search);
 function frame(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
   if (G && G.anim && !G.paused) stepAnim(dt * (window.__golfFast || 1));
+  // while the ball is moving the screen belongs to the shot: the pre-shot panel and buttons step aside
+  const inShot = !!(G && G.anim);
+  if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
   watchSpeed(now);
   view.update(dt, NORENDER || S.device === 'camera');
   requestAnimationFrame(frame);
@@ -1881,6 +1900,7 @@ window.__golf = {
   swing: (s, r) => onSwing(s, r, 'test'), keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
+  simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)
   suggestedPower: () => {
     if (G.clubId === 'P') return Math.min(1, distToPin() / 0.3048 / puttScale());

@@ -209,7 +209,8 @@ export function createView(canvas) {
     const teeMesh = new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 8), toon(C(st.tee).multiplyScalar(0.9), K.tee));
     teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
     // tee markers: two simple painted blocks
-    for (const sx of [-2.6, 2.6]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.14), toon('#2f7be0')); m.position.set(sx, hgt(0, 0) + 0.1, -0.6); m.rotation.y = sx * 0.05; holeGroup.add(m); const top = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.03, 0.15), toon('#ffffff')); top.position.set(sx, hgt(0, 0) + 0.18, -0.6); top.rotation.y = sx * 0.05; holeGroup.add(top); }
+    // tee markers: a pair of small painted balls either side, a stride ahead (a big box near the camera read as a glitch)
+    for (const sx of [-3.2, 3.2]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), toon('#2f7be0')); m.position.set(sx, hgt(sx, 1.4) + 0.07, -1.4); m.castShadow = quality >= 1; holeGroup.add(m); }
 
     // ---------- water ----------
     const waterMat = toon(st.water, K.water, { flat: false, mat: { transparent: true, opacity: 0.94, side: THREE.DoubleSide } });
@@ -728,8 +729,9 @@ export function createView(canvas) {
     for (let i = 0; i < m; i++) { a[i * 3] = pts[i].x; a[i * 3 + 1] = pts[i].y + 0.05; a[i * 3 + 2] = pts[i].z; }
     trailGeo.attributes.position.needsUpdate = true; trailGeo.setDrawRange(0, m);
   }
-  function setAim(from, heading, dist, visible = true) {
-    aimLine.visible = target.visible = visible;
+  function setAim(from, heading, dist, visible = true, putting = false) {
+    // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
+    aimLine.visible = visible; target.visible = visible && !putting;
     if (!visible || !H) return;
     const a = aimGeo.attributes.position.array;
     for (let i = 0; i < 60; i++) {
@@ -1026,7 +1028,7 @@ export function createView(canvas) {
   let camMode = 'aim', snap = true, fly = null;
   function aimCamera(ball, heading, putting, lookDist) {
     nearGrass(ball.x, -ball.z, heading);
-    const back = putting ? 2.6 : 4.8, up = putting ? 1.1 : 1.9, side = 0;
+    const back = putting ? 2.8 : 4.8, up = putting ? 1.35 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const L = putting ? Math.min(lookDist || 6, 12) : 70;
@@ -1071,6 +1073,12 @@ export function createView(canvas) {
     }
     wantPos.y = Math.max(wantPos.y, H.height(wantPos.x, -wantPos.z) + 1.6);
     wantLook.set(ball.x, ball.y, ball.z);
+    // a putt or a chip near the hole: look between the ball and the cup, so you watch it run at the hole
+    // instead of staring down at the grass in front of the ball
+    if (shotCam.short && H.pin) {
+      const px = H.pin.x, pz = -H.pin.d, py = H.height(px, H.pin.d), dp = Math.hypot(px - ball.x, pz - ball.z);
+      if (dp < 35 && (onGround || ball.y - H.height(ball.x, -ball.z) < 1.5)) { const k = Math.min(0.55, dp / Math.max(1, dp + 3)); wantLook.set(ball.x + (px - ball.x) * k, ball.y + (py - ball.y) * k, ball.z + (pz - ball.z) * k); }
+    }
   }
   function landingCamera(ball, from) {
     const dx = ball.x - from.x, dz = ball.z - from.z, L = Math.hypot(dx, dz) || 1;
