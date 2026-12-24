@@ -13,6 +13,17 @@ export const STYLES = {
   // a snowy Christmas course: green fairways and greens, snow in the rough, snowdrifts for bunkers, frozen ponds
   winter:   { amp: 1.3, trees: 0.75, rough: '#dbe6ea', fairway: '#7fbf5e', fringe: '#88c766', green: '#8fd468', sand: '#c9dcea', tee: '#88c766', deep: '#eef3f6', water: '#2d6aa0', sky: ['#a9cbe8', '#eef4f8'], hills: '#dfe8ee', gorse: false, snow: true,
               tuft: '#eef3f6', nativeCol: '#f3f6f9', pine: '#24513f', leaf: '#4f7a62', bush: ['#e9eff2', '#dfe8ec', '#d3dfe5'], farLeaf: '#557d68', mini: { native: [236, 242, 246], ice: [206, 232, 244] } },
+  // themed courses
+  jurassic: { amp: 1.9, trees: 1.05, rough: '#4f9a3a', fairway: '#78c84a', fringe: '#82cf55', green: '#8fdc5c', sand: '#e8d39a', tee: '#82cf55', deep: '#3c7a2c', water: '#2a8aa8', sky: ['#9fd0f5', '#e8f4fb'], hills: '#5d8a4a', gorse: false,
+              tuft: '#5aa842', nativeCol: '#6f9c44', pine: '#2d5e36', leaf: '#3f8a3a', farLeaf: '#3d7a38', bush: ['#3f8a35', '#4a9a3a', '#357a30'], mini: { native: [100, 150, 70] }, life: 'jurassic' },
+  pirate:   { amp: 1.0, trees: 0.25, rough: '#7cb04a', fairway: '#8fd35a', fringe: '#96d862', green: '#9ce266', sand: '#f6e7b8', tee: '#96d862', deep: '#6a9a40', water: '#1fa9c4', sky: ['#8ccaf2', '#e6f3fb'], hills: '#7a9a5a', gorse: false,
+              leaf: '#3f9a3a', farLeaf: '#3f8a3a', life: 'pirate' },
+  haunted:  { amp: 1.6, trees: 0.7, rough: '#3d6a30', fairway: '#5a9442', fringe: '#62a048', green: '#6aac4e', sand: '#8a8070', tee: '#6a8050', deep: '#3a4232', water: '#1c2430', sky: ['#3a2a5a', '#c98a6a'], hills: '#3a3a4a', gorse: false,
+              tuft: '#55643e', nativeCol: '#5f6046', pine: '#232f28', leaf: '#33352c', farLeaf: '#2e3230', bush: ['#3a4030', '#33382c', '#2e3428'], mini: { native: [90, 92, 70] }, life: 'haunted' },
+  mars:     { amp: 1.5, trees: 0, rough: '#b65a32', fairway: '#c97a4a', fringe: '#5fb07a', green: '#6fbf7a', sand: '#e0a070', tee: '#9a6a52', deep: '#9a4a2a', water: '#3a6a8a', sky: ['#c98a5a', '#e8b88a'], hills: '#a85a38', gorse: false,
+              tuft: '#a8563a', nativeCol: '#9a4a2a', bush: ['#8a4a2e', '#9a5232', '#7a4028'], mini: { native: [154, 74, 42] }, life: 'mars', noGrass: true },
+  storm:    { amp: 1.4, trees: 0.8, rough: '#5f8a45', fairway: '#78a85a', fringe: '#7fae5f', green: '#84b864', sand: '#c9b98a', tee: '#7fae5f', deep: '#4a6a3a', water: '#3a5a6a', sky: ['#4a5560', '#9aa4a8'], hills: '#5a6a5a', gorse: false,
+              leaf: '#4a7a3a', pine: '#2c5038', farLeaf: '#466e38', life: 'storm' },
   autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
 };
 
@@ -26,7 +37,35 @@ export const PROPS = {
   gifts:   { br: 2.4, box: [[-0.9, 0.6, 0.2, 0.7, 0.6, 0.7], [0.8, 0.5, -0.3, 0.55, 0.5, 0.55], [0.1, 0.75, 1.3, 0.6, 0.75, 0.5], [-0.6, 1.55, 0.1, 0.45, 0.35, 0.45]] },
   house:   { br: 4.6, box: [[0, 2, 0, 3, 2, 2.5], [0, 4.6, 0, 3.2, 0.8, 2.8]] },
   wall:    { br: 4.2, box: [[0, 0.75, 0, 4, 0.75, 0.6]] },
-  sleigh:  { br: 2.4, box: [[0, 0.8, 0, 1.1, 0.8, 2.0]] }
+  sleigh:  { br: 2.4, box: [[0, 0.8, 0, 1.1, 0.8, 2.0]] },
+  // dinosaur valley: a long-necked dinosaur (body, legs, neck, head, tail), a giant rib cage arching over the fairway
+  // (the ball can fly through between the ribs or over the top), eggs in a nest
+  dino:    { br: 10, sph: [[0, 4.6, 0, 2.6], [0, 4.4, 2.2, 2.2], [0, 4.4, -2.2, 2.2], [0, 6.6, -4.0, 0.8], [0, 8.4, -5.0, 0.7], [0, 10.2, -5.8, 0.65], [0, 11.4, -6.6, 0.75], [0, 4.0, 5.0, 1.0], [0, 3.2, 7.2, 0.7], [0, 2.4, 9.0, 0.45],
+             [1.3, 1.2, -1.8, 0.6], [-1.3, 1.2, -1.8, 0.6], [1.3, 1.2, 1.8, 0.6], [-1.3, 1.2, 1.8, 0.6], [1.3, 2.6, -1.8, 0.65], [-1.3, 2.6, -1.8, 0.65], [1.3, 2.6, 1.8, 0.65], [-1.3, 2.6, 1.8, 0.65]] },
+  ribs:    { br: 11, sph: [-6, -3, 0, 3, 6].flatMap(z => [0, 0.35, 0.7, 1.05, 1.4, 1.75, 2.1, 2.45, 2.8].map(a => [Math.cos(a) * 7.5, 0.4 + Math.sin(a) * 8.5, z, 0.45])).concat([-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map(z => [0, 8.9, z, 0.6])) },
+  eggs:    { br: 1.6, sph: [[0.5, 0.55, 0, 0.55], [-0.5, 0.55, 0.2, 0.55], [0, 0.55, -0.6, 0.55]] },
+  volcano: { br: 0, deco: true },
+  // pirate cove: a wrecked ship, cannons, a treasure chest, palms, the kraken's arms out of the water
+  ship:    { br: 9, box: [[0, 1.6, 0, 2.6, 1.6, 7.5], [0, 3.8, -5.5, 2.4, 0.6, 2.2]], sph: [[0, 6, 0, 0.35], [0, 8, 0, 0.35], [0, 10, 0, 0.35]] },
+  cannon:  { br: 1.8, box: [[0, 0.55, 0, 0.7, 0.55, 1.0]], sph: [[0, 1.0, -1.1, 0.3]] },
+  chest:   { br: 1.1, box: [[0, 0.5, 0, 0.8, 0.5, 0.55]] },
+  palm:    { br: 1.0, sph: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.4].map((y, i) => [i * 0.12, y, 0, 0.32]) },
+  kraken:  { br: 0, deco: true },
+  // haunted hills: crooked dead trees, gravestones, an iron fence, pumpkins
+  deadtree: { br: 1.2, sph: [[0, 1, 0, 0.55], [0.15, 2.2, 0, 0.48], [0.35, 3.4, 0, 0.42], [0.6, 4.5, 0, 0.36], [0.9, 5.5, 0, 0.3]] },
+  grave:   { br: 0.9, box: [[0, 0.65, 0, 0.45, 0.65, 0.14]] },
+  graves:  { br: 4.0, box: [[-2.4, 0.6, 0, 0.4, 0.6, 0.14], [-0.8, 0.75, 0.4, 0.42, 0.75, 0.14], [0.9, 0.55, -0.3, 0.38, 0.55, 0.14], [2.5, 0.7, 0.2, 0.42, 0.7, 0.14]] },
+  pumpkin: { br: 0.8, sph: [[0, 0.5, 0, 0.62]] },
+  fence:   { br: 5.2, box: [[0, 0.75, 0, 5, 0.75, 0.08]] },
+  // Mars base: a rocket, habitat domes, a rover, a dish, crater rims
+  rocket:  { br: 3.0, sph: [1.2, 3.2, 5.2, 7.2, 9.2, 11.2, 13.2, 15.0].map(y => [0, y, 0, 1.15]), box: [[0, 1.1, 0, 2.4, 1.1, 0.25], [0, 1.1, 0, 0.25, 1.1, 2.4]] },
+  dome:    { br: 6.5, sph: [[0, -1.5, 0, 6.2]] },
+  rover:   { br: 2.2, box: [[0, 1.0, 0, 1.1, 0.6, 1.6]] },
+  dish:    { br: 1.4, sph: [[0, 1.2, 0, 0.3], [0, 2.6, 0, 1.2]] },
+  // wild weather: hay bales and a bent windsock pole
+  hay:     { br: 1.2, box: [[0, 0.65, 0, 0.75, 0.65, 0.9]] },
+  hays:    { br: 3.2, box: [[-1.2, 0.65, 0, 0.75, 0.65, 0.9], [0.6, 0.65, 0.3, 0.75, 0.65, 0.9], [-0.3, 1.95, 0.1, 0.75, 0.65, 0.9]] },
+  windsock: { br: 0.6, sph: [0.5, 1.5, 2.5, 3.5, 4.5].map(y => [0, y, 0, 0.15]) }
 };
 
 // Turn a hole description into a centreline in map units
@@ -151,7 +190,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
   const at = (a, side) => { const p = along(line, a * YD); return { x: p.x + p.hd * side, d: p.d - p.hx * side, hx: p.hx, hd: p.hd }; };
   // themed obstacles (snowmen, candy canes, presents...): solid, the ball bounces off them like a rock
-  const props = [];
+  const props = [], twisters = [];
   const GPOS = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 };
   function putProp(kind, x, d, rot, sc) {
     if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
@@ -187,6 +226,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
     }
     else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd), ice: !!z.ice }); }
     else if (z.t === 'prop' || z.t === 'props') addProps(z);
+    else if (z.t === 'twister') { const p = at(z.at, z.side || 0); twisters.push({ x: p.x, d: p.d, r: z.r || 7, h: z.h || 45 }); }
+    else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
     else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w });
@@ -283,7 +324,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const gp = greenH - gu * green.tiltX - gv * green.tiltD;
     const m = smooth(1.0, 1.9, k);
     h = h * m + gp * (1 - m);
-    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
+    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
@@ -297,6 +338,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   };
   H.project = (x, d) => project(line, x, d);
   H.shore = shore;
+  H.along = s => along(line, s);
   H.fwHalf = fwHalf; H.fwInside = (x, d) => fwInside(project(line, x, d));
   H.corridor = corridor;
 
@@ -368,6 +410,19 @@ export function buildHole(spec, styleName, holeNo, seed) {
   }
   H.rocks = rocks;
   H.props = props;
+  // whirlwinds: a column that lifts the ball and swings it round (stronger toward the middle and low down)
+  H.twisters = twisters;
+  H.gust = twisters.length ? (x, d, y) => {
+    for (const w of twisters) {
+      const dx = x - w.x, dd = d - w.d, r = Math.hypot(dx, dd); if (r > w.r) continue;
+      const above = y - H.height(w.x, w.d); if (above < -1 || above > w.h) continue;
+      const k = (1 - r / w.r) * (1 - 0.5 * above / w.h), ux = dx / (r || 1), ud = dd / (r || 1);
+      // up, round (anticlockwise seen from above) and a little outward, in map axes; flight wants world z = -d
+      const ax = (-ud * 55 + ux * 12) * k, ad = (ux * 55 + ud * 12) * k;
+      return { x: ax, y: 70 * k, d: ad };
+    }
+    return null;
+  } : null;
   for (const pr of props) pr.gy = H.height(pr.x, pr.d);
   // the ball against a themed obstacle: in the obstacle's own frame, the sphere or box face it is inside
   function propAt(x, d, y) {
@@ -375,7 +430,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const dx = x - pr.x, dd = d - pr.d; if (dx * dx + dd * dd > (pr.br + 1) * (pr.br + 1)) continue;
       const c = Math.cos(pr.rot), sn = Math.sin(pr.rot), k = 1 / pr.s;
       const lx = (dx * c - dd * sn) * k, lz = (dx * sn + dd * c) * k, ly = (y - pr.gy) * k;
-      const sh = PROPS[pr.kind];
+      const sh = PROPS[pr.kind]; if (sh.deco) continue;
       let n = null;
       for (const [sx, sy, sz, r] of sh.sph || []) { const ax = lx - sx, ay = ly - sy, az = lz - sz, q = Math.hypot(ax, ay, az); if (q < r) { n = [ax / (q || 1), ay / (q || 1), az / (q || 1)]; break; } }
       if (!n) for (const [cx, cy, cz, hx, hy, hz] of sh.box || []) {
@@ -447,7 +502,8 @@ export function worldEnv(H) {
     inBounds(x, z) { return surface(x, z) !== 'ob'; },
     tree(x, y, z) { return H.treeAt(x, -z, y); },
     rock(x, y, z) { const r = H.rockAt(x, -z, y); return r ? { nx: r.nx, ny: r.ny, nz: -r.nd, q: r.q } : null; },
-    cup: H.pin ? { x: H.pin.x, z: -H.pin.d } : null
+    cup: H.pin ? { x: H.pin.x, z: -H.pin.d } : null,
+    gust: H.gust ? (x, y, z) => { const g = H.gust(x, -z, y); return g ? { x: g.x, y: g.y, z: -g.d } : null; } : null
   };
 }
 

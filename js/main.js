@@ -186,6 +186,8 @@ function loadHole(i) {
     view.build(H, course, { range: tg });
   } else view.build(H, course);
   G.H = H; G.env = worldEnv(H);
+  // a course can change the air (the Mars course: lower gravity, thinner air)
+  if (course && course.air) { G.env.g = 9.81 * course.air.g; G.env.rho = 1.2 * course.air.rho; }
   G.turn = 0;
   applyWind();
   SND.startScene({ style: course.style || 'parkland', wind: G.wind ? G.wind.speed : 1, water: H.ponds.length + H.creeks.length + H.sides.filter(z => z.kind === 'water').length, sea: course.backdrop === 'sea' || H.sides.some(z => z.kind === 'ocean') });
@@ -231,9 +233,10 @@ function clubTable() {
   const name = curPlayer().name, prof = profile(name);
   const g = goal(), hd = g ? Math.atan2(g.x - G.ball.x, g.d - G.ball.d) : 0;
   const w = G.wind && G.wind.speed > 0.3 ? windRel(hd) : null;
-  const key = [name, prof.driverMph.toFixed(2), w ? w.tail.toFixed(1) + ',' + w.cross.toFixed(1) : '-', JSON.stringify(prof.bag || {})].join('|');
+  const key = [course && course.id, name, prof.driverMph.toFixed(2), w ? w.tail.toFixed(1) + ',' + w.cross.toFixed(1) : '-', JSON.stringify(prof.bag || {})].join('|');
   if (tabCache.key === key) return tabCache.tab;
-  const base = clubDistances(prof), ww = w ? clubDistances(prof, w) : base;
+  const air = course && course.air ? { g: 9.81 * course.air.g, rho: 1.2 * course.air.rho } : null;
+  const base = clubDistances(prof), ww = w || air ? clubDistances(prof, w, air) : base;
   const tab = base.map((c, i) => { const own = prof.bag && prof.bag[c.id] ? prof.bag[c.id].carry : null; const still = own || c.carry; return { id: c.id, carry: still * (ww[i].carry / c.carry), still, own: !!own }; });
   tabCache = { key, tab };
   return tab;
@@ -626,7 +629,7 @@ function finishShot(A) {
 function landingCallout(shot, r, holed, A) {
   if (G.mode === 'range') return;
   const H = G.H;
-  if (r.result === 'water') { callout('Splash!', 'bad', 1100); return; }
+  if (r.result === 'water') { const e = r.end || A.end || null, qs = e && H.ponds.some(w => w.quick && Math.hypot(e.x - w.x, -e.z - w.d) < w.rx + 1); callout(qs ? 'Swallowed by quicksand!' : 'Splash!', 'bad', 1200); return; }
   if (r.result === 'ob' || shot.out) { callout('Out of bounds', 'bad', 1200); return; }
   if (holed) {
     if (shot.putt) { const d = shot.dist || 0; callout(d > 6 ? 'What a putt!' : 'In!', d > 6 ? 'gold' : 'good', 1400); }

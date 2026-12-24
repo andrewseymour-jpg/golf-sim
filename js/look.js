@@ -19,6 +19,11 @@ export const MOODS = {
   autumn:   { sunEl: 17, sunAz: -55, sun: '#ffcf8f', sunI: 2.1, sky: '#3f7cc0', horizon: '#f2d6b0', haze: '#d9c8b4', hemiSky: '#e8d2b8', hemiGround: '#6e5a32', hemiI: 0.75, hazeDist: 1200, cloud: 0.55, mtn: ['#6d6f80', '#8a8a98', '#aaa6ae'] },
   links:    { sunEl: 40, sunAz: 30, sun: '#fff3d8', sunI: 2.15, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#6f8442', hemiI: 0.85, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
   winter:   { sunEl: 20, sunAz: -42, sun: '#ffe2c0', sunI: 2.0, sky: '#4c88c8', horizon: '#e6eff6', haze: '#d6e3ee', hemiSky: '#dbe8f6', hemiGround: '#b9c9cc', hemiI: 0.95, hazeDist: 1300, cloud: 0.62, mtn: ['#b8c8d8', '#cfdbe6', '#e8eff5'] },
+  jurassic: { sunEl: 30, sunAz: -30, sun: '#fff0c8', sunI: 2.2, sky: '#3f88c8', horizon: '#e8e6c8', haze: '#c8d8b0', hemiSky: '#d4e8c4', hemiGround: '#4f7a32', hemiI: 0.85, hazeDist: 1000, cloud: 0.55, mtn: ['#5f7a6a', '#7a9484', '#9ab0a0'] },
+  pirate:   { sunEl: 46, sunAz: -15, sun: '#fff6e0', sunI: 2.35, sky: '#1f8ae0', horizon: '#d8f0f7', haze: '#bce0ec', hemiSky: '#c4e8f8', hemiGround: '#6a9a48', hemiI: 0.9, hazeDist: 1800, cloud: 0.35, mtn: ['#5a8a7a', '#78a494', '#9cc0b0'] },
+  haunted:  { sunEl: 14, sunAz: -60, sun: '#b4c4e0', sunI: 1.15, sky: '#1e1840', horizon: '#9a5a6a', haze: '#2c2e44', hemiSky: '#56648a', hemiGround: '#1e2a1c', hemiI: 0.75, hazeDist: 420, cloud: 0.7, mtn: ['#2a2638', '#3a3448', '#4a4258'] },
+  mars:     { sunEl: 26, sunAz: -35, sun: '#fff0e0', sunI: 2.0, sky: '#c98a5a', horizon: '#ecc49a', haze: '#d8a478', hemiSky: '#e8b890', hemiGround: '#8a4a2a', hemiI: 0.9, hazeDist: 1400, cloud: 0.1, mtn: ['#8a4a32', '#a86040', '#c47a52'] },
+  storm:    { sunEl: 30, sunAz: -30, sun: '#dfe4ea', sunI: 1.15, sky: '#4a5560', horizon: '#9aa4a8', haze: '#7a8488', hemiSky: '#9aa4ae', hemiGround: '#4a5a3a', hemiI: 1.0, hazeDist: 700, cloud: 0.95, mtn: ['#4a5258', '#5e666c', '#727a80'] },
   coastal:  { sunEl: 48, sunAz: -20, sun: '#fff6e4', sunI: 2.3, sky: '#1f7ad8', horizon: '#d8ecf7', haze: '#bcd9ea', hemiSky: '#c4e2f8', hemiGround: '#5f8a40', hemiI: 0.85, hazeDist: 1700, cloud: 0.42, mtn: ['#56788c', '#7895aa', '#9fb6c8'] }
 };
 export function moodFor(name) { return MOODS[name] || MOODS.parkland; }

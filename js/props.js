@@ -93,6 +93,180 @@ const BUILD = {
   }
 };
 
+
+// ---------- dinosaur valley ----------
+Object.assign(BUILD, {
+  dino() {
+    // a long-necked plant eater, sandy orange so it stands out against the trees; local +z is toward the tee, so the head (at -z) looks down the hole
+    const g = new THREE.Group(), skin = M('#c98a4a'), belly = M('#ecd3a0'), dark = M('#8a4f2a');
+    const body = mesh(new THREE.IcosahedronGeometry(1, 2), skin, 0, 4.5, 0); body.scale.set(2.5, 2.3, 4.2); g.add(body);
+    const under = mesh(new THREE.IcosahedronGeometry(1, 1), belly, 0, 3.6, 0); under.scale.set(2.0, 1.3, 3.4); g.add(under);
+    for (const [x, z] of [[1.3, -1.8], [-1.3, -1.8], [1.3, 1.8], [-1.3, 1.8]]) g.add(mesh(new THREE.CylinderGeometry(0.55, 0.7, 3.4, 8), dark, x, 1.7, z));
+    // neck: a chain of shrinking segments rising forward, then the head
+    let px = 0, py = 5.8, pz = -3.2;
+    for (let i = 0; i < 7; i++) { const r = 0.85 - i * 0.06; const seg = mesh(new THREE.IcosahedronGeometry(r, 1), skin, px, py, pz); g.add(seg); py += 0.95; pz -= 0.5; }
+    const head = mesh(new THREE.IcosahedronGeometry(0.75, 1), skin, 0, py + 0.1, pz - 0.2); head.scale.set(0.9, 0.75, 1.3); g.add(head);
+    for (const sx of [-1, 1]) g.add(mesh(new THREE.IcosahedronGeometry(0.11, 0), M('#1e1e22'), sx * 0.45, py + 0.3, pz - 0.6));
+    // tail: segments falling away behind
+    px = 0; py = 4.2; pz = 4.0;
+    for (let i = 0; i < 7; i++) { const r = 0.9 - i * 0.11; g.add(mesh(new THREE.IcosahedronGeometry(Math.max(0.2, r), 1), skin, px, py, pz)); py -= 0.32; pz += 0.95; }
+    // spots on the back
+    for (let i = 0; i < 9; i++) g.add(mesh(new THREE.IcosahedronGeometry(0.35, 0), dark, (i % 3 - 1) * 0.9, 6.5 - Math.abs(i % 3 - 1) * 0.3, -2 + i * 0.5));
+    return g;
+  },
+  ribs() {
+    // the bones of something enormous: five rib arches over the fairway and a spine along the top
+    const g = new THREE.Group(), bone = M('#efe6cf'), shade = M('#d8ccae');
+    for (const z of [-6, -3, 0, 3, 6]) {
+      const rib = new THREE.TorusGeometry(1, 0.06, 6, 20, Math.PI * 0.95); rib.scale(7.5, 8.5, 7.5);
+      const m = mesh(rib, bone, 0, 0.4, z); m.rotation.z = Math.PI * 0.025; g.add(m);
+      for (const sx of [-1, 1]) g.add(mesh(new THREE.IcosahedronGeometry(0.75, 0), shade, sx * 7.5, 0.4, z));
+    }
+    const spine = mesh(new THREE.CylinderGeometry(0.55, 0.45, 16, 8), bone, 0, 8.9, 0); spine.rotation.x = Math.PI / 2; g.add(spine);
+    for (let z = -7.5; z <= 7.5; z += 1.5) g.add(mesh(new THREE.IcosahedronGeometry(0.62, 0), shade, 0, 8.9, z));
+    const skull = mesh(new THREE.IcosahedronGeometry(1.6, 1), bone, 0, 7.6, -9.4); skull.scale.set(1, 0.8, 1.5); g.add(skull);
+    return g;
+  },
+  eggs() {
+    const g = new THREE.Group(), nest = mesh(new THREE.TorusGeometry(1.3, 0.35, 6, 14), M('#8a6a3a'), 0, 0.2, 0); nest.rotation.x = Math.PI / 2; g.add(nest);
+    for (const [x, z, c] of [[0.5, 0, '#f2ead0'], [-0.5, -0.2, '#e8f0d8'], [0, 0.6, '#f4e2c8']]) { const e = mesh(new THREE.IcosahedronGeometry(0.55, 1), M(c), x, 0.6, z); e.scale.set(0.85, 1.15, 0.85); g.add(e); }
+    return g;
+  },
+  volcano() {
+    // a smoking volcano on the skyline (scenery only)
+    const g = new THREE.Group();
+    const cone = mesh(new THREE.CylinderGeometry(18, 110, 120, 9, 1, true), M('#5a4a42'), 0, 55, 0); cone.castShadow = false; g.add(cone);
+    const snowless = mesh(new THREE.CylinderGeometry(18.5, 30, 18, 9, 1, true), M('#3e322e'), 0, 107, 0); snowless.castShadow = false; g.add(snowless);
+    const lava = mesh(new THREE.CircleGeometry(18, 9), glowM('#ff7a2a'), 0, 114, 0); lava.rotation.x = -Math.PI / 2; g.add(lava);
+    for (let i = 0; i < 4; i++) { const f = mesh(new THREE.BoxGeometry(3, 60, 1), glowM('#e8562a'), Math.cos(i * 1.6) * 40, 70, Math.sin(i * 1.6) * 40); f.rotation.set(0.42 * Math.sin(i * 1.6), i * 1.6, 0.42 * Math.cos(i * 1.6)); f.castShadow = false; g.add(f); }
+    g.userData.smoke = { y: 120, r: 16 };
+    return g;
+  },
+  // ---------- pirate cove ----------
+  ship() {
+    const g = new THREE.Group(), wood = M('#7a5232'), dark = M('#5a3a22'), sail = M('#efe2c4', { mat: { side: THREE.DoubleSide } });
+    const hull = mesh(new THREE.BoxGeometry(5.2, 3.2, 15), wood, 0, 1.6, 0); hull.rotation.z = 0.18; g.add(hull);
+    const bow = mesh(new THREE.ConeGeometry(2.6, 4, 4), wood, 0, 1.8, -9); bow.rotation.x = -Math.PI / 2; bow.rotation.y = Math.PI / 4; g.add(bow);
+    g.add(mesh(new THREE.BoxGeometry(4.8, 1.2, 4.4), dark, 0, 3.8, -5.5));
+    for (const [y, h] of [[0, 1]]) { const mast = mesh(new THREE.CylinderGeometry(0.3, 0.4, 11, 8), dark, 0.4, 6, 0); mast.rotation.z = 0.22; g.add(mast); }
+    const s1 = mesh(new THREE.PlaneGeometry(5, 4, 4, 2), sail, 1.4, 7.6, 0.2); s1.rotation.z = 0.2; s1.rotation.y = 0.1; g.add(s1);
+    const flag = mesh(new THREE.PlaneGeometry(1.4, 0.9), M('#1a1a1e', { mat: { side: THREE.DoubleSide } }), 1.9, 11.4, 0); g.add(flag);
+    for (let i = 0; i < 4; i++) g.add(mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.6, 8), M('#2a2a2e'), 2.7, 2.2, -4 + i * 2.6));
+    return g;
+  },
+  cannon() {
+    const g = new THREE.Group(), iron = M('#2e3036'), wood = M('#6a4628');
+    g.add(mesh(new THREE.BoxGeometry(1.3, 0.6, 1.8), wood, 0, 0.5, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const w = mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), wood, sx * 0.72, 0.32, sz * 0.6); w.rotation.z = Math.PI / 2; g.add(w); }
+    const barrel = mesh(new THREE.CylinderGeometry(0.26, 0.38, 2.4, 10), iron, 0, 1.0, -0.4); barrel.rotation.x = -Math.PI / 2 + 0.25; g.add(barrel);
+    g.userData.cannon = { x: 0, y: 1.3, z: -1.6 };
+    return g;
+  },
+  chest() {
+    const g = new THREE.Group(), wood = M('#8a5a2c'), gold = M('#f2c240');
+    g.add(mesh(new THREE.BoxGeometry(1.6, 0.8, 1.1), wood, 0, 0.4, 0));
+    const lid = mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.6, 10, 1, false, 0, Math.PI), wood, 0, 0.8, 0); lid.rotation.z = Math.PI / 2; g.add(lid);
+    for (const x of [-0.6, 0, 0.6]) g.add(mesh(new THREE.BoxGeometry(0.12, 1.36, 1.14), gold, x, 0.68, 0));
+    for (let i = 0; i < 9; i++) g.add(mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 10), gold, -0.9 + (i % 3) * 0.2 + 1.6 * (i > 4), 0.03 + (i % 2) * 0.05, 0.7 + (i % 4) * 0.15));
+    return g;
+  },
+  palm() {
+    const g = new THREE.Group(), bark = M('#9a7a52'), frond = M('#3f9a3a', { mat: { side: THREE.DoubleSide } });
+    for (let i = 0; i < 8; i++) { const t = mesh(new THREE.CylinderGeometry(0.28 - i * 0.012, 0.34 - i * 0.012, 1.05, 7), bark, i * 0.12, 0.5 + i * 0.98, 0); t.rotation.z = -0.12; g.add(t); }
+    for (let k = 0; k < 7; k++) {
+      const a = k / 7 * Math.PI * 2, f = mesh(new THREE.PlaneGeometry(1.0, 4.2, 1, 4), frond, 0.96 + Math.cos(a) * 1.9, 7.4, Math.sin(a) * 1.9);
+      const p = f.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, -0.06 * (y + 2.1) * (y + 2.1)); } f.geometry.computeVertexNormals();
+      f.rotation.set(-1.15, -a + Math.PI / 2, 0, 'YXZ'); g.add(f);
+    }
+    for (let i = 0; i < 3; i++) g.add(mesh(new THREE.IcosahedronGeometry(0.22, 0), M('#6a4a2a'), 0.96 + Math.cos(i * 2) * 0.35, 7.0, Math.sin(i * 2) * 0.35));
+    return g;
+  },
+  kraken() {
+    // arms of something huge, curling up out of the water (scenery only)
+    const g = new THREE.Group(), skin = M('#8a3a6a'), under = M('#c87aa0');
+    for (let k = 0; k < 5; k++) {
+      const a = k / 5 * Math.PI * 2, bx = Math.cos(a) * 9, bz = Math.sin(a) * 9;
+      for (let i = 0; i < 12; i++) {
+        const u = i / 11, r = 1.3 * (1 - u * 0.8), curl = u * u * 2.4;
+        g.add(mesh(new THREE.IcosahedronGeometry(r, 1), i % 3 ? skin : under, bx + Math.cos(a) * curl * 2, -0.5 + u * 9 - Math.max(0, u - 0.7) * 10, bz + Math.sin(a) * curl * 2));
+      }
+    }
+    g.userData.sway = 0.08;
+    return g;
+  },
+  // ---------- haunted hills ----------
+  deadtree() {
+    const g = new THREE.Group(), bark = M('#3a3230');
+    const seg = (x, y, z, len, r, rx, rz) => { const m = mesh(new THREE.CylinderGeometry(r * 0.7, r, len, 6), bark, x, y, z); m.rotation.set(rx, 0, rz); g.add(m); };
+    seg(0, 1, 0, 2.2, 0.55, 0, 0.06); seg(0.2, 2.9, 0, 2.0, 0.45, 0, -0.1); seg(0.45, 4.6, 0, 1.8, 0.35, 0, -0.2); seg(0.85, 6.0, 0, 1.4, 0.26, 0, -0.35);
+    seg(-0.8, 3.4, 0.2, 2.2, 0.18, 0.2, 0.9); seg(1.2, 3.9, -0.3, 2.0, 0.16, -0.3, -1.0); seg(-0.4, 5.2, -0.6, 1.6, 0.12, -0.8, 0.4); seg(1.6, 5.4, 0.5, 1.5, 0.11, 0.6, -1.1);
+    return g;
+  },
+  grave() { const g = new THREE.Group(), st = M('#8a8a92'); g.add(mesh(new THREE.BoxGeometry(0.9, 1.1, 0.28), st, 0, 0.55, 0)); const top = mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.28, 10, 1, false, 0, Math.PI), st, 0, 1.1, 0); top.rotation.set(Math.PI / 2, 0, Math.PI / 2); g.add(top); return g; },
+  graves() {
+    const g = new THREE.Group();
+    [[-2.4, 0, 0.1, 1.0], [-0.8, 0.4, -0.12, 1.25], [0.9, -0.3, 0.2, 0.9], [2.5, 0.2, -0.05, 1.15]].forEach(([x, z, tilt, s]) => { const t = BUILD.grave(); t.position.set(x, 0, -z); t.rotation.z = tilt; t.scale.setScalar(s); g.add(t); });
+    return g;
+  },
+  pumpkin() {
+    const g = new THREE.Group(), orange = M('#f07a1a');
+    const b = mesh(new THREE.IcosahedronGeometry(0.62, 1), orange, 0, 0.5, 0); b.scale.set(1.15, 0.85, 1.15); g.add(b);
+    g.add(mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 6), M('#4a6a2a'), 0, 1.05, 0));
+    for (const sx of [-1, 1]) g.add(mesh(new THREE.ConeGeometry(0.12, 0.16, 3), glowM('#ffd24a'), sx * 0.22, 0.62, 0.66));
+    const mouth = mesh(new THREE.BoxGeometry(0.42, 0.1, 0.05), glowM('#ffd24a'), 0, 0.38, 0.68); g.add(mouth);
+    return g;
+  },
+  fence() {
+    const g = new THREE.Group(), iron = M('#26262c');
+    for (let x = -5; x <= 5.01; x += 0.5) { g.add(mesh(new THREE.BoxGeometry(0.06, 1.5, 0.06), iron, x, 0.75, 0)); g.add(mesh(new THREE.ConeGeometry(0.07, 0.18, 4), iron, x, 1.58, 0)); }
+    for (const y of [0.3, 1.25]) g.add(mesh(new THREE.BoxGeometry(10.1, 0.07, 0.07), iron, 0, y, 0));
+    return g;
+  },
+  // ---------- Mars base ----------
+  rocket() {
+    const g = new THREE.Group(), white = M('#eef0f4'), red = M('#d23a2a'), grey = M('#5a5e66');
+    g.add(mesh(new THREE.CylinderGeometry(1.15, 1.15, 13, 14), white, 0, 7.5, 0));
+    g.add(mesh(new THREE.ConeGeometry(1.15, 3.2, 14), red, 0, 15.6, 0));
+    g.add(mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.6, 14), red, 0, 11.5, 0));
+    for (let k = 0; k < 4; k++) { const f = mesh(new THREE.BoxGeometry(0.15, 2.2, 1.6), red, Math.cos(k * Math.PI / 2) * 1.5, 1.6, Math.sin(k * Math.PI / 2) * 1.5); f.rotation.y = -k * Math.PI / 2 + Math.PI / 2; g.add(f); }
+    g.add(mesh(new THREE.CylinderGeometry(0.7, 1.0, 1.0, 12), grey, 0, 0.5, 0));
+    const win = mesh(new THREE.CircleGeometry(0.35, 14), glowM('#8fd8ff'), 0, 12.6, 1.16); g.add(win);
+    return g;
+  },
+  dome() {
+    const g = new THREE.Group();
+    const d = mesh(new THREE.SphereGeometry(6.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M('#dfe8f0', { mat: { transparent: true, opacity: 0.85 } }), 0, -1.5, 0); g.add(d);
+    for (let k = 0; k < 6; k++) { const r = mesh(new THREE.TorusGeometry(6.22, 0.06, 4, 30, Math.PI), M('#8a8e96'), 0, -1.5, 0); r.rotation.y = k * Math.PI / 6; g.add(r); }
+    g.add(mesh(new THREE.BoxGeometry(2, 2.4, 3), M('#c8ccd4'), 0, 1.2, 6.4));
+    for (let i = 0; i < 6; i++) g.add(mesh(new THREE.IcosahedronGeometry(0.5, 0), M('#3f9a4a'), Math.cos(i) * 3, 0.1, Math.sin(i) * 3));
+    return g;
+  },
+  rover() {
+    const g = new THREE.Group(), body = M('#e8e2d8'), wheel = M('#2e2e34');
+    g.add(mesh(new THREE.BoxGeometry(2.0, 0.6, 3.0), body, 0, 1.1, 0));
+    for (const sx of [-1, 1]) for (const z of [-1.1, 0, 1.1]) { const w = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), wheel, sx * 1.15, 0.42, z); w.rotation.z = Math.PI / 2; g.add(w); }
+    g.add(mesh(new THREE.BoxGeometry(1.4, 0.06, 1.0), M('#2a4a8a'), 0, 1.45, 0.6));
+    const mast = mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 6), body, 0.6, 1.95, -1.0); g.add(mast);
+    g.add(mesh(new THREE.BoxGeometry(0.4, 0.25, 0.3), body, 0.6, 2.6, -1.0));
+    return g;
+  },
+  dish() {
+    const g = new THREE.Group(), grey = M('#c8ccd4', { mat: { side: THREE.DoubleSide } });
+    g.add(mesh(new THREE.CylinderGeometry(0.2, 0.3, 2.4, 8), M('#8a8e96'), 0, 1.2, 0));
+    const d = mesh(new THREE.SphereGeometry(1.4, 16, 6, 0, Math.PI * 2, 0, 0.9), grey, 0, 2.2, 0); d.rotation.x = 0.9; g.add(d);
+    return g;
+  },
+  // ---------- wild weather ----------
+  hay() { const g = new THREE.Group(), m = mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.8, 12), M('#e2c062'), 0, 0.65, 0); m.rotation.x = Math.PI / 2; g.add(m); for (const z of [-0.95, 0.95]) { const c = mesh(new THREE.CircleGeometry(0.62, 12), M('#c9a24a'), 0, 0.65, z); c.rotation.y = z > 0 ? 0 : Math.PI; g.add(c); } return g; },
+  hays() { const g = new THREE.Group(); [[-1.2, 0, 0], [0.6, 0, -0.3], [-0.3, 1.3, -0.1]].forEach(([x, y, z]) => { const h = BUILD.hay(); h.position.set(x, y, z); g.add(h); }); return g; },
+  windsock() {
+    const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.06, 0.08, 5, 6), M('#c8ccd4'), 0, 2.5, 0));
+    const sock = mesh(new THREE.CylinderGeometry(0.35, 0.15, 1.8, 10, 4, true), M('#f07a2a', { mat: { side: THREE.DoubleSide } }), 0, 4.7, -0.9); sock.rotation.x = Math.PI / 2 - 0.25; g.add(sock);
+    g.userData.sock = sock;
+    return g;
+  }
+});
+
 export function buildProp(kind) { return BUILD[kind] ? BUILD[kind]() : null; }
 
 // a decorated tree: baubles, little lights and a star on top, for a tree of height h and spread r (as the pine model)

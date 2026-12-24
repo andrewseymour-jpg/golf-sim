@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js';
 import { buildProp, decorateTree, iceMat } from './props.js';
+import { createThemeFx } from './themefx.js';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -25,6 +26,8 @@ export function createView(canvas) {
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 700; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   const sky = makeSky(); scene.add(sky);
   const post = createPost(renderer);
+  const fx = createThemeFx(scene);
+  let hemiBase = 1.1;
   const MODELS = treeModels(), TUFT = grassTuft(), FLOWER = flowerGeo();
   // a rounded boulder: a squashed, lumpy sphere
   const ROCK = (() => { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const k = 0.82 + 0.3 * Math.abs(Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.3 - y)); p.setXYZ(i, x * k, Math.max(-0.35, y) * k, z * k); } g.computeVertexNormals(); return g; })();
@@ -152,7 +155,7 @@ export function createView(canvas) {
     U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
     U.uSunCol.value.set(mood.sun); U.uHazeCol.value.set(mood.haze); U.uHazeDen.value = 1 / (mood.hazeDist * (seaView ? 1.5 : 1));
     sky.material.uniforms.uTop.value.set(mood.sky); sky.material.uniforms.uHor.value.set(mood.horizon); sky.material.uniforms.uCloud.value = mood.cloud;
-    sun.color.set(mood.sun); sun.intensity = mood.sunI; hemi.color.set(mood.hemiSky); hemi.groundColor.set(mood.hemiGround); hemi.intensity = mood.hemiI;
+    sun.color.set(mood.sun); sun.intensity = mood.sunI; hemi.color.set(mood.hemiSky); hemi.groundColor.set(mood.hemiGround); hemi.intensity = mood.hemiI; hemiBase = mood.hemiI;
     scene.background = null; scene.fog = null;
     const hi = quality >= 1;
     sun.castShadow = hi;
@@ -295,6 +298,13 @@ export function createView(canvas) {
       const m = new THREE.Mesh(gg, shallowMat); m.renderOrder = 1; holeGroup.add(m);
     }
     for (const w of H.ponds) {
+      if (w.quick) {
+        // quicksand: wet, dark sand with a few bubbles; the ball that lands in it is gone
+        blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, w.rot, 0.04, toon('#9a7a48', 0, { flat: false }), 30, 0.1);
+        blob(w.x, w.d, w.rx * 0.7, w.rd * 0.7, w.rot, 0.06, toon('#6e5430', 0, { flat: false }), 24, 0.15);
+        for (let k = 0; k < 7; k++) { const a = k * 2.3, rr = 0.25 + 0.5 * hash(k, w.x); const bx = w.x + Math.cos(a) * w.rx * rr, bd = w.d + Math.sin(a) * w.rd * rr; const b = new THREE.Mesh(new THREE.TorusGeometry(0.25 + 0.2 * hash(w.d, k), 0.05, 4, 10), toon('#5a4428')); b.rotation.x = -Math.PI / 2; b.position.set(bx, hgt(bx, bd) + 0.08, -bd); holeGroup.add(b); }
+        continue;
+      }
       if (w.ice) {
         // a frozen pond: a sheet of pale ice that follows the ground, with a frosty rim
         blob(w.x, w.d, w.rx * 1.01, w.rd * 1.01, w.rot, 0.06, iceMat(), 40, 0.03);
@@ -479,7 +489,7 @@ export function createView(canvas) {
       const skirt = new THREE.Mesh(gg, toon(0xffffff, K.rough, { mat: { vertexColors: true } }));
       skirt.receiveShadow = true; skirt.frustumCulled = false; holeGroup.add(skirt);
       // woods on the hills
-      const nF = quality >= 2 ? 2600 : quality >= 1 ? 1300 : 400;
+      const nF = st.trees === 0 ? 0 : quality >= 2 ? 2600 : quality >= 1 ? 1300 : 400;
       const im1 = new THREE.InstancedMesh(MODELS.farPine, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF), im2 = new THREE.InstancedMesh(st.gorse ? MODELS.gorse[0] : MODELS.farLeaf, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF);
       let n1 = 0, n2c = 0; const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ss = new THREE.Vector3(), pp = new THREE.Vector3(), co = new THREE.Color();
       for (let i = 0; i < nF * 6 && (n1 < nF || n2c < nF); i++) {
@@ -529,7 +539,7 @@ export function createView(canvas) {
     plant(gorse, MODELS.gorse, t => [t.r * 1.5, t.h * 0.9], (t, c) => c.set((t.tint || 0) > 0.75 ? '#8f9a3a' : '#5a7032'));
 
     // grass tufts and wild flowers in the rough, thickest near the fairway edges
-    const nGrass = quality >= 2 ? 80000 : quality >= 1 ? 24000 : 0;
+    const nGrass = st.noGrass ? 0 : quality >= 2 ? 80000 : quality >= 1 ? 24000 : 0;
     if (nGrass) {
       const im = new THREE.InstancedMesh(TUFT, toon(0xffffff, K.grass, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 0.25, flat: false }), nGrass);
       const fl = new THREE.InstancedMesh(FLOWER, toon(0xffffff, 0, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 2, flat: false }), Math.round(nGrass / 8));
@@ -551,7 +561,7 @@ export function createView(canvas) {
         if (nat) cc.copy(nc).lerp(yc, 0.35 + 0.4 * hash(d * 0.05, x * 0.05)).multiplyScalar(0.9 + 0.25 * hash(x * 0.11, d * 0.13));
         else cc.copy(rc).multiplyScalar(0.92 + 0.16 * hash(x * 0.11, d * 0.13));
         im.setColorAt(n, cc); n++;
-        if (!st.snow && nf < fl.count && edge > 5 && hash(x * 7.7, d * 5.3) < 0.13) {
+        if (!st.snow && !st.life && nf < fl.count && edge > 5 && hash(x * 7.7, d * 5.3) < 0.13) {
           sc.setScalar(0.8 + 0.6 * hash(x, 2)); m4.compose(ps, q, sc); fl.setMatrixAt(nf, m4); fl.setColorAt(nf, fc[Math.floor(hash(d * 0.02, x * 0.03) * 4) % 4]); nf++;
         }
       }
@@ -572,8 +582,9 @@ export function createView(canvas) {
       const m = buildProp(pr.kind); if (!m) continue;
       m.position.set(pr.x, hgt(pr.x, pr.d) - 0.05, -pr.d); m.rotation.y = -pr.rot; m.scale.setScalar(pr.s);
       if (quality < 1) m.traverse(o => { o.castShadow = false; });
-      holeGroup.add(m);
+      holeGroup.add(m); m.updateMatrixWorld(true); fx.adopt(m);
     }
+    fx.build(H, st, hgt, quality);
     for (const t of H.trees) if (t.deco === 'xmas') { const dg = decorateTree(t.h, t.r, t.x); dg.position.set(t.x, hgt(t.x, t.d) - 0.3, -t.d); holeGroup.add(dg); }
     // ---------- understory and course furniture ----------
     {
@@ -972,9 +983,11 @@ export function createView(canvas) {
   }
   function makeLife(st, styleName, course) {
     life.clear(); birds = []; flutter = [];
-    const sea = styleName === 'links' || styleName === 'coastal';
-    const bodyCol = sea ? '#f4f4f0' : '#2c2a2e', wingCol = sea ? '#e8e8e4' : '#3a373c';
-    const nB = quality >= 1 ? 9 : 4;
+    const sea = styleName === 'links' || styleName === 'coastal' || st.life === 'pirate';
+    // pterosaurs over dinosaur valley, bats over the haunted course, nothing flies on Mars
+    const lf = st.life, ptero = lf === 'jurassic', bat = lf === 'haunted';
+    const bodyCol = ptero ? '#7a5a3a' : bat ? '#16151a' : sea ? '#f4f4f0' : '#2c2a2e', wingCol = ptero ? '#9a6e44' : bat ? '#221f28' : sea ? '#e8e8e4' : '#3a373c';
+    const nB = lf === 'mars' ? 0 : ptero ? 3 : quality >= 1 ? 9 : 4;
     const Lh = H.total || 300;
     for (let f = 0; f < (quality >= 1 ? 2 : 1); f++) {
       const cx = (hash(f, 3) - 0.5) * 120, cd = Lh * (0.25 + 0.5 * hash(f, 9)), R0 = 50 + 60 * hash(f, 5), hgt0 = 30 + 35 * hash(f, 7);
@@ -984,14 +997,14 @@ export function createView(canvas) {
         const wl = new THREE.Mesh(wingGeo(0.55, 0.22), toon(wingCol, 0, { mat: { side: THREE.DoubleSide } }));
         const wr = new THREE.Mesh(wingGeo(-0.55, 0.22), toon(wingCol, 0, { mat: { side: THREE.DoubleSide } }));
         b.add(wl, wr);
-        const sc = sea ? 1.4 : 1; b.scale.setScalar(sc * (0.8 + 0.4 * hash(i, f)));
+        const sc = ptero ? 4.5 : bat ? 0.8 : sea ? 1.4 : 1; b.scale.setScalar(sc * (0.8 + 0.4 * hash(i, f)));
         life.add(b);
-        birds.push({ g: b, wl, wr, cx: cx + (hash(i, 11) - 0.5) * 18, cd: cd + (hash(i, 13) - 0.5) * 18, R: R0 + (hash(i, 17) - 0.5) * 14, h: hgt0 + (hash(i, 19) - 0.5) * 8, ph: hash(i, 23) * 6, w: (0.12 + 0.05 * hash(f, 29)) * (f % 2 ? -1 : 1), flap: 7 + 3 * hash(i, 31), glide: hash(i, 37) * 10 });
+        birds.push({ g: b, wl, wr, cx: cx + (hash(i, 11) - 0.5) * 18, cd: cd + (hash(i, 13) - 0.5) * 18, R: R0 + (hash(i, 17) - 0.5) * 14, h: hgt0 + (hash(i, 19) - 0.5) * 8, ph: hash(i, 23) * 6, w: (0.12 + 0.05 * hash(f, 29)) * (f % 2 ? -1 : 1), flap: bat ? 16 + 4 * hash(i, 31) : ptero ? 2.5 : 7 + 3 * hash(i, 31), glide: bat ? -99 : hash(i, 37) * 10 });
       }
     }
     // butterflies near the ball
     const fc = ['#ffffff', '#ffd23f', '#ff9a3c', '#a8d8ff'];
-    for (let i = 0; i < (quality >= 1 ? 5 : 0); i++) {
+    for (let i = 0; i < (quality >= 1 && !st.snow && !['haunted', 'mars', 'storm'].includes(lf) ? 5 : 0); i++) {
       const b = new THREE.Group();
       const m = toon(fc[i % 4], 0, { mat: { side: THREE.DoubleSide } });
       const wl = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.06), m); wl.position.x = 0.035;
@@ -1080,7 +1093,7 @@ export function createView(canvas) {
   // ---------- thick grass around the ball, rebuilt as the ball moves ----------
   let near = null, nearAt = null;
   function nearGrass(x, d, heading) {
-    if (!H || quality < 1) { if (near) near.visible = false; return; }
+    if (!H || quality < 1 || H.style.noGrass) { if (near) near.visible = false; return; }
     if (nearAt && Math.hypot(nearAt.x - x, nearAt.d - d) < 4 && nearAt.H === H) return;
     nearAt = { x, d, H };
     const N = quality >= 2 ? 30000 : 10000;
@@ -1231,6 +1244,7 @@ export function createView(canvas) {
     camera.position.copy(camPos); camera.lookAt(camLook); stepImpact(dt);
     U.uTime.value += dt; FL.uTime.value += dt;
     golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall(); scalePreview();
+    { const fl = fx.step(dt, U.uTime.value, camPos, H, windSpd > 0.5); hemi.intensity = hemiBase + fl * 2.2; }
     sky.position.copy(camPos);
     sun.target.position.copy(camLook); sun.position.copy(camLook).addScaledVector(U.uSunDir.value, 300); sun.target.updateMatrixWorld();
     const wig = Math.sin(performance.now() / (windSpd > 5 ? 260 : 600)) * (windSpd > 0.5 ? 0.12 + Math.min(0.2, windSpd / 40) : 0.25);

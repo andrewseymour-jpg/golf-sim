@@ -2,6 +2,7 @@
 // Axes: +x is right of the target line, +y is up, -z is forward (toward the target).
 
 export const G = 9.81;
+const G0 = G;
 const RHO = 1.2;          // air density
 const R = 0.02135;        // ball radius
 const M = 0.04593;        // ball mass
@@ -77,8 +78,10 @@ export function flight(shot, start, heading, env) {
   const tilt = Math.atan2(side, back);
   const dt = 1 / 240;
   const pts = [{ x, y, z, t: 0 }];
-  let t = 0, apex = y, treeHits = 0, treeCool = 0, treeT = null, rockT = null;
+  let t = 0, apex = y, treeHits = 0, treeCool = 0, treeT = null, rockT = null, twisted = false;
   const wx0 = env.wind ? env.wind.x || 0 : 0, wz0 = env.wind ? env.wind.z || 0 : 0;
+  // a course can change the air: lower gravity and thinner air (the Mars course)
+  const g = env.g || G, rho = env.rho || RHO;
   for (let i = 0; i < 240 * 20; i++) {
     // air speed: the ball's speed through the moving air
     // wind is lighter near the ground: the usual open-country profile, speed ∝ height^(1/7), given at 10 m
@@ -86,7 +89,7 @@ export function flight(shot, start, heading, env) {
     const rx = vx - wx0 * wk, ry = vy, rz = vz - wz0 * wk;
     const v = Math.hypot(rx, ry, rz);
     const { cl, cd } = coeffs(v, w);
-    const q = 0.5 * RHO * AREA * v * v / M;
+    const q = 0.5 * rho * AREA * v * v / M;
     // Spin axis: backspin axis = cross(travel, up) = (-dz, 0, dx); side spin (+ = curves right) tilts it toward -up
     const hl = Math.hypot(rx, rz) || 1, dx = rx / hl, dz = rz / hl;
     const ax_ = -dz * Math.cos(tilt), ay_ = -Math.sin(tilt), az_ = dx * Math.cos(tilt);
@@ -95,9 +98,11 @@ export function flight(shot, start, heading, env) {
     const ll = Math.hypot(lx, ly, lz) || 1;
     lx /= ll; ly /= ll; lz /= ll;
     const ax = -q * cd * rx / (v || 1) + q * cl * lx;
-    const ay = -G - q * cd * ry / (v || 1) + q * cl * ly;
+    const ay = -g - q * cd * ry / (v || 1) + q * cl * ly;
     const az2 = -q * cd * rz / (v || 1) + q * cl * lz;
     vx += ax * dt; vy += ay * dt; vz += az2 * dt;
+    // a whirlwind on the course: it lifts and swings the ball round as it passes through
+    if (env.gust) { const gu = env.gust(x, y, z); if (gu) { vx += gu.x * dt; vy += gu.y * dt; vz += gu.z * dt; twisted = true; } }
     x += vx * dt; y += vy * dt; z += vz * dt;
     w *= Math.exp(-dt / 22);
     t += dt;
@@ -165,7 +170,7 @@ export function flight(shot, start, heading, env) {
     if (y <= gh && vy < 0) {
       y = gh;
       pts.push({ x, y, z, t });
-      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), t, apex: apex - start.y, treeHits, treeT, rockT };
+      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), t, apex: apex - start.y, treeHits, treeT, rockT, twisted };
     }
     if (!env.inBounds(x, z) && y < gh + 40) {
       return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, out: true, t, apex: apex - start.y };
@@ -271,6 +276,7 @@ export function turfBounce(v, S, n, Q) {
 // or a skid), or rolling true. Points come out at 240 Hz around every contact and 60 Hz otherwise, each with s:
 // the rolling velocity, so the drawn ball can turn the way it really spins.
 export function bounceRoll(f, env) {
+  const G = env.g || G0;
   const pts = [], events = [];
   let { x, y, z } = f.land;
   let vx = f.vel.x, vy = f.vel.y, vz = f.vel.z;

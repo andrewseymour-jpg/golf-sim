@@ -283,8 +283,8 @@ export function autoCalibrate(player, swing, club) {
 
 // Carry (metres) for a club's normal full swing: used for auto club choice.
 // wind (optional): {tail, cross} in m/s relative to the shot, tail + = helping, cross + = blowing to the right
-export function clubDistances(player, wind) {
-  const env = { height: () => 0, inBounds: () => true, surface: () => 'fairway', slope: () => ({ gx: 0, gz: 0 }), wind: wind ? { x: wind.cross || 0, z: -(wind.tail || 0) } : null };
+export function clubDistances(player, wind, air) {
+  const env = { height: () => 0, inBounds: () => true, surface: () => 'fairway', slope: () => ({ gx: 0, gz: 0 }), wind: wind ? { x: wind.cross || 0, z: -(wind.tail || 0) } : null, g: air ? air.g : undefined, rho: air ? air.rho : undefined };
   return CLUBS.filter(c => c.id !== 'P').map(c => {
     const cs = expectedClubSpeed(player, c);
     const f = flight({ speed: cs * c.smash, launch: c.launch, dir: 0, back: c.spin, side: 0 }, { x: 0, y: 0, z: 0 }, 0, env);
