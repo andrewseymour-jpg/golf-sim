@@ -10,6 +10,7 @@ import * as SND from './sound.js';
 import * as CLOUD from './cloud.js';
 import * as BOARD from './board.js';
 import { PAD_COL } from './props.js';
+import { THUMBS } from './thumbs.js';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -1724,7 +1725,9 @@ const courseGroup = c => c.generated ? 'surprise' : c.group || (c.theme ? 'theme
 function courseStrip(c) {
   const st = STYLES[c.style] || STYLES.parkland, sky = (st.sky && st.sky[0]) || '#9fd0f5';
   const water = c.backdrop === 'sea' || c.holes.some(h => (h.hz || []).some(z => /ocean|water|pond|island|creek/.test(z.t))) ? st.water : st.rough;
-  return `<span class="strip" style="background:linear-gradient(180deg, ${sky} 0 30%, ${st.hills || st.deep} 30% 45%, ${st.rough} 45% 62%, ${st.fairway} 62% 78%, ${st.sand} 78% 86%, ${water} 86%)"></span>`;
+  // a picture rendered from the game sits over the strip once it loads (tests/thumbs.cjs makes them); the strip shows until then
+  const pic = THUMBS[c.generated ? 'gen-' + c.style : c.id];
+  return `<span class="strip" style="background:linear-gradient(180deg, ${sky} 0 30%, ${st.hills || st.deep} 30% 45%, ${st.rough} 45% 62%, ${st.fairway} 62% 78%, ${st.sand} 78% 86%, ${water} 86%)">${pic ? `<img src="${pic}" alt="" loading="lazy" decoding="async" onload="this.classList.add('on')" onerror="this.remove()">` : ''}</span>`;
 }
 function renderCourses() {
   const list = [...COURSES, generateCourse(1, 9), generateCourse(2, 18), generateCourse(3, 9), generateCourse(4, 18), generateCourse(randomSeed, 9)];
