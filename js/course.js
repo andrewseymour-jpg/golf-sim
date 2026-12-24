@@ -170,6 +170,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const W = z.w || 42, c = z.off + W / 2 + wob * 0.6, hw = W / 2 * Math.sqrt(1 - u * u) + wob * 0.4 * Math.sqrt(1 - u * u);
     return { a: c - hw, b: c + hw * (1.1 + 0.15 * Math.sin(s / 31 + z.ph)) };
   }
+  // a green bunker on an island green keeps its own bit of island round it (Sawgrass 17)
+  const hasIsle = ponds.some(w => w.island);
+  const isleDry = (x, d, m) => bunkers.some(b => b.gb && Math.hypot(x - b.x, d - b.d) < b.r + m);
   function sideHit(p, kinds) {
     for (const z of sides) {
       if (!kinds.includes(z.kind)) continue;
@@ -194,7 +197,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (p.s < -30 || p.s > total + 45) return 'ob';
     const gk = ellipseK(x, d, green);
     if (gk < 1) return 'green';
-    for (const w of ponds) if (ellipseK(x, d, w) < 1) return 'water';
+    for (const w of ponds) if (ellipseK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return 'water';
     for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
     if (sideHit(p, ['water', 'ocean'])) return 'water';
     if (sideHit(p, ['ob'])) return 'ob';
@@ -238,7 +241,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const gp = greenH - gu * green.tiltX - gv * green.tiltD;
     const m = smooth(1.0, 1.9, k);
     h = h * m + gp * (1 - m);
-    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (w.island && k < 1.35 ? 0 : 1); }
+    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
@@ -256,7 +259,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.corridor = corridor;
 
   // no bunker may sit in water: slide it toward the green (or the line of play) until it is dry, or drop it
-  const wetAt = (x, d) => ponds.some(w => ellipseK(x, d, w) < 1.08) || creeks.some(c => polyDist(c.line, x, d) < c.w / 2 + 1) || !!sideHit(project(line, x, d), ['water', 'ocean']);
+  const wetAt = (x, d) => ponds.some(w => ellipseK(x, d, w) < 1.08 && !(hasIsle && isleDry(x, d, 1.2))) || creeks.some(c => polyDist(c.line, x, d) < c.w / 2 + 1) || !!sideHit(project(line, x, d), ['water', 'ocean']);
   const wetBunker = b => [[0, 0], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k * 0.785) * b.r, Math.sin(k * 0.785) * b.r])].some(([ox, od]) => wetAt(b.x + ox, b.d + od));
   for (let i = bunkers.length - 1; i >= 0; i--) {
     const b = bunkers[i];

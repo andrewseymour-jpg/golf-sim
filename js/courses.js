@@ -100,7 +100,7 @@ export const COURSES = [
       { par: 4, yd: 397, elev: -3, hz: [B(255, -15, 6), GB('FR', 5)] },
       { par: 4, yd: 403, hz: [B(260, 14, 6), { t: 'creek', at: 300, w: 4, angle: 25 }, GB('FL', 5)] },
       { par: 3, yd: 208, note: 'Hourglass green with the ocean behind and left.', green: { r: 16, shape: 0.55, rot: 0.6 }, hz: [{ t: 'ocean', side: 'L', from: 160, off: 20 }, { t: 'ocean', side: 'R', from: 230, off: 0 }, GB('F', 7), GB('B', 4)] },
-      { par: 5, yd: 543, legs: [[260, -15], [420, -10]], note: 'The ocean runs the whole way down the left. Tree in the right of the fairway.', hz: [{ t: 'ocean', side: 'L', off: 18 }, { t: 'tree', at: 250, side: 14, h: 15, r: 4.5 }, GB('L', 6), GB('R', 5)] }
+      { par: 5, yd: 543, legs: [[260, -15], [420, -10]], note: 'The ocean runs the whole way down the left. Tree in the right of the fairway.', hz: [{ t: 'ocean', side: 'L', off: 25 }, { t: 'tree', at: 250, side: 14, h: 15, r: 4.5 }, GB('L', 4), GB('R', 5)] }
     ]
   },
   {
