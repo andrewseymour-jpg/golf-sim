@@ -16,7 +16,11 @@ export const TREE_SHAPE = {
   spruce: { cone: true,  wk: 1.45, hk: 1.08, trunk: 0.25, low: 0.08 },
   leaf:   { cone: false, wk: 1.9, hk: 3.2, trunk: 0.55, low: 0.36 },
   birch:  { cone: false, wk: 1.6, hk: 3.8, trunk: 0.6, low: 0.42 },
-  gorse:  { cone: false, wk: 1.5, hk: 0.9, trunk: 0.1, low: 0.05 }
+  gorse:  { cone: false, wk: 1.5, hk: 0.9, trunk: 0.1, low: 0.05 },
+  // coconut palm: a tall bare trunk and a crown of fronds at the top; monkeypod: a wide umbrella; tree fern
+  palm:   { cone: false, wk: 2.0, hk: 6.0, trunk: 0.84, low: 0.66 },
+  canopy: { cone: false, wk: 2.0, hk: 2.2, trunk: 0.5, low: 0.5 },
+  fern:   { cone: false, wk: 1.8, hk: 2.6, trunk: 0.7, low: 0.55 }
 };
 // which trees grow on a course: its style's kinds list ([kind, share], ...), or pine and leaf
 function treeKind(st, R) {
@@ -24,7 +28,7 @@ function treeKind(st, R) {
   if (st.kinds) { let u = R(); for (const [k, w] of st.kinds) { if ((u -= w) <= 0) return k; } return st.kinds[0][0]; }
   return R() < (st.pineShare || (st.fall ? 0.45 : 0.65)) ? 'pine' : 'leaf';
 }
-const TREE_SIZE = { spruce: [0.75, 0.8], birch: [0.8, 0.85] };
+const TREE_SIZE = { spruce: [0.75, 0.8], birch: [0.8, 0.85], palm: [0.85, 1.15], canopy: [1.4, 0.75], fern: [0.6, 0.45] };
 export const STYLES = {
   parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false },
   links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true },
@@ -46,6 +50,15 @@ export const STYLES = {
   // the west coast of Cape Breton: golden fescue, spruce and fir bent by the wind, sea cliffs of grey and red rock over the Gulf
   capebreton: { amp: 1.6, trees: 0.7, rough: '#93a552', fairway: '#7cc04a', fringe: '#86c656', green: '#8fd85c', sand: '#e9d8a8', tee: '#86c656', deep: '#6a7a3c', water: '#23688f', sky: ['#7fb8e8', '#e4eef4'], hills: '#4f7048', gorse: false,
               pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.14, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
+  // tropical islands. Hawaii: bright fairways cut through black lava rock, coconut palms and monkeypods, green ridges behind
+  hawaii:   { amp: 1.5, trees: 0.5, rough: '#4f9e3a', fairway: '#6fcf4a', fringe: '#7ad458', green: '#86e062', sand: '#e8dcb8', tee: '#7ad458', deep: '#3f7a2e', water: '#1f74b8', sky: ['#7fc4f2', '#e6f4fb'], hills: '#3f7a48', gorse: false,
+              kinds: [['palm', 0.55], ['canopy', 0.3], ['leaf', 0.15]], leaf: '#4f9a3a', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'hawaii', lavaOut: true, lava: '#1f1e21', rock: '#2e2b2c', tuft: '#5aa842' },
+  // Fiji's Coral Coast: white sand, a turquoise lagoon inside the reef, palms leaning over the beach
+  fiji:     { amp: 1.2, trees: 0.45, rough: '#5aa83e', fairway: '#74d04c', fringe: '#7ed656', green: '#88e266', sand: '#f6eed6', tee: '#7ed656', deep: '#468a32', water: '#1fb4c0', sky: ['#7cc8f4', '#e4f6fb'], hills: '#4f8a54', gorse: false,
+              kinds: [['palm', 0.75], ['canopy', 0.15], ['leaf', 0.1]], leaf: '#4f9a3a', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffd23a', '#ffffff'], fauna: 'tropical', rock: '#8a7a68', tuft: '#62b046' },
+  // a hidden cove: jungle, tree ferns, waterfalls down rock walls, shots across the bay
+  cove:     { amp: 1.9, trees: 0.85, rough: '#3f9a34', fairway: '#6ccb48', fringe: '#76d052', green: '#84de60', sand: '#f0e4c0', tee: '#76d052', deep: '#2f7a28', water: '#1a98a8', sky: ['#82c2ec', '#e2f2f4'], hills: '#2f6a3a', gorse: false,
+              kinds: [['palm', 0.28], ['fern', 0.27], ['leaf', 0.37], ['canopy', 0.08]], leaf: '#2f7f2e', farLeaf: '#2a6a30', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'tropical', rock: '#5a6058', tuft: '#4aa03a' },
   autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
 };
 
@@ -73,6 +86,8 @@ export const PROPS = {
   chest:   { br: 1.1, box: [[0, 0.5, 0, 0.8, 0.5, 0.55]] },
   palm:    { br: 1.0, sph: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.4].map((y, i) => [i * 0.12, y, 0, 0.32]) },
   kraken:  { br: 0, deco: true },
+  // tropical: a waterfall down a jungle cliff (scenery, placed out of play)
+  waterfall: { br: 10, deco: true },
   // haunted hills: crooked dead trees, gravestones, an iron fence, pumpkins
   deadtree: { br: 1.2, sph: [[0, 1, 0, 0.55], [0.15, 2.2, 0, 0.48], [0.35, 3.4, 0, 0.42], [0.6, 4.5, 0, 0.36], [0.9, 5.5, 0, 0.3]] },
   grave:   { br: 0.9, box: [[0, 0.65, 0, 0.45, 0.65, 0.14]] },
@@ -212,7 +227,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
   const at = (a, side) => { const p = along(line, a * YD); return { x: p.x + p.hd * side, d: p.d - p.hx * side, hx: p.hx, hd: p.hd }; };
   // themed obstacles (snowmen, candy canes, presents...): solid, the ball bounces off them like a rock
-  const props = [], twisters = [], pads = [], moose = [];
+  const props = [], twisters = [], pads = [], moose = [], lavas = [];
   const GPOS = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 };
   function putProp(kind, x, d, rot, sc) {
     if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
@@ -258,7 +273,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true, beach: z.beach || 0 }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
-    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w, cliff: z.cliff || 0 });
+    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees' || (z.t === 'lava' && z.side && z.at == null)) sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w, cliff: z.cliff || 0, beach: z.beach || 0, drop: z.drop || 0 });
+    // black lava rock (Hawaii): a field of it at a spot, or (above) a band of it along one side. A ball that lands in it is lost: one stroke and a drop
+    else if (z.t === 'lava') { const p = at(z.at, z.side || 0); lavas.push({ x: p.x, d: p.d, rx: z.rx || 18, rd: z.rd || 14, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd) }); }
     else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
     else if (z.t === 'hollow' || z.t === 'mound') { const p = z.green ? { x: green.x + (z.side || 0), d: green.d + (z.dd || 0) } : at(z.at, z.side || 0); hollows.push({ x: p.x, d: p.d, r: z.r || 8, h: z.t === 'hollow' ? -(z.depth || 1.2) : (z.h || 1.5) }); }
     else if (z.t === 'path') { const p0 = at(z.from, z.side), p1 = at(z.to, z.side); paths.push({ line: [[p0.x, p0.d], [p1.x, p1.d]], w: z.w || 4 }); }
@@ -286,6 +303,14 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const isleBeach = (ponds.find(w => w.island) || {}).beach || 0, gMin = Math.min(green.rx, green.rd);
   // an island green can have a sandy beach round it (treasure island)
   const isleDry = (x, d, m) => bunkers.some(b => b.gb && Math.hypot(x - b.x, d - b.d) < b.r + m) || (isleBeach > 0 && ellipseK(x, d, green) < 1 + (isleBeach + m * 0.5) / gMin);
+  // how deep into lava rock a point is: 0 outside, rising to 1 a few metres in
+  function lavaIn(x, d, p) {
+    let k = 0;
+    for (const v of lavas) k = Math.max(k, 1 - smooth(0.72, 1.0, ellipseK(x, d, v)));
+    for (const z of sides) if (z.kind === 'lava' && p.s > z.s0 - 6 && p.s < z.s1 + 6) k = Math.max(k, smooth(z.off, z.off + 5, p.l * z.side) * (1 - smooth(z.s1, z.s1 + 6, p.s)) * smooth(z.s0 - 6, z.s0, p.s));
+    if (st.lavaOut && p.s > -20 && p.s < total + 40) k = Math.max(k, smooth(corridor - 2, corridor + 4, Math.abs(p.l)));
+    return k;
+  }
   function sideHit(p, kinds) {
     for (const z of sides) {
       if (!kinds.includes(z.kind)) continue;
@@ -313,6 +338,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const w of ponds) if (ellipseK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return w.ice ? 'ice' : w.bounce ? 'bounce' : 'water';
     for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
     if (sideHit(p, ['water', 'ocean'])) return 'water';
+    // a sandy beach along the sea
+    for (const z of sides) if (z.kind === 'ocean' && z.beach && p.s > z.s0 && p.s < z.s1) { const e = shore(z, p.s); if (e && p.l * z.side > e.a - z.beach) return 'sand'; }
+    if ((lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) && lavaIn(x, d, p) > 0.5) return 'lava';
     if (sideHit(p, ['ob'])) return 'ob';
     if (Math.abs(p.l) > corridor + (p.s > total - 30 ? 15 : 0)) return 'ob';
     for (const b of bunkers) if (Math.hypot(x - b.x, d - b.d) < b.r) return 'sand';
@@ -337,7 +365,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const z of sides) {
       if (z.kind !== 'ocean' && z.kind !== 'water') continue;
       // a sea cliff drops sheer to the water; otherwise a bank slopes down to the shore
-      const drop = z.cliff || (z.kind === 'ocean' ? 7 : 1.4);
+      const drop = z.cliff || z.drop || (z.kind === 'ocean' ? 7 : 1.4);
       if (p.s < z.s0 - 25 || p.s > z.s1 + 25) continue;
       const e = shore(z, Math.max(z.s0, Math.min(z.s1, p.s))), l = p.l * z.side;
       if (!e) continue;
@@ -364,6 +392,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
+    // lava rock stands a little proud of the grass, broken and lumpy
+    if (lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) { const lk = lavaIn(x, d, p); if (lk > 0) h += lk * (0.45 + 0.35 * Math.sin(x * 0.9 + 1.3 * Math.sin(d * 0.7)) * Math.sin(d * 1.1 + 0.8 * Math.sin(x * 0.6)) + 0.25 * Math.sin(x * 2.3 - d * 1.9)); }
     return h;
   };
   H.waterY = (x, d) => {
@@ -377,6 +407,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.along = s => along(line, s);
   H.fwHalf = fwHalf; H.fwInside = (x, d) => fwInside(project(line, x, d));
   H.corridor = corridor;
+  H.lavaIn = (x, d) => lavaIn(x, d, project(line, x, d));
+  H.lavas = lavas;
 
   // no bunker may sit in water: slide it toward the green (or the line of play) until it is dry, or drop it
   const wetAt = (x, d) => ponds.some(w => ellipseK(x, d, w) < 1.08 && !(hasIsle && isleDry(x, d, 1.2))) || creeks.some(c => polyDist(c.line, x, d) < c.w / 2 + 1) || !!sideHit(project(line, x, d), ['water', 'ocean']);
@@ -409,7 +441,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (p.s < 12 && Math.abs(p.l) < 26) continue;
     if (ellipseK(x, d, green) < 2.3) continue;
     const s = H.surface(x, d);
-    if (s === 'water' || s === 'ice' || s === 'sand' || s === 'green' || s === 'path') continue;
+    if (s === 'water' || s === 'ice' || s === 'sand' || s === 'green' || s === 'path' || s === 'lava') continue;
     // nothing grows at the foot of a sea cliff
     if (sides.some(z => z.cliff) && H.height(x, d) < Math.min(0, elev) - 5) continue;
     if (bunkers.some(b => Math.hypot(x - b.x, d - b.d) < b.r + 3)) continue;
@@ -426,7 +458,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const sA = z.s0 + R() * len, a = along(line, sA), off = z.off + R() * (st.gorse ? 16 : 24);
       const x = a.x + a.hd * off * z.side, d = a.d - a.hx * off * z.side;
       const sf = H.surface(x, d);
-      if (sf === 'water' || sf === 'ice' || sf === 'sand' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee') continue;
+      if (sf === 'water' || sf === 'ice' || sf === 'sand' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee' || sf === 'lava') continue;
       if (ellipseK(x, d, green) < 1.6) continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < (st.gorse ? 1.6 : 3.5))) continue;
       { const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1]; trees.push({ x, d, h: st.gorse ? 1.1 + R() * 1.3 : (9 + R() * 10) * (st.treeH || 1) * ts[1], r: st.gorse ? 1.6 + R() * 1.6 : (2.6 + R() * 2.4) * ts[0], kind, tint: R() }); } k++;

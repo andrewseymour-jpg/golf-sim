@@ -23,6 +23,7 @@ export const SURF = {
   ice:     { e: 0.45, keep: 0.93, roll: 0.22 },
   bounce:  { e: 0.8, keep: 0.9, roll: 1.2 },
   water:   { e: 0, keep: 0, roll: 99 },
+  lava:    { e: 0.5, keep: 0.6, roll: 3.0 },
   ob:      { e: 0.2, keep: 0.4, roll: 3.2 }
 };
 const BASE_SURF = JSON.parse(JSON.stringify(SURF));
@@ -203,11 +204,12 @@ export const GROUND = {
   ice:     { e: 0.55, mu: 0.06, crater: 0.05, jit: 0.006, grip: 0.25, grass: 0, hard: true, v0: 60 },
   // springy ground (a trampoline, a jelly, a bounce pad): most of the fall comes back up
   bounce:  { e: 0.88, mu: 0.2, crater: 0.02, jit: 0.01, grip: 0.5, grass: 0, hard: true, v0: 80 },
-  ob:      { e: 0.3,  mu: 0.55, crater: 0.8,  jit: 0.07,  grip: 0.5, grass: 0.07, drag: 7, keep: 0.6 }
+  ob:      { e: 0.3,  mu: 0.55, crater: 0.8,  jit: 0.07,  grip: 0.5, grass: 0.07, drag: 7, keep: 0.6 },
+  lava:    { e: 0.6,  mu: 0.5,  crater: 0.05, jit: 0.2,   grip: 0.5, grass: 0, hard: true, v0: 60 }
 };
 // rolling: constant resistance plus grass drag that grows with speed (m/s² and 1/s). Long grass grabs a fast ball,
 // so a ball that skips on at speed still dies in the rough; greens are close to constant, which is what a stimpmeter measures.
-export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, path: 0.05, ice: 0.01, bounce: 1.2, water: 0, ob: 1.4 };
+export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, path: 0.05, ice: 0.01, bounce: 1.2, water: 0, ob: 1.4, lava: 2 };
 export const TUNE = { hopMin: 0.6 };
 let HOP_MIN = 0.6;
 export function setHopMin(v) { HOP_MIN = v; }
@@ -298,6 +300,8 @@ export function bounceRoll(f, env) {
   push();
   for (let i = 0; i < 240 * 45; i++) {
     const s = env.surface(x, z);
+    // lava rock: the ball is lost in it (one stroke, a drop), after one hard clatter
+    if (s === 'lava' && mode !== 'cup' && y <= env.height(x, z) + 0.05) { events.push({ t, kind: 'lava', surf: 'lava', speed: Math.hypot(vx, vy, vz) }); push(); return { pts, end: { x, y: env.height(x, z), z }, result: 'lava', events }; }
     if (s === 'water' && mode !== 'cup') {
       const sp = Math.hypot(vx, vy, vz), ang = sp > 0 ? Math.asin(Math.min(1, Math.abs(vy) / sp)) : 1;
       if (mode === 'air' && vy < 0 && sp > 18 && ang < 0.16 && skips < 3) { vy = -vy * 0.35; vx *= 0.72; vz *= 0.72; skips++; events.push({ t, kind: 'skip', surf: 'water', speed: sp }); y = env.height(x, z) + 0.01; }

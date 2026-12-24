@@ -57,5 +57,20 @@ for (const id of ['fossil', 'skull', 'hollow', 'mars', 'twister']) {
   const earth = -flight(sh, start, 0, e).land.z, mars = -flight(sh, start, 0, { ...e, g: 9.81 * M.air.g, rho: 1.2 * M.air.rho }).land.z;
   ok(mars > earth * 1.4, `the same drive carries ${(earth / YD).toFixed(0)} yd on Earth, ${(mars / YD).toFixed(0)} yd on Mars`);
 }
+
+// tropical courses: a drive that lands in the lava rock is lost (one stroke and a drop), the ocean inlets are
+// carried, beaches are sand, and no tree, palm or prop stands in the water or the lava
+{
+  const LP = COURSES.find(c => c.id === 'lavapoint'), Hl = buildHole(LP.holes[0], LP.style, 1), el = worldEnv(Hl);
+  let lost = 0, n = 0;
+  const lv = Hl.lavas[0], aim = Math.atan2(lv.x, lv.d) * 180 / Math.PI;
+  for (let sp = 60; sp <= 76; sp += 1) { const f = flight({ speed: sp, launch: 12, back: 2600, dir: aim, curve: 0 }, { x: 0, y: Hl.height(0, 0) + 0.02, z: 0 }, 0, el); if (f.out) continue; const r = bounceRoll(f, el); n++; if (r.result === 'lava') lost++; }
+  ok(lost > 0, `a long drive into the lava field on Lava Point 1 is lost in the rock (${lost} of ${n} speeds)`);
+  for (const id of ['lavapoint', 'corallagoon', 'hiddencove']) {
+    const Cc = COURSES.find(c => c.id === id); let bad = 0, sand = 0;
+    Cc.holes.forEach((sp, i) => { const Hh = buildHole(sp, Cc.style, i + 1); for (const t of Hh.trees) { const s = Hh.surface(t.x, t.d); if (s === 'water' || s === 'lava') bad++; } for (const z of Hh.sides) if (z.beach) sand++; });
+    ok(bad === 0 && Cc.group === 'tropical', `${Cc.name}: no tree stands in the water or the lava (${bad}), ${sand} beaches`);
+  }
+}
 console.log(fails ? 'FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

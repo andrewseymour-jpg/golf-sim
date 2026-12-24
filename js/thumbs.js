@@ -1,5 +1,6 @@
 // written by tests/thumbs.cjs: the picture on each course card, rendered from the game
 export const THUMBS = {
+  "corallagoon": 'thumbs/corallagoon.webp?v=dd467fd6',
   "eaglecrest": 'thumbs/eaglecrest.webp?v=94d63c9a',
   "famous": 'thumbs/famous.webp?v=605119e2',
   "fossil": 'thumbs/fossil.webp?v=e336d95a',
@@ -7,9 +8,11 @@ export const THUMBS = {
   "gen-coastal": 'thumbs/gen-coastal.webp?v=7e8792d5',
   "gen-links": 'thumbs/gen-links.webp?v=a1b6b09e',
   "gen-parkland": 'thumbs/gen-parkland.webp?v=61775826',
+  "hiddencove": 'thumbs/hiddencove.webp?v=7936fc7f',
   "hollow": 'thumbs/hollow.webp?v=f80649d0',
   "holly": 'thumbs/holly.webp?v=fca5bbb5',
   "kenwo": 'thumbs/kenwo.webp?v=c4498fa4',
+  "lavapoint": 'thumbs/lavapoint.webp?v=eda4937b',
   "margaree": 'thumbs/margaree.webp?v=0eeb4083',
   "mars": 'thumbs/mars.webp?v=ddc3573a',
   "oldcourse": 'thumbs/oldcourse.webp?v=7acc892a',

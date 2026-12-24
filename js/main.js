@@ -281,7 +281,7 @@ function pickClub() {
     const bad = () => {
       const sim = simKb(1); if (sim.carry > D * 1.02) return false;
       const f = sim.f; if (f.out) return true;
-      const r = bounceRoll(f, G.env); if (r.result !== 'water' && r.result !== 'ob') return false;
+      const r = bounceRoll(f, G.env); if (r.result !== 'water' && r.result !== 'lava' && r.result !== 'ob') return false;
       // a hazard it can't carry or that it rolls into on the way is a reason to lay up; trickling through the
       // green into a pond behind it is not (a shorter club only leaves you 20 yards short)
       const g = goal(), past = Math.hypot(r.end.x - G.ball.x, -r.end.z - G.ball.d) > Math.hypot(g.x - G.ball.x, g.d - G.ball.d) + 3;
@@ -570,6 +570,7 @@ function stepAnim(dt) {
     else if (e.kind === 'rock') SND.land('path', Math.max(6, e.speed || 8), pan);
     else if (e.kind === 'splash') { SND.splash(1, pan); view.burst && view.burst('splash', { x, y, z }); }
     else if (e.kind === 'skip') { SND.splash(0.35, pan); view.burst && view.burst('skip', { x, y, z }); }
+    else if (e.kind === 'lava') { SND.land('path', Math.max(8, e.speed || 10), pan); view.burst && view.burst('lava', { x, y, z }); }
     else if (e.kind === 'moose') { SND.land('rough', 8, pan); view.mooseLook(x, -z); callout('Off the moose!', 'good', 1400); }
     else if (e.kind === 'pad') { SND.launch(e.pad); view.burst && view.burst(e.pad === 'geyser' || e.pad === 'chimney' ? 'splash' : 'perfect', { x, y, z }, 0); callout(PAD_SAY[e.pad] || 'Launched!', 'good', 1500); }
     else if (e.kind === 'drop') SND.cup();
@@ -591,14 +592,14 @@ function finishShot(A) {
   if (A.auto) holed = true;
   if (holed && !(r.events || []).some(e => e.kind === 'drop')) sound('cup');
   if (r.plugged && shot.notes) shot.notes.push('Plugged in the bunker');
-  if (r.result === 'water') {
-    G.strokes += 1; msg = 'In the water: one stroke penalty';
+  if (r.result === 'water' || r.result === 'lava') {
+    G.strokes += 1; msg = r.result === 'lava' ? 'Lost in the lava rock: one stroke penalty' : 'In the water: one stroke penalty';
     // drop where the ball was last over dry ground
     const pts = A.path; let drop = A.start;
-    for (const p of pts) { const s = H.surface(p.x, -p.z); if (s !== 'water' && s !== 'ob') drop = p; }
+    for (const p of pts) { const s = H.surface(p.x, -p.z); if (s !== 'water' && s !== 'ob' && s !== 'lava') drop = p; }
     let dx = drop.x, dd = -drop.z;
     // step back toward where the shot came from until it's dry and in bounds
-    for (let k = 0; k < 40 && ['water', 'ob'].includes(H.surface(dx, dd)); k++) { dx += (G.prev.x - dx) * 0.08; dd += (G.prev.d - dd) * 0.08; }
+    for (let k = 0; k < 40 && ['water', 'ob', 'lava'].includes(H.surface(dx, dd)); k++) { dx += (G.prev.x - dx) * 0.08; dd += (G.prev.d - dd) * 0.08; }
     G.ball = { x: dx, d: dd };
   } else if (r.result === 'ob' || shot.out) {
     G.strokes += 1; msg = 'Out of bounds: stroke and distance';
@@ -641,6 +642,7 @@ function finishShot(A) {
 function landingCallout(shot, r, holed, A) {
   if (G.mode === 'range') return;
   const H = G.H;
+  if (r.result === 'lava') { callout('Into the lava rock', 'bad', 1200); return; }
   if (r.result === 'water') { const e = r.end || A.end || null, qs = e && H.ponds.some(w => w.quick && Math.hypot(e.x - w.x, -e.z - w.d) < w.rx + 1); callout(qs ? 'Swallowed by quicksand!' : 'Splash!', 'bad', 1200); return; }
   if (r.result === 'ob' || shot.out) { callout('Out of bounds', 'bad', 1200); return; }
   if (holed) {

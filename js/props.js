@@ -181,6 +181,30 @@ Object.assign(BUILD, {
     for (let i = 0; i < 3; i++) g.add(mesh(new THREE.IcosahedronGeometry(0.22, 0), M('#6a4a2a'), 0.96 + Math.cos(i * 2) * 0.35, 7.0, Math.sin(i * 2) * 0.35));
     return g;
   },
+  waterfall() {
+    // a jungle cliff of rounded grey rock, ferns and trees on top, a waterfall down its face into a foaming pool
+    // (scenery, kept out of play)
+    const g = new THREE.Group(), rocks = [M('#7d847c', { flat: true }), M('#6b726b', { flat: true }), M('#8a9088', { flat: true })], moss = M('#3f8f34'), leaf = M('#2f7a2c');
+    const rk = (x, y, z, sx, sy, sz, i) => { const m = mesh(new THREE.DodecahedronGeometry(1, 0), rocks[i % 3], x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(i * 0.7, i * 1.3, i * 0.4); g.add(m); return m; };
+    // the wall: big boulders stacked, leaving a notch in the middle where the water comes over
+    [[-7, 4, -3, 6, 5, 4], [7, 4, -3, 6, 5.5, 4], [-6, 10, -4, 5, 4.5, 3.5], [6.5, 10.5, -4, 5.5, 5, 3.5], [-2.6, 15, -5, 3.6, 3.2, 3], [3.2, 15.4, -5, 3.6, 3.4, 3], [0, 5, -5, 4, 6, 3], [0, 11, -5.5, 3.2, 4.5, 3]].forEach((b, i) => rk(...b, i));
+    // greenery along the top and down the sides
+    for (let i = 0; i < 9; i++) { const a = i / 8; g.add(mesh(new THREE.IcosahedronGeometry(1.6 + (i % 3) * 0.5, 0), i % 2 ? moss : leaf, -9 + a * 18, 17.5 + Math.sin(i * 1.7) * 1.2, -5 + Math.cos(i) * 1.2)); }
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) g.add(mesh(new THREE.IcosahedronGeometry(1.8, 0), i % 2 ? moss : leaf, sx * (10.5 + i * 0.6), 2 + i * 5, -2 - i));
+    // the water: streaks of white on pale blue, scrolling down, wider at the bottom
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const c = cv.getContext('2d');
+    c.fillStyle = '#bfe8f6'; c.fillRect(0, 0, 64, 128);
+    for (let i = 0; i < 46; i++) { c.fillStyle = `rgba(255,255,255,${0.45 + Math.random() * 0.55})`; c.fillRect(Math.random() * 64, Math.random() * 128, 2 + Math.random() * 5, 14 + Math.random() * 34); }
+    const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 2);
+    const geo = new THREE.PlaneGeometry(1, 1, 1, 6), pp = geo.attributes.position;
+    for (let i = 0; i < pp.count; i++) { const y = pp.getY(i) + 0.5; pp.setX(i, pp.getX(i) * (3.4 + 2.2 * (1 - y))); pp.setY(i, y * 16.5); pp.setZ(i, 2.4 * (1 - y) * (1 - y) - 0.4); }
+    const sheet = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95, side: THREE.DoubleSide }));
+    sheet.position.set(0, 0.2, -1.2); g.add(sheet); sheet.userData.flow = { tex, speed: 1.8 };
+    const pool = mesh(new THREE.CircleGeometry(7, 20), M('#3ab8cc'), 0, 0.14, 4.5); pool.rotation.x = -Math.PI / 2; g.add(pool);
+    const foam = mesh(new THREE.CircleGeometry(3, 16), M('#f4fbff'), 0, 0.18, 2.2); foam.rotation.x = -Math.PI / 2; g.add(foam);
+    foam.userData.steam = { y: 0.8, col: '#ffffff', big: 1.8 };
+    return g;
+  },
   kraken() {
     // arms of something huge, curling up out of the water (scenery only)
     const g = new THREE.Group(), skin = M('#8a3a6a'), under = M('#c87aa0');

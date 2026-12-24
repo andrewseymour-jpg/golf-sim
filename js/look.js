@@ -10,6 +10,8 @@ export const U = {
   uHazeCol: { value: new THREE.Color('#b9d3e6') },
   uHazeDen: { value: 1 / 900 },
   uRim: { value: 0.28 },
+  // how much the sky shows in water seen at a low angle (less in a clear tropical lagoon, so its colour comes through)
+  uWaterRefl: { value: 0.85 },
   uWind: { value: new THREE.Vector2(0.6, 0.2) }
 };
 
@@ -25,6 +27,9 @@ export const MOODS = {
   haunted:  { sunEl: 14, sunAz: -60, sun: '#b4c4e0', sunI: 1.15, sky: '#1e1840', horizon: '#9a5a6a', haze: '#2c2e44', hemiSky: '#56648a', hemiGround: '#1e2a1c', hemiI: 0.75, hazeDist: 420, cloud: 0.7, mtn: ['#2a2638', '#3a3448', '#4a4258'] },
   mars:     { sunEl: 26, sunAz: -35, sun: '#fff0e0', sunI: 2.0, sky: '#c98a5a', horizon: '#ecc49a', haze: '#d8a478', hemiSky: '#e8b890', hemiGround: '#8a4a2a', hemiI: 0.9, hazeDist: 1400, cloud: 0.1, mtn: ['#8a4a32', '#a86040', '#c47a52'] },
   storm:    { sunEl: 30, sunAz: -30, sun: '#dfe4ea', sunI: 1.15, sky: '#4a5560', horizon: '#9aa4a8', haze: '#7a8488', hemiSky: '#9aa4ae', hemiGround: '#4a5a3a', hemiI: 1.0, hazeDist: 700, cloud: 0.95, mtn: ['#4a5258', '#5e666c', '#727a80'] },
+  hawaii:   { waterRefl: 0.55, mtnScale: 0.8, sunEl: 40, sunAz: -25, sun: '#fff4dc', sunI: 2.35, sky: '#1f86e0', horizon: '#d6eef7', haze: '#bfe0ee', hemiSky: '#c6e6f8', hemiGround: '#4f8a38', hemiI: 0.9, hazeDist: 1700, cloud: 0.45, mtn: ['#2f6a3e', '#4f8a5a', '#7aa888'] },
+  fiji:     { waterRefl: 0.4, mtnScale: 0.5, sunEl: 50, sunAz: -18, sun: '#fff6e2', sunI: 2.4, sky: '#1a8ee8', horizon: '#d2f2f6', haze: '#b8e6ee', hemiSky: '#c4ecf8', hemiGround: '#5a9a40', hemiI: 0.92, hazeDist: 1800, cloud: 0.38, mtn: ['#3f7a4e', '#5f9a6a', '#8abaa0'] },
+  cove:     { waterRefl: 0.45, mtnScale: 0.6, sunEl: 34, sunAz: -40, sun: '#fff0d4', sunI: 2.25, sky: '#2a86d0', horizon: '#d8efe8', haze: '#b8dcd0', hemiSky: '#c8e8e4', hemiGround: '#3f7a30', hemiI: 0.88, hazeDist: 1300, cloud: 0.55, mtn: ['#2a5a38', '#3f7a4e', '#6a9a78'] },
   coastal:  { sunEl: 48, sunAz: -20, sun: '#fff6e4', sunI: 2.3, sky: '#1f7ad8', horizon: '#d8ecf7', haze: '#bcd9ea', hemiSky: '#c4e2f8', hemiGround: '#5f8a40', hemiI: 0.85, hazeDist: 1700, cloud: 0.42, mtn: ['#56788c', '#7895aa', '#9fb6c8'] }
 };
 export function moodFor(name) { return MOODS[name] || MOODS.parkland; }
@@ -189,7 +194,7 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind;`)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vLookW;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind; uniform float uWaterRefl;
 ${NOISE}
 ${PATTERN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -211,7 +216,7 @@ ${PATTERN}`)
   vec3 deep = outgoingLight * vec3(0.45, 0.62, 0.7);
   vec3 body = mix(deep, outgoingLight * 0.8, 0.35 + 0.3 * (rip * 0.5 + 0.5));
   vec3 refl = mix(uHazeCol * 0.9, uHazeCol * 1.1, rip * 0.5 + 0.5);
-  outgoingLight = mix(body, refl, clamp(fres * 0.85 + 0.08, 0.0, 0.92));
+  outgoingLight = mix(body, refl, clamp(fres * uWaterRefl + 0.08, 0.0, 0.92));
   float gx = lvn(vLookW.xz * 1.3 + vec2(uTime * 0.6, 0.0)) - 0.5, gz = lvn(vLookW.zx * 1.1 - vec2(0.0, uTime * 0.5)) - 0.5;
   vec3 wn = normalize(vec3(gx * 0.35, 1.0, gz * 0.35));
   float glint = pow(max(dot(reflect(wv, wn), uSunDir), 0.0), 220.0) * 2.5;
@@ -490,6 +495,94 @@ export function treeModels() {
     }
     models.rose = [joinParts(parts)];
   }
+  // tropical trees and shrubs. Their colours are their own (the instance colour only brightens or dims them).
+  // a strip of triangles from raw points, given both faces so it shows from above and below
+  const strip = (P, C, rows, cols) => {
+    const pos = [], col = [], idx = [];
+    for (let i = 0; i < P.length; i++) { pos.push(...P[i]); col.push(...C[i]); }
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < cols - 1; j++) {
+      const a = i * cols + j, b = a + 1, c = a + cols, d = c + 1;
+      idx.push(a, c, b, b, c, d, a, b, c, b, d, c);
+    }
+    return { pos, idx, col };
+  };
+  // coconut palm: a slim curved trunk with growth rings, a crown of long drooping fronds, a few coconuts
+  models.palm = [];
+  for (let k = 0; k < 3; k++) {
+    const r = rnd(211 + k * 19), parts = [];
+    const bend = 0.08 + 0.1 * r(), top = [bend, 0.86, 0];
+    const segs = 9;
+    for (let i = 0; i < segs; i++) {
+      const u0 = i / segs, u1 = (i + 1) / segs;
+      const x0 = bend * u0 * u0, x1 = bend * u1 * u1;
+      parts.push(part(new THREE.CylinderGeometry(1, 1, 1, 6, 1, false), (v, c) => {
+        const u = v.y + 0.5, rad = (0.036 - 0.014 * (u0 + (u1 - u0) * u)) * (u < 0.15 ? 1.12 : 1);
+        v.set(v.x * rad + x0 + (x1 - x0) * u, (u0 + (u1 - u0) * u) * 0.86, v.z * rad);
+        const ring = u < 0.15 ? 0.78 : 1;
+        c.set('#9c8466').multiplyScalar(ring * (0.85 + 0.25 * u0));
+      }));
+    }
+    const nf = 8 + k, green = new THREE.Color('#4f9a34'), dark = new THREE.Color('#2f6e26'), tip = new THREE.Color('#8fb84a');
+    for (let f = 0; f < nf; f++) {
+      const a = f / nf * Math.PI * 2 + r() * 0.4, len = 0.36 + 0.1 * r(), rise = 0.05 + 0.05 * r(), droop = 0.24 + 0.08 * r();
+      const ca = Math.cos(a), sa = Math.sin(a), P = [], C = [], n = 7;
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1), out = len * u, y = top[1] + rise * Math.sin(u * Math.PI * 0.6) - droop * u * u;
+        const w = 0.1 * Math.sin(Math.min(1, u * 1.15) * Math.PI) + 0.004;
+        for (const s2 of [-1, 0, 1]) {
+          const fy = y - (s2 === 0 ? 0 : 0.018 * (0.4 + u));        // leaflets hang either side of the rib
+          P.push([top[0] + ca * out - sa * w * s2, fy, top[2] + sa * out + ca * w * s2]);
+          const cc2 = (s2 === 0 ? dark : green).clone().lerp(tip, u * 0.55).multiplyScalar(0.92 + 0.16 * r());
+          C.push([cc2.r, cc2.g, cc2.b]);
+        }
+      }
+      parts.push(strip(P, C, n, 3));
+    }
+    for (let i = 0; i < 4; i++) parts.push(clump(top[0] + Math.cos(i * 1.7) * 0.03, top[1] - 0.03, Math.sin(i * 1.7) * 0.03, 0.022, 1, 3 + i, 0, 1, false));
+    const last = parts.length; for (let i = last - 4; i < last; i++) for (let j = 0; j < parts[i].col.length; j += 3) { parts[i].col[j] = 0.42; parts[i].col[j + 1] = 0.3; parts[i].col[j + 2] = 0.16; }
+    models.palm.push(joinParts(parts));
+  }
+  // monkeypod and rain trees: a short trunk that splits low, and a wide, flat umbrella of a crown
+  models.canopy = [];
+  for (let k = 0; k < 2; k++) {
+    const r = rnd(241 + k * 13), parts = [limb(0, -0.05, 0, 0, 0.32, 0, 0.05, 0.035, true, 0.9)];
+    for (let i = 0; i < 4; i++) { const a = i / 4 * 6.28 + r(); parts.push(limb(0, 0.3, 0, Math.cos(a) * 0.24, 0.58, Math.sin(a) * 0.24, 0.026, 0.012, false, 0.9)); }
+    const crown = [clump(0, 0.68, 0, 0.42, 0.42, r() * 50, 1, 1, true)];
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + r(); crown.push(clump(Math.cos(a) * 0.3, 0.64 + 0.06 * r(), Math.sin(a) * 0.3, 0.2 + 0.05 * r(), 0.55, r() * 50, 1, 1, true)); }
+    const lc = new THREE.Color('#5aa040');
+    for (const cp of crown) for (let j = 0; j < cp.col.length; j += 3) { cp.col[j] *= lc.r * 1.15; cp.col[j + 1] *= lc.g * 1.15; cp.col[j + 2] *= lc.b * 1.15; }
+    parts.push(...crown);
+    models.canopy.push(joinParts(parts));
+  }
+  // hibiscus and bougainvillea: a glossy green bush covered in red, pink and orange flowers
+  {
+    const r = rnd(271), parts = [];
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * 6.28, s2 = 0.28 + 0.12 * r();
+      const cl = clump(Math.cos(a) * 0.24, 0.3 + 0.1 * r(), Math.sin(a) * 0.24, s2, 0.8, r() * 40, 1, 1, false);
+      for (let j = 0; j < cl.col.length; j += 3) {
+        const g2 = 0.55 + 0.25 * cl.col[j + 1]; cl.col[j] = 0.25 * g2; cl.col[j + 1] = 0.62 * g2; cl.col[j + 2] = 0.22 * g2;
+        const h = hn3(j, i, 7); if (h < 0.22) { const fc = [[2.4, 0.35, 0.4], [2.5, 0.8, 1.4], [2.6, 1.2, 0.3]][Math.floor(h * 13.6) % 3]; cl.col[j] = fc[0] * 0.5; cl.col[j + 1] = fc[1] * 0.5; cl.col[j + 2] = fc[2] * 0.5; }
+      }
+      parts.push(cl);
+    }
+    models.hibiscus = [joinParts(parts)];
+  }
+  // tree fern: a thin dark trunk and a crown of arching feathery fronds (jungle understorey)
+  models.fern = [];
+  {
+    const r = rnd(281), parts = [limb(0, -0.05, 0, 0.02, 0.62, 0, 0.05, 0.04, true, 0.55)];
+    const top = [0.02, 0.62, 0], nf = 11;
+    for (let f = 0; f < nf; f++) {
+      const a = f / nf * Math.PI * 2 + r() * 0.3, len = 0.5, ca = Math.cos(a), sa = Math.sin(a), P = [], C = [], n = 6;
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1), out = len * u, y = top[1] + 0.16 * Math.sin(u * Math.PI * 0.7) - 0.28 * u * u, w = 0.09 * Math.sin(Math.min(1, u * 1.1) * Math.PI) + 0.004;
+        for (const s2 of [-1, 0, 1]) { P.push([top[0] + ca * out - sa * w * s2, y - (s2 ? 0.015 : 0), sa * out + ca * w * s2]); const c3 = new THREE.Color(s2 ? '#4f9a3a' : '#3a7a2e').multiplyScalar(0.9 + 0.2 * r()); C.push([c3.r, c3.g, c3.b]); }
+      }
+      parts.push(strip(P, C, n, 3));
+    }
+    models.fern.push(joinParts(parts));
+  }
   // light versions for the woods far off: one crown, a few tiers
   models.farLeaf = joinParts([limb(0, -0.05, 0, 0, 0.5, 0, 0.08, 0.04, false, 1), clump(0, 0.64, 0, 0.4, 0.85, 7, 1, 1, true)]);
   {
@@ -543,7 +636,7 @@ export function mountains(cx, cd, R0, colors, seed, opts = {}) {
       // ridged peaks
       let ridge = 0, amp = 1;
       for (const fr of [3, 7, 13]) { ridge += amp * (1 - Math.abs(Math.sin(a * fr + ph + fr * 0.37))) ** 2; amp *= 0.45; }
-      let hTop = L.h + L.amp * ridge * (0.55 + 0.45 * Math.sin(a * 2 + ph2));
+      let hTop = (L.h + L.amp * ridge * (0.55 + 0.45 * Math.sin(a * 2 + ph2))) * (opts.scale || 1);
       const gone = opts.skip && opts.skip(a);
       if (gone) hTop *= 0.12;
       for (let j = 0; j <= rows; j++) {

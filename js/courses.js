@@ -138,6 +138,51 @@ export const COURSES = [
     ]
   },
   {
+    id: 'lavapoint', name: 'Lava Point', where: 'Kona coast, Hawaii', style: 'hawaii', backdrop: 'sea', group: 'tropical',
+    how: 'A made-up course inspired by the lava coasts of Hawaii\'s Big Island: bright green fairways cut through fields of black lava rock, coconut palms and monkeypod trees, the Pacific along the shore and green ridges inland. A ball in the lava rock is lost: one stroke and a drop. Not a copy of any real course.',
+    holes: [
+      { par: 4, yd: 392, name: 'Black Rock', note: 'Out through the lava. A field of black rock pokes into the right side of the landing area.', hz: [{ t: 'lava', at: 240, side: 30, rx: 22, rd: 16 }, B(225, -20, 6), GB('FL', 4), GB('R', 4)] },
+      { par: 5, yd: 522, name: 'Ridge View', note: 'Uphill toward the green ridges, round a lava field on the corner.', elev: 6, legs: [[290, -12]], hz: [{ t: 'lava', at: 300, side: 34, rx: 26, rd: 20 }, { t: 'lava', at: 430, side: -30, rx: 18, rd: 14 }, B(310, -22, 6), GB('FR', 5), GB('L', 4)] },
+      { par: 3, yd: 182, name: 'Tide Pool', note: 'All carry over an inlet of the sea to a green on the far shore.', green: { r: 14 }, teeUp: 3, hz: [{ t: 'ocean', side: 'L', from: 30, to: 150, off: -32, drop: 2.5, beach: 6 }, GB('B', 4), GB('R', 3)] },
+      { par: 4, yd: 410, name: 'Lava Walls', note: 'A dogleg right with lava rock close on both sides at the corner. Find the fairway.', legs: [[240, 18]], hz: [{ t: 'lava', side: 'L', from: 200, to: 330, off: 26 }, { t: 'lava', side: 'R', from: 210, to: 320, off: 28 }, GB('FL', 4), GB('BR', 4)] },
+      { par: 4, yd: 362, name: 'Turtle Beach', note: 'Along a sandy beach on the right, where sea turtles come in to rest.', hz: [{ t: 'ocean', side: 'R', from: -40, off: 38, beach: 10 }, B(220, -18, 6), GB('L', 4)] },
+      { par: 3, yd: 205, name: 'Point Break', note: 'To a green out on a point of black lava, the sea on three sides.', green: { r: 15 }, teeUp: 4, hz: [{ t: 'ocean', side: 'L', from: -60, off: 22, cliff: 4 }, { t: 'ocean', side: 'R', from: 110, off: 24, cliff: 4 }, GB('FL', 4)] },
+      { par: 5, yd: 545, name: 'Long Flow', note: 'An old lava flow crosses the fairway at the second shot. Carry it or lay up short.', legs: [[300, 10]], hz: [{ t: 'lava', at: 330, side: 0, rx: 38, rd: 14 }, B(250, 22, 6), GB('FR', 5), GB('BL', 4)] },
+      { par: 4, yd: 380, name: 'Coconut Grove', note: 'Through a grove of coconut palms. Straight is good.', trees: 0.9, hz: [{ t: 'trees', side: 'L', off: 26 }, { t: 'trees', side: 'R', off: 26 }, GB('FL', 4), GB('FR', 4)] },
+      { par: 4, yd: 418, name: 'Sunset', note: 'Home along the shore, the Pacific all down the left and whales offshore in winter.', hz: [{ t: 'ocean', side: 'L', from: -60, off: 30, beach: 8 }, { t: 'lava', at: 250, side: 34, rx: 20, rd: 16 }, GB('L', 4), GB('BR', 4)] }
+    ]
+  },
+  {
+    id: 'corallagoon', name: 'Coral Lagoon', where: 'Coral Coast, Fiji', style: 'fiji', backdrop: 'sea', group: 'tropical',
+    how: 'A made-up course inspired by Fiji\'s Coral Coast: white sand beaches, a turquoise lagoon inside the reef, palms leaning out over the water and rolling green hills inland. Not a copy of any real course.',
+    holes: [
+      { par: 4, yd: 378, name: 'Lagoon Start', note: 'Beside the lagoon, a white beach all down the left.', hz: [{ t: 'ocean', side: 'L', from: -60, off: 36, beach: 12 }, B(230, 20, 6), GB('FR', 4)] },
+      { par: 4, yd: 402, name: 'Reef Run', note: 'The reef breaks offshore on the right. Favour the left half.', legs: [[250, -8]], hz: [{ t: 'ocean', side: 'R', from: -40, off: 32, beach: 10 }, B(240, -20, 6), GB('L', 4), GB('BR', 3)] },
+      { par: 3, yd: 158, name: 'Coral Isle', note: 'From a raised tee to a green on a little island of white sand and palms in the lagoon.', teeUp: 6, green: { r: 13 }, hz: [{ t: 'island', m: 30, beach: 5 }] },
+      { par: 5, yd: 512, name: 'Mangrove Creek', note: 'A creek from the mangroves crosses at the end of the drive zone, a pond waits right of the green.', legs: [[300, 12]], hz: [{ t: 'creek', at: 280, w: 10, angle: 8, wig: 5 }, { t: 'pond', at: 470, side: 30, rx: 22, rd: 20 }, GB('FL', 5)] },
+      { par: 4, yd: 366, name: 'Hill Top', note: 'Inland and uphill to a green with views back over the lagoon.', elev: 8, teeUp: 4, hz: [{ t: 'trees', side: 'L', off: 28 }, B(220, 18, 6), GB('F', 3), GB('BL', 4)] },
+      { par: 3, yd: 192, name: 'Ocean Shelf', note: 'Down to a green on a shelf above the beach. The lagoon runs down the left and round the back.', teeUp: 5, green: { r: 14 }, hz: [{ t: 'ocean', side: 'L', from: -60, off: 18, beach: 6 }, GB('R', 4)] },
+      { par: 4, yd: 346, name: 'Two Coves', note: 'Short, between two sandy coves. A long iron off the tee is plenty.', hz: [{ t: 'ocean', side: 'L', from: 160, to: 300, off: 30, beach: 8 }, { t: 'ocean', side: 'R', from: 200, to: 330, off: 34, beach: 8 }, GB('FL', 4), GB('FR', 4)] },
+      { par: 5, yd: 532, name: 'Long Lagoon', note: 'A long arm of the lagoon runs up the right for the second shot.', legs: [[280, -10]], hz: [{ t: 'water', side: 'R', from: 230, to: 470, off: 24, w: 60 }, B(270, -22, 7), GB('L', 5)] },
+      { par: 4, yd: 420, name: 'Home Beach', note: 'Home along the white beach, the lagoon and the reef beyond on the left.', hz: [{ t: 'ocean', side: 'L', from: -60, off: 32, beach: 14 }, B(250, 22, 6), GB('L', 4), GB('BR', 4)] }
+    ]
+  },
+  {
+    id: 'hiddencove', name: 'Hidden Cove', where: 'A tropical island', style: 'cove', backdrop: 'sea', group: 'tropical',
+    how: 'A made-up course in a jungle cove: tree ferns and palms, waterfalls down rock walls, and shots across the bay. Not a copy of any real course.',
+    holes: [
+      { par: 4, yd: 362, name: 'Jungle Gate', note: 'Out through the jungle, toward a waterfall behind the green.', hz: [{ t: 'trees', side: 'L', off: 24 }, { t: 'trees', side: 'R', off: 26 }, { t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'B', gap: 26 }, GB('FL', 4)] },
+      { par: 3, yd: 176, name: 'Across the Bay', note: 'All carry across the bay to a green on the far side.', teeUp: 4, green: { r: 14 }, hz: [{ t: 'ocean', side: 'L', from: 25, to: 150, off: -34, cliff: 6 }, GB('B', 4)] },
+      { par: 4, yd: 392, name: 'The Falls', note: 'A stream from the falls crosses short of the green.', legs: [[250, 10]], hz: [{ t: 'creek', at: 330, w: 7, angle: -6, bridge: true }, { t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'BR', gap: 22 }, B(240, -18, 6), GB('L', 4)] },
+      { par: 5, yd: 508, name: 'Canopy', note: 'A long dogleg left under tall trees. Cut the corner if you can carry it.', legs: [[280, -20]], hz: [{ t: 'trees', side: 'L', off: 26 }, { t: 'trees', side: 'R', off: 28 }, GB('FR', 5), GB('BL', 3)] },
+      { par: 3, yd: 152, name: 'Lagoon Pool', note: 'Over a still pool to a green under a waterfall.', green: { r: 13 }, hz: [{ t: 'pond', at: 95, side: 0, rx: 22, rd: 24 }, { t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'BL', gap: 18 }, GB('R', 4)] },
+      { par: 4, yd: 382, name: 'Cliff Path', note: 'Along a cliff over the cove. Everything kicks toward the sea on the left.', teeUp: 3, hz: [{ t: 'ocean', side: 'L', from: -60, off: 26, cliff: 12 }, B(232, 18, 6), GB('R', 4)] },
+      { par: 4, yd: 332, name: 'Bay Carry', note: 'Drive across a corner of the bay. The longer the carry, the shorter the second.', legs: [[170, -14]], hz: [{ t: 'ocean', side: 'L', from: 30, to: 180, off: -22, drop: 2.5, beach: 6 }, GB('FL', 4), GB('BR', 3)] },
+      { par: 3, yd: 198, name: 'Twin Falls', note: 'Two waterfalls behind a wide, shallow green.', green: { r: 15, shape: 1.3 }, hz: [{ t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'BL', gap: 20 }, { t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'BR', gap: 20 }, GB('F', 4)] },
+      { par: 5, yd: 522, name: 'Home Cove', note: 'Back round the cove, the beach and the bay along the right.', legs: [[300, 12]], hz: [{ t: 'ocean', side: 'R', from: -60, off: 34, beach: 10 }, B(270, -20, 7), GB('FL', 5)] }
+    ]
+  },
+  {
     id: 'holly', name: 'Holly Hills', where: 'A Christmas course · 9 holes', style: 'winter', theme: 'christmas',
     how: 'A made-up Christmas course: snow in the rough, snowdrifts for bunkers, and frozen ponds the ball skates across. Snowmen, candy canes, presents and a gingerbread house are solid, so the ball bounces off them. Every hole has a safe way round.',
     holes: [

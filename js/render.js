@@ -157,7 +157,7 @@ export function createView(canvas) {
     const mood = moodFor(H.styleName || (course && course.style));
     const el = mood.sunEl * Math.PI / 180, az = mood.sunAz * Math.PI / 180;
     U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
-    U.uSunCol.value.set(mood.sun); U.uHazeCol.value.set(mood.haze); U.uHazeDen.value = 1 / (mood.hazeDist * (seaView ? 1.5 : 1));
+    U.uSunCol.value.set(mood.sun); U.uHazeCol.value.set(mood.haze); U.uWaterRefl.value = mood.waterRefl != null ? mood.waterRefl : 0.85; U.uHazeDen.value = 1 / (mood.hazeDist * (seaView ? 1.5 : 1));
     sky.material.uniforms.uTop.value.set(mood.sky); sky.material.uniforms.uHor.value.set(mood.horizon); sky.material.uniforms.uCloud.value = mood.cloud;
     sun.color.set(mood.sun); sun.intensity = mood.sunI; hemi.color.set(mood.hemiSky); hemi.groundColor.set(mood.hemiGround); hemi.intensity = mood.hemiI; hemiBase = mood.hemiI;
     scene.background = null; scene.fog = null;
@@ -185,17 +185,18 @@ export function createView(canvas) {
       const dhx = (vy[kR] - vy[kL]) / Math.max(0.01, vx[kR] - vx[kL]), dhd = (vy[kU] - vy[kD]) / Math.max(0.01, vd[kU] - vd[kD]);
       const L = Math.hypot(dhx, 1, dhd); vn[k * 3] = -dhx / L; vn[k * 3 + 1] = 1 / L; vn[k * 3 + 2] = dhd / L;
     }
-    const cols = { rough: rich(st.rough), deep: rich(st.deep), fairway: rich(st.rough), fringe: rich(st.rough), green: rich(st.rough), tee: rich(st.rough), sand: rich(st.rough), water: C('#6b7d4f'), path: C('#b8a888'), ob: rich(st.deep) };
-    const tmp = new THREE.Color(), rockC = C(st.rock || '#8c7466');
+    const cols = { rough: rich(st.rough), deep: rich(st.deep), fairway: rich(st.rough), fringe: rich(st.rough), green: rich(st.rough), tee: rich(st.rough), sand: rich(st.rough), water: C('#6b7d4f'), path: C('#b8a888'), ob: rich(st.deep), lava: C(st.lava || '#2e2c2e') };
+    const tmp = new THREE.Color(), cc2 = new THREE.Color(), rockC = C(st.rock || '#8c7466');
     const tri = (a, c2, e) => {
       const cx = (vx[a] + vx[c2] + vx[e]) / 3, cd = (vd[a] + vd[c2] + vd[e]) / 3;
       let s = surf(cx, cd);
       const p = H.project(cx, cd);
-      if (s === 'ob' || Math.abs(p.l) > H.corridor - 4) s = 'deep';
+      if (s !== 'lava' && (s === 'ob' || Math.abs(p.l) > H.corridor - 4)) s = 'deep';
       tmp.copy(cols[s] || cols.rough);
-      const kept = s === 'fairway' || s === 'first' || s === 'green' || s === 'fringe' || s === 'tee';
+      const kept = s === 'fairway' || s === 'first' || s === 'green' || s === 'fringe' || s === 'tee' || s === 'lava';
       // the steep face of a sea cliff shows bare rock, banded
-      if (!kept) { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3; if (ny < 0.72) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.copy(rockC).offsetHSL(0, 0, Math.sin(yy * 1.7) * 0.05); } }
+      // (blended in by steepness, so a bank that is only partly steep doesn't come out in stripes)
+      if (!kept) { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, w = Math.min(1, Math.max(0, (0.84 - ny) / 0.16)); if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, 0, Math.sin(yy * 1.7) * 0.05), w); } }
       const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * (kept ? 0.02 : 0.07);
       tmp.offsetHSL(0, 0, v);
       for (const q of [a, c2, e]) { pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); }
@@ -397,7 +398,7 @@ export function createView(canvas) {
         const nxv = a.hd * z.side, ndv = -a.hx * z.side;
         const na = e.a - 1.5, nb = Math.min(e.b + 1.5, z.kind === 'ocean' ? 900 : 400);
         const x0 = a.x + nxv * na, d0 = a.d + ndv * na, x1 = a.x + nxv * nb, d1 = a.d + ndv * nb;
-        const lvl = hgt(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : 4.5) : 0.8);
+        const lvl = hgt(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : z.drop ? z.drop * 0.64 : 4.5) : 0.8);
         P.push(x0, lvl, -d0, x1, lvl, -d1); n++; oceanLvl = Math.min(oceanLvl, lvl);
         if (z.kind === 'water') { const sa = e.a - 0.5, sb = e.a + 10; SO.push([a.x + nxv * sa, a.d + ndv * sa]); SI.push([a.x + nxv * sb, a.d + ndv * sb]); SY.push(lvl + 0.03); }
       }
@@ -508,6 +509,8 @@ export function createView(canvas) {
       // woods on the hills
       const nF = st.trees === 0 ? 0 : quality >= 2 ? 2600 : quality >= 1 ? 1300 : 400;
       const im1 = new THREE.InstancedMesh(MODELS.farPine, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF), im2 = new THREE.InstancedMesh(st.gorse ? MODELS.gorse[0] : MODELS.farLeaf, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF);
+      // the share of conifers in the far woods follows the course's own trees (none on a tropical island)
+      const farPineShare = st.kinds ? st.kinds.filter(k => k[0] === 'pine' || k[0] === 'spruce').reduce((t, k) => t + k[1], 0) : (st.fall ? 0.35 : 0.55);
       let n1 = 0, n2c = 0; const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ss = new THREE.Vector3(), pp = new THREE.Vector3(), co = new THREE.Color();
       for (let i = 0; i < nF * 6 && (n1 < nF || n2c < nF); i++) {
         const x = X0 + hash(i, 31) * (X1 - X0), d = D0 + hash(77, i) * (D1 - D0);
@@ -517,7 +520,7 @@ export function createView(canvas) {
         if (oceans.length) { const pp = H.project(x, d); if (oceans.some(z => Math.sign(pp.l) === z.side && Math.abs(pp.l) > z.off - 8)) continue; }
         // woods grow in patches
         if (Math.sin(x * 0.011 + 0.7) + Math.sin(d * 0.009 + 2.2) + 0.6 * Math.sin((x + d) * 0.023) < (st.gorse ? 0.9 : -0.2)) continue;
-        const h = (st.gorse ? 2.2 : 9) + (st.gorse ? 1.5 : 10) * hash(i, 5), pine = !st.gorse && hash(i, 9) < (st.fall ? 0.35 : 0.55);
+        const h = (st.gorse ? 2.2 : 9) + (st.gorse ? 1.5 : 10) * hash(i, 5), pine = !st.gorse && hash(i, 9) < farPineShare;
         pp.set(x, r0.h - 0.8, -d); ss.set(h * (st.gorse ? 0.9 : pine ? 0.45 : 0.62), h, h * (st.gorse ? 0.9 : pine ? 0.45 : 0.62)); qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i, 2) * 6); mm.compose(pp, qq, ss);
         co.set(pine ? (st.pine || '#2f6a40') : st.gorse ? '#5a7032' : (st.farLeaf || (st.fall ? ['#c8642c', '#d9a23a', '#a8401f', '#6f8a35'][i % 4] : '#4f8f3a'))).offsetHSL(0, 0, (hash(i, 4) - 0.5) * 0.08);
         if (pine && n1 < nF) { im1.setMatrixAt(n1, mm); im1.setColorAt(n1++, co); } else if (!pine && n2c < nF) { im2.setMatrixAt(n2c, mm); im2.setColorAt(n2c++, co); }
@@ -533,7 +536,7 @@ export function createView(canvas) {
         const sx = oceans.reduce((a, z) => a + hd * z.side, 0), sd = oceans.reduce((a, z) => a - hx * z.side, 0), sl = Math.hypot(sx, sd) || 1;
         skip = a => (Math.sin(a) * sx + Math.cos(a) * sd) / sl > -0.15;
       }
-      holeGroup.add(mountains(cx, cd, R0, mood.mtn, Math.round(Math.abs(H.total * 13 + (H.no || 1) * 7)) + 1, skip ? { skip, under: (isFinite(oceanLvl) ? oceanLvl : -6) - 40 } : {}));
+      holeGroup.add(mountains(cx, cd, R0, mood.mtn, Math.round(Math.abs(H.total * 13 + (H.no || 1) * 7)) + 1, skip ? { skip, under: (isFinite(oceanLvl) ? oceanLvl : -6) - 40, scale: mood.mtnScale } : { scale: mood.mtnScale }));
       if (seaCourse || oceans.length) {
         const sea = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), toon(st.water, K.water, { flat: false }));
         sea.rotation.x = -Math.PI / 2; sea.position.set(cx, isFinite(oceanLvl) ? oceanLvl - 0.05 : -6, -cd); holeGroup.add(sea);
@@ -544,6 +547,7 @@ export function createView(canvas) {
     // ---------- trees ----------
     const pines = H.trees.filter(t => t.kind === 'pine'), leafs = H.trees.filter(t => t.kind === 'leaf'), gorse = H.trees.filter(t => t.kind === 'gorse');
     const spruces = H.trees.filter(t => t.kind === 'spruce'), birches = H.trees.filter(t => t.kind === 'birch');
+    const palms = H.trees.filter(t => t.kind === 'palm'), canopies = H.trees.filter(t => t.kind === 'canopy'), ferns = H.trees.filter(t => t.kind === 'fern');
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), cc = new THREE.Color();
     const treeMat = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.016, flat: false });
     const fallC = ['#c8642c', '#d9a23a', '#a8401f', '#7a8f35'];
@@ -571,6 +575,10 @@ export function createView(canvas) {
     // sizes here match TREE_SHAPE in course.js, which is what the ball hits
     plant(spruces, MODELS.spruce, t => [t.r * 1.45, t.h * 1.08], (t, c) => c.set(st.spruce || '#23463a').offsetHSL((t.tint || 0) * 0.03 - 0.015, 0, (t.tint || 0) * 0.08 - 0.04));
     plant(birches, MODELS.birch, t => [t.r * 1.6, Math.min(t.h, t.r * 3.8)], (t, c) => c.setRGB(1, 1, 1).multiplyScalar(0.9 + 0.18 * (t.tint || 0)));
+    // tropical: palms, monkeypods and tree ferns carry their own colours
+    plant(palms, MODELS.palm, t => [t.r * 2.0, Math.min(t.h, t.r * 6)], (t, c) => c.setRGB(1, 1, 1).multiplyScalar(0.92 + 0.16 * (t.tint || 0)));
+    plant(canopies, MODELS.canopy, t => [t.r * 2.0, Math.min(t.h, t.r * 2.2)], (t, c) => c.setRGB(1, 1, 1).multiplyScalar(0.9 + 0.18 * (t.tint || 0)));
+    plant(ferns, MODELS.fern, t => [t.r * 1.8, Math.min(t.h, t.r * 2.6)], (t, c) => c.setRGB(1, 1, 1).multiplyScalar(0.9 + 0.18 * (t.tint || 0)));
 
     // grass tufts and wild flowers in the rough, thickest near the fairway edges
     const nGrass = st.noGrass ? 0 : quality >= 2 ? 80000 : quality >= 1 ? 24000 : 0;
@@ -611,6 +619,22 @@ export function createView(canvas) {
       });
       rocks.castShadow = quality >= 1; rocks.receiveShadow = true; holeGroup.add(rocks);
     }
+    // lava fields: broken black rock, lumps of it all over (scenery: a ball in the lava is lost anyway)
+    if (st.lavaOut || (H.lavas && H.lavas.length) || H.sides.some(z => z.kind === 'lava')) {
+      const want = quality >= 2 ? 1400 : quality >= 1 ? 800 : 300, spots = [];
+      for (let i = 0; i < want * 8 && spots.length < want; i++) {
+        const x = b.x0 + hash(i, 5.1) * (b.x1 - b.x0), d = b.d0 + hash(7.3, i) * (b.d1 - b.d0);
+        if (surf(x, d) !== 'lava') continue;
+        if (Math.abs(H.project(x, d).l) > H.corridor + 60) continue;
+        spots.push([x, d, 0.35 + 1.1 * Math.pow(hash(x, d), 2)]);
+      }
+      if (spots.length) {
+        const lr = new THREE.InstancedMesh(ROCK, toon(st.lava || '#2a2829', K.rock, { flat: true }), spots.length);
+        spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - r * 0.25, -d); sc.set(r * 1.3, r * 0.7, r * 1.1); q.setFromEuler(new THREE.Euler(hash(d, 1) * 0.6, hash(x, 2) * 6.28, hash(x, d) * 0.5)); m4.compose(ps, q, sc); lr.setMatrixAt(i, m4); });
+        lr.receiveShadow = true; holeGroup.add(lr);
+      }
+    }
+    fx.clear();
     // themed obstacles, and decorations on a decorated tree
     for (const pr of H.props || []) {
       const m = buildProp(pr.kind); if (!m) continue;
@@ -668,7 +692,7 @@ export function createView(canvas) {
       // on a phone, thin a dense wood's bushes to a few hundred so the frame rate holds
       if (quality < 1 && bushes.length > 260) { const k = bushes.length / 260; for (let i = bushes.length - 1; i >= 0; i--) if (hash(i * 0.37, 91) * k > 1) bushes.splice(i, 1); }
       if (bushes.length) {
-        const im = new THREE.InstancedMesh(st.shrub === 'rose' ? MODELS.rose[0] : MODELS.gorse[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.03 }), bushes.length);
+        const im = new THREE.InstancedMesh(st.shrub === 'rose' ? MODELS.rose[0] : st.shrub === 'hibiscus' ? MODELS.hibiscus[0] : MODELS.gorse[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.03 }), bushes.length);
         bushes.forEach((bu, i) => {
           ps.set(bu.x, hgt(bu.x, bu.d) - 0.05, -bu.d); sc.set(bu.s * 1.4, bu.s, bu.s * 1.3); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bu.tint * 6.28);
           m4.compose(ps, q, sc); im.setMatrixAt(i, m4);
@@ -1005,6 +1029,7 @@ export function createView(canvas) {
     else if (kind === 'land') emit(8, at, { heading, spread: 3.1, speed: [0.5, 1.5], up: [0.8, 1.8], life: [0.4, 0.7], size: [0.008, 0.016], colors: [st.rough, st.fairway], drag: 1.4 });
     else if (kind === 'sandland') emit(30, at, { heading, spread: 3.1, speed: [0.5, 2], up: [1, 2.5], life: [0.6, 1.1], size: [0.01, 0.025], colors: [st.sand, '#f2e4b8'], drag: 1.2 });
     else if (kind === 'splash') emit(60, at, { heading, spread: 3.1, speed: [0.3, 2.2], up: [2.5, 6], life: [0.7, 1.3], size: [0.015, 0.04], colors: ['#ffffff', '#d8ecf8', '#a9d2ee'], drag: 0.5 });
+    else if (kind === 'lava') emit(30, at, { heading, spread: 3.1, speed: [0.5, 2.5], up: [1.5, 4], life: [0.5, 1.0], size: [0.02, 0.05], colors: ['#3a3a3e', '#55524f', '#2a2a2c'], drag: 0.6 });
     else if (kind === 'confetti') { emit(120, at, { heading, spread: 3.1, speed: [1, 5], up: [6, 11], life: [2.2, 3.4], size: [0.05, 0.09], shape: [1.6, 0.25], colors: ['#ff5a5a', '#ffd84a', '#5ad1ff', '#7ee07e', '#ff9ad6', '#ffffff'], drag: 1.1, g: 3.2 }); }
     else if (kind === 'skip') emit(18, at, { heading, spread: 3.1, speed: [0.3, 1.5], up: [1.5, 3], life: [0.5, 0.8], size: [0.012, 0.025], colors: ['#ffffff', '#d8ecf8'], drag: 0.6 });
   }
@@ -1036,20 +1061,21 @@ export function createView(canvas) {
 
   // ---------- birds, butterflies, leaves and motes ----------
   const life = new THREE.Group(); scene.add(life);
-  let birds = [], flutter = [], leaves = null, motes = null, whales = [], seaLevel = null;
+  let birds = [], flutter = [], leaves = null, motes = null, whales = [], dolphins = [], turtles = [], seaLevel = null;
   function wingGeo(span, chord) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -chord * 0.5, span, 0, 0, 0, 0, chord * 0.5], 3));
     g.computeVertexNormals(); return g;
   }
   function makeLife(st, styleName, course) {
-    life.clear(); birds = []; flutter = []; whales = [];
+    life.clear(); birds = []; flutter = []; whales = []; dolphins = []; turtles = [];
     const fauna = st.fauna;
     const sea = styleName === 'links' || styleName === 'coastal' || st.life === 'pirate';
     // pterosaurs over dinosaur valley, bats over the haunted course, nothing flies on Mars
     const lf = st.life, ptero = lf === 'jurassic', bat = lf === 'haunted';
     const bodyCol = ptero ? '#7a5a3a' : bat ? '#16151a' : sea ? '#f4f4f0' : '#2c2a2e', wingCol = ptero ? '#9a6e44' : bat ? '#221f28' : sea ? '#e8e8e4' : '#3a373c';
-    const eagle = fauna === 'capebreton';
+    const eagle = fauna === 'capebreton', tropic = fauna === 'tropical' || fauna === 'hawaii';
+    const TROPIC = [['#d8322a', '#2a7ad0'], ['#f2c21a', '#2f9a4a'], ['#2fb06a', '#e8442a'], ['#f4f4f0', '#f4f4f0'], ['#2a6fd8', '#f2c21a']];
     const nB = lf === 'mars' ? 0 : ptero ? 3 : eagle ? 2 : quality >= 1 ? 9 : 4;
     const Lh = H.total || 300;
     for (let f = 0; f < (quality >= 1 ? 2 : 1); f++) {
@@ -1062,13 +1088,15 @@ export function createView(canvas) {
         b.add(wl, wr);
         // a bald eagle: dark brown with a white head and tail, broad wings, soaring more than flapping
         if (eagle) { bd.material = toon('#3a2a1e'); wl.material = wr.material = toon('#2e2219', 0, { mat: { side: THREE.DoubleSide } }); const hd = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), toon('#f4f2ea')); hd.position.z = -0.24; b.add(hd); const tl = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), toon('#f4f2ea')); tl.rotation.x = -Math.PI / 2; tl.position.z = 0.27; b.add(tl); }
-        const sc = ptero ? 4.5 : bat ? 0.8 : eagle ? 3.4 : sea ? 1.4 : 1; b.scale.setScalar(sc * (0.8 + 0.4 * hash(i, f)));
+        // parrots and tropicbirds: bright bodies and wings
+        if (tropic) { const [c1, c2] = TROPIC[(i + f * 2) % TROPIC.length]; bd.material = toon(c1); wl.material = wr.material = toon(c2, 0, { mat: { side: THREE.DoubleSide } }); }
+        const sc = ptero ? 4.5 : bat ? 0.8 : eagle ? 3.4 : tropic ? 1.7 : sea ? 1.4 : 1; b.scale.setScalar(sc * (0.8 + 0.4 * hash(i, f)));
         life.add(b);
         birds.push({ g: b, wl, wr, cx: cx + (hash(i, 11) - 0.5) * 18, cd: cd + (hash(i, 13) - 0.5) * 18, R: R0 + (hash(i, 17) - 0.5) * 14, h: hgt0 + (hash(i, 19) - 0.5) * 8, ph: hash(i, 23) * 6, w: (0.12 + 0.05 * hash(f, 29)) * (f % 2 ? -1 : 1), flap: bat ? 16 + 4 * hash(i, 31) : ptero ? 2.5 : 7 + 3 * hash(i, 31), glide: bat ? -99 : hash(i, 37) * 10 });
       }
     }
     // whales offshore on a coast hole: a back that rolls up out of the water now and then, with a spout
-    if (fauna === 'capebreton' && seaLevel != null && H.sides) {
+    if ((fauna === 'capebreton' || fauna === 'hawaii') && seaLevel != null && H.sides) {
       const oc = H.sides.find(z => z.kind === 'ocean');
       if (oc) {
         const n = quality >= 1 ? 2 : 1;
@@ -1080,6 +1108,37 @@ export function createView(canvas) {
           const fluke = new THREE.Mesh(new THREE.BoxGeometry(5, 0.25, 1.8), toon('#262c31')); fluke.position.set(0, 0, 9); g.add(fluke);
           const spout = new THREE.Mesh(new THREE.ConeGeometry(1.1, 5, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); spout.rotation.x = Math.PI; spout.position.set(0, 4, -5); g.add(spout);
           life.add(g); whales.push({ g, back, fin, fluke, spout, ph: hash(i, 43) * 40, per: 26 + 14 * hash(i, 47) });
+        }
+      }
+    }
+    // tropical seas: a pod of dolphins that leap offshore now and then, and sea turtles paddling along the shore
+    if (tropic && seaLevel != null && H.sides) {
+      const oc = H.sides.find(z => z.kind === 'ocean');
+      if (oc) {
+        const grey = toon('#6f8494'), belly = toon('#c8d2d8');
+        const s0 = Math.min(H.total, H.total * (0.3 + 0.4 * hash(H.total, 3))), a = alongLine(H.line, s0), l = (oc.off + 70 + 50 * hash(H.total, 5)) * oc.side;
+        const cx = a.x + a.hd * l, cd = a.d - a.hx * l, head = Math.atan2(a.hx, a.hd) + (hash(H.total, 7) < 0.5 ? 0 : Math.PI);
+        for (let i = 0; i < (quality >= 1 ? 3 : 2); i++) {
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), grey); body.scale.set(0.42, 0.42, 1.25); g.add(body);
+          const under = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 5), belly); under.scale.set(0.34, 0.3, 1.0); under.position.y = -0.14; g.add(under);
+          const fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 4), grey); fin.position.set(0, 0.48, 0.15); fin.rotation.x = -0.45; g.add(fin);
+          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.28), grey); tail.position.set(0, 0, 1.35); g.add(tail);
+          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 6), grey); nose.rotation.x = -Math.PI / 2; nose.position.z = -1.35; g.add(nose);
+          g.scale.setScalar(1.6); g.visible = false; life.add(g);
+          dolphins.push({ g, x: cx + (i - 1) * 3.5, d: cd + (hash(i, 61) - 0.5) * 6, head, ph: i * 0.45, per: 11 + 3 * hash(H.total, 9) });
+        }
+        // turtles: a domed shell and a head just showing at the surface, a few metres off the beach
+        const shell = toon('#5a6a3a'), skin = toon('#8a9a6a');
+        for (let i = 0; i < (quality >= 1 ? 2 : 1); i++) {
+          const s1 = Math.min(H.total, H.total * (0.2 + 0.6 * hash(i, 71))), e = H.shore ? H.shore(oc, Math.max(oc.s0, Math.min(oc.s1, s1))) : null; if (!e) continue;
+          const at = alongLine(H.line, s1), off = (e.a + 6 + 6 * hash(i, 73)) * oc.side;
+          const g = new THREE.Group();
+          const sh = new THREE.Mesh(new THREE.SphereGeometry(1, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), shell); sh.scale.set(0.55, 0.22, 0.7); g.add(sh);
+          const hd = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), skin); hd.position.set(0, 0.02, -0.8); g.add(hd);
+          const fl = [-1, 1].map(sx => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 0.16), skin); m.position.set(sx * 0.55, 0, -0.3); g.add(m); return m; });
+          g.scale.setScalar(1.5); life.add(g);
+          turtles.push({ g, fl, x: at.x + at.hd * off, d: at.d - at.hx * off, hx: at.hx, hd: at.hd, head: Math.atan2(at.hx, at.hd), ph: hash(i, 79) * 6 });
         }
       }
     }
@@ -1126,6 +1185,23 @@ export function createView(canvas) {
       w.back.position.y = -1.3 + up * 1.4; w.fin.position.y = -0.8 + up * 1.6;
       w.fluke.position.y = u > 0.75 && u < 1.1 ? Math.sin((u - 0.75) / 0.35 * Math.PI) * 3 : -2; w.fluke.rotation.x = -0.6 * Math.max(0, w.fluke.position.y) / 3;
       w.spout.material.opacity = u > 0.15 && u < 0.45 ? 0.55 * Math.sin((u - 0.15) / 0.3 * Math.PI) : 0;
+    }
+    for (const p of dolphins) {
+      // each dolphin leaps in a low arc once a cycle, a moment after the one before it
+      const u = ((t * 1 + p.ph * p.per * 0.08) % p.per) / 1.6, on = u < 1;
+      p.g.visible = on;
+      if (on) {
+        const run = (u - 0.5) * 9, x = p.x + Math.sin(p.head) * run, d = p.d + Math.cos(p.head) * run;
+        p.g.position.set(x, seaLevel - 0.6 + Math.sin(u * Math.PI) * 2.4, -d);
+        p.g.rotation.set(Math.cos(u * Math.PI) * 0.9, -p.head, 0, 'YXZ');
+      }
+    }
+    for (const p of turtles) {
+      // paddling slowly along the shore and back, rising and dipping a little
+      const k = Math.sin(t * 0.04 + p.ph) * 14, x = p.x + p.hx * k, d = p.d + p.hd * k;
+      p.g.position.set(x, seaLevel - 0.05 + 0.04 * Math.sin(t * 0.8 + p.ph), -d);
+      p.g.rotation.y = Math.atan2(-p.hx, p.hd) + (Math.cos(t * 0.04 + p.ph) > 0 ? 0 : Math.PI);
+      const sw = Math.sin(t * 1.6 + p.ph) * 0.5; p.fl[0].rotation.y = sw; p.fl[1].rotation.y = -sw;
     }
     for (const b of birds) {
       const a = b.ph + t * b.w;
