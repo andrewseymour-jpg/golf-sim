@@ -309,13 +309,15 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const gully = (z, s, w) => { const q = (((s + z.ph * 37) % 67) + 67) % 67 - 33; return Math.exp(-q * q / (w * w)); };
   // a rugged coast runs on past the green rather than curving round behind it
   for (const z of sides) if (cliffy(z) && z.s1 >= total - 5) z.s1 = Math.max(z.s1, total + 200);
+  // with cliffs on both sides the green is out on a point: past the green both coasts turn in and meet at a tip
+  for (const z of sides) z.point = cliffy(z) && sides.some(o => o !== z && cliffy(o) && o.side === -z.side && o.s1 >= total);
   const crest = (z, s) => Math.max(-1, Math.min(0.4, 0.7 * Math.sin(s / 27 + z.ph) + 0.4 * Math.sin(s / 9.7 + 2 * z.ph) + 0.2 * Math.sin(s / 4.3) - 0.25));   // mostly broken down, so the face shows from the fairway
   function shore(z, s) {
     const L = Math.min(z.kind === 'ocean' ? 30 : 32, (z.s1 - z.s0) / 2);
     const u = Math.max(0, (z.s0 + L - s) / L, (s - (z.s1 - L)) / L);
     if (u >= 1) return null;
     const wob = 2.6 * Math.sin(s / 19 + z.ph) + 1.5 * Math.sin(s / 7.3 + 2 * z.ph);
-    if (z.kind === 'ocean') return { a: z.off + wob + (cliffy(z) ? headland(z, s) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2) : 0) + 260 * u * u * u + 40 * u, b: 1e9 };
+    if (z.kind === 'ocean') return { a: z.off + wob + (cliffy(z) ? headland(z, s) * (z.point ? 1 - smooth(total - 60, total - 20, s) : 1) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2) - (z.point ? Math.max(0, s - total - 18) * 1.2 : 0) : 0) + 260 * u * u * u + 40 * u, b: 1e9 };
     const W = z.w || 42, c = z.off + W / 2 + wob * 0.6, hw = W / 2 * Math.sqrt(1 - u * u) + wob * 0.4 * Math.sqrt(1 - u * u);
     return { a: c - hw, b: c + hw * (1.1 + 0.15 * Math.sin(s / 31 + z.ph)) };
   }

@@ -435,8 +435,10 @@ export function createView(canvas) {
         const nxv = a.hd * z.side, ndv = -a.hx * z.side;
         const na = e.a - 1.5, nb = Math.min(e.b + 1.5, z.kind === 'ocean' ? 900 : 400);
         const x0 = a.x + nxv * na, d0 = a.d + ndv * na, x1 = a.x + nxv * nb, d1 = a.d + ndv * nb;
-        const back = rugged(z) ? 17 : 3;   // under a rugged cliff, read the level from ground behind the broken edge, so the sea stays flat
-        const lvl = hgt(a.x + nxv * (e.a - back), a.d + ndv * (e.a - back)) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : z.drop ? z.drop * 0.64 : 4.5) : 0.8);
+        // under a rugged cliff, read the level from ground behind the broken edge, so the sea stays flat
+        // (unless that ground is itself over the far side's sea, out on a narrow point)
+        const h3 = hgt(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)), h17 = rugged(z) ? hgt(a.x + nxv * (e.a - 17), a.d + ndv * (e.a - 17)) : h3;
+        const lvl = (h17 > h3 - 6 ? h17 : h3) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : z.drop ? z.drop * 0.64 : 4.5) : 0.8);
         P.push(x0, lvl, -d0, x1, lvl, -d1); n++; oceanLvl = Math.min(oceanLvl, lvl);
         if (z.kind === 'water') { const sa = e.a - 0.5, sb = e.a + 10; SO.push([a.x + nxv * sa, a.d + ndv * sa]); SI.push([a.x + nxv * sb, a.d + ndv * sb]); SY.push(lvl + 0.03); }
       }
@@ -511,7 +513,8 @@ export function createView(canvas) {
         const e = H.shore(z, Math.max(z.s0, Math.min(z.s1, s2))); if (!e || e.a > z.off + 30) continue;   // not where the coast curves away at the ends
         const a = alongLine(H.line, s2), nx = a.hd * z.side, nd = -a.hx * z.side;
         const ex = a.x + nx * (e.a - 1.2), ed = a.d + nd * (e.a - 1.2), top = hgt(a.x + nx * (e.a - 2.5), a.d + nd * (e.a - 2.5)) + 0.15;
-        const lv = Math.max(oceanLvl, hgt(a.x + nx * (e.a - 17), a.d + nd * (e.a - 17)) - (z.cliff - 1.5));   // the water's own level here
+        const g3 = hgt(a.x + nx * (e.a - 3), a.d + nd * (e.a - 3)), g17 = hgt(a.x + nx * (e.a - 17), a.d + nd * (e.a - 17));
+        const lv = Math.max(oceanLvl, (g17 > g3 - 6 ? g17 : g3) - (z.cliff - 1.5));   // the water's own level here
         cols.push({ s: s2, ex, ed, nx, nd, top, lv, crack: hash(Math.round(s2 / sStep), 4.4) < 0.16 });
       }
       if (cols.length < 2) continue;
@@ -572,33 +575,35 @@ export function createView(canvas) {
       // surf along the foot, and sea stacks a little way out
       const SO2 = [], SI2 = [], stacks = [];
       cols.forEach(c => { const o = outAt(c, 1, 0) + 1.4; SO2.push([c.ex + c.nx * (o - 1), c.ed + c.nd * (o - 1)]); SI2.push([c.ex + c.nx * (o + 4.5 + 2 * hash(c.s, 1.9)), c.ed + c.nd * (o + 4.5 + 2 * hash(c.s, 1.9))]);
-        if (hash(c.s * 0.13, 7.7) < CL.stacks * sStep / 30) { const w = o + 8 + 22 * hash(c.s, 3.1); stacks.push({ x: c.ex + c.nx * w, d: c.ed + c.nd * w, tx: -c.nd, td: c.nx, h: (c.top - bot) * (0.5 + 0.55 * hash(c.s, 5.3)), r: 2.6 + 3 * hash(c.s, 9.1), arch: hash(c.s, 2.9) < 0.3, seed: c.s }); } });
+        if (hash(c.s * 0.13, 7.7) < CL.stacks * sStep / 30) { const w = o + 8 + 22 * hash(c.s, 3.1); stacks.push({ x: c.ex + c.nx * w, d: c.ed + c.nd * w, tx: -c.nd, td: c.nx, h: (c.top - bot) * (0.5 + 0.55 * hash(c.s, 5.3)), r: 2.6 + 3 * hash(c.s, 9.1), arch: hash(c.s, 2.9) < 0.3, seed: c.s, lv: c.lv }); } });
       foamRing(SO2, SI2, k => cols[k].lv + 0.08);
       // one eroded column of rock: narrower toward the top, lumpy all round, worn in at the waterline, leaning a little
-      const column = (h, r, seed, lean) => {
+      // (wl: the water's height above the column's foot; below it the rock flares out into the sea bed)
+      const column = (h, r, seed, lean, wl) => {
         const NS = Math.max(4, Math.round(h / 2.2)), RS = 9, g = new THREE.CylinderGeometry(1, 1, 1, RS, NS, false); g.translate(0, 0.5, 0);
-        const pa = g.attributes.position, nv = 0.12 + 0.22 * hash(seed, 1.1);
+        const pa = g.attributes.position, nv = Math.min(0.5, (wl + 0.5 + 0.8 * hash(seed, 1.1)) / h), wv = wl / h;   // the notch the waves wear, just above the water
         for (let t = 0; t < pa.count; t++) {
           const x = pa.getX(t), y = pa.getY(t), z2 = pa.getZ(t), ang = Math.atan2(z2, x), ai = ((Math.round(ang / (Math.PI * 2) * RS) % RS) + RS) % RS, vi = Math.round(y * NS);
-          const rf = r * (1 - 0.32 * y) * (0.7 + 0.55 * hash(ai + seed * 0.37, vi * 1.3 + seed)) * (1 - 0.3 * Math.exp(-(((y - nv) / 0.07) ** 2)));
+          const rf = r * (1 - 0.32 * y) * (0.7 + 0.55 * hash(ai + seed * 0.37, vi * 1.3 + seed)) * (1 - 0.16 * Math.exp(-(((y - nv) / 0.06) ** 2))) * (1 + 0.35 * Math.max(0, (wv - y) / wv));
           pa.setXYZ(t, x * rf + lean * y * h + (hash(vi, seed) - 0.5) * r * 0.25, y * h + (vi > 0 && vi < NS ? (hash(ai, vi + seed) - 0.5) * h / NS * 0.5 : 0), z2 * rf + (hash(seed, vi) - 0.5) * r * 0.25);
         }
         return g;
       };
-      const stackColour = (top, k) => (y, t) => { rockAt(y, k + t * 0.01); if (y > top - 0.5) tc.lerp(ledgeC, 0.8); else if (y < oceanLvl + 1.2) tc.lerp(wetC, 0.75); };
+      const stackColour = (top, k, wl) => (y, t) => { rockAt(y, k + t * 0.01); if (y > top - 0.5) tc.lerp(ledgeC, 0.8); else if (y < wl + 1.2) tc.lerp(wetC, 0.75); };
+      const legs = [];
       for (const k of stacks) {
-        const lean = (hash(k.x, 2.2) - 0.5) * 0.35;
+        const lean = (hash(k.x, 2.2) - 0.5) * 0.35, foot = k.lv - 4;   // each stack stands in the water beside it, its foot well under the surface
         if (k.arch) {
           // worn through: two legs and the rock bridging them
           const gap = k.r * 1.3, h = k.h * 0.8;
-          for (const sgn of [-1, 1]) { const hh = h * (0.92 + 0.12 * hash(sgn, k.seed)); lump(column(hh, k.r * 0.8, k.seed + sgn * 3, lean * 0.4), k.x + k.tx * gap * sgn, bot, -(k.d + k.td * gap * sgn), stackColour(bot + hh, k.seed)); }
+          for (const sgn of [-1, 1]) { const hh = h * (0.92 + 0.12 * hash(sgn, k.seed)); lump(column(bot + hh - foot, k.r * 0.8, k.seed + sgn * 3, lean * 0.4, 4), k.x + k.tx * gap * sgn, foot, -(k.d + k.td * gap * sgn), stackColour(bot + hh, k.seed, k.lv)); legs.push([k.x + k.tx * gap * sgn, k.d + k.td * gap * sgn, k.r * 0.8]); }
           const span = new THREE.BoxGeometry(gap * 2 + k.r * 1.2, h * 0.22, k.r * 1.1, 6, 2, 2), pa = span.attributes.position;
           for (let t = 0; t < pa.count; t++) { const ux = pa.getX(t) / (gap + k.r * 0.6); pa.setXYZ(t, pa.getX(t) * (1 + (hash(t, k.seed) - 0.5) * 0.12), pa.getY(t) * (1 + 0.8 * ux * ux) + h * 0.06 * ux * ux + (hash(pa.getX(t) * 3, k.seed) - 0.5) * h * 0.08, pa.getZ(t) * (0.75 + 0.4 * hash(pa.getX(t), pa.getY(t) + k.seed))); }   // thinner over the middle of the arch
           span.rotateY(Math.atan2(k.td, k.tx));
-          lump(span, k.x + lean * 0.4 * h * 0.85, bot + h * 0.82, -k.d, stackColour(bot + h * 0.97, k.seed));
-        } else lump(column(k.h, k.r, k.seed, lean), k.x, bot, -k.d, stackColour(bot + k.h, k.seed));
-        const ring = [], ri = [], R2 = k.arch ? k.r * 2.4 : k.r; for (let t = 0; t <= 24; t++) { const a2 = t / 24 * Math.PI * 2; ring.push([k.x + Math.cos(a2) * (R2 + 0.3), k.d + Math.sin(a2) * (R2 + 0.3)]); ri.push([k.x + Math.cos(a2) * (R2 + 4), k.d + Math.sin(a2) * (R2 + 4)]); }
-        foamRing(ring, ri, oceanLvl + 0.08);
+          lump(span, k.x + lean * 0.4 * h * 0.85, bot + h * 0.82, -k.d, stackColour(bot + h * 0.97, k.seed, k.lv));
+        } else { lump(column(bot + k.h - foot, k.r, k.seed, lean, 4), k.x, foot, -k.d, stackColour(bot + k.h, k.seed, k.lv)); legs.push([k.x, k.d, k.r]); }
+        // surf round the foot of each leg
+        for (const [lx, ld, lr] of legs.splice(0)) { const ring = [], ri = []; for (let t = 0; t <= 24; t++) { const a2 = t / 24 * Math.PI * 2; ring.push([lx + Math.cos(a2) * (lr * 1.2), ld + Math.sin(a2) * (lr * 1.2)]); ri.push([lx + Math.cos(a2) * (lr * 1.2 + 4), ld + Math.sin(a2) * (lr * 1.2 + 4)]); } foamRing(ring, ri, k.lv + 0.1); }
       }
       if (parts.length) {
         let n = 0; for (const g of parts) n += g.attributes.position.count;
@@ -1673,6 +1678,7 @@ export function createView(canvas) {
       const rl = camMode === 'follow' ? 1 - Math.pow(0.001, dt) : camMode === 'shot' ? 1 - Math.pow(0.004, dt) : r;
       camPos.lerp(wantPos, r); camLook.lerp(wantLook, rl);
     }
+    { const gy = H ? H.height(camPos.x, -camPos.z) + 1.2 : -Infinity; if (camPos.y < gy) camPos.y = gy; }   // never under the ground, even partway between two spots
     camera.position.copy(camPos); camera.lookAt(camLook); stepImpact(dt);
     U.uTime.value += dt; FL.uTime.value += dt;
     golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall(); scalePreview();
