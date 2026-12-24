@@ -115,12 +115,15 @@ export function createView(canvas) {
   }
   // tracer
   const MAXP = 2000;
-  // a warm gold ribbon with a dark edge, fading in from the tee end, a soft light running along it
-  const trail = fatLine(MAXP, { width: 7, color: 0xffd84a, edge: 0x5a3a08, opacity: 1, pulse: 0.6, speed: 18, fade: 0.35, order: 7 });
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXP * 3), 3));
+  trailGeo.setDrawRange(0, 0);
+  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffe36b, transparent: true, opacity: 0.95 }));
+  trail.frustumCulled = false;
   scene.add(trail);
   // aim line on the ground
   // dashes that drift gently toward the target
-  const aimLine = fatLine(60, { width: 4.5, color: 0xffffff, edge: 0x24331f, opacity: 0.9, dash: 1.6, gap: 1.1, speed: 6, pulse: 0.5, depthTest: false, order: 6 });
+  const aimLine = fatLine(60, { width: 3, color: 0xffffff, edge: 0x24331f, opacity: 0.85, dash: 1.6, gap: 1.1, speed: 6, pulse: 0.35, depthTest: false, order: 6 });
   const aimArr = new Float32Array(60 * 3);
   scene.add(aimLine);
   const target = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }));
@@ -786,7 +789,10 @@ export function createView(canvas) {
     }
   }
   function setTrail(pts, n) {
-    trail.set(pts, Math.min(MAXP, n != null ? n : pts.length), 0.05);
+    const a = trailGeo.attributes.position.array;
+    const m = Math.min(MAXP, n != null ? n : pts.length);
+    for (let i = 0; i < m; i++) { a[i * 3] = pts[i].x; a[i * 3 + 1] = pts[i].y + 0.05; a[i * 3 + 2] = pts[i].z; }
+    trailGeo.attributes.position.needsUpdate = true; trailGeo.setDrawRange(0, m);
   }
   function setAim(from, heading, dist, visible = true, putting = false) {
     // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
@@ -806,17 +812,17 @@ export function createView(canvas) {
   // ---------- keyboard shot preview: the curve along the ground, where it lands and where it should stop ----------
   const prevGroup = new THREE.Group(); prevGroup.visible = false; scene.add(prevGroup);
   const prevArr = new Float32Array(120 * 3), arcArr = new Float32Array(120 * 3);
-  const prevLine = fatLine(120, { width: 4.5, color: 0xffe066, edge: 0x4a3606, opacity: 0.95, dash: 1.8, gap: 1.1, speed: 6, pulse: 0.5, depthTest: false, order: 6 });
+  const prevLine = fatLine(120, { width: 3, color: 0xffe066, edge: 0x4a3606, opacity: 0.95, dash: 1.8, gap: 1.1, speed: 6, pulse: 0.35, depthTest: false, order: 6 });
   prevGroup.add(prevLine);
   // the flight in the air: a soft white ribbon with a light that runs out along it, so you see the shape of the shot
-  const arcLine = fatLine(120, { width: 3.5, color: 0xffffff, edge: 0x3a4a5a, opacity: 0.55, pulse: 0.9, speed: 12, fade: 0.5, order: 5 });
+  const arcLine = fatLine(120, { width: 2.5, color: 0xffffff, edge: 0x3a4a5a, opacity: 0.5, pulse: 0.6, speed: 12, fade: 0.5, order: 5 });
   prevGroup.add(arcLine);
   const landRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }));
   landRing.rotation.x = -Math.PI / 2; landRing.renderOrder = 6; prevGroup.add(landRing);
   const landDot = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
   landDot.rotation.x = -Math.PI / 2; landDot.renderOrder = 6; prevGroup.add(landDot);
   const rollArr = new Float32Array(2 * 3);
-  const rollLine = fatLine(2, { width: 3.5, color: 0xffffff, edge: 0x24331f, opacity: 0.85, depthTest: false, order: 6 });
+  const rollLine = fatLine(2, { width: 2.5, color: 0xffffff, edge: 0x24331f, opacity: 0.8, depthTest: false, order: 6 });
   prevGroup.add(rollLine);
   // the moment of impact: a quick ring of light at the ball and a small shake of the camera
   const ringTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 30, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,240,0)'); gr.addColorStop(0.7, 'rgba(255,250,215,0.95)'); gr.addColorStop(1, 'rgba(255,250,215,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
