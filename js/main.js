@@ -665,6 +665,9 @@ function showCard(final) {
   if (G.format !== 'stroke') html = html.replace('</h2>', ` · ${FORMATS[G.format]}</h2>`);
   if (G.format === 'match' && matchState().decided) html += `<p class="lead">${esc(matchState().text)}</p>`;
   $('sc-body').innerHTML = html;
+  // on a narrow screen the card scrolls sideways: bring the hole just played into view
+  { const sc = document.querySelector('#sc-body .sc-scroll'), th = sc && sc.querySelectorAll('tr:first-child th')[Math.min(G.hole, nH - 1) + 1];
+    if (sc && th && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, th.offsetLeft - sc.clientWidth * 0.6); }
   $('sc-next').textContent = final ? 'Play again' : 'Next hole';
   $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
   $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };

@@ -330,3 +330,7 @@ body.phone.land #pause .p-quick { margin: 0; }
 body.phone.land #pause .p-quick .set-row { flex-direction: row; align-items: center; justify-content: space-between; padding: 3px 0; }
 body.phone.land #pause .col button { padding: 9px 12px; }
 .hud-dist .warn { color: #ffb4a0; font-weight: 600; }
+/* the names stay put while a long card scrolls sideways */
+.sc-scroll table.card tr > :first-child { position: sticky; left: 0; background: #183f2e; z-index: 1; }
+/* phone upright: the shot result sits under the top panels, clear of the meter */
+body.port .hud-result { top: calc(176px + env(safe-area-inset-top)); bottom: auto; }
