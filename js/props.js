@@ -402,23 +402,43 @@ const BUILD = {
     return g;
   },
   kraken() {
-    // the kraken's arms curling up out of the bay: each one a smooth, tapering tentacle with pale suckers on the
-    // inside of the curl, mottled purple skin, and a slow sway. Scenery only.
+    // the kraken's arms rising out of the bay: each one thick where it leaves the water, tapering as it climbs,
+    // swaying in an S and curling over at the tip, with rows of pale suckers on the inside of the curl. Scenery only.
     const g = new THREE.Group(), tc = new THREE.Color();
-    const skin = (p, n) => tc.set('#7a2f62').lerp(C('#a04a80'), vnoise(p.x * 0.8, p.y * 0.8, p.z * 0.8) * 0.6).offsetHSL(0, 0, (vnoise(p.x * 3, p.y * 3, p.z * 3) > 0.7 ? -0.08 : 0)).clone();
-    for (let k = 0; k < 6; k++) {
-      const a = k / 6 * Math.PI * 2 + 0.3, R = 8 + hash3(k, 1, 1) * 3, bx = Math.cos(a) * R, bz = Math.sin(a) * R, H2 = 7 + hash3(k, 2, 1) * 4, curl = 1.6 + hash3(k, 3, 1);
-      const pts = []; for (let i = 0; i <= 9; i++) { const u = i / 9, ang = u * u * curl * Math.PI; const out = 2.2 * Math.sin(ang), up = u * H2 - (u > 0.65 ? (u - 0.65) * H2 * 0.9 * (1 - Math.cos(ang)) : 0); pts.push([bx + Math.cos(a) * out, -1.5 + up, bz + Math.sin(a) * out]); }
-      const geo = sweep(pts, t => [1.45 * (1 - t * 0.9) + 0.06, 1.3 * (1 - t * 0.9) + 0.06], skin, { seg: 10, steps: 30, capLen: 1.2 });
-      const parts = [{ g: geo }];
-      for (let i = 1; i < 14; i++) { const u = i / 15, c = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), q = c.getPointAt(u), tg = c.getTangentAt(u), inward = new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a)).projectOnPlane(tg).normalize(), rr = 1.38 * (1 - u * 0.9) + 0.06;
-        for (const off of [-0.35, 0.35]) { const side = new THREE.Vector3().crossVectors(tg, inward).normalize().multiplyScalar(off * rr); const s0 = q.clone().addScaledVector(inward, rr * 0.92).add(side); parts.push({ g: new THREE.SphereGeometry(Math.max(0.06, rr * 0.28), 7, 5), m: mat(s0.x, s0.y, s0.z, 0, 0, 0, 1, 1, 1), color: '#e8b0c8' }); } }
+    const skin = (p, n) => tc.set('#7a2f62').lerp(C('#a04a80'), vnoise(p.x * 0.6, p.y * 0.6, p.z * 0.6) * 0.6).lerp(C('#c87aa8'), Math.max(0, -n.y) * 0.3).offsetHSL(0, 0, (vnoise(p.x * 3, p.y * 3, p.z * 3) > 0.72 ? -0.07 : 0)).clone();
+    for (let k = 0; k < 5; k++) {
+      const a = k / 5 * Math.PI * 2 + 0.3, R = 7.5 + hash3(k, 1, 1) * 3, bx = Math.cos(a) * R, bz = Math.sin(a) * R, H2 = 9 + hash3(k, 2, 1) * 4;
+      const ox = Math.cos(a), oz = Math.sin(a), sx = -oz, sz = ox, pts = [];
+      for (let i = 0; i <= 14; i++) {
+        const u = i / 14, sway = Math.sin(u * Math.PI * 1.4 + k) * 1.2 * u;
+        // straight up out of the water, then the top third curls outward and over
+        const c = Math.max(0, (u - 0.62) / 0.38), ang = c * c * Math.PI * 1.25, cr = 2.6 * (1 - c * 0.45);
+        const up = -3 + Math.min(u, 0.62) / 0.62 * H2 + Math.sin(ang) * cr, out = (1 - Math.cos(ang)) * cr;
+        pts.push([bx + ox * out + sx * sway, up, bz + oz * out + sz * sway]);
+      }
+      const rad = t => { const r = 1.55 * Math.pow(1 - t, 0.8) + 0.08; return [r, r * 0.92]; };
+      const parts = [{ g: sweep(pts, rad, skin, { seg: 12, steps: 46, capLen: 1.4 }) }];
+      const curve = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q)));
+      for (let i = 0; i < 26; i++) {
+        const u = 0.18 + i / 26 * 0.78, q = curve.getPointAt(u), tg = curve.getTangentAt(u);
+        // the inside of the arm: toward the tower's middle low down, toward the curl's centre higher up
+        const inward = new THREE.Vector3(-ox, 0, -oz).projectOnPlane(tg).normalize(), rr = rad(u)[0];
+        for (const off of [-0.32, 0.32]) {
+          const side = new THREE.Vector3().crossVectors(tg, inward).normalize().multiplyScalar(off * rr);
+          const s0 = q.clone().addScaledVector(inward, rr * 0.9).add(side), sr = Math.max(0.07, rr * 0.22);
+          const sg = new THREE.CylinderGeometry(sr, sr * 1.1, sr * 0.7, 8); sg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), inward));
+          parts.push({ g: sg, m: mat(s0.x, s0.y, s0.z), color: '#efb8d0' });
+        }
+      }
       const arm = new THREE.Mesh(join(parts), paintMat('kraken')); arm.castShadow = true;
-      const piv = new THREE.Group(); piv.position.set(bx, -1.5, bz); arm.position.set(-bx, 1.5, -bz); piv.add(arm); g.add(piv);
-      piv.userData.wag = { ax: k % 2 ? 'x' : 'z', a: 0.05, sp: 0.4 + k * 0.07 };
+      const piv = new THREE.Group(); piv.position.set(bx, -2, bz); arm.position.set(-bx, 2, -bz); piv.add(arm); g.add(piv);
+      piv.userData.wag = { ax: k % 2 ? 'x' : 'z', a: 0.045, sp: 0.4 + k * 0.07 };
+      // a ring of foam where the arm leaves the water
+      const foam = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.35, 4, 16), M('#f2f6f8')); foam.position.set(bx, -0.2, bz); foam.rotation.x = Math.PI / 2; g.add(foam);
     }
     return g;
   },
+
   // ---------- haunted hills ----------
   deadtree() {
     // a crooked dead tree: one twisting trunk swept from a flared, rooted base, splitting into gnarled limbs and
@@ -480,12 +500,23 @@ const BUILD = {
     parts.push({ g: sweep([[0, 0.95, 0], [0.04, 1.15, 0.02], [0.14, 1.28, 0.06], [0.24, 1.25, 0.1]], t => [0.09 * (1 - t * 0.6), 0.09 * (1 - t * 0.6)], () => C('#5f7a2e'), { seg: 6, steps: 8 }) });
     parts.push({ g: new THREE.CircleGeometry(0.22, 6), m: mat(-0.2, 1.0, 0.05, -1.2, 0.4), color: '#3f8a34' });
     const m = new THREE.Mesh(join(parts), paintMat('pumpkin')); m.castShadow = m.receiveShadow = true; g.add(m);
-    // the face: eyes, a nose and a toothy grin, lit from inside
-    const face = [];
-    for (const sx of [-1, 1]) { const e = new THREE.CircleGeometry(0.13, 3); face.push({ g: e, m: mat(sx * 0.23, 0.68, 0.645, -0.18, sx * 0.3, sx > 0 ? 0.5 : -0.5) }); }
-    face.push({ g: new THREE.CircleGeometry(0.07, 3), m: mat(0, 0.54, 0.69, -0.1, 0, Math.PI / 2) });
-    const sh = new THREE.Shape(); sh.moveTo(-0.34, 0); for (let k = 0; k <= 6; k++) { const x = -0.34 + k * 0.113; sh.lineTo(x, k % 2 ? -0.03 : 0.035); } sh.lineTo(0.3, -0.08); sh.quadraticCurveTo(0, -0.26, -0.3, -0.08); sh.lineTo(-0.34, 0);
-    face.push({ g: new THREE.ShapeGeometry(sh), m: mat(0, 0.44, 0.66, -0.25) });
+    // the face: eyes, a nose and a toothy grin, cut into the front and lit from inside. Each shape is laid onto
+    // the pumpkin's own curved surface so it never sticks out past the edge.
+    const face = [], probe = new THREE.Mesh(body.clone().translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), rc = new THREE.Raycaster(), dirZ = new THREE.Vector3(0, 0, -1);
+    probe.updateMatrixWorld();
+    const onSurf = (x, y) => { rc.set(new THREE.Vector3(x, y, 3), dirZ); const h = rc.intersectObject(probe)[0]; return h ? h.point.z + 0.02 : 0.6; };
+    const polys = [], lay = (shape) => polys.push(shape.getPoints(6).map(v => [v.x, v.y]));
+    const inside = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const tri = (cx, cy, w, h, flip) => { const t = new THREE.Shape(); t.moveTo(cx - w / 2, cy - (flip ? 0 : h / 2)); t.lineTo(cx + w / 2, cy - (flip ? 0 : h / 2)); t.lineTo(cx + (flip ? w * 0.1 : 0), cy + h / 2); t.lineTo(cx - w / 2, cy - (flip ? 0 : h / 2)); return t; };
+    lay(tri(-0.21, 0.67, 0.27, 0.22)); lay(tri(0.21, 0.67, 0.27, 0.22)); lay(tri(0, 0.53, 0.12, 0.11));
+    const sh = new THREE.Shape(); sh.moveTo(-0.3, 0.44); for (let k = 0; k <= 6; k++) { const x = -0.3 + k * 0.1; sh.lineTo(x, 0.44 + (k % 2 ? -0.035 : 0.03) - Math.pow(x / 0.3, 2) * -0.02); } sh.quadraticCurveTo(0.12, 0.28, 0, 0.27); sh.quadraticCurveTo(-0.15, 0.28, -0.3, 0.44);
+    lay(sh);
+    // a fine grid over the face, keeping the cells inside the cut shapes, each corner laid on the surface
+    { const N = 64, x0 = -0.4, x1 = 0.4, y0 = 0.22, y1 = 0.82, P = [];
+      const pt = (i, j) => { const x = x0 + (x1 - x0) * i / N, y = y0 + (y1 - y0) * j / N; return [x, y, onSurf(x, y)]; };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const cx = x0 + (x1 - x0) * (i + 0.5) / N, cy = y0 + (y1 - y0) * (j + 0.5) / N; if (!polys.some(pp => inside(cx, cy, pp))) continue;
+        const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1); P.push(...a, ...b, ...c, ...a, ...c, ...d); }
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.computeVertexNormals(); face.push({ g: fg }); }
     const glow = new THREE.Mesh(join(face.map(f => ({ ...f, color: '#ffd15a' }))), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); g.add(glow);
     return g;
   },
@@ -639,29 +670,34 @@ export function buildMoose() {
   const body = sweep([[0, 1.75, 1.35], [0, 1.85, 0.8], [0, 1.95, 0.0], [0, 2.15, -0.6], [0, 2.1, -1.05], [0, 1.95, -1.3]], radii([[0.32, 0.38], [0.58, 0.6], [0.62, 0.62], [0.6, 0.72], [0.48, 0.58], [0.3, 0.38]]), coat, { uniform: true, seg: 12, steps: 20, capLen: 0.5 });
   const bm = new THREE.Mesh(body, paintMat('moose')); bm.castShadow = bm.receiveShadow = true; g.add(bm);
   const tail = mesh(new THREE.ConeGeometry(0.07, 0.2, 5), M('#33241b'), 0, 1.75, 1.55); tail.rotation.x = -2.4; g.add(tail);
-  const legs = [], legCol = (p) => tc.set('#6b5544').lerp(C('#3a2a20'), Math.min(1, Math.max(0, (1.0 - p.y) * 0.6))).clone();
+  const legs = [], legCol = (p) => tc.set('#7a6450').lerp(C('#33241b'), Math.min(1, Math.max(0, (p.y - 0.9) * 1.6))).clone();   // dark coat on the thighs, pale grey-brown lower legs
   for (const [x, z, fr] of [[-0.3, -0.85, 1], [0.3, -0.85, 1], [-0.28, 0.95, 0], [0.28, 0.95, 0]]) {
     const pivot = new THREE.Group(); pivot.position.set(x, 1.55, z);
-    const lg = sweep(fr ? [[0, 0.1, 0], [0, -0.45, 0.02], [0, -0.85, 0.05], [0, -1.25, 0.0], [0, -1.5, -0.02]] : [[0, 0.15, 0], [0, -0.35, -0.1], [0, -0.75, 0.12], [0, -1.15, 0.05], [0, -1.5, 0.0]],
-      radii(fr ? [[0.17, 0.2], [0.12, 0.13], [0.08, 0.09], [0.065, 0.07], [0.075, 0.08]] : [[0.2, 0.26], [0.15, 0.18], [0.085, 0.1], [0.065, 0.07], [0.075, 0.08]]), (p) => legCol({ y: p.y + 1.55 }), { uniform: true, seg: 7, steps: 12, capLen: 0.3 });
+    const lg = sweep(fr ? [[-x * 0.3, 0.3, 0], [0, -0.45, 0.02], [0, -0.85, 0.05], [0, -1.25, 0.0], [0, -1.5, -0.02]] : [[-x * 0.35, 0.35, -0.05], [0, -0.35, -0.1], [0, -0.75, 0.12], [0, -1.15, 0.05], [0, -1.5, 0.0]],
+      radii(fr ? [[0.15, 0.18], [0.13, 0.15], [0.095, 0.1], [0.072, 0.078], [0.078, 0.082]] : [[0.18, 0.22], [0.16, 0.19], [0.1, 0.11], [0.072, 0.078], [0.078, 0.082]]), (p) => legCol({ y: p.y + 1.55 }), { uniform: true, seg: 9, steps: 18, capLen: 0.3 });
     const lm = new THREE.Mesh(lg, paintMat('moose')); lm.castShadow = true; pivot.add(lm);
     pivot.add(mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.09, 6), M('#1f1611'), 0, -1.52, -0.02));
     g.add(pivot); legs.push(pivot);
   }
   const neck = new THREE.Group(); neck.position.set(0, 2.0, -1.05); g.add(neck);
-  const nk = sweep([[0, -0.05, 0.1], [0, 0.05, -0.3], [0, 0.12, -0.6], [0, 0.0, -0.95], [0, -0.22, -1.2]], radii([[0.36, 0.42], [0.3, 0.36], [0.2, 0.24], [0.17, 0.22], [0.15, 0.18]]), coat, { uniform: true, seg: 10, steps: 16, capLen: 0.6, squash: (t, a) => 1 + (t > 0.7 ? 0.18 * Math.max(0, -Math.cos(a)) : 0) });
+  // the neck runs forward and down into a long head that ends in the heavy, overhanging moose nose
+  const nk = sweep([[0, -0.1, 0.15], [0, 0.0, -0.25], [0, 0.08, -0.55], [0, 0.02, -0.8], [0, -0.18, -1.05], [0, -0.38, -1.28], [0, -0.48, -1.42]],
+    radii([[0.4, 0.46], [0.32, 0.38], [0.22, 0.27], [0.19, 0.24], [0.17, 0.2], [0.19, 0.22], [0.15, 0.17]]), coat, { uniform: true, seg: 12, steps: 22, capLen: 0.5,
+      squash: (t, a) => 1 + (t > 0.62 ? 0.22 * Math.max(0, Math.cos(a)) * Math.min(1, (t - 0.62) * 4) : 0) });
   const nm = new THREE.Mesh(nk, paintMat('moose')); nm.castShadow = true; neck.add(nm);
-  neck.add(mesh(new THREE.ConeGeometry(0.07, 0.32, 5), M('#33241b'), 0, -0.32, -0.55));            // the dewlap
+  neck.add(mesh(new THREE.ConeGeometry(0.08, 0.4, 5), M('#33241b'), 0, -0.42, -0.6));            // the dewlap under the throat
+  const antM = M('#d9c9a0');
   for (const sx of [-1, 1]) {
-    neck.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), M('#0e0b09'), sx * 0.15, 0.16, -0.78));
-    neck.add(mesh(new THREE.SphereGeometry(0.03, 5, 4), M('#120d0a'), sx * 0.07, -0.25, -1.3));
-    const ear = mesh(new THREE.ConeGeometry(0.07, 0.3, 4), M('#33241b'), sx * 0.2, 0.36, -0.52); ear.rotation.z = -sx * 0.9; neck.add(ear);
-    // a palmate antler: a curved paddle with points along its edge
-    const a = new THREE.Group(); a.position.set(sx * 0.16, 0.34, -0.55); a.rotation.z = -sx * 0.25;
-    a.add(mesh(rod([0, 0, 0], [sx * 0.35, 0.08, 0.05], 0.05, 0.06, 5), M('#d9c9a0')));
-    const sh = new THREE.Shape(); sh.moveTo(0, 0); for (let i = 0; i <= 10; i++) { const t = i / 10 * Math.PI, r = 0.46 + (i % 2 ? 0 : 0.14); sh.lineTo(Math.cos(t) * r, Math.sin(t) * r * 0.75); } sh.lineTo(0, 0);
-    const pg = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false }); const pm = mesh(pg, M('#d9c9a0', { mat: { side: THREE.DoubleSide } }), 0.75, 0.1, 0.05); pm.rotation.set(-0.5, 0.2, -0.25); const ap = new THREE.Group(); ap.add(pm); ap.scale.x = sx; a.add(ap);
-    neck.add(a);
+    neck.add(mesh(new THREE.SphereGeometry(0.04, 6, 4), M('#0e0b09'), sx * 0.16, 0.08, -0.82));      // eye
+    neck.add(mesh(new THREE.SphereGeometry(0.035, 5, 4), M('#120d0a'), sx * 0.08, -0.46, -1.52));    // nostril
+    const ear = mesh(new THREE.ConeGeometry(0.07, 0.32, 4), M('#33241b'), sx * 0.2, 0.3, -0.5); ear.rotation.z = -sx * 1.0; neck.add(ear);
+    // the antler grows from the top of the skull: a short beam out to the side, then a wide cupped palm with tines on its edge
+    const base = [sx * 0.1, 0.24, -0.66], tip = [sx * 0.42, 0.36, -0.62];
+    neck.add(mesh(rod(base, tip, 0.06, 0.055, 6), antM));
+    const palm = new THREE.SphereGeometry(0.42, 10, 6); palm.scale(1.0, 0.16, 0.62);
+    const pm = mesh(palm, antM, sx * 0.78, 0.5, -0.6); pm.rotation.set(0, 0, sx * 0.5); neck.add(pm);
+    for (let i = 0; i < 6; i++) { const t = i / 5, ang = -0.4 + t * 2.4, ex = Math.cos(ang) * 0.42, ez = Math.sin(ang) * 0.62 * 0.6;
+      const tn = mesh(new THREE.ConeGeometry(0.035, 0.24, 4), antM, sx * (0.78 + ex * Math.cos(0.5)), 0.5 + ex * Math.sin(0.5) * 1 + 0.1, -0.6 - ez); tn.rotation.set(0, 0, -sx * (0.5 - ang * 0.2)); neck.add(tn); }
   }
   g.userData.legs = legs; g.userData.neck = neck;
   return g;

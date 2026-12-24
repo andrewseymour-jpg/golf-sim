@@ -28,7 +28,11 @@ export function sweep(pts, rad, col, opts = {}) {
   const up0 = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, c = opts.uniform ? curve.getPoint(t) : curve.getPointAt(t), tg = (opts.uniform ? curve.getTangent(t) : curve.getTangentAt(t)).normalize();
-    let side = new THREE.Vector3().crossVectors(tg, up0); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
+    // parallel transport: carry the last frame's side along so a body that turns vertical (a leg) never twists
+    let side;
+    if (!frames.length) { side = new THREE.Vector3().crossVectors(tg, up0); if (side.lengthSq() < 1e-4) side.crossVectors(tg, new THREE.Vector3(0, 0, 1)); }
+    else { side = frames[frames.length - 1].side.clone().projectOnPlane(tg); if (side.lengthSq() < 1e-6) side.crossVectors(tg, up0); }
+    side.normalize();
     const up = new THREE.Vector3().crossVectors(side, tg).normalize();
     frames.push({ c, side, up, t });
   }

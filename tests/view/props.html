@@ -15,7 +15,7 @@ const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLa
 const m = kind === 'moose' ? buildMoose() : kind === 'deer' ? buildDeer() : kind === 'seal' ? buildSeal() : buildProp(kind); sc.add(m);
 const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
 const R = Math.max(size.x, size.y, size.z);
-const views = [[0.6, 0.35], [2.4, 0.25], [-1.2, 0.5], [3.6, 0.02]];   // azimuth, elevation (last: ball height)
+const views = q.get('front') ? [[0, 0.2], [0.5, 0.3], [-0.5, 0.3], [0, 0.02]] : [[0.6, 0.35], [2.4, 0.25], [-1.2, 0.5], [3.6, 0.02]];   // azimuth, elevation (last: ball height)
 r.setScissorTest(true);
 let tris = 0; m.traverse(o => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
 views.forEach(([az, el], i) => {
