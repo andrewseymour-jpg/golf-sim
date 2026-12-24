@@ -41,6 +41,8 @@ function profile(name) { if (!S.profiles[name]) S.profiles[name] = defaultPlayer
 // units
 const yds = m => S.units === 'yd' ? Math.round(m / YD) : Math.round(m);
 const U = () => S.units === 'yd' ? 'yd' : 'm';
+// with the putter in hand every distance is in feet, to match the putter meter (Andrew, Dec 24)
+const feet = m => Math.round(m * 3.281) + ' ft';
 const shortDist = m => S.units === 'yd' ? (m < 9 ? Math.round(m * 3.281) + ' ft' : Math.round(m / YD) + ' yd') : (m < 9 ? m.toFixed(1) + ' m' : Math.round(m) + ' m');
 
 // ---------------- screens ----------------
@@ -308,7 +310,8 @@ function placeForShot() {
   const putting = G.clubId === 'P';
   const show = putting ? Math.min(distToPin() + 1, 30) : Math.min(clubCarry(G.clubId), goal() ? Math.max(10, distToPin()) : 400);
   view.setAim({ x: b.x, y, z: -b.d }, h, Math.max(2, show), true, putting);
-  view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
+  // while looking around, aim, club and shape changes update the lines in place and the camera stays put
+  if (!view.look.on) view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
   showPreview();
   if (S.device !== 'camera') view.golfer.place(b.x, y, -b.d, h, G.clubId, S.hand === 'left');
   if (tracker) tracker.setPutt(putting);
@@ -758,8 +761,16 @@ function meterPress(t) {
   if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; M.tCross = now + Math.max(0.12, (M.power - LINE) / RETURN_SPEED); return; }
   if (M.phase === 'acc') { finishMeter((now - M.tCross) * 1000); }
 }
+// The putter's fill is slower, and slowest at the bottom where the short putts sit: position = (u + u²) / 2 over
+// PUTT_TIME, so it starts at a third of the speed it ends with (Andrew, Dec 24). The feet marks stay true because
+// the marks are placed by position, not by time.
+const PUTT_TIME = 2.0, PUTT_TOP = -0.5 + Math.sqrt(0.25 + 2.2);
 function meterPowerAt(now) {
   // rises to 110% then falls back if you wait
+  if (G && G.clubId === 'P') {
+    const u = (now - M.t0) / PUTT_TIME, f = v => 0.5 * v + 0.5 * v * v;
+    return u <= PUTT_TOP ? f(u) : Math.max(0.05, 1.1 - (f(Math.min(2 * PUTT_TOP, u)) - 1.1));
+  }
   const u = (now - M.t0) / POWER_TIME;
   return u <= 1.1 ? u : Math.max(0.05, 1.1 - (u - 1.1));
 }
@@ -1300,7 +1311,7 @@ function hud() {
   const ls = lie();
   const lieName = { tee: 'Tee', fairway: 'Fairway', first: 'First cut', rough: 'Rough', native: 'Long grass', sand: 'Bunker', green: 'Green', fringe: 'Fringe', path: 'Path', ice: 'Ice' }[ls] || ls;
   if (G.mode === 'range' && !goal()) $('hud-dist').innerHTML = `${clubTable().find(c => c.id === G.clubId)?.own ? 'Your carry' : 'Usual carry'} <b>${yds(clubCarry(G.clubId))} ${U()}</b>`;
-  else if (club.id === 'P') $('hud-dist').innerHTML = `To the hole <b>${shortDist(distToPin())}</b> · ${lieName}${greenSlopeText()}`;
+  else if (club.id === 'P') $('hud-dist').innerHTML = `To the hole <b>${feet(distToPin())}</b> · ${lieName}${greenSlopeText()}`;
   else {
     const D = distToPin(), carry = clubCarry(G.clubId);
     const part = '';
@@ -1356,7 +1367,7 @@ function hideResult() { $('hud-result').classList.add('hidden'); }
 function showResult(shot, msg, holed) {
   const el = $('hud-result');
   if (shot.putt) {
-    el.innerHTML = `<div class="lbl">${holed ? (shot.gimme ? 'Good, that\'s a gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${shortDist(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}`;
+    el.innerHTML = `<div class="lbl">${holed ? (shot.gimme ? 'Good, that\'s a gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}`;
   } else {
     const off = shot.offline || 0;
     el.innerHTML = `${shot.gameLine ? `<div class="game">${esc(shot.gameLine)}</div>` : ''}<div class="lbl">${esc(holed ? 'In the hole!' : shot.label)}</div>
@@ -1502,7 +1513,7 @@ function sendState() {
   const spec = holeSpecs[G.hole];
   room.send('state', {
     armed: G.phase === 'ready' && !G.paused, putt: G.clubId === 'P', club: clubById(G.clubId).name, mode: G.mode,
-    hole: spec ? spec._no : 0, par: spec ? spec.par : 0, toPin: G.mode === 'range' ? null : (G.clubId === 'P' ? shortDist(distToPin()) : yds(distToPin()) + ' ' + U()),
+    hole: spec ? spec._no : 0, par: spec ? spec.par : 0, toPin: G.mode === 'range' ? null : (G.clubId === 'P' ? feet(distToPin()) : yds(distToPin()) + ' ' + U()),
     player: curPlayer().name, strokes: G.strokes, practice: !!G.practice, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
   });
 }
