@@ -47,19 +47,81 @@ export function createView(canvas) {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
   glow.renderOrder = 10; ballGroup.add(glow);
   scene.add(ballGroup, shadow);
+
+  // ---------- thick lines: WebGL draws plain lines one pixel wide, which read as a pencil line on a projector ----------
+  // A ribbon that always faces the camera, a set number of pixels wide, with a dark edge so it shows on bright sky
+  // and pale water alike, optional dashes, and a soft glow that travels along it (the "pulse").
+  const FL = { uRes: { value: new THREE.Vector2(1280, 720) }, uTime: { value: 0 } };
+  function fatLine(maxPts, o = {}) {
+    const N = maxPts * 2;
+    const pos = new Float32Array(N * 3), prv = new Float32Array(N * 3), nxt = new Float32Array(N * 3), side = new Float32Array(N), dist = new Float32Array(N);
+    for (let i = 0; i < maxPts; i++) { side[i * 2] = -1; side[i * 2 + 1] = 1; }
+    const idx = [];
+    for (let i = 0; i < maxPts - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aPrev', new THREE.BufferAttribute(prv, 3));
+    g.setAttribute('aNext', new THREE.BufferAttribute(nxt, 3)); g.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
+    g.setAttribute('aDist', new THREE.BufferAttribute(dist, 1)); g.setIndex(idx); g.setDrawRange(0, 0);
+    const m = new THREE.ShaderMaterial({
+      uniforms: { uRes: FL.uRes, uTime: FL.uTime, uWidth: { value: o.width || 4 }, uColor: { value: new THREE.Color(o.color || 0xffffff) },
+        uEdge: { value: new THREE.Color(o.edge || 0x1b2a1a) }, uOpacity: { value: o.opacity == null ? 1 : o.opacity },
+        uDash: { value: o.dash || 0 }, uGap: { value: o.gap || 0 }, uPulse: { value: o.pulse || 0 }, uSpeed: { value: o.speed || 14 }, uLen: { value: 1 }, uFade: { value: o.fade || 0 } },
+      vertexShader: `attribute vec3 aPrev; attribute vec3 aNext; attribute float aSide; attribute float aDist;
+        uniform vec2 uRes; uniform float uWidth; varying float vSide; varying float vDist;
+        void main() {
+          mat4 pm = projectionMatrix * modelViewMatrix;
+          vec4 c = pm * vec4(position, 1.0), p = pm * vec4(aPrev, 1.0), n = pm * vec4(aNext, 1.0);
+          float asp = uRes.x / uRes.y;
+          vec2 sc = c.xy / max(c.w, 1e-4), sp = p.xy / max(p.w, 1e-4), sn = n.xy / max(n.w, 1e-4);
+          sc.x *= asp; sp.x *= asp; sn.x *= asp;
+          vec2 d = sn - sp; if (length(d) < 1e-6) d = vec2(1.0, 0.0);
+          d = normalize(d); vec2 nr = vec2(-d.y, d.x); nr.x /= asp;
+          c.xy += nr * aSide * (uWidth / uRes.y) * c.w;
+          vSide = aSide; vDist = aDist; gl_Position = c;
+        }`,
+      fragmentShader: `uniform vec3 uColor; uniform vec3 uEdge; uniform float uOpacity; uniform float uDash; uniform float uGap;
+        uniform float uPulse; uniform float uSpeed; uniform float uTime; uniform float uLen; uniform float uFade;
+        varying float vSide; varying float vDist;
+        void main() {
+          float a = abs(vSide);
+          if (uDash > 0.0 && mod(vDist - uTime * uSpeed * 0.15, uDash + uGap) > uDash) discard;
+          float core = 1.0 - smoothstep(0.45, 0.72, a);
+          vec3 col = mix(uEdge, uColor, core);
+          float glow = uPulse * pow(0.5 + 0.5 * sin(vDist * 0.12 - uTime * uSpeed * 0.3), 6.0);
+          col += glow * vec3(0.35);
+          float al = uOpacity * (1.0 - smoothstep(0.85, 1.0, a)) * mix(0.75, 1.0, core);
+          if (uFade > 0.0) al *= mix(1.0 - uFade, 1.0, clamp(vDist / max(uLen, 1.0), 0.0, 1.0));
+          gl_FragColor = vec4(col, al);
+        }`,
+      transparent: true, depthWrite: false, depthTest: o.depthTest !== false, side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = o.order || 5;
+    // set(pts, n): pts as {x, y, z} objects or a flat array of numbers
+    mesh.set = (pts, n, lift = 0) => {
+      const flat = typeof pts[0] === 'number', count = Math.min(maxPts, n != null ? n : (flat ? pts.length / 3 : pts.length));
+      const P = i => flat ? [pts[i * 3], pts[i * 3 + 1] + lift, pts[i * 3 + 2]] : [pts[i].x, pts[i].y + lift, pts[i].z];
+      let L = 0, last = null;
+      for (let i = 0; i < count; i++) {
+        const c = P(i), pr = P(Math.max(0, i - 1)), nx = P(Math.min(count - 1, i + 1));
+        if (last) L += Math.hypot(c[0] - last[0], c[1] - last[1], c[2] - last[2]); last = c;
+        for (let k = 0; k < 2; k++) { const j = (i * 2 + k) * 3; pos[j] = c[0]; pos[j + 1] = c[1]; pos[j + 2] = c[2]; prv[j] = pr[0]; prv[j + 1] = pr[1]; prv[j + 2] = pr[2]; nxt[j] = nx[0]; nxt[j + 1] = nx[1]; nxt[j + 2] = nx[2]; dist[i * 2 + k] = L; }
+      }
+      m.uniforms.uLen.value = L;
+      for (const a of ['position', 'aPrev', 'aNext', 'aDist']) g.attributes[a].needsUpdate = true;
+      g.setDrawRange(0, Math.max(0, count - 1) * 6);
+    };
+    mesh.material.opacityBase = m.uniforms.uOpacity.value;
+    return mesh;
+  }
   // tracer
   const MAXP = 2000;
-  const trailGeo = new THREE.BufferGeometry();
-  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXP * 3), 3));
-  trailGeo.setDrawRange(0, 0);
-  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffe36b, transparent: true, opacity: 0.95 }));
-  trail.frustumCulled = false;
+  // a warm gold ribbon with a dark edge, fading in from the tee end, a soft light running along it
+  const trail = fatLine(MAXP, { width: 7, color: 0xffd84a, edge: 0x5a3a08, opacity: 1, pulse: 0.6, speed: 18, fade: 0.35, order: 7 });
   scene.add(trail);
   // aim line on the ground
-  const aimGeo = new THREE.BufferGeometry();
-  aimGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
-  const aimLine = new THREE.Line(aimGeo, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.5, gapSize: 1.2, transparent: true, opacity: 0.7 }));
-  aimLine.frustumCulled = false;
+  // dashes that drift gently toward the target
+  const aimLine = fatLine(60, { width: 4.5, color: 0xffffff, edge: 0x24331f, opacity: 0.9, dash: 1.6, gap: 1.1, speed: 6, pulse: 0.5, depthTest: false, order: 6 });
+  const aimArr = new Float32Array(60 * 3);
   scene.add(aimLine);
   const target = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }));
   target.rotation.x = -Math.PI / 2;
@@ -724,21 +786,18 @@ export function createView(canvas) {
     }
   }
   function setTrail(pts, n) {
-    const a = trailGeo.attributes.position.array;
-    const m = Math.min(MAXP, n != null ? n : pts.length);
-    for (let i = 0; i < m; i++) { a[i * 3] = pts[i].x; a[i * 3 + 1] = pts[i].y + 0.05; a[i * 3 + 2] = pts[i].z; }
-    trailGeo.attributes.position.needsUpdate = true; trailGeo.setDrawRange(0, m);
+    trail.set(pts, Math.min(MAXP, n != null ? n : pts.length), 0.05);
   }
   function setAim(from, heading, dist, visible = true, putting = false) {
     // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
     aimLine.visible = visible; target.visible = visible && !putting;
     if (!visible || !H) return;
-    const a = aimGeo.attributes.position.array;
+    const a = aimArr;
     for (let i = 0; i < 60; i++) {
       const s = dist * i / 59; const x = from.x + Math.sin(heading) * s, z = from.z - Math.cos(heading) * s;
       a[i * 3] = x; a[i * 3 + 1] = H.height(x, -z) + 0.15; a[i * 3 + 2] = z;
     }
-    aimGeo.attributes.position.needsUpdate = true; aimLine.computeLineDistances();
+    aimLine.set(aimArr, 60);
     const tx = from.x + Math.sin(heading) * dist, tz = from.z - Math.cos(heading) * dist;
     target.position.set(tx, H.height(tx, -tz) + 0.12, tz);
     const k = Math.max(0.3, dist / 120); target.scale.setScalar(k * 2.2);
@@ -746,19 +805,19 @@ export function createView(canvas) {
 
   // ---------- keyboard shot preview: the curve along the ground, where it lands and where it should stop ----------
   const prevGroup = new THREE.Group(); prevGroup.visible = false; scene.add(prevGroup);
-  const prevGeo = new THREE.BufferGeometry(); prevGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(120 * 3), 3));
-  const prevLine = new THREE.Line(prevGeo, new THREE.LineDashedMaterial({ color: 0xffe066, dashSize: 1.6, gapSize: 1.1, transparent: true, opacity: 0.95, depthTest: false }));
-  prevLine.frustumCulled = false; prevLine.renderOrder = 6; prevGroup.add(prevLine);
-  const arcGeo = new THREE.BufferGeometry(); arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(120 * 3), 3));
-  const arcLine = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false }));
-  arcLine.frustumCulled = false; prevGroup.add(arcLine);
+  const prevArr = new Float32Array(120 * 3), arcArr = new Float32Array(120 * 3);
+  const prevLine = fatLine(120, { width: 4.5, color: 0xffe066, edge: 0x4a3606, opacity: 0.95, dash: 1.8, gap: 1.1, speed: 6, pulse: 0.5, depthTest: false, order: 6 });
+  prevGroup.add(prevLine);
+  // the flight in the air: a soft white ribbon with a light that runs out along it, so you see the shape of the shot
+  const arcLine = fatLine(120, { width: 3.5, color: 0xffffff, edge: 0x3a4a5a, opacity: 0.55, pulse: 0.9, speed: 12, fade: 0.5, order: 5 });
+  prevGroup.add(arcLine);
   const landRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }));
   landRing.rotation.x = -Math.PI / 2; landRing.renderOrder = 6; prevGroup.add(landRing);
   const landDot = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
   landDot.rotation.x = -Math.PI / 2; landDot.renderOrder = 6; prevGroup.add(landDot);
-  const rollGeo = new THREE.BufferGeometry(); rollGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * 3), 3));
-  const rollLine = new THREE.Line(rollGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false }));
-  rollLine.frustumCulled = false; rollLine.renderOrder = 6; prevGroup.add(rollLine);
+  const rollArr = new Float32Array(2 * 3);
+  const rollLine = fatLine(2, { width: 3.5, color: 0xffffff, edge: 0x24331f, opacity: 0.85, depthTest: false, order: 6 });
+  prevGroup.add(rollLine);
   // the moment of impact: a quick ring of light at the ball and a small shake of the camera
   const ringTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 30, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,240,0)'); gr.addColorStop(0.7, 'rgba(255,250,215,0.95)'); gr.addColorStop(1, 'rgba(255,250,215,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
@@ -790,25 +849,23 @@ export function createView(canvas) {
   }
   function setPreview(pr) {
     prevGroup.visible = !!pr && !!H;
-    if (!pr || !H) { if (aimLine) aimLine.material.opacity = 1; return; }
+    if (!pr || !H) return;
     aimLine.visible = false; target.visible = false;
-    const pts = pr.pts, n = Math.min(120, pts.length), a = prevGeo.attributes.position.array, b2 = arcGeo.attributes.position.array;
+    const pts = pr.pts, n = Math.min(120, pts.length), a = prevArr, b2 = arcArr;
     for (let i = 0; i < n; i++) {
       const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))];
       a[i * 3] = p.x; a[i * 3 + 1] = groundY(p.x, -p.z) + 0.15; a[i * 3 + 2] = p.z;
       b2[i * 3] = p.x; b2[i * 3 + 1] = p.y; b2[i * 3 + 2] = p.z;
     }
-    prevGeo.setDrawRange(0, n); arcGeo.setDrawRange(0, n);
-    prevGeo.attributes.position.needsUpdate = true; arcGeo.attributes.position.needsUpdate = true;
-    prevLine.computeLineDistances();
+    prevLine.set(prevArr, n); arcLine.set(arcArr, n);
     const L = pr.land, E = pr.end;
     const k = Math.max(1, pr.carry / 45);
     landRing.position.set(L.x, groundY(L.x, -L.z) + 0.12, L.z); landRing.scale.setScalar(k * 1.6);
     landDot.visible = !pr.out; rollLine.visible = !pr.out;
     landDot.position.set(E.x, groundY(E.x, -E.z) + 0.12, E.z); landDot.scale.setScalar(k);
-    const r = rollGeo.attributes.position.array;
+    const r = rollArr;
     r[0] = L.x; r[1] = groundY(L.x, -L.z) + 0.14; r[2] = L.z; r[3] = E.x; r[4] = groundY(E.x, -E.z) + 0.14; r[5] = E.z;
-    rollGeo.attributes.position.needsUpdate = true;
+    rollLine.set(rollArr, 2);
     landRing.material.color.set(pr.out ? 0xff5a4a : 0xffe066);
   }
 
@@ -1112,7 +1169,7 @@ export function createView(canvas) {
       camPos.lerp(wantPos, r); camLook.lerp(wantLook, rl);
     }
     camera.position.copy(camPos); camera.lookAt(camLook); stepImpact(dt);
-    U.uTime.value += dt;
+    U.uTime.value += dt; FL.uTime.value += dt;
     golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall(); scalePreview();
     sky.position.copy(camPos);
     sun.target.position.copy(camLook); sun.position.copy(camLook).addScaledVector(U.uSunDir.value, 300); sun.target.updateMatrixWorld();
@@ -1125,6 +1182,8 @@ export function createView(canvas) {
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false); camera.aspect = w / h;
+    // line widths are in CSS pixels, a touch wider on a small phone screen so they still read at arm's length
+    FL.uRes.value.set(w, h).multiplyScalar(Math.min(w, h) < 500 ? 0.8 : 1);
     // keep the same view across on a tall phone screen instead of a narrow slot
     camera.fov = camera.aspect < 1 ? Math.min(85, 2 * Math.atan(Math.tan(BASE_FOV * Math.PI / 360) * 1.25 / camera.aspect) * 180 / Math.PI * 0.82) : BASE_FOV;
     camera.updateProjectionMatrix();
