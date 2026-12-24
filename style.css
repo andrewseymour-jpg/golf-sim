@@ -39,8 +39,17 @@ h3 { font-size: 18px; margin: 14px 0 6px; }
 .players .chip button { min-height: 32px; padding: 2px 10px; border-radius: 999px; }
 .link-box { background: rgba(0,0,0,0.2); border-radius: 14px; padding: 16px; display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
 .link-box .code { font-size: 64px; font-weight: 800; letter-spacing: 8px; color: var(--accent); line-height: 1; }
-.course-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
-.course { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 14px; min-height: 150px; }
+.course-list { margin: 6px 0 14px; }
+.course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.cgroup { margin: 0 0 18px; scroll-margin-top: 76px; }
+.cgroup h3 { margin: 6px 2px 10px; font-size: 22px; }
+.cgroup h3 .small { font-weight: 400; color: var(--muted); font-size: 15px; margin-left: 6px; }
+.course-jump { position: sticky; top: -2px; z-index: 2; background: #12313a; padding: 6px 0; margin: 8px 0 4px; box-shadow: 0 6px 10px -6px rgba(0,0,0,0.5); }
+body.phone .course-jump, body.phone.port .course-jump { flex-wrap: nowrap; overflow-x: auto; }
+body.phone .course-jump button, body.phone.port .course-jump button { flex: 0 0 auto; min-width: 0; padding: 8px 12px; font-size: 15px; }
+.course .strip { display: block; width: 100%; align-self: stretch; height: 34px; border-radius: 10px; margin: -2px 0 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15); }
+.course .how { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.course { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; min-height: 150px; }
 .course b { font-size: 19px; }
 .course .meta { color: var(--accent); font-size: 15px; }
 .course .how { color: var(--muted); font-size: 13px; }
@@ -358,3 +367,9 @@ canvas#view { cursor: grab; }
 .post-row input { width: 11em; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,0.1); color: inherit; }
 .post-row .msg { color: var(--muted); font-size: 15px; }
 .post-row .msg.good { color: var(--accent); }
+
+@media (max-width: 600px) {
+  .course-jump { flex-wrap: nowrap !important; overflow-x: auto; }
+  .course-jump button { flex: 0 0 auto !important; min-width: 0 !important; padding: 8px 12px; font-size: 15px; }
+  #scr-courses .bar { flex-wrap: wrap; gap: 8px; }
+}

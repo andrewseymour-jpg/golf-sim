@@ -1,5 +1,5 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards } from './course.js';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js';
 import { COURSES, generateCourse, RANGE } from './courses.js';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed } from './physics.js';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js';
@@ -1707,9 +1707,25 @@ $('btn-input').onclick = () => { S.input = S.input === 'keyboard' ? 'camera' : '
 $('btn-settings').onclick = () => openSettings();
 
 let selCourse = null, randomSeed = Math.floor(Math.random() * 900) + 100;
+// the course list, in groups: real-world courses, tropical ones, themed ones, and made-up ones to try
+const GROUPS = [['traditional', 'Traditional', 'Classic courses and famous holes'], ['tropical', 'Tropical', 'Islands, lagoons and palms'], ['themed', 'Themed', 'Christmas, dinosaurs, pirates and more, with a few silly holes'], ['surprise', 'Surprise me', 'Courses made up by the game']];
+const courseGroup = c => c.generated ? 'surprise' : c.group || (c.theme ? 'themed' : 'traditional');
+// a strip in the course's own colours: sky, trees, fairway, sand and water
+function courseStrip(c) {
+  const st = STYLES[c.style] || STYLES.parkland, sky = (st.sky && st.sky[0]) || '#9fd0f5';
+  const water = c.backdrop === 'sea' || c.holes.some(h => (h.hz || []).some(z => /ocean|water|pond|island|creek/.test(z.t))) ? st.water : st.rough;
+  return `<span class="strip" style="background:linear-gradient(180deg, ${sky} 0 30%, ${st.hills || st.deep} 30% 45%, ${st.rough} 45% 62%, ${st.fairway} 62% 78%, ${st.sand} 78% 86%, ${water} 86%)"></span>`;
+}
 function renderCourses() {
   const list = [...COURSES, generateCourse(1, 9), generateCourse(2, 18), generateCourse(3, 9), generateCourse(4, 18), generateCourse(randomSeed, 9)];
-  $('course-list').innerHTML = list.map((c, i) => `<button class="course" data-i="${i}"><b>${esc(c.name)}</b><span class="small">${esc(c.where)}</span><span class="meta">${c.holes.length} holes · par ${coursePar(c)} · ${S.units === 'yd' ? courseYards(c).toLocaleString() + ' yd' : Math.round(courseYards(c) * YD).toLocaleString() + ' m'}</span><span class="how">${esc(c.how)}</span><span class="rec" data-rec="${i}"></span></button>`).join('');
+  const card = (c, i) => `<button class="course" data-i="${i}">${courseStrip(c)}<b>${esc(c.name)}</b><span class="small">${esc(c.where)}</span><span class="meta">${c.holes.length} holes · par ${coursePar(c)} · ${S.units === 'yd' ? courseYards(c).toLocaleString() + ' yd' : Math.round(courseYards(c) * YD).toLocaleString() + ' m'}</span><span class="how">${esc(c.how)}</span><span class="rec" data-rec="${i}"></span></button>`;
+  const groups = GROUPS.map(([id, name, sub]) => ({ id, name, sub, items: list.map((c, i) => [c, i]).filter(([c]) => courseGroup(c) === id) })).filter(g => g.items.length);
+  $('course-jump').innerHTML = groups.map(g => `<button data-jump="${g.id}">${g.name}</button>`).join('') + '<button data-jump="range">Practice range</button>';
+  $('course-list').innerHTML = groups.map(g => `<section class="cgroup" id="cg-${g.id}"><h3>${g.name} <span class="small">${g.sub}</span></h3><div class="course-grid">${g.items.map(([c, i]) => card(c, i)).join('')}</div></section>`).join('');
+  $('course-jump').querySelectorAll('[data-jump]').forEach(b => b.onclick = () => {
+    if (b.dataset.jump === 'range') { backTo = 'scr-courses'; show('scr-range'); return; }
+    const el = $('cg-' + b.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   if (online()) courseRecords(list);
   boardList = list;
   $('course-list').querySelectorAll('.course').forEach(b => b.onclick = async () => {
@@ -1720,7 +1736,7 @@ function renderCourses() {
   $('sel-format').value = S.format || 'stroke';
 }
 $('sel-format').onchange = () => { S.format = $('sel-format').value; save(); };
-$('btn-random').onclick = () => { randomSeed = Math.floor(Math.random() * 9000) + 100; renderCourses(); toast('New course added at the end of the list'); };
+$('btn-random').onclick = () => { randomSeed = Math.floor(Math.random() * 9000) + 100; renderCourses(); const el = $('cg-surprise'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('New course added to Surprise me'); };
 
 // ---------------- setup screen ----------------
 let checkTimer = null;
