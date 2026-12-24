@@ -55,7 +55,9 @@ export function createSwingDetector(onEvent, opts = {}) {
       t: f.t, hx: h.x, hy: h.y, s, ws, handVis,
       shX: sh.x, shY: sh.y, hipX: hp.x, hipY: hp.y, noseY: L[NOSE] ? L[NOSE].y : sh.y,
       shW: dist(P(LS), P(RS)) / s, hipW: dist(P(LH), P(RH)) / s, shWr: dist(P(LS), P(RS)), hipWr: dist(P(LH), P(RH)),
-      full: vis(L[NOSE]) && (vis(L[LA]) || vis(L[RA]))
+      full: vis(L[NOSE]) && (vis(L[LA]) || vis(L[RA])),
+      // the floor: the lower of the ankles that can be seen (the ball sits there, whatever is swung)
+      ankY: vis(L[LA]) || vis(L[RA]) ? Math.max(vis(L[LA]) ? L[LA].y : 0, vis(L[RA]) ? L[RA].y : 0) : null
     };
     hist.push(fr);
     while (hist.length && f.t - hist[0].t > 4) hist.shift();
@@ -88,6 +90,7 @@ export function createSwingDetector(onEvent, opts = {}) {
         if (state === STATES.IDLE && f.t - stillSince >= o.stillTime) {
           const st = hist.filter(q => q.t >= stillSince);
           addr = { x: avg(st, 'hx'), y: avg(st, 'hy'), s: avg(st, 's'), t: f.t, shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr') };
+          { const ak = st.filter(q => q.ankY != null); addr.ankY = ak.length >= st.length * 0.5 ? avg(ak, 'ankY') : null; }
           set(STATES.ADDRESS);
         }
         if (state === STATES.ADDRESS && f.t - addr.t > 30) { set(STATES.IDLE); stillSince = null; addr = null; }
@@ -188,7 +191,18 @@ export function createSwingDetector(onEvent, opts = {}) {
     const meanImg = path / A.s / Math.max(0.03, span);
     const view = o.view === 'auto' ? (A.shW > 0.42 ? 'face-on' : 'down-the-line') : (o.view || 'face-on');
     const imgMs = 0.5 * (0.55 * peakImg + 0.45 * meanImg * 1.35);
-    const handSpeed = view === 'face-on' || !peakW ? imgMs : Math.max(imgMs * 0.8, peakW);
+    let handSpeed = view === 'face-on' || !peakW ? imgMs : Math.max(imgMs * 0.8, peakW);
+    // Whatever is swung, the game takes it to reach the floor where the ball sits: the club head turns on a
+    // radius from the shoulders to the floor, so its speed is the hand speed times (shoulders to floor) over
+    // (shoulders to hands). Measured against a normal address with a real club (hands about 1.5 torso lengths
+    // above the floor, 1.2 below the shoulders), so a short stick held high, or a long one held low, both count
+    // as a club that reaches the ball. Needs the feet in view; without them it stays at 1.
+    let leverScale = 1;
+    if (A.ankY != null) {
+      const armV = (A.y - A.shY) / A.s, reachV = (A.ankY - A.y) / A.s;
+      if (armV > 0.4 && reachV > 0.3) leverScale = Math.max(0.85, Math.min(1.25, ((armV + reachV) / armV) / 2.1));
+    }
+    handSpeed *= leverScale;
     const peakFrame = down.reduce((b, q) => (q.vImg || 0) > (b.vImg || 0) ? q : b, down[0] || {});
     const early = peakFrame && peakFrame.t ? (sw.tImp - peakFrame.t) / tDown : 0;
 
@@ -219,7 +233,7 @@ export function createSwingDetector(onEvent, opts = {}) {
       tStart: sw.t0, tTop: sw.top.t, tImpact: sw.tImp,
       backswing: tBack, downswing: tDown, tempo: tBack / tDown,
       rise: sw.rise, full: sw.rise >= o.minRiseFull, view, targetSide,
-      handSpeed, peakImg: peakImg * 0.5, meanImg: meanImg * 0.5, peakWorld: peakW, early, shWAddr: A.shW,
+      handSpeed, leverScale, peakImg: peakImg * 0.5, meanImg: meanImg * 0.5, peakWorld: peakW, early, shWAddr: A.shW,
       handDip, lift, headLift, sway, handLead, shOpen, hipOpen, pathDeg, seen,
       putt: !!o.putt
     };

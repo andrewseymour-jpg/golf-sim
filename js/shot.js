@@ -56,8 +56,8 @@ export function expectedClubSpeed(player, club) { return player.driverMph / MPH 
 // The camera follows your hands, not the club. A light stick lets the hands move faster for the same effort
 // than a real club does, and an empty-handed swing faster again, so each one gets its own scale.
 export const IMPLEMENTS = {
-  club:  { name: 'A real club', short: 'Real club', k: 1.0 },
-  stick: { name: 'A swing stick or trainer', short: 'Swing stick', k: 0.9 },
+  club:  { name: 'A real club (add a wiffle ball for the truest start line)', short: 'Real club', k: 1.0 },
+  stick: { name: 'Any stick: a broom, a stick or a trainer. The game takes it to reach the floor', short: 'Any stick', k: 0.9 },
   air:   { name: 'Nothing (an air swing)', short: 'Air swing', k: 0.85 }
 };
 // how club speed grows from wedge to driver for this player: k^g (g = 1 is the standard bag)

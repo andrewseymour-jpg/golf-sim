@@ -144,6 +144,7 @@ function playersList() { return S.players.length ? S.players : ['Player 1']; }
 const FORMATS = { stroke: 'Stroke play', stableford: 'Stableford', match: 'Match play', skins: 'Skins' };
 function startRound(c, which, game) {
   course = c;
+  $('hud-ask').classList.add('hidden');
   setConditions({ firm: S.firm, greens: S.greens });
   let specs = c.holes.map((h, i) => ({ ...h, _no: i + 1 }));
   if (which === 'front' && specs.length >= 18) specs = specs.slice(0, 9);
@@ -351,6 +352,7 @@ function onSwing(sw, reading, src) {
   if (current === 'scr-setup') { setupSwing(sw, reading); return; }
   if (!G || G.phase !== 'ready' || G.paused) return;
   if (view.look.on) lookBack();
+  if (src === 'phone' && reading && reading.hit && G.clubBall == null) setTimeout(askClubBall, 2500);
   if (G.practice) {
     G.practice = false;
     if (src === 'local' && tracker) showReplay(tracker.takeClip(), sw);
@@ -396,6 +398,34 @@ function findHoleOut(shot, start, h, env, base) {
   }
   return null;
 }
+// How each shot was played, easiest first: keyboard or touch, any stick, a real club with a ball the camera saw.
+// A round is labelled by the easiest way used in it, so no score can claim a harder badge than it earned.
+const INPUTS = ['keys', 'stick', 'club'];
+const INPUT_NAME = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
+function noteInput(sw, reading, club) {
+  const kind = sw.keyboard || S.putting === 'auto' && club.id === 'P' ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
+  const P = curPlayer(); P.used = P.used || {}; P.used[kind] = true;
+}
+function roundInput(P) { const u = (P && P.used) || {}; return INPUTS.find(k => u[k]) || null; }
+// A ball in front of the camera: ask once a round whether it's a real club and ball (never blocks a swing)
+function askClubBall() {
+  if (!G || G.clubBall != null || G.askingBall) return;
+  G.askingBall = true; $('hud-ask').classList.remove('hidden');
+}
+function answerClubBall(yes) {
+  if (!G) return;
+  G.clubBall = !!yes; G.askingBall = false; $('hud-ask').classList.add('hidden');
+  const P = curPlayer(), prof = profile(P.name);
+  if (yes && prof.implement !== 'club') { S.profiles[P.name] = Object.assign({}, prof, { implement: 'club' }); save(); }
+  if (!yes && prof.implement === 'club') { S.profiles[P.name] = Object.assign({}, prof, { implement: 'stick' }); save(); }
+  setStatus(yes ? 'Real club and ball: the ball\'s start line will steer your shots' : 'Any stick: speed and swing path set your shots', 'go');
+}
+function watchBall(now) {
+  if (!G || G.phase !== 'ready' || G.paused || G.clubBall != null || G.askingBall || S.device !== 'solo' || !tracker || S.input === 'keyboard') return;
+  if (now - (watchBall.t || 0) < 1000) return; watchBall.t = now;
+  const bs = tracker.ballStatus && tracker.ballStatus();
+  if (bs && bs.yes) askClubBall();
+}
 function takeShot(sw, reading) {
   view.setPreview(null); G.preview = null;
   const P = curPlayer(), prof = profile(P.name);
@@ -405,6 +435,7 @@ function takeShot(sw, reading) {
   const h = heading();
   let f, r, shot;
   G.prev = { x: b.x, d: b.d };
+  noteInput(sw, reading, club);
   if (club.id === 'P') {
     const D = distToPin();
     let slopeAlong = 0;
@@ -423,6 +454,8 @@ function takeShot(sw, reading) {
     f = { pts: [start], t: 0, land: start };
     shot.dist = D;
   } else {
+    // the ball reading counts only once the player has said it is a real club and ball; otherwise any stick
+    if (!sw.keyboard && G.clubBall !== true) reading = null;
     shot = makeShot(sw, club, prof, lie(), reading);
     env.flagIn = lie() !== 'green';        // and stays in for chips and approaches
     S.profiles[P.name] = learnSwing(autoCalibrate(prof, sw, club), sw);
@@ -815,6 +848,7 @@ window.addEventListener('keydown', e => {
   if (current !== null || !G) { if (e.key === 'Escape' && current === 'scr-settings') $('scr-settings').querySelector('.back').click(); return; }
   if (e.target && e.target.tagName === 'INPUT') return;
   const k = e.key;
+  if (G.askingBall && (k === 'y' || k === 'Y' || k === 'n' || k === 'N')) { answerClubBall(k === 'y' || k === 'Y'); return; }
   if (k === ' ') { e.preventDefault(); if (!e.repeat) meterPress(e.timeStamp); return; }
   if (M.phase !== 'off') return;
   // arrows aim; with Shift they bend the shot (left and right) or change the spin (up for topspin, down for backspin)
@@ -876,6 +910,8 @@ function lookUi() { const on = view.look.on && G && G.phase === 'ready'; $('hud-
     view.look.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.012 : 0.0015))); lookUi();
   }, { passive: false });
   $('hud-lookback').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); lookBack(); });
+  $('ask-yes').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); answerClubBall(true); });
+  $('ask-no').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); answerClubBall(false); });
 }
 // touch controls: only the Swing button swings; the club button opens the club list
 const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -1492,7 +1528,7 @@ function frame(now) {
   if (view.look.on && !(G && G.phase === 'ready' && !G.paused)) { view.look.end(); lookUi(); }
   { const lk = !!(view.look.on && G && G.phase === 'ready'); if (lk !== frame.lk) { frame.lk = lk; lookUi(); } }
   if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
-  watchSpeed(now);
+  watchSpeed(now); watchBall(now);
   view.update(dt, NORENDER || S.device === 'camera');
   requestAnimationFrame(frame);
 }
@@ -1953,7 +1989,7 @@ if (S.device !== 'camera') cloudPull();
 window.__golf = {
   get G() { return G; }, get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
-  swing: (s, r) => onSwing(s, r, 'test'), keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
+  swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   goHole: i => { G.hole = i; loadHole(i); },
