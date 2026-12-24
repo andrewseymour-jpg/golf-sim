@@ -851,7 +851,7 @@ export function createView(canvas) {
     else if (kind === 'sand') emit(80, at, { heading, spread: 1.4, speed: [1, 5], up: [2, 5.5], life: [0.8, 1.6], size: [0.012, 0.03], colors: [st.sand, '#d9c48c', '#f2e4b8'], drag: 1.2 });
     else if (kind === 'tee') { emit(1, at, { heading, spread: 0.4, speed: [2.5, 4], up: [3, 4], life: [1.2, 1.4], size: [0.02, 0.02], shape: [0.35, 2.6], colors: ['#ffffff'], drag: 0.3, back: false }); emit(8, at, { heading, spread: 1.2, speed: [1, 3], up: [1, 2.5], life: [0.5, 0.9], size: [0.008, 0.015], colors: [st.fairway, st.rough], drag: 1.2 }); }
     else if (kind === 'impact') emit(10, at, { heading, spread: 1.6, speed: [3, 7], up: [0.5, 2.5], life: [0.12, 0.25], size: [0.006, 0.012], colors: ['#ffffff', '#fff6c8'], drag: 2, g: 0 });
-    else if (kind === 'perfect') { emit(26, at, { heading, spread: 3.1, speed: [4, 9], up: [0.5, 3.5], life: [0.18, 0.35], size: [0.01, 0.022], colors: ['#ffffff', '#ffe36b', '#ffd23f'] }); }
+    else if (kind === 'perfect') { emit(44, at, { heading, spread: 3.1, speed: [4, 10], up: [0.5, 4], life: [0.25, 0.5], size: [0.02, 0.045], colors: ['#ffffff', '#ffe36b', '#ffd23f'] }); }
     else if (kind === 'land') emit(8, at, { heading, spread: 3.1, speed: [0.5, 1.5], up: [0.8, 1.8], life: [0.4, 0.7], size: [0.008, 0.016], colors: [st.rough, st.fairway], drag: 1.4 });
     else if (kind === 'sandland') emit(30, at, { heading, spread: 3.1, speed: [0.5, 2], up: [1, 2.5], life: [0.6, 1.1], size: [0.01, 0.025], colors: [st.sand, '#f2e4b8'], drag: 1.2 });
     else if (kind === 'splash') emit(60, at, { heading, spread: 3.1, speed: [0.3, 2.2], up: [2.5, 6], life: [0.7, 1.3], size: [0.015, 0.04], colors: ['#ffffff', '#d8ecf8', '#a9d2ee'], drag: 0.5 });
@@ -936,7 +936,11 @@ export function createView(canvas) {
       const n = 160, pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 40; pos[i * 3 + 1] = -99; pos[i * 3 + 2] = (Math.random() - 0.5) * 40; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      motes = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff6d8, size: 0.05, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      // a soft round dot (a bare point is drawn as a square, and one drifting past the lens filled a corner)
+      const dc = document.createElement('canvas'); dc.width = dc.height = 32; const dg = dc.getContext('2d');
+      const rg = dg.createRadialGradient(16, 16, 0, 16, 16, 16); rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.45, 'rgba(255,255,255,0.55)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+      dg.fillStyle = rg; dg.fillRect(0, 0, 32, 32);
+      motes = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff6d8, size: 0.05, map: new THREE.CanvasTexture(dc), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       motes.frustumCulled = false; scene.add(motes);
     }
   }
@@ -986,6 +990,9 @@ export function createView(canvas) {
         a[i] = wrap(a[i], camPos.x); a[i + 2] = wrap(a[i + 2], camPos.z);
         const gy = H ? H.height(a[i], -a[i + 2]) : 0;
         if (a[i + 1] < gy + 0.3 || a[i + 1] > gy + 7) a[i + 1] = gy + 0.3 + (hash(a[i], a[i + 2]) * 6.5);
+        // never right in front of the lens: a mote within a few metres of the camera moves off to the far side
+        const cx = a[i] - camPos.x, cy = a[i + 1] - camPos.y, cz = a[i + 2] - camPos.z;
+        if (cx * cx + cy * cy + cz * cz < 9) { a[i] = camPos.x - cx * 5; a[i + 2] = camPos.z - cz * 5; }
       }
       motes.geometry.attributes.position.needsUpdate = true;
     }

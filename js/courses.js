@@ -130,8 +130,10 @@ export function generateCourse(seed, nHoles = 9) {
   if (nHoles === 18) pars = pars.concat(p9[Math.floor(R() * p9.length)]);
   const holes = pars.map((par, i) => genHole(par, R, style, i));
   signatureHoles(holes, R, style);
+  const SIG = { tree: 'a lone tree', cape: 'round a lake', creek: 'over a creek', carry: 'over water' };
+  const sigs = holes.map((h, i) => h.sig ? `${i + 1} (${SIG[h.sig]})` : null).filter(Boolean);
   return { id: 'gen' + seed, name, where: 'Generated course #' + seed, style, generated: true, seed, backdrop: style === 'coastal' || style === 'links' ? 'sea' : null,
-    how: 'Made up by the course generator. Every number gives a different course.', holes };
+    how: 'Made up by the course generator. Every number gives a different course.' + (sigs.length ? ` Signature holes: ${sigs.join(', ')}.` : ''), holes };
 }
 
 function genHole(par, R, style, i) {
