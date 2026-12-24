@@ -1,0 +1,29 @@
+<!doctype html><html><body style="margin:0;background:#9fd0f5"><canvas id="c"></canvas>
+<script type="module">
+// prop viewer for testing: ?kind=ship&n=4 draws the prop from four angles, one at ball height
+import * as THREE from '../../vendor/three.module.min.js';
+import { U } from '../../js/look.js';
+import { buildProp, buildMoose, buildDeer, buildSeal } from '../../js/props.js';
+const q = new URLSearchParams(location.search), kind = q.get('kind'), W = 1280, H = 720;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); r.setSize(W, H); r.shadowMap.enabled = true;
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#9fd0f5');
+const sun = new THREE.DirectionalLight('#fff4dc', 2.6); sun.position.set(-12, 22, 14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 }); sc.add(sun, new THREE.HemisphereLight('#cfe8ff', '#4f7a3a', 1.1));
+if (U.uSunDir) U.uSunDir.value.copy(sun.position).normalize();
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#6fbf4a' })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; sc.add(ground);
+const m = kind === 'moose' ? buildMoose() : kind === 'deer' ? buildDeer() : kind === 'seal' ? buildSeal() : buildProp(kind); sc.add(m);
+const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+const R = Math.max(size.x, size.y, size.z);
+const views = [[0.6, 0.35], [2.4, 0.25], [-1.2, 0.5], [3.6, 0.02]];   // azimuth, elevation (last: ball height)
+r.setScissorTest(true);
+let tris = 0; m.traverse(o => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+views.forEach(([az, el], i) => {
+  const cam = new THREE.PerspectiveCamera(40, 1.7778, 0.05, 500);
+  const d = R * 1.5; cam.position.set(ctr.x + Math.sin(az) * Math.cos(el) * d, (i === 3 ? 0.15 : ctr.y + Math.sin(el) * d), ctr.z + Math.cos(az) * Math.cos(el) * d);
+  cam.lookAt(ctr.x, i === 3 ? ctr.y * 0.6 : ctr.y, ctr.z);
+  const x = (i % 2) * W / 2, y = (1 - Math.floor(i / 2)) * H / 2;
+  r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); r.render(sc, cam);
+});
+window.__done = { tris: Math.round(tris), size: [size.x.toFixed(1), size.y.toFixed(1), size.z.toFixed(1)] };
+</script></body></html>

@@ -13,12 +13,12 @@ const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 21
 
 export function createThemeFx(scene) {
   const group = new THREE.Group(); scene.add(group);
-  let twisters = [], steamers = [], spinners = [], smokers = [], cannons = [], ghosts = [], rain = null, flash = 0, nextBolt = 6, bolt = null, swayers = [], socks = [], flows = [], life = null;
+  let twisters = [], steamers = [], spinners = [], smokers = [], cannons = [], ghosts = [], rain = null, flash = 0, nextBolt = 6, bolt = null, swayers = [], socks = [], flows = [], wags = [], life = null;
   const sprite = (color, opacity) => new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color, transparent: true, opacity, depthWrite: false }));
 
   function clear() {
     while (group.children.length) group.remove(group.children[0]);
-    twisters = []; steamers = []; spinners = []; smokers = []; cannons = []; ghosts = []; swayers = []; socks = []; flows = []; rain = null; bolt = null; flash = 0;
+    twisters = []; steamers = []; spinners = []; smokers = []; cannons = []; ghosts = []; swayers = []; socks = []; flows = []; wags = []; rain = null; bolt = null; flash = 0;
   }
   // H: the hole; hgt(x, d): ground height; quality: 0 low, 1, 2
   // clear() runs before the hole's props are placed (they adopt() their smoke, steam and sway); build() then adds the rest
@@ -68,6 +68,7 @@ export function createThemeFx(scene) {
       if (o.userData.spin) spinners.push(o);
       if (o.userData.cannon) cannons.push({ o, at: o.userData.cannon, next: 2 + rnd() * 6, parts: [] });
       if (o.userData.sway) swayers.push({ o, base: o.rotation.y, a: o.userData.sway, ph: rnd() * 6 });
+      if (o.userData.wag) wags.push({ o, base: o.rotation[o.userData.wag.ax], w: o.userData.wag, ph: rnd() * 6 });
       if (o.userData.sock) socks.push(o.userData.sock);
       if (o.userData.flow) flows.push(o.userData.flow);
     });
@@ -91,6 +92,8 @@ export function createThemeFx(scene) {
       for (let i = s.parts.length - 1; i >= 0; i--) { const p = s.parts[i]; p.userData.age += dt; p.position.y += dt * 2.2; p.scale.setScalar((1.2 + p.userData.age * 2.2) * s.st.big); p.material.opacity = Math.max(0, 0.55 - p.userData.age * 0.22); if (p.userData.age > 2.5) { group.remove(p); p.material.dispose(); s.parts.splice(i, 1); } }
     }
     for (const o of spinners) o.rotation.z += dt * o.userData.spin;
+    // a slow living movement: a dinosaur's neck, a tail, a tentacle
+    for (const w of wags) w.o.rotation[w.w.ax] = w.base + Math.sin(t * w.w.sp + w.ph) * w.w.a + (w.w.a2 ? Math.sin(t * w.w.sp * 2.3 + w.ph * 1.7) * w.w.a2 : 0);
     // falling water: its streaks slide down
     for (const f of flows) f.tex.offset.y += dt * f.speed;
     for (const s of smokers) {
