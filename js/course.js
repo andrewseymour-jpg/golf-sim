@@ -7,9 +7,9 @@ export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1
 
 // Course looks
 export const STYLES = {
-  parkland: { amp: 1.4, trees: 0.9, rough: '#5f8f3e', fairway: '#7fbf4d', fringe: '#86c65a', green: '#8fd85f', sand: '#e9d9a6', tee: '#86c65a', deep: '#4c7a31', water: '#3d86c6', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false },
-  links:    { amp: 0.9, trees: 0.12, rough: '#8f9a55', fairway: '#a6b865', fringe: '#adc06b', green: '#9fcd5f', sand: '#e6d6a3', tee: '#a6b865', deep: '#7b8648', water: '#4a7fa6', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true },
-  coastal:  { amp: 1.2, trees: 0.45, rough: '#6c9645', fairway: '#82c051', fringe: '#8ac85c', green: '#93d961', sand: '#eadcab', tee: '#8ac85c', deep: '#557f36', water: '#2f7fb8', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false },
+  parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false },
+  links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true },
+  coastal:  { amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false },
   autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
 };
 
@@ -107,11 +107,26 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // pin: a little off the centre unless given
   const pinOff = spec.pin || [(R() - 0.5) * green.rx * 0.9, (R() - 0.5) * green.rd * 0.9];
   const pin = { x: green.x + pinOff[0] * Math.cos(gHead) + pinOff[1] * Math.sin(gHead), d: green.d - pinOff[0] * Math.sin(gHead) + pinOff[1] * Math.cos(gHead) };
-  const fw = spec.fw || (spec.par === 3 ? 0 : 30);
-  const fwStartYd = spec.fwStart != null ? spec.fwStart : (spec.par === 3 ? spec.yd - 30 : Math.min(150, spec.yd * 0.4));
+  // fairways: wide and flowing, like the better courses (40 to 50 yards in the landing areas)
+  const fw = spec.fw ? Math.max(30, spec.fw * 1.15) : (spec.par === 3 ? 0 : 40);
+  const fwStartYd = spec.fwStart != null ? Math.min(spec.fwStart, 70) : (spec.par === 3 ? spec.yd - 30 : Math.min(55, spec.yd * 0.15));
   const fwEnd = total - green.rd * 0.6;
   const fairway = fw ? subLine(line, fwStartYd * YD, fwEnd) : subLine(line, Math.max(0, total - 32), fwEnd);
-  const fwW = fw || 16;
+  const fwW = fw || 20;
+  const fph = (holeNo * 1.7 + spec.yd * 0.013) % 6.28;
+  const fwS0 = fw ? fwStartYd * YD : Math.max(0, total - 32);
+  // half width along the hole: it breathes in and out, starts narrow and opens toward the landing area
+  const fwHalf = sAt => {
+    const ramp = Math.min(1, 0.6 + 0.4 * (sAt - fwS0) / 35);
+    return fwW / 2 * (1 + 0.12 * Math.sin(sAt / 41 + fph) + 0.06 * Math.sin(sAt / 17 + fph * 2.3)) * Math.max(0.6, ramp);
+  };
+  // how far a point is inside the fairway's edge (+ = inside), with rounded ends
+  const fwInside = (p) => {
+    const hw = fwHalf(Math.max(fwS0, Math.min(fwEnd, p.s)));
+    const ds = Math.max(0, fwS0 - p.s, p.s - fwEnd);
+    if (!ds) return hw - Math.abs(p.l);
+    return hw - Math.hypot(ds * 1.6, Math.abs(p.l));
+  };
   const corridor = (spec.width || 58) + fwW / 2;     // how far either side play stays in bounds
   const elev = spec.elev || 0;
 
@@ -169,7 +184,13 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const q of paths) if (polyDist(q.line, x, d) < q.w / 2) return 'path';
     if (gk < 1 + 2.4 / Math.min(green.rx, green.rd)) return 'fringe';
     if (Math.abs(x) < 6 && d > -8 && d < 6) return 'tee';
-    if (polyDist(fairway, x, d) < fwW / 2) return 'fairway';
+    // fairway, then a first cut a couple of metres wide, then rough, then long native grass at the edges
+    const inn = fwInside(p);
+    if (inn > 0) return 'fairway';
+    if (inn > -2.3 || gk < 1 + 5.5 / Math.min(green.rx, green.rd)) return 'first';
+    const wob = 4 * Math.sin(p.s / 23 + fph) + 3 * Math.sin(p.s / 9.3 + fph * 1.7);
+    // native grass: a band at the outer edge of play (wider on links), never near the line of play
+    if (Math.abs(p.l) > corridor - (st.gorse ? 22 : 12) + wob && -inn > 14) return 'native';
     return 'rough';
   };
   H.height = (x, d) => {
@@ -206,6 +227,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     return undul(x, d) + elev * smooth(0, total, Math.max(0, Math.min(total, p.s))) - 1.0;
   };
   H.project = (x, d) => project(line, x, d);
+  H.fwHalf = fwHalf; H.fwInside = (x, d) => fwInside(project(line, x, d));
   H.corridor = corridor;
 
   // trees, deterministic
@@ -231,6 +253,29 @@ export function buildHole(spec, styleName, holeNo, seed) {
     trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : 8 + R() * 10, r: st.gorse ? 1.5 + R() * 1.5 : 2.4 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < (st.fall ? 0.45 : 0.65) ? 'pine' : 'leaf'), tint: R() });
   }
   H.trees = trees;
+  // rocks out in the rough and the long grass: solid, the ball bounces off them
+  const rocks = [];
+  for (let i = 0; i < 400 && rocks.length < 26; i++) {
+    const sA = 45 + R() * Math.max(10, total - 45), a = along(line, sA), side = R() < 0.5 ? -1 : 1;
+    const off = fwW / 2 + 12 + R() * Math.max(4, corridor - fwW / 2 - 12);
+    const x = a.x + a.hd * off * side, d = a.d - a.hx * off * side;
+    const sf = H.surface(x, d);
+    if (sf !== 'rough' && sf !== 'native') continue;
+    if (trees.some(t => Math.hypot(t.x - x, t.d - d) < t.r + 1.5)) continue;
+    const r = 0.5 + 1.6 * Math.pow(R(), 2);
+    rocks.push({ x, d, r, rot: R() * 6.28, tilt: R(), gy: H.height(x, d) });
+  }
+  H.rocks = rocks;
+  // the ball against a rock: an ellipsoid as wide as the rock and a bit lower than it is wide
+  H.rockAt = (x, d, y) => {
+    for (const k of rocks) {
+      const dx = x - k.x, dd = d - k.d; if (Math.abs(dx) > k.r * 1.5 || Math.abs(dd) > k.r * 1.5) continue;
+      const rh = k.r * 1.15, rv = k.r * 0.72, dy = y - (k.gy + k.r * 0.12);
+      const q = (dx * dx + dd * dd) / (rh * rh) + dy * dy / (rv * rv);
+      if (q < 1) { let nx = dx / (rh * rh), ny = dy / (rv * rv), nd = dd / (rh * rh); const L = Math.hypot(nx, ny, nd) || 1; return { rock: k, nx: nx / L, ny: ny / L, nd: nd / L, q }; }
+    }
+    return null;
+  };
   // tree lookup grid for collisions
   const cell = 12, grid = new Map();
   for (const t of trees) { if (t.kind === 'gorse') continue; const k = Math.floor(t.x / cell) + ',' + Math.floor(t.d / cell); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); }
@@ -279,6 +324,7 @@ export function worldEnv(H) {
     slope(x, z) { const e = 0.25; return { gx: (height(x + e, z) - height(x - e, z)) / (2 * e), gz: (height(x, z + e) - height(x, z - e)) / (2 * e) }; },
     inBounds(x, z) { return surface(x, z) !== 'ob'; },
     tree(x, y, z) { return H.treeAt(x, -z, y); },
+    rock(x, y, z) { const r = H.rockAt(x, -z, y); return r ? { nx: r.nx, ny: r.ny, nz: -r.nd, q: r.q } : null; },
     cup: H.pin ? { x: H.pin.x, z: -H.pin.d } : null
   };
 }

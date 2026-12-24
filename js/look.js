@@ -17,7 +17,7 @@ export const U = {
 export const MOODS = {
   parkland: { sunEl: 34, sunAz: -38, sun: '#fff0d2', sunI: 2.2, sky: '#2a78d0', horizon: '#cfe3ef', haze: '#b7d0e2', hemiSky: '#bfdcf5', hemiGround: '#5c7a3a', hemiI: 0.72, hazeDist: 1500, cloud: 0.5, mtn: ['#5f7f8f', '#7b98aa', '#9db4c4'] },
   autumn:   { sunEl: 17, sunAz: -55, sun: '#ffcf8f', sunI: 2.1, sky: '#3f7cc0', horizon: '#f2d6b0', haze: '#d9c8b4', hemiSky: '#e8d2b8', hemiGround: '#6e5a32', hemiI: 0.75, hazeDist: 1200, cloud: 0.55, mtn: ['#6d6f80', '#8a8a98', '#aaa6ae'] },
-  links:    { sunEl: 40, sunAz: 30, sun: '#fff5e0', sunI: 2.0, sky: '#5089bd', horizon: '#dfe8ec', haze: '#cad8df', hemiSky: '#d6e4ec', hemiGround: '#7a8048', hemiI: 0.9, hazeDist: 1300, cloud: 0.68, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
+  links:    { sunEl: 40, sunAz: 30, sun: '#fff3d8', sunI: 2.15, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#6f8442', hemiI: 0.85, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
   coastal:  { sunEl: 48, sunAz: -20, sun: '#fff6e4', sunI: 2.3, sky: '#1f7ad8', horizon: '#d8ecf7', haze: '#bcd9ea', hemiSky: '#c4e2f8', hemiGround: '#5f8a40', hemiI: 0.85, hazeDist: 1700, cloud: 0.42, mtn: ['#56788c', '#7895aa', '#9fb6c8'] }
 };
 export function moodFor(name) { return MOODS[name] || MOODS.parkland; }
@@ -68,7 +68,7 @@ vec3 patSand(vec3 c, vec2 p, float big, float mid) { c *= 0.9 + 0.12 * lvn(p * 4
 vec3 patPath(vec3 c, vec2 p, float mid) { return c * (0.9 + 0.12 * lvn(p * 3.0) + 0.05 * mid); }
 #if LOOK_KIND == 15
 uniform sampler2D uMask; uniform vec4 uBox;
-uniform vec3 uColRough; uniform vec3 uColFair; uniform vec3 uColFringe; uniform vec3 uColGreen; uniform vec3 uColSand; uniform vec3 uColPath;
+uniform vec3 uColRough; uniform vec3 uColFair; uniform vec3 uColFringe; uniform vec3 uColGreen; uniform vec3 uColSand; uniform vec3 uColPath; uniform vec3 uColFirst; uniform vec3 uColNative;
 #endif
 vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   vec2 p = wp.xz;
@@ -81,10 +81,16 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   vec4 mk = texture2D(uMask, muv);
   float shade = dot(c / max(uColRough, vec3(0.02)), vec3(0.3333));
   vec3 base = patRough(c, p, big, mid, fine);
-  float fwW = smoothstep(0.3, 0.7, mk.r);
+  float fwW = smoothstep(0.62, 0.76, mk.r), stripe = smoothstep(0.88, 0.94, mk.r);
+  float fcW = smoothstep(0.3, 0.44, mk.r) * (1.0 - fwW);
   float grW = smoothstep(0.66, 0.86, mk.g), frW = smoothstep(0.2, 0.42, mk.g) * (1.0 - grW);
-  float sdW = smoothstep(0.3, 0.7, mk.b), ptW = smoothstep(0.3, 0.7, mk.a);
-  base = mix(base, patFair(uColFair * shade, wp, big, fine), fwW);
+  float sdW = smoothstep(0.62, 0.85, mk.b), naW = smoothstep(0.24, 0.36, mk.b) * (1.0 - sdW), ptW = smoothstep(0.3, 0.7, mk.a);
+  // long native grass: golden, patchy
+  base = mix(base, uColNative * shade * (0.82 + 0.3 * mid) * (0.9 + 0.15 * fine), naW);
+  // first cut: a slightly longer, darker band hugging the fairway
+  base = mix(base, uColFirst * shade * (0.93 + 0.1 * big) * (0.96 + 0.06 * fine), fcW);
+  // fairway: crisp mowing stripes across the line of play
+  base = mix(base, uColFair * shade * mix(0.86, 1.05, stripe) * (0.94 + 0.1 * big) * (0.97 + 0.05 * fine), fwW);
   base = mix(base, patFringe(uColFringe * shade, mid, fine), frW);
   base = mix(base, patGreen(uColGreen * mix(1.0, shade, 0.5), wp, fine), grW);
   base = mix(base, patSand(uColSand * mix(1.0, shade, 0.4), p, big, mid), sdW);
@@ -518,7 +524,7 @@ export function createPost(renderer) {
     fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uDir; void main(){ vec3 s = texture2D(tSrc, vUv).rgb * 0.227;
       s += (texture2D(tSrc, vUv + uDir * 1.38).rgb + texture2D(tSrc, vUv - uDir * 1.38).rgb) * 0.316;
       s += (texture2D(tSrc, vUv + uDir * 3.23).rgb + texture2D(tSrc, vUv - uDir * 3.23).rgb) * 0.07; gl_FragColor = vec4(min(s, vec3(60.0)), 1.0); }` });
-  const comp = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, tBloom: { value: null }, uExpo: { value: 0.92 }, uSat: { value: 1.22 }, uBloom: { value: 0.45 } }, vertexShader: vs, depthTest: false, depthWrite: false,
+  const comp = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, tBloom: { value: null }, uExpo: { value: 0.92 }, uSat: { value: 1.28 }, uBloom: { value: 0.45 } }, vertexShader: vs, depthTest: false, depthWrite: false,
     fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform sampler2D tBloom; uniform float uExpo; uniform float uSat; uniform float uBloom;
       vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
       vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }

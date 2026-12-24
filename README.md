@@ -26,13 +26,15 @@ The phone and the big screen talk through Supabase Realtime (the same Canada-reg
 2. Swing. The shot flies on the big screen with its carry, total, ball speed, launch and tempo.
 3. The game picks the club and aims along the hole for you. Change them with the phone buttons, or with the keys below.
 
-Keys: left and right aim, up and down (or Q and E) change club, A goes back to automatic club, X practice swing, R replays your last swing, M mulligan, N next, C shows the camera, F full screen, P or Esc pauses.
+Keys: left and right aim, Shift + left or right curves the shot (draw or fade), Shift + up or down adds topspin or backspin, up and down (or Q and E) change club, A goes back to automatic club, X practice swing, R replays your last swing, M mulligan, N next, C shows the camera, F full screen, P or Esc pauses.
 
 **Keyboard swing:** press Space to start, press it again to set the power (the blue tick is the power the game suggests for the distance), then press it as the marker comes back across the white line. Right on the line is pure. A little early draws or pulls, a little late fades or pushes, well off hooks or slices, and way off chunks it or tops it. Going past full power makes the timing harder. Clicking or tapping the course works like Space.
 
 **Wiffle ball (optional):** in Camera setup, tap the ball or press **Find my ball**. Then a swing only counts when the ball actually leaves the spot, and the camera reads how high it launched.
 
-**Your distances:** the game learns your normal swing from your first few full swings. To match your real distances, type your usual 7-iron carry in Settings.
+**Your distances:** the game learns your normal swing from your first few full swings. For real distances, open Camera setup and press **Calibrate my swing**: say whether you swing a real club, a swing stick or nothing, give your height and your real 7-iron (and driver) carry, then make 5 smooth 7-iron swings and, if you like, 3 driver swings. Each of club, stick and air swing keeps its own calibration.
+
+**Keyboard shot preview:** a yellow marker shows where a clean strike with this club, power, curve and spin will land, and the swing meter's blue tick is the power that reaches the pin.
 
 **Games on a course:** pick one beside Holes on the course list.
 - **Stroke play:** every shot counts.

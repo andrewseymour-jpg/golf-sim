@@ -10,11 +10,13 @@ export const CUP_R = 0.054;
 
 // Surfaces: restitution, how much speed a bounce keeps, rolling slow-down (m/s^2)
 export const SURF = {
-  tee:     { e: 0.38, keep: 0.62, roll: 1.2 },
-  fairway: { e: 0.36, keep: 0.62, roll: 1.25 },
+  tee:     { e: 0.38, keep: 0.62, roll: 1.7 },
+  fairway: { e: 0.36, keep: 0.62, roll: 1.75 },
   fringe:  { e: 0.30, keep: 0.55, roll: 1.0 },
   green:   { e: 0.28, keep: 0.62, roll: 0.55 },
+  first:   { e: 0.3, keep: 0.55, roll: 2.3 },
   rough:   { e: 0.22, keep: 0.42, roll: 3.2 },
+  native:  { e: 0.15, keep: 0.3, roll: 5.5 },
   sand:    { e: 0.06, keep: 0.12, roll: 9.0 },
   path:    { e: 0.5, keep: 0.75, roll: 0.9 },
   water:   { e: 0, keep: 0, roll: 99 },
@@ -30,7 +32,7 @@ export function setConditions({ firm = 'normal', greens = 'medium' } = {}) {
   const k = { soft: { keep: 0.8, roll: 1.25, e: 0.85 }, normal: { keep: 1, roll: 1, e: 1 }, firm: { keep: 1.16, roll: 0.82, e: 1.12 } }[firm] || { keep: 1, roll: 1, e: 1 };
   for (const name of Object.keys(BASE_SURF)) {
     const b = BASE_SURF[name], s = SURF[name];
-    const ground = ['tee', 'fairway', 'fringe', 'green', 'rough'].includes(name);
+    const ground = ['tee', 'fairway', 'first', 'fringe', 'green', 'rough', 'native'].includes(name);
     s.keep = ground ? Math.min(0.9, b.keep * k.keep) : b.keep;
     s.e = ground ? Math.min(0.6, b.e * k.e) : b.e;
     s.roll = ground && name !== 'green' ? b.roll * k.roll : b.roll;
@@ -42,11 +44,12 @@ export const greenRoll = () => SURF.green.roll;
 
 const rpmToRad = rpm => rpm * 2 * Math.PI / 60;
 
-// Lift and drag for a dimpled ball, from the spin ratio S = r*w/v
+// Lift and drag for a dimpled ball, from the spin ratio S = r*w/v. Fitted so tour averages come out right
+// (TrackMan PGA Tour: driver 275 yd carry and 32 yd high, 7 iron 172 and 32, pitching wedge 136 and 29).
 function coeffs(v, w) {
   const S = v > 0.5 ? (R * w) / v : 0;
-  const cl = Math.min(0.34, 0.5 * Math.pow(S, 0.4));
-  const cd = 0.225 + 0.22 * Math.min(S, 0.5);
+  const cl = Math.min(0.3, 0.58 * Math.pow(S, 0.55));
+  const cd = 0.19 + 0.34 * Math.min(S, 0.5);
   return { cl, cd };
 }
 
@@ -63,7 +66,7 @@ export function flight(shot, start, heading, env) {
   const tilt = Math.atan2(side, back);
   const dt = 1 / 240;
   const pts = [{ x, y, z, t: 0 }];
-  let t = 0, apex = y, treeHits = 0, treeCool = 0, treeT = null;
+  let t = 0, apex = y, treeHits = 0, treeCool = 0, treeT = null, rockT = null;
   const wx0 = env.wind ? env.wind.x || 0 : 0, wz0 = env.wind ? env.wind.z || 0 : 0;
   for (let i = 0; i < 240 * 20; i++) {
     // air speed: the ball's speed through the moving air
@@ -132,12 +135,25 @@ export function flight(shot, start, heading, env) {
       }
     }
     treeCool--;
+    // rocks are hard: the ball rebounds off the face it hits
+    if (env.rock) {
+      const rk = env.rock(x, y, z);
+      if (rk) {
+        const vn = vx * rk.nx + vy * rk.ny + vz * rk.nz;
+        if (vn < 0) {
+          const e = 0.55, tx = vx - vn * rk.nx, ty = vy - vn * rk.ny, tz = vz - vn * rk.nz;
+          vx = tx * 0.8 - e * vn * rk.nx; vy = ty * 0.8 - e * vn * rk.ny; vz = tz * 0.8 - e * vn * rk.nz; w *= 0.5;
+          (rockT || (rockT = [])).push(t); treeHits++;
+        }
+        x += rk.nx * 0.03; y += rk.ny * 0.03; z += rk.nz * 0.03;
+      }
+    }
     if (i % 4 === 3) pts.push({ x, y, z, t });
     const gh = env.height(x, z);
     if (y <= gh && vy < 0) {
       y = gh;
       pts.push({ x, y, z, t });
-      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), t, apex: apex - start.y, treeHits, treeT };
+      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), t, apex: apex - start.y, treeHits, treeT, rockT };
     }
     if (!env.inBounds(x, z) && y < gh + 40) {
       return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, out: true, t, apex: apex - start.y };
@@ -150,11 +166,13 @@ export function flight(shot, start, heading, env) {
 // e: bounce (normal restitution at low speed), v0: how fast the bounce dies with impact speed,
 // mu: grip at impact (sliding friction), grip: how much backspin can bite, jit: how bumpy the ground is
 export const GROUND = {
-  tee:     { e: 0.6, v0: 30, mu: 0.8, grip: 0.33, jit: 0.02 },
-  fairway: { e: 0.6, v0: 30, mu: 0.8, grip: 0.33, jit: 0.025 },
+  tee:     { e: 0.6, v0: 30, mu: 1.0, grip: 0.33, jit: 0.02 },
+  fairway: { e: 0.6, v0: 30, mu: 1.0, grip: 0.33, jit: 0.025 },
   fringe:  { e: 0.52, v0: 26, mu: 0.8, grip: 0.75, jit: 0.02 },
   green:   { e: 0.48, v0: 24, mu: 0.78, grip: 0.88,  jit: 0.0 },
+  first:   { e: 0.5, v0: 24, mu: 1.0, grip: 0.3, jit: 0.06 },
   rough:   { e: 0.36, v0: 18, mu: 0.95, grip: 0.25, jit: 0.13 },
+  native:  { e: 0.26, v0: 14, mu: 1.15, grip: 0.18, jit: 0.2 },
   sand:    { e: 0.06, v0: 10, mu: 1.1,  grip: 0.15, jit: 0.05, plug: 21 },
   path:    { e: 0.66, v0: 60, mu: 0.22, grip: 0.15, jit: 0.04, hard: true },
   ob:      { e: 0.36, v0: 18, mu: 0.8,  grip: 0.25, jit: 0.13 }
@@ -163,7 +181,7 @@ function pennerE(v) { const u = Math.min(v, 20.8); return Math.max(0.12, 0.51 - 
 const BASE_GROUND = JSON.parse(JSON.stringify(GROUND));
 export function setGroundFirmness(firm) {
   const k = { soft: { e: 0.8, mu: 1.25 }, normal: { e: 1, mu: 1 }, firm: { e: 1.15, mu: 0.82 } }[firm] || { e: 1, mu: 1 };
-  for (const n of Object.keys(BASE_GROUND)) { const soft = ['tee', 'fairway', 'fringe', 'green', 'rough'].includes(n); GROUND[n].e = BASE_GROUND[n].e * (soft ? k.e : 1); GROUND[n].mu = BASE_GROUND[n].mu * (soft ? k.mu : 1); }
+  for (const n of Object.keys(BASE_GROUND)) { const soft = ['tee', 'fairway', 'first', 'fringe', 'green', 'rough', 'native'].includes(n); GROUND[n].e = BASE_GROUND[n].e * (soft ? k.e : 1); GROUND[n].mu = BASE_GROUND[n].mu * (soft ? k.mu : 1); }
 }
 // a little random bump for each bounce; seeded so a replayed shot bounces the same
 let bumpSeed = 1;
@@ -192,6 +210,20 @@ export function bounceRoll(f, env) {
       else { events.push({ t, kind: 'splash', surf: 'water', speed: sp }); pts.push({ x, y: env.height(x, z), z, t }); return { pts, end: { x, y: env.height(x, z), z }, result: 'water', events }; }
     }
     if (!env.inBounds(x, z)) return { pts, end: { x, y, z }, result: 'ob', events };
+    if (env.rock) {
+      const rk = env.rock(x, y + 0.02, z);
+      if (rk) {
+        const vn = vx * rk.nx + vy * rk.ny + vz * rk.nz;
+        if (vn < 0) {
+          const e = 0.55, tx = vx - vn * rk.nx, ty = vy - vn * rk.ny, tz = vz - vn * rk.nz;
+          vx = tx * 0.8 - e * vn * rk.nx; vy = ty * 0.8 - e * vn * rk.ny; vz = tz * 0.8 - e * vn * rk.nz;
+          events.push({ t, kind: 'rock', surf: 'rock', speed: -vn });
+          if (vy > 0.6) { rolling = false; }
+          else vy = Math.max(0, vy);
+        }
+        x += rk.nx * 0.04; z += rk.nz * 0.04; if (!rolling) y += Math.max(0, rk.ny) * 0.04;
+      }
+    }
     const P = SURF[s] || SURF.rough, Gd = GROUND[s] || GROUND.rough;
     if (!rolling) {
       // in the air between bounces

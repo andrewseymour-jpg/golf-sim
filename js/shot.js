@@ -50,7 +50,76 @@ export function learnSwing(player, swing) {
 const MPH = 2.23694;
 
 // Club head speed (m/s) the player would make with a normal full swing of this club
-export function expectedClubSpeed(player, club) { return player.driverMph / MPH * club.k; }
+export function expectedClubSpeed(player, club) { return player.driverMph / MPH * lever(player, club); }
+
+// ---- what you swing, and calibration ----
+// The camera follows your hands, not the club. A light stick lets the hands move faster for the same effort
+// than a real club does, and an empty-handed swing faster again, so each one gets its own scale.
+export const IMPLEMENTS = {
+  club:  { name: 'A real club', short: 'Real club', k: 1.0 },
+  stick: { name: 'A swing stick or trainer', short: 'Swing stick', k: 0.9 },
+  air:   { name: 'Nothing (an air swing)', short: 'Air swing', k: 0.85 }
+};
+// how club speed grows from wedge to driver for this player: k^g (g = 1 is the standard bag)
+export function lever(player, club) { return Math.pow(club.k, player.gamma || 1); }
+// hand speed (m/s, as the camera reads it) to club speed for this club
+export function swingFactor(player) {
+  const impl = player.implement || 'club', cal = player.cal || {};
+  if (cal[impl]) return cal[impl].factor;
+  // not calibrated with this one: borrow another calibration and adjust for the weight
+  for (const k of Object.keys(cal)) if (cal[k]) return cal[k].factor * IMPLEMENTS[impl].k / IMPLEMENTS[k].k;
+  return player.factor * IMPLEMENTS[impl].k;
+}
+// body scale: the swing reader measures in torso lengths and assumes a 0.5 m torso; a known height fixes that
+export function bodyScale(player) { return player.heightCm ? (player.heightCm * 0.0029) / 0.5 : 1; }
+
+// club speed (m/s) that carries a club a given distance on a calm day
+export function speedForCarry(club, carryM) {
+  let lo = 8, hi = 70;
+  for (let i = 0; i < 32; i++) {
+    const mid = (lo + hi) / 2;
+    const f = flight({ speed: mid * club.smash, launch: club.launch, dir: 0, back: club.spin, side: 0 }, { x: 0, y: 0, z: 0 }, 0, { height: () => 0, inBounds: () => true });
+    if (-f.land.z < carryM) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+// robust middle and spread of a few swings: drops ones far from the rest
+export function robust(vals) {
+  const v = vals.slice().sort((a, b) => a - b);
+  if (!v.length) return { mid: 0, spread: 0, kept: [] };
+  const med = v[Math.floor(v.length / 2)];
+  const mad = v.map(x => Math.abs(x - med)).sort((a, b) => a - b)[Math.floor(v.length / 2)] || med * 0.02;
+  const kept = v.filter(x => Math.abs(x - med) <= 3 * 1.4826 * mad + med * 0.02);
+  const mean = kept.reduce((a, b) => a + b, 0) / kept.length;
+  const sd = Math.sqrt(kept.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, kept.length - 1));
+  return { mid: mean, spread: sd / mean, kept, dropped: v.length - kept.length };
+}
+// The calibration: swings with a 7 iron (and, if given, a driver) plus the carries the player really hits.
+// Sets this implement's scale, the player's normal speed, and how speed grows through the bag.
+// sw7, swD: lists of hand speeds (already scaled for height). carry7, carryD: metres, carryD optional.
+export function calibrateFrom(player, impl, sw7, carry7, swD, carryD) {
+  const p = Object.assign({}, player, { cal: Object.assign({}, player.cal || {}) });
+  const c7 = clubById('7i'), cD = clubById('D');
+  const r7 = robust(sw7);
+  const cs7 = speedForCarry(c7, carry7);
+  let gamma = player.gamma || 1, csD = null, rD = null;
+  if (carryD && swD && swD.length) {
+    rD = robust(swD);
+    csD = speedForCarry(cD, carryD);
+    // the hands move a little faster with the driver; the rest of the gain comes from the longer club
+    const handRatio = rD.mid / r7.mid, wanted = cs7 / csD;
+    gamma = clamp(Math.log(wanted * handRatio) / Math.log(c7.k), 0.4, 2.2);
+  } else if (carryD) { csD = speedForCarry(cD, carryD); gamma = clamp(Math.log(cs7 / csD) / Math.log(c7.k), 0.4, 2.2); }
+  p.gamma = gamma;
+  p.driverMph = (csD || cs7 / Math.pow(c7.k, gamma)) * MPH;
+  const factor = cs7 / (Math.pow(c7.k, gamma) * r7.mid);
+  p.cal[impl] = { factor, n: r7.kept.length + (rD ? rD.kept.length : 0), spread: r7.spread, spreadD: rD ? rD.spread : null, carry7, carryD: carryD || null, at: Date.now() };
+  p.implement = impl;
+  p.factor = factor / IMPLEMENTS[impl].k;
+  p.autoCal = false;
+  p.calSwings = [];
+  return p;
+}
 
 // Shrink small errors, keep big ones
 function shape(v, dead, gain) {
@@ -68,7 +137,7 @@ export function makeShot(swing, club, player, lie, ball) {
   const handed = player.hand === 'left' ? -1 : 1;
   const notes = [];
   // ---- speed ----
-  const measured = swing.handSpeed * player.factor * club.k;            // club head m/s
+  const measured = swing.handSpeed * swingFactor(player) * lever(player, club);   // club head m/s
   const expected = expectedClubSpeed(player, club);
   let clubSpeed;
   if (swing.full) {
@@ -138,8 +207,12 @@ export function makeShot(swing, club, player, lie, ball) {
   // face-to-path tilts the spin axis about two degrees per degree; side spin follows from the tilt
   const tilt = clamp(curve * 2.8, -40, 40) * Math.PI / 180;
   const sideSpin = spin * Math.tan(tilt);
+  // spin picked on the keyboard: + = extra backspin (checks up), - = topspin (runs out)
+  if (swing.kb && swing.kb.spin) { const k = swing.kb.spin; spin *= k > 0 ? 1 + 0.38 * k : 1 + 0.42 * k; if (k < 0) launch -= 1.2; }
   // ---- lie ----
-  if (lie === 'rough') { smash *= 0.9; spin *= 0.65; notes.push('Out of the rough'); }
+  if (lie === 'first') { smash *= 0.98; spin *= 0.88; }
+  else if (lie === 'rough') { smash *= 0.9; spin *= 0.65; notes.push('Out of the rough'); }
+  else if (lie === 'native') { smash *= 0.78; spin *= 0.5; launch += 2; notes.push('Out of the long grass'); }
   else if (lie === 'sand') { smash *= club.id === 'SW' || club.id === 'GW' ? 0.72 : 0.6; spin *= 0.5; launch += 2; }
   else if (lie === 'tee' && club.id !== 'D' && club.id !== '3W') { /* irons off a tee: fine */ }
   else if (lie !== 'tee' && club.id === 'D') { smash *= 0.88; launch -= 2; notes.push('Driver off the deck'); }
@@ -201,7 +274,9 @@ export function autoCalibrate(player, swing, club) {
   if (p.calSwings.length >= 2) {
     const sorted = p.calSwings.map(s => s.hs).sort((a, b) => a - b);
     const med = sorted[Math.floor(sorted.length / 2)];
-    p.factor = (p.driverMph / MPH) / Math.max(0.5, med);
+    // scale so this player's usual swing is the profile's usual speed (for the current implement)
+    const f = (p.driverMph / MPH) / Math.max(0.5, med);
+    p.factor = f / IMPLEMENTS[p.implement || 'club'].k;
   }
   return p;
 }
