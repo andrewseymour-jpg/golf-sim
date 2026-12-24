@@ -43,6 +43,12 @@ export function setConditions({ firm = 'normal', greens = 'medium' } = {}) {
 }
 export const greenRoll = () => SURF.green.roll;
 // how far a putt rolls on a flat green from speed v, and the speed that rolls it d metres
+// A ball that bounds onto a green from the fairway, or comes down off a pitch, faster than a long putt skids and
+// skips over the surface and slows much faster than a putt does: above FAST.v0 extra drag grows with the excess.
+// Putts never get it (a putt is a ball rolling cleanly from the start). Without it, an approach landing just short
+// bounded onto the green at 10 m/s and ran 60 yards.
+export const FAST = { v0: 3.2, k: 2.5 };
+export function fastDrag(s, v) { return (s === 'green' || s === 'fringe') && v > FAST.v0 ? FAST.k * (v - FAST.v0) : 0; }
 export function rollDist(v, s = 'green') { const a = SURF[s].roll, c = ROLLDRAG[s] || 0; return c < 1e-6 ? v * v / (2 * a) : (v - (a / c) * Math.log(1 + c * v / a)) / c; }
 export function puttSpeed(d, s = 'green') { let lo = 0, hi = 20; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (rollDist(m, s) < d) lo = m; else hi = m; } return (lo + hi) / 2; }
 
@@ -357,7 +363,7 @@ export function bounceRoll(f, env) {
       const gx = -sl.gx * G, gz = -sl.gz * G;          // pull down the slope (full g for sliding, 5/7 rolling)
       let sp = Math.hypot(vx, vz);
       const ux = vx - Sx, uz = vz - Sz, u = Math.hypot(ux, uz);
-      const res = P.roll + (ROLLDRAG[s] || 0) * sp;     // rolling resistance
+      const res = P.roll + (ROLLDRAG[s] || 0) * sp + (env.forceRoll ? 0 : fastDrag(s, sp));     // rolling resistance
       if (mode !== 'roll' && u > 0.03) {
         mode = 'slide';
         const fa = Gd.mu * G;                            // sliding friction on grass

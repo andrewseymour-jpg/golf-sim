@@ -31,6 +31,11 @@ check(run(IG) > 0 && run(IG) < 5, `tour 7 iron on the green runs ${run(IG).toFix
   check(run(U6) > 8 && run(U6) < 24, `everyday 6 iron on the green runs ${run(U6).toFixed(1)} yd (8 to 24; it ran 47 before)`);
   check(run(H4) > 6 && run(H4) < 20, `everyday hybrid on the green runs ${run(H4).toFixed(1)} yd (6 to 20)`);
   check(run(CH) > 9 && run(CH) < 22, `a running chip on the green runs ${run(CH).toFixed(1)} yd (9 to 22)`);
+  // landing just short and bounding on: the green slows a ball that arrives faster than any putt
+  const edge = L => ({ ...flat(), surface: (x, z) => (-z < L ? 'fairway' : 'green') });
+  const f4 = flight({ speed: 48, launch: 13, dir: 0, back: 4153, side: 0 }, { x: 0, y: 0, z: 0 }, 0, flat());
+  const r4 = bounceRoll(f4, edge(-f4.land.z + 8)), run4 = (f4.land.z - r4.end.z) * Y;
+  check(run4 > 15 && run4 < 40, `hybrid landing 8 m short of the green runs ${run4.toFixed(1)} yd (15 to 40; it ran 70 before)`);
 }
 
 // a single bounce never adds energy (moving plus spinning), whatever comes in, on any surface and slope
@@ -64,7 +69,7 @@ for (const [n, sp, la, bk] of [['tour driver', 74.5, 10.9, 2690], ['driver 59 m/
 
 // 3) the green: stimpmeter and putts
 check(Math.abs(rollDist(1.83) - 3.05) < 0.05, `stimpmeter ball rolls ${(rollDist(1.83) / 0.3048).toFixed(1)} ft on a medium green (10)`);
-for (const d of [1, 3, 8]) { const r = putt(puttSpeed(d), 0, { x: 0, y: 0, z: 0 }, flat('green')); check(Math.abs(-r.end.z - d) < 0.05, `a putt hit for ${d} m stops at ${(-r.end.z).toFixed(2)} m`); }
+for (const d of [1, 3, 8, 15, 25]) { const r = putt(puttSpeed(d), 0, { x: 0, y: 0, z: 0 }, flat('green')); check(Math.abs(-r.end.z - d) < 0.05 + d * 0.004, `a putt hit for ${d} m stops at ${(-r.end.z).toFixed(2)} m`); }
 
 // 4) the hole. Fastest speed that still drops, by how far off centre (Penner and Holmes: about 1.6 m/s dead centre)
 const genv = (slx = 0, slz = 0, flagIn = false) => ({ height: (x, z) => slx * x + slz * z, surface: () => 'green', slope: () => ({ gx: slx, gz: slz }), inBounds: () => true, cup: { x: 0, z: -5 }, flagIn });
