@@ -947,13 +947,17 @@ $('t-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPro
 $('t-spin').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!G || G.phase !== 'ready' || G.clubId === 'P') return; G.spin = G.spin === 1 ? -1 : (G.spin || 0) + 1; placeForShot(); hud(); });
 $('hud-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleClubPick(); });
 function closeClubPick() { $('club-pick').classList.add('hidden'); }
+const H_PIN = () => { try { return G && G.H && G.H.pin && G.mode === 'course' ? 'to the pin ' + $('hud-dist').textContent.match(/\d[\d,.]* ?(yd|m|ft)/)[0] : ''; } catch (e) { return ''; } };
+// tapping the dimmed screen closes a small panel (the real club question waits for its answer)
+$('hud-scrim').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); closePops(); });
 function toggleClubPick() {
   const el = $('club-pick');
   if (!el.classList.contains('hidden')) { closeClubPick(); return; }
   if (!G || G.phase !== 'ready' || M.phase !== 'off') return;
   if (G.game && (G.game.kind === 'bag' || G.game.kind === 'long')) { toast(G.game.kind === 'bag' ? 'Club distances goes through the bag in order' : 'Long drive is driver only'); return; }
   const tab = clubTable();
-  el.innerHTML = `<button data-c="auto" class="${G.autoClub ? 'on' : ''}"><b>Auto</b><span>picks for the distance</span></button>` + CLUBS.map(c => { const t = tab.find(x => x.id === c.id); return `<button data-c="${c.id}" class="${!G.autoClub && G.clubId === c.id ? 'on' : ''}"><b>${c.name}</b><span>${c.id === 'P' ? 'on the green' : (t ? yds(t.carry) + ' ' + U() + ' carry' : '')}</span></button>`; }).join('');
+  el.innerHTML = `<div class="cp-h"><span>Pick a club${H_PIN() ? ' · ' + H_PIN() : ''}</span><button class="x" data-close aria-label="Close">&times;</button></div><button data-c="auto" class="${G.autoClub ? 'on' : ''}"><b>Auto</b><span>picks for the distance</span></button>` + CLUBS.map(c => { const t = tab.find(x => x.id === c.id); return `<button data-c="${c.id}" class="${!G.autoClub && G.clubId === c.id ? 'on' : ''}"><b>${c.name}</b><span>${c.id === 'P' ? 'on the green' : (t ? yds(t.carry) + ' ' + U() + ' carry' : '')}</span></button>`; }).join('');
+  el.querySelector('[data-close]').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); });
   el.querySelectorAll('[data-c]').forEach(b => b.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
     if (b.dataset.c === 'auto') G.autoClub = true; else { G.clubId = b.dataset.c; G.autoClub = false; }
@@ -2010,6 +2014,68 @@ function cloudRound() {
     const strokes = P.scores.reduce((a, b) => a + b, 0);
     CLOUD.saveRound({ player: P.name.slice(0, 24), course: course.name.slice(0, 60), holes: n, strokes, par, format: G.format || 'stroke', card: P.scores });
   }
+}
+
+// ---------------- floating things go where there is room ----------------
+// The meter, the status line, the shot result, banners and Back to shot each have a preferred spot; if that
+// spot would cover a fixed part of the screen (hole card, map, club card, touch buttons, camera) or another
+// floating thing, it moves up or down to the nearest free space. Runs on resize and a few times a second.
+const FIXED = ['.hud-tl', '#minimap', '.hud-quick', '.hud-bl', '#hud-touch', '.hud-br', '#hud-replay'];
+const FLOATS = ['#hud-meter', '#hud-status', '#hud-lookback', '#hud-result', '#hud-banner'];
+function layoutHud() {
+  const hud = $('hud'); if (!hud || hud.classList.contains('hidden')) return;
+  const seen = el => { if (!el || el.classList.contains('hidden')) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
+  const pad = 6, W = innerWidth, Hh = innerHeight;
+  const taken = FIXED.map(q => document.querySelector(q)).filter(seen).map(el => el.getBoundingClientRect());
+  const hit = (r, list) => list.some(o => r.left < o.right + pad && r.right > o.left - pad && r.top < o.bottom + pad && r.bottom > o.top - pad);
+  for (const q of FLOATS) {
+    const el = document.querySelector(q); if (!el) continue;
+    el.style.top = ''; el.style.bottom = ''; el.style.maxWidth = '';
+    if (!seen(el)) continue;
+    let r = el.getBoundingClientRect();
+    // too wide for the gap? let it narrow to the screen
+    if (r.width > W - 16) { el.style.maxWidth = (W - 16) + 'px'; r = el.getBoundingClientRect(); }
+    if (!hit(r, taken)) { taken.push(r); continue; }
+    const h = r.height, y0 = r.top; let best = null;
+    for (let dy = 4; dy < Hh; dy += 4) {
+      for (const y of [y0 - dy, y0 + dy]) {
+        if (y < 4 || y + h > Hh - 4) continue;
+        const c = { left: r.left, right: r.right, top: y, bottom: y + h };
+        if (!hit(c, taken)) { best = y; break; }
+      }
+      if (best !== null) break;
+    }
+    if (best !== null) { el.style.top = best + 'px'; el.style.bottom = 'auto'; r = el.getBoundingClientRect(); }
+    taken.push(r);
+  }
+}
+addEventListener('resize', () => requestAnimationFrame(layoutHud));
+setInterval(layoutHud, 200);
+
+// ---------------- one panel at a time ----------------
+// The small panels (club list, sound, wind) and the full-screen ones (pause, scorecard, leaderboard) never stack:
+// opening one closes the small ones, and while any is open the floating bits of the game screen (Back to shot,
+// the shot result, the status line, the meter) step out of the way, so nothing sits on top of anything else.
+{
+  const LIGHT = ['club-pick', 'pop-sound', 'pop-wind'], MODAL = ['pause', 'scorecard', 'board'], ALL = [...LIGHT, ...MODAL, 'hud-ask'];
+  const shown = id => { const el = $(id); return el && !el.classList.contains('hidden'); };
+  let last = new Set(), busy = false;
+  const sync = () => {
+    if (busy) return; busy = true;
+    const now = new Set(ALL.filter(shown));
+    // a panel that has just opened closes the other small panels
+    const opened = [...now].filter(id => !last.has(id));
+    if (opened.length) for (const id of LIGHT) if (now.has(id) && !opened.includes(id)) { $(id).classList.add('hidden'); now.delete(id); }
+    if (opened.some(id => MODAL.includes(id))) for (const id of LIGHT) if (now.has(id)) { $(id).classList.add('hidden'); now.delete(id); }
+    last = now;
+    const b = document.body.classList;
+    b.toggle('panel-open', [...now].some(id => LIGHT.includes(id) || id === 'hud-ask'));
+    b.toggle('modal-open', [...now].some(id => MODAL.includes(id)));
+    busy = false;
+  };
+  const mo = new MutationObserver(sync);
+  for (const id of ALL) { const el = $(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['class'] }); }
+  sync();
 }
 
 // ---------------- global leaderboard ----------------

@@ -373,3 +373,36 @@ canvas#view { cursor: grab; }
   .course-jump button { flex: 0 0 auto !important; min-width: 0 !important; padding: 8px 12px; font-size: 15px; }
   #scr-courses .bar { flex-wrap: wrap; gap: 8px; }
 }
+
+/* one thing at a time: while a small panel is open the floating bits step aside; under a full-screen panel the game screen's controls hide */
+body.panel-open #hud-lookback, body.panel-open #hud-result, body.panel-open #hud-status, body.panel-open #hud-banner, body.panel-open #hud-callout, body.panel-open #hud-keys,
+body.modal-open #hud-lookback, body.modal-open #hud-touch, body.modal-open .hud-quick, body.modal-open #hud-ask, body.modal-open #hud-meter, body.modal-open #hud-keys,
+body.modal-open #hud-result, body.modal-open #hud-status, body.modal-open #hud-banner, body.modal-open #hud-callout { visibility: hidden !important; }
+
+/* ---- layout system ----
+   Fixed zones: hole card top left, map top right with the sound and menu buttons under it, club card bottom left,
+   touch buttons or camera bottom right. Floating things (meter, status line, shot result, banners, Back to shot)
+   are placed into free space by layoutHud() in main.js. A small panel (club list, sound, wind, the real club
+   question) opens in the middle over a dimmed screen, and everything else steps away until it closes. */
+.hud-scrim { position: absolute; inset: 0; background: rgba(5,15,10,0.5); pointer-events: auto; display: none; z-index: 10; }
+body.panel-open .hud-scrim { display: block; }
+body.panel-open #hud > *:not(.hud-scrim):not(#club-pick):not(#pop-sound):not(#pop-wind):not(#hud-ask) { visibility: hidden !important; }
+#club-pick, #pop-sound, #pop-wind, #hud-ask, body.phone #club-pick, body.port #club-pick, body.phone .pop-tr, body.phone .pop-bl, body.port .pop-bl, .pop-tr, .pop-bl {
+  left: 50% !important; right: auto !important; top: 50% !important; bottom: auto !important; transform: translate(-50%, -50%) !important;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)); overflow: auto; z-index: 12;
+}
+#club-pick { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)) !important; width: min(640px, calc(100vw - 20px)); }
+#club-pick .cp-h { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 17px; padding: 2px 4px 4px; }
+#club-pick .cp-h .x { min-width: 44px; min-height: 44px; padding: 0; box-shadow: none; }
+#club-pick button { min-height: 52px; }
+#club-pick button span { font-size: 13px !important; }
+#club-pick button b { font-size: 16px !important; }
+#hud-ask { width: min(520px, calc(100vw - 24px)); }
+.pop .x, .players .chip button { min-width: 44px; min-height: 44px; }
+/* readable on a phone: nothing under 11 to 12 pixels */
+.hud-result .nums span { font-size: max(11px, 0.7em); }
+.hud-result .nums b { font-size: max(15px, 1.45em); }
+.meter .ticks b { font-size: max(11px, 0.78em); }
+.meter .tip, #meter-tip { font-size: max(12px, 1.1em); }
+.hud-result .note { font-size: max(11px, 0.7em); }
+#club-pick .cp-h .x, .pop .x { font-size: 26px; line-height: 1; }
