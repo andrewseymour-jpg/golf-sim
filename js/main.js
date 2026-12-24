@@ -1230,7 +1230,7 @@ function hud() {
     // keyboard: the shot shape and where a clean strike lands
     const pr = G.preview;
     if (pr && S.input === 'keyboard') {
-      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, S.hand === 'left')}${G.spin ? (G.spin > 0 ? ' · backspin' : ' · topspin') : ''}</span> · full swing carries <b>${yds(pr.carry)} ${U()}</b>${pr.out ? ' <span class="warn">(out of bounds)</span>' : pr.result === 'water' ? ' <span class="warn">(water)</span>' : ''}`;
+      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, S.hand === 'left')}${G.spin ? (G.spin > 0 ? ' · backspin' : ' · topspin') : ''}</span> · full swing carries <b>${yds(pr.carry)} ${U()}</b>${pr.out ? ' <span class="warn">(ends out of bounds)</span>' : pr.result === 'water' ? ' <span class="warn">(ends in water)</span>' : ''}`;
     }
   }
   renderWind();

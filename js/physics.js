@@ -179,8 +179,8 @@ export const GROUND = {
   tee:     { e: 0.5,  mu: 0.40, crater: 0.95,  jit: 0.02,  grip: 1,   grass: 0 },
   fairway: { e: 0.5,  mu: 0.40, crater: 0.95, jit: 0.02,  grip: 1,   grass: 0 },
   first:   { e: 0.45, mu: 0.45, crater: 0.9,  jit: 0.04,  grip: 0.85, grass: 0.03, drag: 3, keep: 0.85 },
-  fringe:  { e: 0.95, mu: 0.42, crater: 1.1,  jit: 0.012, grip: 1,   grass: 0 },
-  green:   { e: 0.65, mu: 0.6, crater: 1.35,  jit: 0.0,   grip: 1,   grass: 0 },
+  fringe:  { e: 0.95, mu: 0.42, crater: 1.1,  jit: 0.012, grip: 1,   grass: 0, soak: 0.018 },
+  green:   { e: 0.65, mu: 0.6, crater: 1.35,  jit: 0.0,   grip: 1,   grass: 0, soak: 0.025 },
   rough:   { e: 0.3,  mu: 0.55, crater: 0.8,  jit: 0.07,  grip: 0.5, grass: 0.07, drag: 7, keep: 0.6 },
   native:  { e: 0.25, mu: 0.7,  crater: 0.8,  jit: 0.11,  grip: 0.35, grass: 0.16, drag: 12, keep: 0.42 },
   sand:    { e: 0.25, mu: 0.8,  crater: 2.6,  jit: 0.03,  grip: 0.3, grass: 0, plug: 21 },
@@ -196,10 +196,11 @@ export function setHopMin(v) { HOP_MIN = v; }
 function pennerE(v) { return v > 20 ? 0.12 : Math.max(0.12, 0.51 - 0.0375 * v + 0.000903 * v * v); }
 const BASE_GROUND = JSON.parse(JSON.stringify(GROUND));
 export function setGroundFirmness(firm) {
-  const k = { soft: { e: 0.9, crater: 1.3 }, normal: { e: 1, crater: 1 }, firm: { e: 1.08, crater: 0.75 } }[firm] || { e: 1, crater: 1 };
+  const k = { soft: { e: 0.9, crater: 1.3, soak: 1.25 }, normal: { e: 1, crater: 1, soak: 1 }, firm: { e: 1.08, crater: 0.75, soak: 0.7 } }[firm] || { e: 1, crater: 1, soak: 1 };
   for (const n of Object.keys(BASE_GROUND)) {
     const soft = !BASE_GROUND[n].hard && n !== 'sand';
     GROUND[n].e = BASE_GROUND[n].e * (soft ? k.e : 1); GROUND[n].crater = BASE_GROUND[n].crater * (soft ? k.crater : 1);
+    if (BASE_GROUND[n].soak) GROUND[n].soak = BASE_GROUND[n].soak * k.soak;
   }
 }
 // a little random bump for each bounce; seeded so a replayed shot bounces the same
@@ -243,6 +244,10 @@ export function turfBounce(v, S, n, Q) {
     ox = tx - ux * k; oy = ty - uy * k; oz = tz - uz * k;
     Sx = stx + ux * k * 2.5; Sz = stz + uz * k * 2.5;
   }
+  // a green is soft, watered turf: a ball that pitches into it hard leaves a pitch mark and loses much of its
+  // forward speed there, more the harder it comes down. Without this a lower, amateur-height iron (landing at
+  // 30 to 36 degrees) left the first bounce at 9 m/s and ran 40 yards over a green that it rolls 15 on a fairway.
+  if (Q.soak) { const kh = Math.max(0.4, 1 - Q.soak * vin); ox *= kh; oz *= kh; Sx *= kh; Sz *= kh; }
   // long grass soaks up part of what is left (rough and native); short turf keeps it all
   const kp = Q.keep == null ? 1 : Q.keep;
   // the grass also scuffs some spin off the cover on every landing, more the softer the landing is

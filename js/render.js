@@ -1039,7 +1039,9 @@ export function createView(canvas) {
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const L = putting ? Math.min(lookDist || 6, 12) : 70;
-    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : 2), ball.z - Math.cos(heading) * L);
+    // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
+    // the aim buttons on a laptop screen) and a little more of the fairway shows
+    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : -2.5), ball.z - Math.cos(heading) * L);
     camMode = 'aim';
   }
   function followCamera(ball, vel) {

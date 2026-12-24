@@ -23,6 +23,15 @@ check(run(DR) < 9 && hop(DR) < 0.7, `tour driver into rough runs ${run(DR).toFix
 // greens hold an iron
 const IG = { f: I7.f, r: bounceRoll(I7.f, flat('green')) };
 check(run(IG) > 0 && run(IG) < 5, `tour 7 iron on the green runs ${run(IG).toFixed(1)} yd (0 to 5)`);
+// an everyday golfer's lower iron still pitches and stops on a green, rather than running over it
+// (USGA R22-01, mid-handicap men, 6 iron: 112 mph, 12.1 degrees, 4835 rpm, 145 carry and 162 total on the fairway)
+{
+  const fw = (sp, la, bk) => { const f = flight({ speed: sp, launch: la, dir: 0, back: bk, side: 0 }, { x: 0, y: 0, z: 0 }, 0, flat()); return { f, r: bounceRoll(f, flat('green')) }; };
+  const U6 = fw(50.2, 12.1, 4835), H4 = fw(52.8, 13, 4500), CH = fw(15, 30, 2500);
+  check(run(U6) > 8 && run(U6) < 24, `everyday 6 iron on the green runs ${run(U6).toFixed(1)} yd (8 to 24; it ran 47 before)`);
+  check(run(H4) > 6 && run(H4) < 20, `everyday hybrid on the green runs ${run(H4).toFixed(1)} yd (6 to 20)`);
+  check(run(CH) > 9 && run(CH) < 22, `a running chip on the green runs ${run(CH).toFixed(1)} yd (9 to 22)`);
+}
 
 // a single bounce never adds energy (moving plus spinning), whatever comes in, on any surface and slope
 {
