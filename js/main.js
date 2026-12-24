@@ -149,20 +149,23 @@ let course = null, holeSpecs = [], holeOffset = 0;
 function playersList() { return S.players.length ? S.players : ['Player 1']; }
 
 const FORMATS = { stroke: 'Stroke play', stableford: 'Stableford', match: 'Match play', skins: 'Skins' };
-function startRound(c, which, game) {
-  course = c;
-  $('hud-ask').classList.add('hidden');
-  setConditions({ firm: S.firm, greens: S.greens });
+function specsFor(c, which) {
   let specs = c.holes.map((h, i) => ({ ...h, _no: i + 1 }));
   if (which === 'front' && specs.length >= 18) specs = specs.slice(0, 9);
   if (which === 'back' && specs.length >= 18) specs = specs.slice(9);
-  holeSpecs = specs;
+  return specs;
+}
+function startRound(c, which, game, startHole = 0) {
+  course = c;
+  $('hud-ask').classList.add('hidden');
+  setConditions({ firm: S.firm, greens: S.greens });
+  holeSpecs = specsFor(c, which);
   const boardKey = c.range ? null : BOARD.boardKey(c, which);
   G = {
     mode: c.range ? 'range' : 'course', hole: 0, H: null, env: null,
     players: playersList().map(name => ({ name, scores: [] })), turn: 0,
     ball: { x: 0, d: 0 }, prev: null, strokes: 0, clubId: 'D', autoClub: true, aim: 0, phase: 'intro', anim: null, lastShot: null, paused: false, rangeLog: [],
-    format: 'stroke', game: null, wind: null, boardKey, startedAt: Date.now()
+    format: 'stroke', game: null, wind: null, boardKey, startedAt: Date.now(), which: which || 'all'
   };
   if (!c.range) {
     let f = S.format || 'stroke';
@@ -170,9 +173,19 @@ function startRound(c, which, game) {
     if (f === 'skins' && G.players.length < 2) { toast('Skins needs 2 or more players, so this is stroke play'); f = 'stroke'; }
     G.format = f;
   } else G.game = newRangeGame(game || 'free');
+  if (!c.range) {
+    if (resuming) {
+      // a saved round: the same players, scores and format, and the round keeps its place on the leaderboard
+      const d = resuming;
+      G.players = d.players.map(P => ({ ...P, name: String(P.name || 'Player'), scores: Array.isArray(P.scores) ? P.scores : [] }));
+      if (FORMATS[d.format]) G.format = d.format;
+      G.boardKey = d.boardKey || G.boardKey; G.startedAt = d.startedAt || G.startedAt;
+      if (d.clubBall != null) G.clubBall = d.clubBall;
+    } else clearSaved();     // a new round replaces any saved one
+  }
   show(null);
   $('hud').classList.remove('hidden');
-  loadHole(0);
+  loadHole(startHole);
 }
 
 function curPlayer() { return G.players[G.turn]; }
@@ -182,6 +195,7 @@ function loadHole(i) {
   const spec = holeSpecs[i];
   const H = buildHole(spec, course.style, spec._no, (course.seed || 1) * 1000 + spec._no);
   G.wind = makeWind();
+  if (resuming && resuming.wind && typeof resuming.wind === 'object' && isFinite(resuming.wind.speed)) G.wind = resuming.wind;
   if (course.range) {
     // range targets are extra greens
     let tg = RANGE.targets.map(t => { const d = t.yd * YD; return { x: t.side, d, r: t.r, yd: S.units === 'yd' ? t.yd : Math.round(t.yd * YD) }; });
@@ -206,6 +220,7 @@ function startTurn(intro) {
   G.done = false;
   hideResult();
   const H = G.H, spec = holeSpecs[G.hole];
+  if (resuming) { applyResume(); return; }
   placeForShot();
   if (G.mode === 'course' && intro && S.flyover) {
     G.phase = 'intro';
@@ -346,7 +361,8 @@ function ready() {
   G.phase = 'ready';
   if (view.setFlagIn) view.setFlagIn(G.mode !== 'course' || lie() !== 'green');
   $('hud-result').classList.add('mini');
-  gust();
+  if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
+  saveRound();
   const kb = S.input === 'keyboard';
   setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
@@ -609,13 +625,7 @@ function finishShot(A) {
   if (r.plugged && shot.notes) shot.notes.push('Plugged in the bunker');
   if (r.result === 'water' || r.result === 'lava') {
     G.strokes += 1; msg = r.result === 'lava' ? 'Lost in the lava rock: one stroke penalty' : 'In the water: one stroke penalty';
-    // drop where the ball was last over dry ground
-    const pts = A.path; let drop = A.start;
-    for (const p of pts) { const s = H.surface(p.x, -p.z); if (s !== 'water' && s !== 'ob' && s !== 'lava') drop = p; }
-    let dx = drop.x, dd = -drop.z;
-    // step back toward where the shot came from until it's dry and in bounds
-    for (let k = 0; k < 40 && ['water', 'ob', 'lava'].includes(H.surface(dx, dd)); k++) { dx += (G.prev.x - dx) * 0.08; dd += (G.prev.d - dd) * 0.08; }
-    G.ball = { x: dx, d: dd };
+    G.ball = dropSpot(A);
   } else if (r.result === 'ob' || shot.out) {
     G.strokes += 1; msg = 'Out of bounds: stroke and distance';
     G.ball = { ...G.prev };
@@ -623,6 +633,7 @@ function finishShot(A) {
     G.ball = { x: r.end.x, d: -r.end.z };
   }
   if (shot.treeHits) msg = (msg ? msg + '. ' : '') + 'Clipped a tree';
+  if (G.mode === 'course') { if (holed) G.phase = 'holed'; saveRound(); }
   landingCallout(shot, r, holed, A);
   showResult(shot, msg, holed);
   hud();
@@ -681,6 +692,7 @@ function holeOut(pickedUp) {
   P.scores[G.hole] = G.strokes;
   const diff = G.strokes - spec.par;
   P.picked = P.picked || []; P.picked[G.hole] = !!pickedUp;
+  G.phase = 'holed'; saveRound();
   hud();
   const name = pickedUp ? 'Picked up' : G.strokes === 1 ? 'Hole in one!' : ({ '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', '0': 'Par', '1': 'Bogey', '2': 'Double bogey', '3': 'Triple bogey' })[diff] || ('+' + diff);
   let extra = '';
@@ -703,6 +715,7 @@ function holeOut(pickedUp) {
 
 function showCard(final) {
   G.phase = 'card';
+  if (final) { G.finished = true; clearSaved(); } else saveRound();
   if (final && !G.cloudSaved) { G.cloudSaved = true; cloudRound(); }
   const nH = holeSpecs.length;
   const pars = holeSpecs.map(h => h.par);
@@ -1556,6 +1569,111 @@ $('p-skip').onclick = () => { $('pause').classList.add('hidden'); G.paused = fal
 $('p-setup').onclick = () => { $('pause').classList.add('hidden'); openSetup(); };
 $('p-settings').onclick = () => { $('pause').classList.add('hidden'); openSettings(); };
 $('p-quit').onclick = () => { $('pause').classList.add('hidden'); quit(); };
+// ---------------- resume a round ----------------
+// The round is saved on this device after every shot, at each hole, and whenever the page is hidden or closed
+// (a phone can close a tab with no warning). A ball still in the air is saved where it will come to rest, with
+// the stroke counted, so leaving mid-shot never gives a free retake. The save is cleared when the round finishes.
+const RESUME_KEY = 'homelinks_resume_v1';
+let resuming = null;
+const holeSig = specs => specs.map(h => `${h._no}:${h.par}:${h.yd}`).join(',');
+// where a ball that went in the water or lava is dropped: where it was last over dry ground, stepped back
+// toward where the shot came from until it's dry and in bounds
+function dropSpot(A) {
+  const H = G.H; let drop = A.start;
+  for (const p of A.path) { const s = H.surface(p.x, -p.z); if (s !== 'water' && s !== 'ob' && s !== 'lava') drop = p; }
+  let dx = drop.x, dd = -drop.z;
+  const back = G.prev || { x: 0, d: 0 };
+  for (let k = 0; k < 40 && ['water', 'ob', 'lava'].includes(H.surface(dx, dd)); k++) { dx += (back.x - dx) * 0.08; dd += (back.d - dd) * 0.08; }
+  return { x: dx, d: dd };
+}
+// the round as it will stand once any ball in the air has stopped
+function settledNow() {
+  const out = { ball: { ...G.ball }, strokes: G.strokes, pending: null, picked: false };
+  const A = G.anim, P = curPlayer();
+  if (G.phase === 'flight' && A) {
+    const r = A.r, shot = A.shot || {}, holed = A.auto || r.result === 'holed' || shot.gimme;
+    if (r.result === 'water' || r.result === 'lava') { out.strokes++; out.ball = dropSpot(A); }
+    else if (r.result === 'ob' || shot.out) { out.strokes++; out.ball = { ...(G.prev || G.ball) }; }
+    else if (!holed) out.ball = { x: r.end.x, d: -r.end.z };
+    if (holed) out.pending = 'holed';
+  } else if (G.phase === 'holed' || G.phase === 'card') out.pending = 'holed';
+  if (!out.pending && G.phase !== 'ready' && G.phase !== 'intro') {
+    const spec = holeSpecs[G.hole], limit = G.format === 'stableford' ? spec.par + 2 : Math.max(10, spec.par + 5);
+    if (out.strokes >= limit) { out.pending = 'holed'; out.picked = true; }
+  }
+  if (out.pending && P.scores[G.hole] != null) { out.strokes = P.scores[G.hole]; out.picked = !!(P.picked && P.picked[G.hole]); }
+  return out;
+}
+function saveRound() {
+  if (!G || G.mode !== 'course' || !course || G.finished || resuming) return;
+  try {
+    const st = settledNow();
+    localStorage.setItem(RESUME_KEY, JSON.stringify({
+      v: 1, at: Date.now(), id: course.id, gen: course.generated ? { seed: course.seed, n: course.holes.length } : null, name: course.name,
+      which: G.which || 'all', sig: holeSig(holeSpecs), hole: G.hole, turn: G.turn, players: G.players,
+      ball: st.ball, prev: G.prev, strokes: st.strokes, pending: st.pending, picked: st.picked,
+      clubId: G.clubId, autoClub: G.autoClub, aim: G.aim || 0, bend: G.bend || 0, spin: G.spin || 0,
+      format: G.format, wind: G.wind, boardKey: G.boardKey, startedAt: G.startedAt, clubBall: G.clubBall == null ? null : G.clubBall
+    }));
+  } catch (e) { }
+}
+function clearSaved() { try { localStorage.removeItem(RESUME_KEY); } catch (e) { } }
+// a saved round, checked: anything from an older version, a course that's gone, or holes that have changed since is dropped
+function loadSaved() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null'); } catch (e) { d = null; }
+  const bad = () => { clearSaved(); return null; };
+  if (!d || typeof d !== 'object') return null;
+  try {
+    if (d.v !== 1 || !Number.isInteger(d.hole) || !Number.isInteger(d.turn) || !Array.isArray(d.players) || !d.players.length || d.players.length > 4) return bad();
+    const c = d.gen ? (Number.isInteger(d.gen.seed) && Number.isInteger(d.gen.n) ? generateCourse(d.gen.seed, d.gen.n) : null) : COURSES.find(x => x.id === d.id);
+    if (!c || c.range) return bad();
+    const specs = specsFor(c, d.which);
+    if (holeSig(specs) !== d.sig || d.hole < 0 || d.hole >= specs.length || d.turn < 0 || d.turn >= d.players.length) return bad();
+    if (!d.ball || !isFinite(d.ball.x) || !isFinite(d.ball.d) || !isFinite(d.strokes)) return bad();
+    return { d, c, spec: specs[d.hole] };
+  } catch (e) { return bad(); }
+}
+function resumeRound() {
+  const got = loadSaved(); if (!got) { renderMenu(); return; }
+  resuming = got.d;
+  try { startRound(got.c, got.d.which, null, got.d.hole); }
+  finally { resuming = null; }
+}
+// called from startTurn while a saved round is being put back: the ball, strokes, club and aim as they were
+function applyResume() {
+  const d = resuming;
+  G.turn = d.turn; G.ball = { x: d.ball.x, d: d.ball.d }; G.prev = d.prev && isFinite(d.prev.x) ? { x: d.prev.x, d: d.prev.d } : null;
+  G.strokes = Math.max(0, Math.round(d.strokes)); G.aim = +d.aim || 0; G.bend = +d.bend || 0; G.spin = +d.spin || 0;
+  G.autoClub = d.autoClub !== false; if (!G.autoClub && clubById(d.clubId)) G.clubId = d.clubId;
+  hideBanner && hideBanner();
+  if (d.pending) {
+    // the hole was finished: record it and carry on as the game would have
+    const P = curPlayer(), pk = !!d.picked;
+    if (P.scores[G.hole] == null) P.scores[G.hole] = G.strokes;
+    P.picked = P.picked || []; P.picked[G.hole] = pk;
+    placeForShot(); G.phase = 'holed'; hud();
+    const turnNext = G.turn < G.players.length - 1;
+    setTimeout(() => {
+      if (!G) return;
+      if (turnNext) { G.turn++; startTurn(false); return; }
+      let final = G.hole === holeSpecs.length - 1;
+      if (G.format === 'match' && matchState().decided) final = true;
+      showCard(final);
+    }, 50);
+    return;
+  }
+  view.snapCamera();
+  placeForShot(); hud();
+  const spec = holeSpecs[G.hole];
+  banner('Welcome back', `${esc(curPlayer().name)} · hole ${spec._no}, shot ${G.strokes + 1}`); setTimeout(hideBanner, 2200);
+  resuming = null;
+  G.keepWind = true;
+  ready();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRound(); });
+window.addEventListener('pagehide', () => saveRound());
+
 function quit() { SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
 
 // ---------------- state to the phone ----------------
@@ -1734,6 +1852,17 @@ function renderMenu() {
     const add = () => { const v = inp.value.trim(); if (v && S.players.length < 4 && !S.players.includes(v)) { S.players.push(v); save(); } renderMenu(); };
     chip.querySelector('button').onclick = add; inp.onkeydown = e => { if (e.key === 'Enter') add(); };
   };
+  // a round left part way through on this device
+  { const rb = $('resume-box'), got = loadSaved();
+    if (got) {
+      const d = got.d, who = d.players[d.turn] && d.players[d.turn].name, multi = d.players.length > 1;
+      const where = d.pending ? `finished hole ${got.spec._no}` : `hole ${got.spec._no}, shot ${Math.round(d.strokes) + 1}`;
+      rb.innerHTML = `<div class="what"><b>Pick up your round</b><span>${esc(got.c.name)} · ${where}${multi && !d.pending ? ' · ' + esc(String(who || '')) + ' to play' : ''}</span></div><div class="acts"><button id="btn-resume" class="primary">Resume</button><button id="btn-resume-drop">Start fresh</button></div>`;
+      rb.classList.remove('hidden');
+      $('btn-resume').onclick = () => resumeRound();
+      $('btn-resume-drop').onclick = () => { clearSaved(); renderMenu(); };
+    } else { rb.classList.add('hidden'); rb.innerHTML = ''; }
+  }
   $('btn-setup').classList.toggle('hidden', S.device === 'screen' || S.input === 'keyboard');
   $('btn-input').textContent = S.input === 'keyboard' ? 'Controls: keyboard' : 'Controls: camera';
   $('btn-input').classList.toggle('hidden', S.device !== 'solo');
@@ -2225,7 +2354,7 @@ window.__golf = {
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
-  goHole: i => { G.hole = i; loadHole(i); }, headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
+  goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)
   suggestedPower: () => {

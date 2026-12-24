@@ -408,3 +408,11 @@ body.panel-open #hud > *:not(.hud-scrim):not(#club-pick):not(#pop-sound):not(#po
 .meter .tip, #meter-tip { font-size: max(12px, 1.1em); }
 .hud-result .note { font-size: max(11px, 0.7em); }
 #club-pick .cp-h .x, .pop .x { font-size: 26px; line-height: 1; }
+
+/* pick up a saved round */
+.resume { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 16px 0 0; padding: 14px 16px; border-radius: 16px; background: rgba(255, 214, 92, 0.14); border: 1px solid rgba(255, 214, 92, 0.55); }
+.resume .what { flex: 1 1 220px; min-width: 0; }
+.resume .what b { display: block; font-size: 18px; }
+.resume .what span { display: block; opacity: 0.85; font-size: 15px; overflow-wrap: anywhere; }
+.resume .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.resume button { padding: 10px 16px; min-height: 44px; }
