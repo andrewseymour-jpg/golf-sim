@@ -3,6 +3,8 @@
 // wind and leaves, birds, water, and a soft musical bed.
 
 let ctx = null, master = null, sfx = null, amb = null, mus = null, windBus = null, verb = null, verbIn = null;
+// each group's reverb goes in through its own gate, so muting music or ambience also mutes its echo
+let sfxWet = null, ambWet = null, musWet = null;
 let enabled = true, ambOn = true, musicOn = true, windOn = true;
 const VOL = { sfx: 1, amb: 1, music: 1 };
 let noiseBuf = null, pinkBuf = null;
@@ -21,7 +23,10 @@ function ensure() {
   verb = ctx.createConvolver(); verb.buffer = impulse(2.6, 2.8);
   verbIn = ctx.createGain(); verbIn.gain.value = 1; verbIn.connect(verb);
   const vOut = ctx.createGain(); vOut.gain.value = 0.32; verb.connect(vOut).connect(master);
+  sfxWet = ctx.createGain(); ambWet = ctx.createGain(); musWet = ctx.createGain();
+  for (const w of [sfxWet, ambWet, musWet]) { w.gain.value = 0; w.connect(verbIn); }
   noiseBuf = makeNoise(2, false); pinkBuf = makeNoise(4, true);
+  applyGains(0);
   return ctx;
 }
 function impulse(len, decay) {
@@ -43,18 +48,26 @@ function makeNoise(sec, pink) {
 export function unlock() { ensure(); }
 // sound: everything; ambience: birds, water and wind; windNoise: the wind on its own; vol: { sfx, amb, music } 0 to 1
 export function setOptions({ sound, ambience, music, windNoise, vol } = {}) {
+  const wasMusic = enabled && musicOn;
   if (sound !== undefined) enabled = sound !== false;
   if (ambience !== undefined) ambOn = ambience !== false;
   if (music !== undefined) musicOn = music !== false;
   if (windNoise !== undefined) windOn = windNoise !== false;
   if (vol) Object.assign(VOL, vol);
   if (!ctx) return;
-  const t = ctx.currentTime;
-  master.gain.setTargetAtTime(enabled ? 0.9 : 0, t, 0.1);
-  sfx.gain.setTargetAtTime(VOL.sfx, t, 0.1);
-  amb.gain.setTargetAtTime(enabled && ambOn && scene.on ? 0.55 * VOL.amb : 0, t, 0.6);
-  windBus.gain.setTargetAtTime(windOn ? 1 : 0, t, 0.4);
-  mus.gain.setTargetAtTime(enabled && musicOn && scene.on ? 0.16 * VOL.music : 0, t, 1.2);
+  applyGains(1);
+  // switched back on: start the music now rather than at the next chord, up to 8 seconds away
+  if (!wasMusic && enabled && musicOn && scene.on) restartMusic();
+}
+// the level of each group, from the switches and sliders; quick = 0 sets it at once
+function applyGains(quick) {
+  const t = ctx.currentTime, k = quick ? 1 : 0.001;
+  const sfxL = VOL.sfx, ambL = enabled && ambOn && scene.on ? 0.55 * VOL.amb : 0, musL = enabled && musicOn && scene.on ? 0.16 * VOL.music : 0;
+  master.gain.setTargetAtTime(enabled ? 0.9 : 0, t, 0.05 * k);
+  sfx.gain.setTargetAtTime(sfxL, t, 0.05 * k); sfxWet.gain.setTargetAtTime(sfxL, t, 0.05 * k);
+  amb.gain.setTargetAtTime(ambL, t, 0.3 * k); ambWet.gain.setTargetAtTime(ambL ? 1 : 0, t, 0.3 * k);
+  windBus.gain.setTargetAtTime(windOn ? 1 : 0, t, 0.3 * k);
+  mus.gain.setTargetAtTime(musL, t, 0.4 * k); musWet.gain.setTargetAtTime(musL / 0.16, t, 0.4 * k);
 }
 
 // ---------- small building blocks ----------
@@ -63,7 +76,7 @@ function out(dest, pan = 0, wet = 0) {
   let node = g;
   if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); node = p; }
   node.connect(dest);
-  if (wet > 0) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w).connect(verbIn); }
+  if (wet > 0) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w).connect(dest === amb ? ambWet : dest === mus ? musWet : sfxWet); }
   return g;
 }
 // a burst of filtered noise
@@ -270,7 +283,7 @@ export function stopScene(keepMusic) {
   scene.timers.forEach(clearTimeout); scene.timers = [];
   const t = ctx ? ctx.currentTime : 0;
   scene.nodes.forEach(n => { try { n.stop(t + 0.6); } catch (e) { } }); scene.nodes = [];
-  if (ctx) amb.gain.setTargetAtTime(0, t, 0.2);
+  if (ctx) applyGains(1);
   if (!keepMusic) stopMusic();
 }
 function songbird(alt) {
@@ -319,7 +332,7 @@ function startMusic() {
         const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
         const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 2.5); g.gain.linearRampToValueAtTime(0.04, t + len - 1.5); g.gain.linearRampToValueAtTime(0.0001, t + len + 1.5);
         const w = ctx.createGain(); w.gain.value = 0.8;
-        o.connect(lp).connect(g); g.connect(mus); g.connect(w).connect(verbIn);
+        o.connect(lp).connect(g); g.connect(mus); g.connect(w).connect(musWet);
         o.start(t); o.stop(t + len + 1.6);
       }
       // a bass note
@@ -332,7 +345,7 @@ function startMusic() {
         const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2.01;
         const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.06, tt + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, tt + 2.2);
         const g2 = ctx.createGain(); g2.gain.value = 0.25;
-        o.connect(g); o2.connect(g2).connect(g); g.connect(mus); const w = ctx.createGain(); w.gain.value = 1.2; g.connect(w).connect(verbIn);
+        o.connect(g); o2.connect(g2).connect(g); g.connect(mus); const w = ctx.createGain(); w.gain.value = 1.2; g.connect(w).connect(musWet);
         o.start(tt); o2.start(tt); o.stop(tt + 2.3); o2.stop(tt + 2.3);
       }
     }
@@ -341,4 +354,5 @@ function startMusic() {
   };
   step();
 }
-function stopMusic() { clearTimeout(musicTimer); musicTimer = null; if (ctx) mus.gain.setTargetAtTime(0, ctx.currentTime, 0.5); }
+function stopMusic() { clearTimeout(musicTimer); musicTimer = null; if (ctx) { mus.gain.setTargetAtTime(0, ctx.currentTime, 0.5); musWet.gain.setTargetAtTime(0, ctx.currentTime, 0.5); } }
+function restartMusic() { clearTimeout(musicTimer); musicTimer = null; startMusic(); }

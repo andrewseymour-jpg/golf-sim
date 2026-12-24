@@ -69,6 +69,8 @@ const soundOpts = () => ({ sound: S.sound !== false, ambience: S.ambience !== fa
 const unlockAudio = () => { SND.unlock(); SND.setOptions(soundOpts()); };
 document.addEventListener('pointerdown', unlockAudio);
 document.addEventListener('keydown', unlockAudio);
+// older iPhones only let sound start from the end of a touch
+document.addEventListener('touchend', unlockAudio, { passive: true });
 function sound(kind) { if (kind === 'cup') SND.cup(); else if (kind === 'splash') SND.splash(); }
 
 // ---------------- 3D view ----------------
