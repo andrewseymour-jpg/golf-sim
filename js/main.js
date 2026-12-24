@@ -350,6 +350,7 @@ function onSwing(sw, reading, src) {
   EVENTS.push({ t: Date.now(), swing: true, seen: sw.seen, tempo: sw.tempo });
   if (current === 'scr-setup') { setupSwing(sw, reading); return; }
   if (!G || G.phase !== 'ready' || G.paused) return;
+  if (view.look.on) lookBack();
   if (G.practice) {
     G.practice = false;
     if (src === 'local' && tracker) showReplay(tracker.takeClip(), sw);
@@ -717,6 +718,8 @@ const POWER_TIME = 1.05, RETURN_SPEED = 1.15, LINE = 0.06, PERFECT_MS = 40, GOOD
 // busy projector laptop can't turn a press on the line into a late miss
 function meterPress(t) {
   if (!G || G.phase !== 'ready' || G.paused || current !== null) return;
+  // looking around first: the press brings the camera back to the shot and does not start a swing
+  if (view.look.on && M.phase === 'off') { lookBack(); return; }
   const now = (t != null && t > 0 && Math.abs(performance.now() - t) < 1000 ? t : performance.now()) / 1000;
   if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'idle'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
   if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; M.tCross = now + Math.max(0.12, (M.power - LINE) / RETURN_SPEED); return; }
@@ -831,8 +834,49 @@ window.addEventListener('keydown', e => {
   else if (k === 'n' || k === 'N' || k === 'Enter') command('next');
   else if (k === 'c' || k === 'C') { S.showCam = !S.showCam; save(); hud(); }
   else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { }); }
+  else if (k === 'Escape' && view.look.on) lookBack();
   else if (k === 'Escape' || k === 'p' || k === 'P') pauseGame();
 });
+// ---------- looking around before a shot ----------
+// Drag the view to move over the hole, pinch or scroll to zoom, twist two fingers (or right-drag) to turn.
+// Nothing here aims, changes club or swings; "Back to shot", Space, Swing or Esc return to the shot.
+function canLook() { return G && G.phase === 'ready' && !G.paused && current === null && M.phase === 'off' && G.mode !== 'range'; }
+function lookBack() { if (!view.look.on) return; view.look.end(); if (G && G.phase === 'ready') placeForShot(); lookUi(); }
+function lookUi() { const on = view.look.on && G && G.phase === 'ready'; $('hud-lookback').classList.toggle('hidden', !on); document.body.classList.toggle('looking', !!on); }
+{
+  const cv = $('view'), pts = new Map(); let last = null, moved = 0;
+  const two = () => { const [a, b] = [...pts.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  cv.style.touchAction = 'none';
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    if (!canLook()) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button, shift: e.shiftKey });
+    try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+    last = pts.size === 2 ? two() : null; moved = 0;
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p || !canLook()) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (moved < 6 && !view.look.on) return;      // a tap is not a look
+    if (pts.size === 1) {
+      if (p.btn === 2 || p.shift) view.look.turn(-dx * 0.006, dy * 0.004); else view.look.pan(dx, dy);
+    } else if (pts.size === 2) {
+      const n = two();
+      if (last) { if (n.d > 10 && last.d > 10) view.look.zoom(last.d / n.d); view.look.turn(-(n.ang - last.ang)); view.look.pan(n.mx - last.mx, n.my - last.my); }
+      last = n;
+    }
+    lookUi();
+  });
+  const up = e => { pts.delete(e.pointerId); last = pts.size === 2 ? two() : null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => {
+    if (!canLook()) return; e.preventDefault();
+    // trackpad pinch arrives as a wheel with ctrl held; a mouse wheel or two-finger scroll zooms too
+    view.look.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.012 : 0.0015))); lookUi();
+  }, { passive: false });
+  $('hud-lookback').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); lookBack(); });
+}
 // touch controls: only the Swing button swings; the club button opens the club list
 const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 $('t-swing').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); if (G && (G.phase === 'result' || G.phase === 'intro')) { command('next'); return; } meterPress(e.timeStamp); });
@@ -1247,7 +1291,7 @@ function hud() {
   $('hud-cam').parentElement.style.bottom = $('hud-replay').style.bottom = showTouch ? 'calc(3vh + 104px)' : '';
   { const st = $('hud-status').style; if (showTouch) { st.bottom = 'calc(3vh + 104px)'; st.left = 'auto'; st.right = '2vw'; st.transform = 'none'; } else { st.bottom = st.left = st.right = st.transform = ''; } } $('hud-meter').style.bottom = showTouch ? 'calc(6vh + 110px)' : '';
   $('hud-cam').parentElement.classList.toggle('hidden', RP.playing || !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
-  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Space: start, power, line · arrows aim · Shift+left/right draw or fade · Shift+up/down spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
+  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Space: start, power, line · drag to look ahead · arrows aim · Shift+left/right draw or fade · Shift+up/down spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
   drawMinimap();
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
@@ -1445,6 +1489,8 @@ function frame(now) {
   if (G && G.anim && !G.paused) stepAnim(dt * (window.__golfFast || 1));
   // while the ball is moving the screen belongs to the shot: the pre-shot panel and buttons step aside
   const inShot = !!(G && G.anim);
+  if (view.look.on && !(G && G.phase === 'ready' && !G.paused)) { view.look.end(); lookUi(); }
+  { const lk = !!(view.look.on && G && G.phase === 'ready'); if (lk !== frame.lk) { frame.lk = lk; lookUi(); } }
   if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
   watchSpeed(now);
   view.update(dt, NORENDER || S.device === 'camera');

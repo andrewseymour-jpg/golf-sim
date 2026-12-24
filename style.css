@@ -334,3 +334,9 @@ body.phone.land #pause .col button { padding: 9px 12px; }
 .sc-scroll table.card tr > :first-child { position: sticky; left: 0; background: #183f2e; z-index: 1; }
 /* phone upright: the shot result sits under the top panels, clear of the meter */
 body.port .hud-result { top: calc(176px + env(safe-area-inset-top)); bottom: auto; }
+
+/* looking around before a shot */
+.hud-lookback { position: absolute; left: 50%; top: calc(2vh + env(safe-area-inset-top)); transform: translateX(-50%); pointer-events: auto; z-index: 6; font: 800 clamp(16px, 1.5vw, 24px) Nunito, system-ui, sans-serif; color: #10303c; background: #ffd84a; border: 0; border-radius: 999px; padding: 12px 26px; box-shadow: 0 6px 18px rgba(0,0,0,0.35); cursor: pointer; }
+body.looking #hud-meter, body.looking .hud-bl { opacity: 0.35; }
+canvas#view { cursor: grab; }
+@media (max-width: 760px) { .hud-lookback { top: auto; bottom: calc(26vh + env(safe-area-inset-bottom)); } }

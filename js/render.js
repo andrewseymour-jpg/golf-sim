@@ -1121,7 +1121,42 @@ export function createView(canvas) {
     // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
     // the aim buttons on a laptop screen) and a little more of the fairway shows
     wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : -2.5), ball.z - Math.cos(heading) * L);
-    camMode = 'aim';
+    camMode = 'aim'; look = null;
+  }
+  // ---------- looking around before a shot: drag to move over the ground, pinch or scroll to zoom, twist to turn ----------
+  // The camera circles a point on the ground; the shot itself is untouched, and lookEnd() goes back to the aim view.
+  let look = null;
+  function lookStart() {
+    if (!H) return;
+    const tx = camLook.x, tz = camLook.z, ty = groundY(tx, -tz);
+    const dx = camPos.x - tx, dz = camPos.z - tz, hd = Math.hypot(dx, dz) || 1;
+    look = { x: tx, d: -tz, yaw: Math.atan2(dx, dz), pitch: Math.max(0.25, Math.atan2(camPos.y - ty, hd)), dist: Math.max(20, Math.hypot(hd, camPos.y - ty)) };
+    // open a little higher so the ground ahead reads like a map
+    look.pitch = Math.max(look.pitch, 0.45); look.dist = Math.max(look.dist, 45);
+    camMode = 'look';
+  }
+  function lookClamp() {
+    const b = H.box || { x0: -200, x1: 200, d0: -40, d1: H.total + 60 };
+    look.x = Math.max(b.x0, Math.min(b.x1, look.x)); look.d = Math.max(b.d0, Math.min(b.d1, look.d));
+    look.dist = Math.max(8, Math.min(320, look.dist)); look.pitch = Math.max(0.18, Math.min(1.35, look.pitch));
+  }
+  function lookPan(dxPx, dyPx) {
+    if (!look) lookStart(); if (!look) return;
+    const k = look.dist * 1.6 / Math.max(300, canvas.clientHeight || 600);
+    const s = Math.sin(look.yaw), c = Math.cos(look.yaw);
+    // grab the ground: it follows the finger (right = (c, -s), forward = (-s, -c) in world x, z)
+    look.x += -c * dxPx * k + -s * dyPx * k; const dz = s * dxPx * k + -c * dyPx * k; look.d -= dz;
+    lookClamp();
+  }
+  function lookZoom(f) { if (!look) lookStart(); if (!look) return; look.dist *= f; lookClamp(); }
+  function lookTurn(dYaw, dPitch = 0) { if (!look) lookStart(); if (!look) return; look.yaw += dYaw; look.pitch += dPitch; lookClamp(); }
+  let fastBack = 0;
+  function lookEnd() { if (look) fastBack = 0.9; look = null; }
+  function lookWant() {
+    const ty = groundY(look.x, look.d), cp = Math.cos(look.pitch);
+    wantLook.set(look.x, ty, -look.d);
+    wantPos.set(look.x + Math.sin(look.yaw) * cp * look.dist, ty + Math.sin(look.pitch) * look.dist, -look.d + Math.cos(look.yaw) * cp * look.dist);
+    const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 2) wantPos.y = gy + 2;
   }
   function followCamera(ball, vel) {
     const hv = Math.hypot(vel.x, vel.z) || 1;
@@ -1185,8 +1220,11 @@ export function createView(canvas) {
       camPos.lerpVectors(fly.from, wantPos, e); camLook.lerpVectors(fly.look0, wantLook, e);
       if (k >= 1) { const cb = fly.onDone; fly = null; cb && cb(); }
     } else if (snap) { camPos.copy(wantPos); camLook.copy(wantLook); snap = false; }
+    else if (look && camMode === 'look') { lookWant(); const r = 1 - Math.pow(0.0004, dt); camPos.lerp(wantPos, r); camLook.lerp(wantLook, r); }
     else {
-      const r = camMode === 'follow' ? 1 - Math.pow(0.02, dt) : camMode === 'shot' ? 1 - Math.pow(0.12, dt) : 1 - Math.pow(0.08, dt);
+      let r = camMode === 'follow' ? 1 - Math.pow(0.02, dt) : camMode === 'shot' ? 1 - Math.pow(0.12, dt) : 1 - Math.pow(0.08, dt);
+      // coming back from looking around: quick, so the shot is in front of you again at once
+      if (fastBack > 0 && camMode === 'aim') { fastBack -= dt; r = 1 - Math.pow(0.0006, dt); }
       const rl = camMode === 'follow' ? 1 - Math.pow(0.001, dt) : camMode === 'shot' ? 1 - Math.pow(0.004, dt) : r;
       camPos.lerp(wantPos, r); camLook.lerp(wantLook, rl);
     }
@@ -1213,6 +1251,7 @@ export function createView(canvas) {
   window.addEventListener('resize', resize); resize();
   return { scene,
     debugBall: () => ({ x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, r: ballR, cx: camera.position.x, cy: camera.position.y, cz: camera.position.z }),
+    look: { start: lookStart, pan: lookPan, zoom: lookZoom, turn: lookTurn, end: lookEnd, get on() { return !!look; } },
     build, setBall, setFlagIn, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     skipFly() { if (fly) fly.t = fly.dur; },
