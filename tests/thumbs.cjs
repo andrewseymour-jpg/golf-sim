@@ -10,22 +10,24 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'thumbs');
 // each course's most telling hole (index from 0) and how the camera stands to it:
 // back = metres back from the green along the hole, side = metres to the right (negative is left), up = metres above the ground
 const SHOTS = {
-  eaglecrest: { hole: 16, back: 150, side: -25, up: 26 },
-  kenwo: { hole: 7, back: 110, side: -28, up: 22 },
-  oldcourse: { hole: 0, back: 110, side: 30, up: 26 },
+  eaglecrest: { hole: 17, subj: [245, -4, 7], dist: 38, az: 15, up: 3 },
+  kenwo: { hole: 1, back: 70, side: -20, up: 8 },
+  oldcourse: { hole: 10, back: 26, side: 8, up: 1.6 },
   pebble: { hole: 6, back: 100, side: -45, up: 38 },
   famous: { hole: 0, back: 95, side: 25, up: 22 },
   margaree: { hole: 15, back: 120, side: -55, up: 30 },
-  holly: { hole: 4, back: 90, side: 20, up: 18 },
-  fossil: { hole: 5, back: 245, side: 10, up: 14 },
-  skull: { hole: 1, back: 120, side: 25, up: 22 },
-  hollow: { hole: 1, back: 90, side: 20, up: 16 },
-  mars: { hole: 8, back: 100, side: 25, up: 22 },
-  twister: { hole: 0, back: 120, side: 25, up: 22 },
+  holly: { hole: 0, subj: [244, 4, 1.8], dist: 13, az: 15, up: 2.2 },
+  fossil: { hole: 0, subj: [240, 34, 6.5], dist: 30, az: -35, up: 2.5 },
+  skull: { hole: 0, subj: [228, -14, 3], dist: 22, az: 60, up: 3 },
+  hollow: { hole: 1, subj: [122, 3, 0.8], dist: 13, az: 15, up: 2.2, bright: 1.6 },
+  mars: { hole: 8, back: 28, side: 6, up: 3 },
+  twister: { hole: 0, subj: [232, -11, 6], dist: 45, az: 10, up: 10 },
 };
+// to frame one thing, subj is [yards along the hole, metres to the side, height to look at], seen from dist metres away,
+// az degrees round from straight behind it; bright lifts a dark course so it reads at card size
 // the made-up courses: one picture for each style, from a seed that comes out in that style
 const GEN = { 'gen-parkland': 2, 'gen-autumn': 1, 'gen-links': 0, 'gen-coastal': 0 };
-const GENSHOT = { 'gen-links': { hole: 2, back: 90, side: 30, up: 24 } };
+const GENSHOT = { 'gen-links': { hole: 2, back: 35, side: 12, up: 3 } };
 const DEF = { hole: 0, back: 115, side: 28, up: 22 };
 (async () => {
   const only = process.argv.slice(2);
@@ -61,17 +63,28 @@ const DEF = { hole: 0, back: 115, side: 28, up: 22 };
         if (acc + seg >= want) { const u = (want - acc) / seg; at = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; hd = [(b[0] - a[0]) / seg, (b[1] - a[1]) / seg]; break; }
         acc += seg; at = b; hd = [(b[0] - a[0]) / (seg || 1), (b[1] - a[1]) / (seg || 1)];
       }
-      const x = at[0] + hd[1] * j.side, d = at[1] - hd[0] * j.side;
-      const gy = H.height(g.x, g.d), y = Math.max(H.height(x, d), gy) + j.up;
       v.setAim({ x: 0, y: 0, z: 0 }, 0, 0, false); v.setPreview(null);
-      v.pose({ x, y, z: -d }, { x: g.x, y: gy - 2, z: -g.d });
+      if (j.subj) {
+        // one clear subject (a prop, a twister, a bridge): [yards along the hole, metres to the side, height to look at];
+        // the camera stands dist metres from it, az degrees round from straight behind it on the hole's line
+        const [sy, ss, sh] = j.subj; let acc2 = 0, p2 = line[0], h2 = [0, 1]; const want2 = sy * 0.9144;
+        for (let i = 1; i < line.length; i++) { const a = line[i - 1], b = line[i], seg = Math.hypot(b[0] - a[0], b[1] - a[1]); h2 = [(b[0] - a[0]) / seg, (b[1] - a[1]) / seg]; if (acc2 + seg >= want2) { const u = (want2 - acc2) / seg; p2 = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; break; } acc2 += seg; p2 = b; }
+        const sx = p2[0] + h2[1] * ss, sd = p2[1] - h2[0] * ss, sY = H.height(sx, sd) + sh;
+        const az = (j.az || 0) * Math.PI / 180, bx = -h2[0], bd = -h2[1];
+        const cx = sx + (bx * Math.cos(az) - bd * Math.sin(az)) * j.dist, cd = sd + (bx * Math.sin(az) + bd * Math.cos(az)) * j.dist;
+        v.pose({ x: cx, y: H.height(cx, cd) + j.up, z: -cd }, { x: sx, y: sY, z: -sd });
+      } else {
+        const x = at[0] + hd[1] * j.side, d = at[1] - hd[0] * j.side;
+        const gy = H.height(g.x, g.d), y = Math.max(H.height(x, d), gy) + j.up;
+        v.pose({ x, y, z: -d }, { x: g.x, y: gy - 2, z: -g.d });
+      }
       document.body.classList.add('thumb-shot');
     }, j);
     await page.addStyleTag({ content: 'body.thumb-shot > *:not(#view) { visibility: hidden !important; }' });
     await page.waitForTimeout(2500);
     const png = path.join(OUT, j.id + '.png');
     await page.screenshot({ path: png, timeout: 180000 });
-    execFileSync('python3', ['-c', 'import sys; from PIL import Image; Image.open(sys.argv[1]).convert("RGB").resize((480, 210), Image.LANCZOS).save(sys.argv[2], "WEBP", quality=72, method=6)', png, file]);
+    execFileSync('python3', ['-c', 'import sys; from PIL import Image, ImageEnhance; im = Image.open(sys.argv[1]).convert("RGB").resize((480, 210), Image.LANCZOS); im = ImageEnhance.Brightness(im).enhance(float(sys.argv[3])); im.save(sys.argv[2], "WEBP", quality=72, method=6)', png, file, String(j.bright || 1)]);
     fs.unlinkSync(png);
     list[j.id] = file;
     console.log(j.id, fs.statSync(file).size + ' bytes', errs.splice(0).join(' | ') || 'ok');
