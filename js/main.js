@@ -292,7 +292,7 @@ function ready() {
   $('hud-result').classList.add('mini');
   gust();
   const kb = S.input === 'keyboard';
-  setStatus(kb ? (TOUCH ? 'Tap Swing to start' : 'Press Space to swing') : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
+  setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
   sendState();
   showPreview();
@@ -664,7 +664,7 @@ const POWER_TIME = 1.05, RETURN_SPEED = 1.15, LINE = 0.06, PERFECT_MS = 40, GOOD
 function meterPress() {
   if (!G || G.phase !== 'ready' || G.paused || current !== null) return;
   const now = performance.now() / 1000;
-  if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; M.target = suggestedPower(); $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); SND.chime && SND.tick && SND.tick(); drawMeter(); return; }
+  if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; M.target = suggestedPower(); $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'idle'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
   if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; M.tCross = now + Math.max(0.12, (M.power - LINE) / RETURN_SPEED); return; }
   if (M.phase === 'acc') { finishMeter((now - M.tCross) * 1000); }
 }
@@ -688,7 +688,7 @@ function finishMeter(ms) {
   const el = $('hud-meter');
   el.classList.add('res-' + grade);
   $('meter-tip').textContent = grade === 'perfect' ? 'Perfect!' : grade === 'good' ? 'Good contact' : (ms < 0 ? 'Early' : 'Late') + ` by ${Math.round(a)} ms`;
-  setTimeout(() => el.classList.add('hidden'), 900);
+  setTimeout(() => { el.classList.remove('res-perfect', 'res-good', 'res-miss'); el.classList.add('hidden'); idleMeter(); }, 900);
   if (grade === 'perfect' && SND.chime) SND.chime();
   SND.whoosh(pw, G ? G.clubId : '7i');
   swingThenShoot(() => keyboardSwing(pw, e, grade), false);
@@ -700,21 +700,37 @@ function suggestedPower() {
   const carry = clubCarry(G.clubId), D = distToPin();
   return !goal() || D >= carry ? 1 : Math.pow(Math.max(0.05, D / carry), 0.62);
 }
-function drawMeter() {
-  if (M.phase === 'off') return;
-  const now = performance.now() / 1000;
-  const pos = M.phase === 'power' ? meterPowerAt(now) : meterAccAt(now);
-  if (M.phase === 'acc' && (now - M.tCross) * 1000 > MISS_MS + 260) { finishMeter((now - M.tCross) * 1000); return; }   // never pressed: way late
+// the meter's layout: zones, flag and full mark in their real places, the fill and marker where given
+function layoutMeter(pos, fillTo) {
   const el = $('hud-meter'), W = 1.15;
   const x = v => (Math.max(-0.1, Math.min(1.1, v)) + 0.1) / (W + 0.1) * 100 + '%';
   const wpx = ms => (ms / 1000 * RETURN_SPEED) / (W + 0.1) * 100 + '%';
-  el.querySelector('.fill').style.width = x(M.phase === 'power' ? pos : M.power);
-  el.querySelector('.mark').style.left = x(pos);
+  el.querySelector('.fill').style.width = x(fillTo);
+  const mk = el.querySelector('.mark'); mk.style.left = x(pos); mk.style.visibility = pos == null ? 'hidden' : 'visible';
   const z = el.querySelector('.zone'), p = el.querySelector('.perfect');
   z.style.left = `calc(${x(LINE)} - ${wpx(GOOD_MS)})`; z.style.width = `calc(2 * ${wpx(GOOD_MS)})`;
   p.style.left = `calc(${x(LINE)} - ${wpx(PERFECT_MS)})`; p.style.width = `calc(2 * ${wpx(PERFECT_MS)})`;
   el.querySelector('.target').style.left = x(M.target);
   el.querySelector('.full').style.left = x(1);
+}
+// before the swing: the meter waits on screen, empty, with the contact zones and the suggested power showing
+function idleMeter() {
+  const el = $('hud-meter');
+  const show = G && G.phase === 'ready' && !G.paused && S.input === 'keyboard' && current === null && M.phase === 'off';
+  if (!show) { if (M.phase === 'off' && !el.classList.contains('res-perfect') && !el.classList.contains('res-good') && !el.classList.contains('res-miss')) el.classList.add('hidden'); return; }
+  M.target = suggestedPower();
+  el.classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'over', 'phase-power'); el.classList.add('idle');
+  layoutMeter(null, -0.1);
+  $('meter-tip').textContent = `${TOUCH ? 'Tap Swing' : 'Press Space'} to start · flag = ${Math.round(M.target * 100)}% power`;
+}
+function drawMeter() {
+  if (M.phase === 'off') return;
+  const now = performance.now() / 1000;
+  const pos = M.phase === 'power' ? meterPowerAt(now) : meterAccAt(now);
+  if (M.phase === 'acc' && (now - M.tCross) * 1000 > MISS_MS + 260) { finishMeter((now - M.tCross) * 1000); return; }   // never pressed: way late
+  const el = $('hud-meter');
+  el.classList.remove('idle');
+  layoutMeter(pos, M.phase === 'power' ? pos : M.power);
   el.classList.toggle('over', M.phase === 'power' && pos > 1); el.classList.toggle('phase-power', M.phase === 'power');
   const how = TOUCH ? 'Tap Swing' : 'Press Space';
   $('meter-tip').textContent = M.phase === 'power' ? `${how} at the flag for ${Math.round(M.target * 100)}% power` : `${how} as the marker crosses the green zone`;
@@ -1155,6 +1171,7 @@ function hud() {
     }
   }
   renderWind();
+  idleMeter();
   const showTouch = S.input === 'keyboard' || (TOUCH && S.device === 'solo');
   $('hud-touch').classList.toggle('hidden', !showTouch);
   $('t-swing').classList.toggle('hidden', S.input !== 'keyboard');
