@@ -1218,7 +1218,7 @@ function hud() {
   const club = clubById(G.clubId);
   $('hud-club').textContent = club.name + (G.autoClub || G.mode === 'range' ? '' : ' (you picked)');
   const ls = lie();
-  const lieName = { tee: 'Tee', fairway: 'Fairway', first: 'First cut', rough: 'Rough', native: 'Long grass', sand: 'Bunker', green: 'Green', fringe: 'Fringe', path: 'Path' }[ls] || ls;
+  const lieName = { tee: 'Tee', fairway: 'Fairway', first: 'First cut', rough: 'Rough', native: 'Long grass', sand: 'Bunker', green: 'Green', fringe: 'Fringe', path: 'Path', ice: 'Ice' }[ls] || ls;
   if (G.mode === 'range' && !goal()) $('hud-dist').innerHTML = `${clubTable().find(c => c.id === G.clubId)?.own ? 'Your carry' : 'Usual carry'} <b>${yds(clubCarry(G.clubId))} ${U()}</b>`;
   else if (club.id === 'P') $('hud-dist').innerHTML = `To the hole <b>${shortDist(distToPin())}</b> · ${lieName}${greenSlopeText()}`;
   else {
@@ -1312,7 +1312,7 @@ function paintMini(H, w, h, V) {
   const can = document.createElement('canvas'); can.width = cw; can.height = ch;
   const g = can.getContext('2d');
   const st = H.style, hex = c => { const v = parseInt(String(c).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
-  const col = { rough: hex(st.rough), fairway: hex(st.fairway), tee: hex(st.fairway), fringe: hex(st.fringe), green: hex(st.green), sand: hex(st.sand), water: hex(st.water), path: [201, 180, 140], native: [176, 168, 98] };
+  const col = { rough: hex(st.rough), fairway: hex(st.fairway), tee: hex(st.fairway), fringe: hex(st.fringe), green: hex(st.green), sand: hex(st.sand), water: hex(st.water), path: [201, 180, 140], native: (st.mini && st.mini.native) || [176, 168, 98], ice: (st.mini && st.mini.ice) || [206, 232, 244] };
   col.first = col.fairway.map((v, i) => Math.round(v * 0.55 + col.rough[i] * 0.45));
   col.tee = col.tee.map(v => Math.min(255, v + 18));
   // half resolution for the plan, smoothed up when drawn
@@ -1346,6 +1346,13 @@ function paintMini(H, w, h, V) {
     g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.arc(a + r * 0.35, b + r * 0.3, r, 0, 7); g.fill();
     g.fillStyle = t.kind === 'pine' ? '#2b5a36' : t.kind === 'gorse' ? '#5d7232' : (st.fall ? '#b8642e' : '#4f8a36'); g.beginPath(); g.arc(a, b, r, 0, 7); g.fill();
     g.fillStyle = 'rgba(255,255,230,0.22)'; g.beginPath(); g.arc(a - r * 0.3, b - r * 0.3, r * 0.5, 0, 7); g.fill();
+  }
+  // themed obstacles: a small bright mark each, so you can see them coming
+  const PC = { snowman: '#ffffff', cane: '#e0303a', gift: '#e8b83a', gifts: '#e8b83a', house: '#b8743c', wall: '#f4f8fb', sleigh: '#d02a30' };
+  for (const pr of H.props || []) {
+    const [a, b] = V.P(pr.x, pr.d), r = Math.max(1.6, pr.br * V.sc * 0.8);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(a, b, r + 0.8, 0, 7); g.fill();
+    g.fillStyle = PC[pr.kind] || '#fff'; g.beginPath(); g.arc(a, b, r, 0, 7); g.fill();
   }
   // tee box
   const [tx, ty] = V.P(0, 0); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(tx - 2.5, ty - 1.5, 5, 3);

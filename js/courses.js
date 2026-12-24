@@ -112,6 +112,21 @@ export const COURSES = [
       { par: 3, yd: 109, name: 'Pebble Beach 7', elev: -12, note: 'Straight downhill to a tiny green with the ocean all round.', green: { r: 9, shape: 1.4 }, hz: [{ t: 'ocean', side: 'R', from: 40, off: 12 }, { t: 'ocean', side: 'L', from: 80, off: 18 }, { t: 'pond', at: 135, side: 0, rx: 40, rd: 10 }, GB('F', 4), GB('L', 3), GB('R', 3)] },
       { par: 3, yd: 123, name: 'Postage Stamp (Royal Troon 8)', elev: 3, note: 'A narrow green on a dune, five deep bunkers round it.', green: { r: 11, shape: 2.2 }, trees: 0.1, hz: [GB('L', 4), GB('R', 4), GB('FL', 3), GB('FR', 3), GB('B', 3), { t: 'mound', green: true, side: -20, r: 10, h: 3 }, { t: 'mound', green: true, side: 20, r: 10, h: 3 }] }
     ]
+  },
+  {
+    id: 'holly', name: 'Holly Hills', where: 'A Christmas course · 9 holes', style: 'winter', theme: 'christmas',
+    how: 'A made-up Christmas course: snow in the rough, snowdrifts for bunkers, and frozen ponds the ball skates across. Snowmen, candy canes, presents and a gingerbread house are solid, so the ball bounces off them. Every hole has a safe way round.',
+    holes: [
+      { par: 4, yd: 372, name: 'Snowman Sentries', note: 'Two snowmen stand guard at the edges of the landing area. Split them.', hz: [{ t: 'prop', kind: 'snowman', at: 232, side: -21, s: 1.4 }, { t: 'prop', kind: 'snowman', at: 252, side: 22, s: 1.4 }, GB('L', 5), { t: 'prop', kind: 'gifts', green: true, pos: 'BR', gap: 5 }] },
+      { par: 3, yd: 152, name: 'The Skating Pond', note: 'A frozen pond in front of the green. Land on it and the ball skates on.', green: { r: 14 }, hz: [{ t: 'pond', at: 112, side: 0, rx: 24, rd: 15, ice: true }, GB('L', 4), { t: 'prop', kind: 'sleigh', green: true, pos: 'BL', gap: 4 }] },
+      { par: 5, yd: 505, name: 'Candy Cane Lane', legs: [[262, 15]], note: 'Giant candy canes line both sides of the fairway. Hit one and it kicks the ball away.', hz: [{ t: 'props', kind: 'cane', from: 70, to: 470, every: 36, s: 1.2 }, GB('FL', 5), GB('R', 4)] },
+      { par: 4, yd: 338, name: 'Gingerbread Corner', legs: [[222, -30]], note: 'Dogleg left round a gingerbread house. Go over the roof to cut the corner, or play out right.', trees: 1.1, hz: [{ t: 'prop', kind: 'house', at: 206, side: -30, s: 1.6, rot: 0.5 }, GB('R', 5), GB('BL', 4)] },
+      { par: 3, yd: 176, name: 'Present Pile', note: 'Piles of presents round the green. They bounce a stray shot anywhere.', green: { r: 14 }, hz: [{ t: 'prop', kind: 'gifts', green: true, pos: 'FL', gap: 2.5 }, { t: 'prop', kind: 'gifts', green: true, pos: 'FR', gap: 2.5 }, { t: 'prop', kind: 'gifts', green: true, pos: 'B', gap: 3 }, { t: 'prop', kind: 'gift', green: true, pos: 'L', gap: 2, s: 1.3 }, { t: 'prop', kind: 'gift', green: true, pos: 'R', gap: 2, s: 1.3, rot: 0.6 }] },
+      { par: 4, yd: 402, name: 'Snowball Fort', note: 'Two snow walls across the landing area, with a gap in the middle and room round the ends.', hz: [{ t: 'prop', kind: 'wall', at: 240, side: -13, s: 1.2 }, { t: 'prop', kind: 'wall', at: 240, side: 13, s: 1.2 }, { t: 'prop', kind: 'snowman', at: 300, side: -21 }, GB('FR', 5), GB('BL', 4)] },
+      { par: 4, yd: 364, name: 'Frozen Stream', note: 'A frozen stream crosses the fairway. A drive that lands on it skates on, and maybe into the snow.', hz: [{ t: 'pond', at: 262, side: 0, rx: 46, rd: 8, ice: true }, B(200, 18, 6), GB('FL', 5)] },
+      { par: 3, yd: 138, name: 'Under the Tree', note: 'A big decorated tree behind the green, with presents round it.', green: { r: 13 }, hz: [{ t: 'prop', kind: 'xtree', green: true, pos: 'B', gap: 10, s: 1.4 }, { t: 'prop', kind: 'gifts', green: true, pos: 'BL', gap: 4 }, { t: 'prop', kind: 'gifts', green: true, pos: 'BR', gap: 4 }, GB('FL', 4), GB('FR', 4)] },
+      { par: 5, yd: 520, name: 'Home for Christmas', legs: [[285, -14]], note: 'Snowmen at the turn, a frozen pond on the right going in, and the tree lit up behind the last green.', hz: [{ t: 'prop', kind: 'snowman', at: 275, side: 22, s: 1.3 }, { t: 'prop', kind: 'snowman', at: 292, side: -21, s: 1.3 }, { t: 'pond', at: 440, side: 30, rx: 18, rd: 26, ice: true }, GB('FL', 5), { t: 'prop', kind: 'xtree', green: true, pos: 'B', gap: 11, s: 1.4 }, { t: 'prop', kind: 'sleigh', green: true, pos: 'BR', gap: 5 }, { t: 'prop', kind: 'gifts', green: true, pos: 'BL', gap: 5 }] }
+    ]
   }
 ];
 

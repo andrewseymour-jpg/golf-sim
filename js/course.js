@@ -10,7 +10,23 @@ export const STYLES = {
   parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false },
   links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true },
   coastal:  { amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false },
+  // a snowy Christmas course: green fairways and greens, snow in the rough, snowdrifts for bunkers, frozen ponds
+  winter:   { amp: 1.3, trees: 0.75, rough: '#dbe6ea', fairway: '#7fbf5e', fringe: '#88c766', green: '#8fd468', sand: '#c9dcea', tee: '#88c766', deep: '#eef3f6', water: '#2d6aa0', sky: ['#a9cbe8', '#eef4f8'], hills: '#dfe8ee', gorse: false, snow: true,
+              tuft: '#eef3f6', nativeCol: '#f3f6f9', pine: '#24513f', leaf: '#4f7a62', bush: ['#e9eff2', '#dfe8ec', '#d3dfe5'], farLeaf: '#557d68', mini: { native: [236, 242, 246], ice: [206, 232, 244] } },
   autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
+};
+
+// Themed obstacles: the shapes the ball hits, in metres, local x right, y up, z forward; spheres [x, y, z, r] and
+// boxes [cx, cy, cz, half x, half y, half z]. br is a radius that holds the whole thing (for quick checks).
+// render.js draws each kind to match.
+export const PROPS = {
+  snowman: { br: 1.2, sph: [[0, 0.95, 0, 0.95], [0, 2.2, 0, 0.68], [0, 3.15, 0, 0.48]] },
+  cane:    { br: 1.3, sph: [...[0.3, 0.75, 1.2, 1.65, 2.1, 2.55, 3.0, 3.45, 3.9, 4.35, 4.8].map(y => [0, y, 0, 0.26]), [0.4, 5.15, 0, 0.26], [0.85, 5.0, 0, 0.26], [1.0, 4.55, 0, 0.26]] },
+  gift:    { br: 1.1, box: [[0, 0.6, 0, 0.7, 0.6, 0.7]] },
+  gifts:   { br: 2.4, box: [[-0.9, 0.6, 0.2, 0.7, 0.6, 0.7], [0.8, 0.5, -0.3, 0.55, 0.5, 0.55], [0.1, 0.75, 1.3, 0.6, 0.75, 0.5], [-0.6, 1.55, 0.1, 0.45, 0.35, 0.45]] },
+  house:   { br: 4.6, box: [[0, 2, 0, 3, 2, 2.5], [0, 4.6, 0, 3.2, 0.8, 2.8]] },
+  wall:    { br: 4.2, box: [[0, 0.75, 0, 4, 0.75, 0.6]] },
+  sleigh:  { br: 2.4, box: [[0, 0.8, 0, 1.1, 0.8, 2.0]] }
 };
 
 // Turn a hole description into a centreline in map units
@@ -134,6 +150,31 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // hazards in map units
   const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
   const at = (a, side) => { const p = along(line, a * YD); return { x: p.x + p.hd * side, d: p.d - p.hx * side, hx: p.hx, hd: p.hd }; };
+  // themed obstacles (snowmen, candy canes, presents...): solid, the ball bounces off them like a rock
+  const props = [];
+  const GPOS = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 };
+  function putProp(kind, x, d, rot, sc) {
+    if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
+    const sh = PROPS[kind]; if (!sh) return;
+    props.push({ kind, x, d, rot, s: sc, br: sh.br * sc });
+  }
+  function addProps(z) {
+    const sc = z.s || 1;
+    if (z.green) {     // beside the green, a gap beyond its edge
+      const ang = GPOS[z.pos] ?? 0, sa = Math.sin(ang), ca = Math.cos(ang);
+      const edge = 1 / Math.hypot(sa / green.rx, ca / green.rd), dist = edge + (z.gap != null ? z.gap : 6) + (PROPS[z.kind] ? PROPS[z.kind].br * sc : 4);
+      const gc = Math.cos(green.rot), gs = Math.sin(green.rot), ox = sa * dist, od = ca * dist;
+      putProp(z.kind, green.x + ox * gc + od * gs, green.d - ox * gs + od * gc, green.rot + (z.rot || 0), sc);
+      return;
+    }
+    if (z.t === 'prop') { const p = at(z.at, z.side || 0); putProp(z.kind, p.x, p.d, Math.atan2(p.hx, p.hd) + (z.rot || 0), sc); return; }
+    // a row along the hole, on one side or both
+    const sidesList = z.side === 'L' ? [-1] : z.side === 'R' ? [1] : [-1, 1];
+    for (let a = z.from; a <= z.to + 0.01; a += z.every || 30) for (const sd of sidesList) {
+      const off = (z.off != null ? z.off : fwW / 2 + 4) * sd, p = at(a, off);
+      putProp(z.kind, p.x, p.d, Math.atan2(p.hx, p.hd) + (z.rot || 0) + (sd < 0 ? Math.PI : 0), sc);
+    }
+  }
   for (const z of spec.hz || []) {
     if (z.t === 'bunker' || z.t === 'pot') { const p = at(z.at, z.side || 0); bunkers.push({ x: p.x, d: p.d, r: z.r || (z.t === 'pot' ? 3 : 7), deep: z.t === 'pot' ? 0.9 : 0.45 }); }
     else if (z.t === 'gbunker') {   // bunker beside the green: side -1 left, 1 right, 0 front, 2 back
@@ -144,7 +185,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const ox = sa * dist, od = ca * dist, gc = Math.cos(green.rot), gs = Math.sin(green.rot);
       bunkers.push({ x: green.x + ox * gc + od * gs, d: green.d - ox * gs + od * gc, r: rr, deep: 0.55, gb: true });
     }
-    else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd) }); }
+    else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd), ice: !!z.ice }); }
+    else if (z.t === 'prop' || z.t === 'props') addProps(z);
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
     else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w });
@@ -197,7 +239,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (p.s < -30 || p.s > total + 45) return 'ob';
     const gk = ellipseK(x, d, green);
     if (gk < 1) return 'green';
-    for (const w of ponds) if (ellipseK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return 'water';
+    for (const w of ponds) if (ellipseK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return w.ice ? 'ice' : 'water';
     for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
     if (sideHit(p, ['water', 'ocean'])) return 'water';
     if (sideHit(p, ['ob'])) return 'ob';
@@ -241,7 +283,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const gp = greenH - gu * green.tiltX - gv * green.tiltD;
     const m = smooth(1.0, 1.9, k);
     h = h * m + gp * (1 - m);
-    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
+    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
@@ -289,8 +331,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (p.s < 12 && Math.abs(p.l) < 26) continue;
     if (ellipseK(x, d, green) < 2.3) continue;
     const s = H.surface(x, d);
-    if (s === 'water' || s === 'sand' || s === 'green' || s === 'path') continue;
+    if (s === 'water' || s === 'ice' || s === 'sand' || s === 'green' || s === 'path') continue;
     if (bunkers.some(b => Math.hypot(x - b.x, d - b.d) < b.r + 3)) continue;
+    if (props.some(q => Math.hypot(x - q.x, d - q.d) < q.br + 4)) continue;
     // keep the line of play a little open on links courses
     if (st.gorse && Math.abs(p.l) < corridor && R() < 0.5) continue;
     trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : 8 + R() * 10, r: st.gorse ? 1.5 + R() * 1.5 : 2.4 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < (st.fall ? 0.45 : 0.65) ? 'pine' : 'leaf'), tint: R() });
@@ -303,7 +346,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const sA = z.s0 + R() * len, a = along(line, sA), off = z.off + R() * (st.gorse ? 16 : 24);
       const x = a.x + a.hd * off * z.side, d = a.d - a.hx * off * z.side;
       const sf = H.surface(x, d);
-      if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee') continue;
+      if (sf === 'water' || sf === 'ice' || sf === 'sand' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee') continue;
       if (ellipseK(x, d, green) < 1.6) continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < (st.gorse ? 1.6 : 3.5))) continue;
       trees.push({ x, d, h: st.gorse ? 1.1 + R() * 1.3 : 9 + R() * 10, r: st.gorse ? 1.6 + R() * 1.6 : 2.6 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < 0.6 ? 'pine' : 'leaf'), tint: R() }); k++;
@@ -319,12 +362,34 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const sf = H.surface(x, d);
     if (sf !== 'rough' && sf !== 'native') continue;
     if (trees.some(t => Math.hypot(t.x - x, t.d - d) < t.r + 1.5)) continue;
+    if (props.some(q => Math.hypot(x - q.x, d - q.d) < q.br + 3)) continue;
     const r = 0.5 + 1.6 * Math.pow(R(), 2);
     rocks.push({ x, d, r, rot: R() * 6.28, tilt: R(), gy: H.height(x, d) });
   }
   H.rocks = rocks;
+  H.props = props;
+  for (const pr of props) pr.gy = H.height(pr.x, pr.d);
+  // the ball against a themed obstacle: in the obstacle's own frame, the sphere or box face it is inside
+  function propAt(x, d, y) {
+    for (const pr of props) {
+      const dx = x - pr.x, dd = d - pr.d; if (dx * dx + dd * dd > (pr.br + 1) * (pr.br + 1)) continue;
+      const c = Math.cos(pr.rot), sn = Math.sin(pr.rot), k = 1 / pr.s;
+      const lx = (dx * c - dd * sn) * k, lz = (dx * sn + dd * c) * k, ly = (y - pr.gy) * k;
+      const sh = PROPS[pr.kind];
+      let n = null;
+      for (const [sx, sy, sz, r] of sh.sph || []) { const ax = lx - sx, ay = ly - sy, az = lz - sz, q = Math.hypot(ax, ay, az); if (q < r) { n = [ax / (q || 1), ay / (q || 1), az / (q || 1)]; break; } }
+      if (!n) for (const [cx, cy, cz, hx, hy, hz] of sh.box || []) {
+        const ax = lx - cx, ay = ly - cy, az = lz - cz;
+        const px = hx - Math.abs(ax), py = hy - Math.abs(ay), pz = hz - Math.abs(az);
+        if (px > 0 && py > 0 && pz > 0) { n = px < py && px < pz ? [Math.sign(ax) || 1, 0, 0] : py < pz ? [0, Math.sign(ay) || 1, 0] : [0, 0, Math.sign(az) || 1]; break; }
+      }
+      if (n) return { prop: pr, nx: n[0] * c + n[2] * sn, ny: n[1], nd: -n[0] * sn + n[2] * c, q: 0.5 };
+    }
+    return null;
+  }
   // the ball against a rock: an ellipsoid as wide as the rock and a bit lower than it is wide
   H.rockAt = (x, d, y) => {
+    if (props.length) { const pp = propAt(x, d, y); if (pp) return pp; }
     for (const k of rocks) {
       const dx = x - k.x, dd = d - k.d; if (Math.abs(dx) > k.r * 1.5 || Math.abs(dd) > k.r * 1.5) continue;
       const rh = k.r * 1.15, rv = k.r * 0.72, dy = y - (k.gy + k.r * 0.12);

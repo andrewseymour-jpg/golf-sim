@@ -1,6 +1,7 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
 import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js';
+import { buildProp, decorateTree, iceMat } from './props.js';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -202,8 +203,8 @@ export function createView(canvas) {
     const mask = buildMask(H, b, extras);
     const groundMesh = new THREE.Mesh(g, toon(0xffffff, K.course, { flat: false, mat: { vertexColors: true }, uniforms: {
       uMask: { value: mask.tex }, uBox: { value: new THREE.Vector4(b.x0, b.d0, 1 / (b.x1 - b.x0), 1 / (b.d1 - b.d0)) },
-      uColRough: { value: rich(st.rough) }, uColFair: { value: C(st.fairway).lerp(C(st.rough), 0.3).offsetHSL(0, -0.04, -0.02) },
-      uColFringe: { value: rich(st.fringe) }, uColGreen: { value: rich(st.green) }, uColSand: { value: C(st.sand) }, uColPath: { value: C('#c9b48c') }, uColFirst: { value: C(st.fairway).lerp(C(st.rough), 0.5).offsetHSL(0, 0, -0.03) }, uColNative: { value: C('#a4a658').lerp(C(st.rough), 0.45) }
+      uColRough: { value: rich(st.rough) }, uColFair: { value: st.snow ? rich(st.fairway) : C(st.fairway).lerp(C(st.rough), 0.3).offsetHSL(0, -0.04, -0.02) },
+      uColFringe: { value: rich(st.fringe) }, uColGreen: { value: rich(st.green) }, uColSand: { value: C(st.sand) }, uColPath: { value: C('#c9b48c') }, uColFirst: { value: C(st.fairway).lerp(C(st.rough), st.snow ? 0.25 : 0.5).offsetHSL(0, 0, -0.03) }, uColNative: { value: st.nativeCol ? C(st.nativeCol) : C('#a4a658').lerp(C(st.rough), 0.45) }
     } }));
     groundGrid = { b, cell, nx, nd, vx, vd, vy, tee: { x0: -3.5, x1: 3.5, d0: -5.5, d1: 2.5, y: hgt(0, 0) + 0.03 } };
     groundMesh.receiveShadow = true;
@@ -294,6 +295,12 @@ export function createView(canvas) {
       const m = new THREE.Mesh(gg, shallowMat); m.renderOrder = 1; holeGroup.add(m);
     }
     for (const w of H.ponds) {
+      if (w.ice) {
+        // a frozen pond: a sheet of pale ice that follows the ground, with a frosty rim
+        blob(w.x, w.d, w.rx * 1.01, w.rd * 1.01, w.rot, 0.06, iceMat(), 40, 0.03);
+        blob(w.x, w.d, w.rx * 0.78, w.rd * 0.78, w.rot, 0.075, toon('#7fbde2', 0, { flat: false }), 32, 0.12);
+        continue;
+      }
       const lvl = Math.min(hgt(w.x + w.rx * 1.05, w.d), hgt(w.x - w.rx * 1.05, w.d), hgt(w.x, w.d + w.rd * 1.05), hgt(w.x, w.d - w.rd * 1.05)) - 0.25;
       blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, w.rot, 0, waterMat, 36, 0.03, () => lvl);
       {
@@ -483,7 +490,7 @@ export function createView(canvas) {
         if (Math.sin(x * 0.011 + 0.7) + Math.sin(d * 0.009 + 2.2) + 0.6 * Math.sin((x + d) * 0.023) < (st.gorse ? 0.9 : -0.2)) continue;
         const h = (st.gorse ? 2.2 : 9) + (st.gorse ? 1.5 : 10) * hash(i, 5), pine = !st.gorse && hash(i, 9) < (st.fall ? 0.35 : 0.55);
         pp.set(x, r0.h - 0.8, -d); ss.set(h * (st.gorse ? 0.9 : pine ? 0.45 : 0.62), h, h * (st.gorse ? 0.9 : pine ? 0.45 : 0.62)); qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i, 2) * 6); mm.compose(pp, qq, ss);
-        co.set(pine ? '#2f6a40' : st.gorse ? '#5a7032' : (st.fall ? ['#c8642c', '#d9a23a', '#a8401f', '#6f8a35'][i % 4] : '#4f8f3a')).offsetHSL(0, 0, (hash(i, 4) - 0.5) * 0.08);
+        co.set(pine ? (st.pine || '#2f6a40') : st.gorse ? '#5a7032' : (st.farLeaf || (st.fall ? ['#c8642c', '#d9a23a', '#a8401f', '#6f8a35'][i % 4] : '#4f8f3a'))).offsetHSL(0, 0, (hash(i, 4) - 0.5) * 0.08);
         if (pine && n1 < nF) { im1.setMatrixAt(n1, mm); im1.setColorAt(n1++, co); } else if (!pine && n2c < nF) { im2.setMatrixAt(n2c, mm); im2.setColorAt(n2c++, co); }
       }
       im1.count = n1; im2.count = n2c; im1.frustumCulled = im2.frustumCulled = false;
@@ -517,8 +524,8 @@ export function createView(canvas) {
         holeGroup.add(im);
       });
     };
-    plant(pines, MODELS.pine, t => [t.r * 2.1, t.h * 1.05], (t, c) => c.set(st.fall ? '#2f5f3a' : '#2f6b3e').offsetHSL((t.tint || 0) * 0.04 - 0.02, 0.02, (t.tint || 0) * 0.08 - 0.04));
-    plant(leafs, MODELS.leaf, t => [t.r * 1.9, Math.min(t.h, t.r * 3.2)], (t, c) => c.set(st.fall ? fallC[Math.floor((t.tint || 0) * 4) % 4] : '#5a9a3a').offsetHSL(((t.tint || 0) - 0.5) * 0.04, 0.03, (t.tint || 0) * 0.1 - 0.05));
+    plant(pines, MODELS.pine, t => [t.r * 2.1, t.h * 1.05], (t, c) => c.set(st.pine || (st.fall ? '#2f5f3a' : '#2f6b3e')).offsetHSL((t.tint || 0) * 0.04 - 0.02, 0.02, (t.tint || 0) * 0.08 - 0.04));
+    plant(leafs, MODELS.leaf, t => [t.r * 1.9, Math.min(t.h, t.r * 3.2)], (t, c) => c.set(st.leaf || (st.fall ? fallC[Math.floor((t.tint || 0) * 4) % 4] : '#5a9a3a')).offsetHSL(((t.tint || 0) - 0.5) * 0.04, 0.03, (t.tint || 0) * 0.1 - 0.05));
     plant(gorse, MODELS.gorse, t => [t.r * 1.5, t.h * 0.9], (t, c) => c.set((t.tint || 0) > 0.75 ? '#8f9a3a' : '#5a7032'));
 
     // grass tufts and wild flowers in the rough, thickest near the fairway edges
@@ -526,7 +533,7 @@ export function createView(canvas) {
     if (nGrass) {
       const im = new THREE.InstancedMesh(TUFT, toon(0xffffff, K.grass, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 0.25, flat: false }), nGrass);
       const fl = new THREE.InstancedMesh(FLOWER, toon(0xffffff, 0, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 2, flat: false }), Math.round(nGrass / 8));
-      const rc = C(st.rough).lerp(C('#7fb24a'), 0.25), yc = C('#d8c97a'), nc = C('#a9a85e').lerp(C(st.rough), 0.3), fc = [C('#ffffff'), C('#ffe25a'), C('#c9a8f0'), C('#ffb0c8')];
+      const rc = st.tuft ? C(st.tuft) : C(st.rough).lerp(C('#7fb24a'), 0.25), yc = st.tuft ? C(st.nativeCol || st.tuft) : C('#d8c97a'), nc = st.tuft ? C(st.nativeCol || st.tuft) : C('#a9a85e').lerp(C(st.rough), 0.3), fc = [C('#ffffff'), C('#ffe25a'), C('#c9a8f0'), C('#ffb0c8')];
       let n = 0, nf = 0, tries = 0;
       while (n < nGrass && tries++ < nGrass * 6) {
         const x = b.x0 + hash(tries, 1.3) * (b.x1 - b.x0), d = b.d0 + hash(1.7, tries) * (b.d1 - b.d0);
@@ -544,7 +551,7 @@ export function createView(canvas) {
         if (nat) cc.copy(nc).lerp(yc, 0.35 + 0.4 * hash(d * 0.05, x * 0.05)).multiplyScalar(0.9 + 0.25 * hash(x * 0.11, d * 0.13));
         else cc.copy(rc).multiplyScalar(0.92 + 0.16 * hash(x * 0.11, d * 0.13));
         im.setColorAt(n, cc); n++;
-        if (nf < fl.count && edge > 5 && hash(x * 7.7, d * 5.3) < 0.13) {
+        if (!st.snow && nf < fl.count && edge > 5 && hash(x * 7.7, d * 5.3) < 0.13) {
           sc.setScalar(0.8 + 0.6 * hash(x, 2)); m4.compose(ps, q, sc); fl.setMatrixAt(nf, m4); fl.setColorAt(nf, fc[Math.floor(hash(d * 0.02, x * 0.03) * 4) % 4]); nf++;
         }
       }
@@ -560,6 +567,14 @@ export function createView(canvas) {
       });
       rocks.castShadow = quality >= 1; rocks.receiveShadow = true; holeGroup.add(rocks);
     }
+    // themed obstacles, and decorations on a decorated tree
+    for (const pr of H.props || []) {
+      const m = buildProp(pr.kind); if (!m) continue;
+      m.position.set(pr.x, hgt(pr.x, pr.d) - 0.05, -pr.d); m.rotation.y = -pr.rot; m.scale.setScalar(pr.s);
+      if (quality < 1) m.traverse(o => { o.castShadow = false; });
+      holeGroup.add(m);
+    }
+    for (const t of H.trees) if (t.deco === 'xmas') { const dg = decorateTree(t.h, t.r, t.x); dg.position.set(t.x, hgt(t.x, t.d) - 0.3, -t.d); holeGroup.add(dg); }
     // ---------- understory and course furniture ----------
     {
       // shrubs gather under and around the trees, so the woods don't stand on bare grass
@@ -585,7 +600,7 @@ export function createView(canvas) {
         bushes.forEach((bu, i) => {
           ps.set(bu.x, hgt(bu.x, bu.d) - 0.05, -bu.d); sc.set(bu.s * 1.4, bu.s, bu.s * 1.3); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bu.tint * 6.28);
           m4.compose(ps, q, sc); im.setMatrixAt(i, m4);
-          im.setColorAt(i, cc.set(st.fall ? ['#7a8f35', '#a56b2c', '#5f7a35'][Math.floor(bu.tint * 3)] : ['#4f7f34', '#5d8a3a', '#46733a'][Math.floor(bu.tint * 3)]));
+          im.setColorAt(i, cc.set((st.bush || (st.fall ? ['#7a8f35', '#a56b2c', '#5f7a35'] : ['#4f7f34', '#5d8a3a', '#46733a']))[Math.floor(bu.tint * 3)]));
         });
         im.castShadow = quality >= 1; im.receiveShadow = true; holeGroup.add(im);
       }
@@ -987,11 +1002,12 @@ export function createView(canvas) {
     }
     // autumn leaves drifting down, and motes in the sunlight
     if (leaves) { scene.remove(leaves); leaves = null; }
-    if (st.fall && quality >= 1) {
-      leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.08, 0.06), toon(0xffffff, 0, { mat: { side: THREE.DoubleSide } }), 70);
+    if ((st.fall || st.snow) && quality >= 1) {
+      const nL = st.snow ? 260 : 70;
+      leaves = new THREE.InstancedMesh(st.snow ? new THREE.IcosahedronGeometry(0.035, 0) : new THREE.PlaneGeometry(0.08, 0.06), st.snow ? new THREE.MeshBasicMaterial({ color: 0xffffff }) : toon(0xffffff, 0, { mat: { side: THREE.DoubleSide } }), nL);
       leaves.userData.p = [];
-      const lc = ['#c8642c', '#d9a23a', '#a8401f', '#e0b04a'];
-      for (let i = 0; i < 70; i++) { leaves.userData.p.push({ x: 0, y: -99, z: 0, s: Math.random() * 6, r: Math.random() * 6 }); leaves.setColorAt(i, pcol.set(lc[i % 4])); }
+      const lc = st.snow ? ['#ffffff', '#f4f8ff', '#eef4ff', '#ffffff'] : ['#c8642c', '#d9a23a', '#a8401f', '#e0b04a'];
+      for (let i = 0; i < nL; i++) { leaves.userData.p.push({ x: 0, y: -99, z: 0, s: Math.random() * 6, r: Math.random() * 6 }); leaves.setColorAt(i, pcol.set(lc[i % 4])); }
       leaves.frustumCulled = false; scene.add(leaves);
     }
     if (motes) { scene.remove(motes); motes = null; }
@@ -1075,7 +1091,7 @@ export function createView(canvas) {
     }
     near.visible = true;
     const cxp = x + Math.sin(heading) * 22, cdp = d + Math.cos(heading) * 22, R = 48;
-    const st = H.style, rc = rich(st.rough).lerp(C('#86b84e'), 0.3), yc = C('#c9c76a'), fc = rich(st.fringe);
+    const st = H.style, rc = st.tuft ? C(st.tuft) : rich(st.rough).lerp(C('#86b84e'), 0.3), yc = st.tuft ? C(st.nativeCol || st.tuft) : C('#c9c76a'), fc = rich(st.fringe);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), cc = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     let n = 0, tries = 0;
     while (n < N && tries++ < N * 3) {

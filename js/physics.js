@@ -19,6 +19,7 @@ export const SURF = {
   native:  { e: 0.15, keep: 0.3, roll: 5.5 },
   sand:    { e: 0.06, keep: 0.12, roll: 9.0 },
   path:    { e: 0.5, keep: 0.75, roll: 0.9 },
+  ice:     { e: 0.45, keep: 0.93, roll: 0.22 },
   water:   { e: 0, keep: 0, roll: 99 },
   ob:      { e: 0.2, keep: 0.4, roll: 3.2 }
 };
@@ -191,11 +192,13 @@ export const GROUND = {
   native:  { e: 0.25, mu: 0.7,  crater: 0.8,  jit: 0.11,  grip: 0.35, grass: 0.16, drag: 12, keep: 0.42 },
   sand:    { e: 0.25, mu: 0.8,  crater: 2.6,  jit: 0.03,  grip: 0.3, grass: 0, plug: 21 },
   path:    { e: 0.66, mu: 0.25, crater: 0.1,  jit: 0.03,  grip: 0.6, grass: 0, hard: true, v0: 60 },
+  // a frozen pond: hard and slick, the ball skips and skates across it
+  ice:     { e: 0.55, mu: 0.06, crater: 0.05, jit: 0.006, grip: 0.25, grass: 0, hard: true, v0: 60 },
   ob:      { e: 0.3,  mu: 0.55, crater: 0.8,  jit: 0.07,  grip: 0.5, grass: 0.07, drag: 7, keep: 0.6 }
 };
 // rolling: constant resistance plus grass drag that grows with speed (m/s² and 1/s). Long grass grabs a fast ball,
 // so a ball that skips on at speed still dies in the rough; greens are close to constant, which is what a stimpmeter measures.
-export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, path: 0.05, water: 0, ob: 1.4 };
+export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, path: 0.05, ice: 0.01, water: 0, ob: 1.4 };
 export const TUNE = { hopMin: 0.6 };
 let HOP_MIN = 0.6;
 export function setHopMin(v) { HOP_MIN = v; }
