@@ -192,18 +192,22 @@ function genHole(par, R, style, i) {
 //   carry: a par 3 over water with room to bail out to one side
 function signatureHoles(holes, R, style) {
   const pick = (a, b) => a + R() * (b - a);
-  const n = holes.length >= 18 ? 3 : 2, kinds = ['carry', 'cape', 'creek', 'tree'].filter(k => !(k === 'tree' && style === 'links'));
+  // about one hole in three gets a feature (Andrew, Dec 24: something every 2 or 3 holes, not overdone)
+  const n = Math.round(holes.length / 3), kinds = ['carry', 'cape', 'creek', 'tree'].filter(k => !(k === 'tree' && style === 'links'));
   for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
   const used = new Set(), chosen = [];
   const size = Math.floor(holes.length / n);
   for (let k = 0; k < n; k++) {
-    const kind = kinds[k % kinds.length];
-    // a hole in this stretch of the round that suits the kind, not next to another signature hole
-    const cand = [];
-    for (let i = k * size + 1; i < Math.min(holes.length, (k + 1) * size); i++) {
-      const h = holes[i];
-      if (used.has(i - 1) || used.has(i + 1) || used.has(i)) continue;
-      if (kind === 'carry' ? h.par === 3 : h.par > 3) cand.push(i);
+    // a hole in this stretch of the round that suits the kind, not next to another signature hole; if no hole
+    // there suits it, the next kind in the list that does
+    let kind = null, cand = [];
+    for (let j = 0; j < kinds.length && !cand.length; j++) {
+      kind = kinds[(k + j) % kinds.length]; cand = [];
+      for (let i = Math.max(1, k * size); i < Math.min(holes.length, (k + 1) * size); i++) {
+        const h = holes[i];
+        if (used.has(i - 1) || used.has(i + 1) || used.has(i)) continue;
+        if (kind === 'carry' ? h.par === 3 : h.par > 3) cand.push(i);
+      }
     }
     if (!cand.length) continue;
     const i = cand[Math.floor(R() * cand.length)], h = holes[i];
