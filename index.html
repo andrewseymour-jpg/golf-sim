@@ -166,22 +166,28 @@
   <div id="hud-callout" class="hud-callout"></div>
   <div class="hud-br"><canvas id="hud-cam"></canvas></div>
   <div id="hud-replay" class="hud-replay hidden"><canvas></canvas></div>
-  <div id="hud-meter" class="meter hidden"><div class="track"><div class="fill"></div><div class="zone"></div><div class="perfect"></div><div class="full"></div><div class="target"><span></span></div><div class="mark"></div></div><div id="meter-tip" class="tip"></div></div>
-  <button id="hud-menu" class="hud-menu" title="Menu">Menu</button>
+  <div id="hud-meter" class="meter hidden"><div class="track"><div class="fill"></div><div class="zone"></div><div class="perfect"></div><div class="full"></div><div class="ticks"></div><div class="mark"></div></div><div id="meter-tip" class="tip"></div></div>
+  <div class="hud-quick"><button id="hud-sound" class="hud-qb" title="Sound (O)" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="w1" d="M16 9a4 4 0 0 1 0 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="w2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button><button id="hud-menu" class="hud-menu" title="Menu (P)">Menu</button></div>
+  <div id="pop-sound" class="pop pop-tr hidden"></div><div id="pop-wind" class="pop pop-bl hidden"></div>
   <div id="hud-touch" class="hud-touch hidden">
-    <button data-t="aimL" aria-label="Aim left">&#9664;</button>
-    <button id="t-club" class="t-club">Club</button>
-    <button data-t="aimR" aria-label="Aim right">&#9654;</button>
-    <button data-t="bendL" class="t-bend" aria-label="Start it left and curve it back right">&#8630;</button>
-    <button data-t="bendR" class="t-bend" aria-label="Start it right and curve it back left">&#8631;</button>
-    <button id="t-swing" class="t-swing">Swing</button>
+    <div class="tg tg-l">
+      <button data-t="aimL" aria-label="Aim left">&#9664;</button>
+      <button data-t="aimR" aria-label="Aim right">&#9654;</button>
+      <button data-t="bendL" class="t-bend" aria-label="Start it left and curve it back right">&#8630;</button>
+      <button data-t="bendR" class="t-bend" aria-label="Start it right and curve it back left">&#8631;</button>
+    </div>
+    <div class="tg tg-r">
+      <button id="t-spin" class="t-spin" aria-label="Spin">Spin</button>
+      <button id="t-club" class="t-club">Club</button>
+      <button id="t-swing" class="t-swing">Swing</button>
+    </div>
   </div>
   <div id="club-pick" class="club-pick hidden"></div>
   <div id="hud-keys" class="hud-keys">Arrows aim · Q/E club · X practice swing · M mulligan · N next · C camera · Space keyboard swing</div>
 </div>
 
 <div id="scorecard" class="overlay hidden"><div class="panel wide"><div id="sc-body"></div><div class="row"><button id="sc-next" class="primary">Next hole</button><button id="sc-menu">Menu</button></div></div></div>
-<div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
+<div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div id="p-quick" class="p-quick"></div><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <video id="video" playsinline muted></video>
 

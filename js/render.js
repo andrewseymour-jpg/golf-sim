@@ -13,7 +13,8 @@ export function createView(canvas) {
   let quality = 1;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 9000);
+  const BASE_FOV = 55;
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 9000);
   const hemi = new THREE.HemisphereLight(0xdfefff, 0x4a6a2a, 1.1);
   const sun = new THREE.DirectionalLight(0xfff3dd, 1.6);
   sun.position.set(-120, 220, 80);
@@ -29,7 +30,16 @@ export function createView(canvas) {
   let usePost = true;
   let holeGroup = null, H = null;
   const ballGroup = new THREE.Group();
-  const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 2), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9a9a9a }));
+  // a white ball with a thin alignment line round it (as many players draw on theirs), so you can see it roll
+  const ballTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 64);
+    g.fillStyle = '#1d3f8f'; g.fillRect(0, 30, 128, 4);
+    g.fillStyle = '#d43a2f'; g.beginPath(); g.arc(32, 22, 3.2, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(96, 42, 3.2, 0, Math.PI * 2); g.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshLambertMaterial({ color: 0xffffff, map: ballTex, emissive: 0x9a9a9a, emissiveMap: ballTex }));
+  ball.renderOrder = 4;
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   ballGroup.add(ball);
@@ -68,7 +78,7 @@ export function createView(canvas) {
     if (holeGroup) { scene.remove(holeGroup); holeGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
     H = hole; Hcur = hole;
     const st = H.style;
-    holeGroup = new THREE.Group();
+    holeGroup = new THREE.Group(); cups.length = 0;
     const seaView = course && course.backdrop === 'sea';
     // light and air for this course
     const mood = moodFor(H.styleName || (course && course.style));
@@ -203,38 +213,150 @@ export function createView(canvas) {
 
     // ---------- water ----------
     const waterMat = toon(st.water, K.water, { flat: false, mat: { transparent: true, opacity: 0.94, side: THREE.DoubleSide } });
+    // shallows: a pale band of clear water along every shore, fading out toward the middle, so a lake reads as
+    // water lapping the bank rather than a flat blue sheet laid on the grass
+    const shallowMat = new THREE.MeshBasicMaterial({ color: C('#b9e8da'), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    function shallows(outer, inner, y) {
+      const P = [], Cc = [], idx = [], n = outer.length;
+      for (let k = 0; k < n; k++) {
+        P.push(outer[k][0], y(k), -outer[k][1], inner[k][0], y(k), -inner[k][1]);
+        Cc.push(1, 1, 1, 0.5, 1, 1, 1, 0);
+      }
+      for (let k = 0; k < n - 1; k++) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); gg.setIndex(idx);
+      const m = new THREE.Mesh(gg, shallowMat); m.renderOrder = 1; holeGroup.add(m);
+    }
     for (const w of H.ponds) {
       const lvl = Math.min(hgt(w.x + w.rx * 1.05, w.d), hgt(w.x - w.rx * 1.05, w.d), hgt(w.x, w.d + w.rd * 1.05), hgt(w.x, w.d - w.rd * 1.05)) - 0.25;
       blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, -w.rot, 0, waterMat, 36, 0.03, () => lvl);
+      {
+        const o = [], i = [], c = Math.cos(-w.rot || 0), sn = Math.sin(-w.rot || 0), band = Math.min(9, Math.min(w.rx, w.rd) * 0.4);
+        for (let k = 0; k <= 48; k++) {
+          const a = k / 48 * Math.PI * 2;
+          for (const [arr, kr] of [[o, 1.0], [i, 1.0]]) {
+            const rx = kr === 1.0 && arr === o ? w.rx : w.rx - band, rd = arr === o ? w.rd : w.rd - band;
+            const u = Math.cos(a) * rx, v = Math.sin(a) * rd;
+            arr.push([w.x + u * c + v * sn, w.d - u * sn + v * c]);
+          }
+        }
+        shallows(o, i, () => lvl + 0.03);
+      }
       if (w.island) { /* the green sits up on its island */ }
     }
     for (const c of H.creeks) {
       const lvlFn = (x, d) => hgt(x, d);
-      const m = ribbon(c.line, c.w * 1.05, 0, waterMat, 2);
-      // flatten creek water to the lowest bank level along it
-      const p = m.geometry.attributes.position; let lo = Infinity;
-      for (let i = 0; i < p.count; i++) lo = Math.min(lo, lvlFn(p.getX(i), -p.getZ(i)) );
-      for (let i = 0; i < p.count; i++) p.setY(i, Math.max(lo, p.getY(i) - 0.5));
+      const m = ribbon(c.line, c.w * 1.3, 0, waterMat, 2);
+      // the water runs along the bed, 0.6 m above the bottom of the channel at each point, so it fills the
+      // creek's width and follows a sloping hole (one flat level hid it under the higher bank); the ribbon's
+      // edges sit under the banks, so the shore is where the water meets the ground
+      const p = m.geometry.attributes.position, rows = (p.count - 20) / 5; // 5 across per point, then two round ends of 10
+      for (let i = 0; i < p.count; i++) {
+        const row = Math.floor(i / 5), own = lvlFn(p.getX(i), -p.getZ(i));
+        if (row < rows) { const ci = row * 5 + 2; p.setY(i, lvlFn(p.getX(ci), -p.getZ(ci)) + 0.6); }
+        else p.setY(i, own - 0.15);
+      }
       p.needsUpdate = true;
+      // a small wooden footbridge where the walk from tee to green crosses, just off the fairway
+      if (c.bridge && H.project) {
+        let best = null;
+        for (let k = 0; k < c.line.length - 1; k++) for (let u = 0; u <= 1; u += 0.1) {
+          const x = c.line[k][0] + (c.line[k + 1][0] - c.line[k][0]) * u, d = c.line[k][1] + (c.line[k + 1][1] - c.line[k][1]) * u;
+          const pr = H.project(x, d), want = (H.fwHalf ? H.fwHalf(pr.s) : 15) + 5;
+          const e = Math.abs(pr.l - want);
+          if (!best || e < best.e) best = { e, x, d, tx: c.line[k + 1][0] - c.line[k][0], td: c.line[k + 1][1] - c.line[k][1] };
+        }
+        if (best) {
+          // local z of the deck along the creek's normal (world z is -d)
+          const ang = Math.atan2(best.td, best.tx);
+          const wood = toon('#9b7b58'), dark = toon('#5e4632');
+          const g = new THREE.Group(), L = c.w + 4;
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, L), wood); deck.position.y = 0.32; g.add(deck);
+          for (const sx of [-1.05, 1.05]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, L), dark); rail.position.set(sx, 1.0, 0); g.add(rail);
+            for (const sz of [-L / 2 + 0.2, 0, L / 2 - 0.2]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), dark); post.position.set(sx, 0.62, sz); g.add(post); }
+          }
+          // sit on the banks, above the water: the higher of the two ends
+          const nx = Math.sin(ang), nd = Math.cos(ang), bank = Math.max(hgt(best.x + nx * L / 2, best.d - nd * L / 2), hgt(best.x - nx * L / 2, best.d + nd * L / 2));
+          g.position.set(best.x, bank - 0.2, -best.d);
+          // the deck runs across the creek
+          g.rotation.y = ang;
+          g.traverse(o => { if (o.isMesh) { o.castShadow = quality >= 1; } });
+          holeGroup.add(g);
+        }
+      }
     }
     let oceanLvl = Infinity;
     for (const z of H.sides) {
       if (z.kind !== 'water' && z.kind !== 'ocean') continue;
+      // the water follows its shore: a lake with rounded ends, or the sea out to the horizon
       const P = [], idx = [];
-      const steps = Math.max(2, Math.ceil((z.s1 - z.s0) / 6));
-      const far = z.kind === 'ocean' ? 900 : 70;
-      let n = 0;
+      const steps = Math.max(2, Math.ceil((z.s1 - z.s0) / 3));
+      let n = 0; const SO = [], SI = [], SY = [];
       for (let k = 0; k <= steps; k++) {
         const s = Math.min(H.total + 20, z.s0 + (z.s1 - z.s0) * k / steps);
+        const e = H.shore(z, s); if (!e) continue;
         const a = alongLine(H.line, s);
         const nxv = a.hd * z.side, ndv = -a.hx * z.side;
-        const x0 = a.x + nxv * (z.off - 1.5), d0 = a.d + ndv * (z.off - 1.5);
-        const x1 = a.x + nxv * far, d1 = a.d + ndv * far;
-        const lvl = hgt(a.x + nxv * (z.off - 3), a.d + ndv * (z.off - 3)) - (z.kind === 'ocean' ? 4.5 : 0.8);
+        const na = e.a - 1.5, nb = Math.min(e.b + 1.5, z.kind === 'ocean' ? 900 : 400);
+        const x0 = a.x + nxv * na, d0 = a.d + ndv * na, x1 = a.x + nxv * nb, d1 = a.d + ndv * nb;
+        const lvl = hgt(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)) - (z.kind === 'ocean' ? 4.5 : 0.8);
         P.push(x0, lvl, -d0, x1, lvl, -d1); n++; oceanLvl = Math.min(oceanLvl, lvl);
+        if (z.kind === 'water') { const sa = e.a - 0.5, sb = e.a + 10; SO.push([a.x + nxv * sa, a.d + ndv * sa]); SI.push([a.x + nxv * sb, a.d + ndv * sb]); SY.push(lvl + 0.03); }
       }
+      if (SO.length > 1 && z.kind !== 'water') shallows(SO, SI, k => SY[k]);
       for (let k = 0; k < n - 1; k++) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      if (n < 2) continue;
+      if (z.kind === 'water') {
+        // a lake is drawn from a grid over its basin rather than as a strip along the hole: at a dogleg the
+        // strip folded over itself on the inside of the corner (a pale seam and doubled water). Each grid
+        // corner asks the same question the ball does (which side of the shore is it?), so what you see is
+        // where the ball splashes; edges tuck under the banks.
+        let x0 = Infinity, x1 = -Infinity, d0 = Infinity, d1 = -Infinity;
+        for (let k = 0; k < P.length; k += 3) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); d0 = Math.min(d0, -P[k + 2]); d1 = Math.max(d1, -P[k + 2]); }
+        const cs = 2, nx = Math.ceil((x1 - x0) / cs) + 1, nd = Math.ceil((d1 - d0) / cs) + 1;
+        const lvlAt = new Map(), Q = [], qi = [], vid = new Int32Array((nx + 1) * (nd + 1)).fill(-1), ok = new Uint8Array((nx + 1) * (nd + 1));
+        const levelFor = sv => { const key = Math.round(sv); if (lvlAt.has(key)) return lvlAt.get(key); const e = H.shore(z, Math.max(z.s0, Math.min(z.s1, key))); let v = null; if (e) { const a = alongLine(H.line, key); v = hgt(a.x + a.hd * z.side * (e.a - 3), a.d - a.hx * z.side * (e.a - 3)) - 0.8; } lvlAt.set(key, v); return v; };
+        for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) {
+          const x = x0 + i * cs, d = d0 + j * cs, pr = H.project(x, d), l = pr.l * z.side;
+          if (pr.s < z.s0 - 4 || pr.s > z.s1 + 4) continue;
+          const e = H.shore(z, Math.max(z.s0, Math.min(z.s1, pr.s)));
+          ok[j * (nx + 1) + i] = e && l > e.a - 3 && l < e.b + 3 ? 1 : 0;
+        }
+        let lo = Infinity;
+        for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
+          const c = [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i, (j + 1) * (nx + 1) + i + 1];
+          if (!c.some(v => ok[v])) continue;
+          const ids = c.map(v => {
+            if (vid[v] < 0) {
+              const ii = v % (nx + 1), jj = Math.floor(v / (nx + 1)), x = x0 + ii * cs, d = d0 + jj * cs;
+              const lv = levelFor(H.project(x, d).s); const y = lv == null ? (lo < Infinity ? lo : hgt(x, d) - 1) : lv; lo = Math.min(lo, y);
+              vid[v] = Q.length / 3; Q.push(x, y, -d);
+            }
+            return vid[v];
+          });
+          qi.push(ids[0], ids[2], ids[1], ids[1], ids[2], ids[3]);
+        }
+        const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(Q, 3)); gw.setIndex(qi); gw.computeVertexNormals();
+        { const nm = gw.attributes.normal; let sy = 0; for (let k = 0; k < nm.count; k++) sy += nm.getY(k); if (sy < 0) { for (let k = 0; k < qi.length; k += 3) { const t = qi[k + 1]; qi[k + 1] = qi[k + 2]; qi[k + 2] = t; } gw.setIndex(qi); gw.computeVertexNormals(); } }
+        holeGroup.add(new THREE.Mesh(gw, waterMat));
+        // the pale shallows along its shore, from the same grid
+        {
+          const S2 = Q.slice(), Cs = [];
+          for (let k = 0; k < S2.length; k += 3) {
+            const x = S2[k], d = -S2[k + 2], pr = H.project(x, d), l = pr.l * z.side, e = H.shore(z, Math.max(z.s0, Math.min(z.s1, pr.s)));
+            const inside = e ? Math.min(l - e.a, e.b - l) - Math.max(0, z.s0 - pr.s, pr.s - z.s1) : -1;
+            S2[k + 1] += 0.03; Cs.push(1, 1, 1, 0.5 * Math.max(0, Math.min(1, 1 - inside / 9)) * (inside > -2 ? 1 : 0));
+          }
+          const gs = new THREE.BufferGeometry(); gs.setAttribute('position', new THREE.Float32BufferAttribute(S2, 3)); gs.setAttribute('color', new THREE.Float32BufferAttribute(Cs, 4)); gs.setIndex(qi.slice());
+          const ms = new THREE.Mesh(gs, shallowMat); ms.renderOrder = 1; holeGroup.add(ms);
+        }
+        continue;
+      }
+      // keep the faces pointing up on either side of the hole, so the water is lit like a pond (a strip
+      // wound the other way is lit from below: flat and dull)
       const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx); gg.computeVertexNormals();
+      { const nm = gg.attributes.normal; let sy = 0; for (let k = 0; k < nm.count; k++) sy += nm.getY(k); if (sy < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } gg.setIndex(idx); gg.computeVertexNormals(); } }
       const m = new THREE.Mesh(gg, waterMat); holeGroup.add(m);
     }
     // land around the course: it meets the edge of the hole, rolls up into wooded hills, and drops to the sea where there is one
@@ -461,7 +583,7 @@ export function createView(canvas) {
     if (extras.range) {
       const colors = ['#e8322c', '#f2c12e', '#2f7de1', '#ffffff', '#8b3fd9'];
       extras.range.forEach((t, i) => {
-        holeGroup.add(makeFlag(t.x, t.d, groundY(t.x, t.d), colors[i % 5]));
+        holeGroup.add(makeFlag(t.x, t.d, groundY(t.x, t.d), colors[i % 5], false));
         const sign = makeLabel(String(t.yd), colors[i % 5]);
         sign.position.set(t.x + (t.x > 0 ? 14 : -14), hgt(t.x, t.d) + 3, -t.d); sign.scale.set(5, 2.5, 1); holeGroup.add(sign);
       });
@@ -470,21 +592,47 @@ export function createView(canvas) {
     makeLife(st, H.styleName, course);
   }
 
-  function makeFlag(x, d, y, color) {
+  // The flag and its hole. The hole is real size (4.25 in across, 4 in deep) and really open: a disc that clears the
+  // depth where the hole is, drawn after the ground, so the inside of the cup and a ball dropping into it show through.
+  const cups = [];
+  const punchMat = new THREE.ShaderMaterial({
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); gl_FragDepth = 0.99999; }',
+    depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false
+  });
+  const cupWall = new THREE.MeshBasicMaterial({ color: 0x4a3b28, side: THREE.BackSide });
+  const cupLiner = new THREE.MeshBasicMaterial({ color: 0xf2f2ea, side: THREE.BackSide });
+  const cupBottom = new THREE.MeshBasicMaterial({ color: 0x2a2015 });
+  function makeFlag(x, d, y, color, withCup = true) {
     const gp = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 5), new THREE.MeshLambertMaterial({ color: 0xf5f5f5 }));
-    pole.position.set(0, 1.2, 0);
-    const flag = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 2.4, 0), new THREE.Vector3(0.9, 2.15, 0), new THREE.Vector3(0, 1.9, 0)]), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
-    const cup = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
-    cup.rotation.x = -Math.PI / 2; cup.position.y = 0.08;
-    // a tall thin marker so the flag can be seen from far away on the projector
-    const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.08, 16), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5 }));
-    glow.position.y = 0.09;
-    gp.add(pole, flag, cup, glow);
+    const stick = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 2.2, 6), new THREE.MeshLambertMaterial({ color: 0xf5f5f5 }));
+    pole.position.set(0, 1.0, 0); pole.renderOrder = 4;
+    const flag = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 2.1, 0), new THREE.Vector3(0.9, 1.85, 0), new THREE.Vector3(0, 1.6, 0)]), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    flag.renderOrder = 4;
+    stick.add(pole, flag);
+    gp.add(stick);
+    gp.userData.flag = flag; gp.userData.stick = stick;
+    if (withCup) {
+      const punch = new THREE.Mesh(new THREE.CircleGeometry(0.054, 32), punchMat);
+      punch.rotation.x = -Math.PI / 2; punch.position.y = 0.004; punch.renderOrder = 2;
+      const inside = new THREE.Group();
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.08, 32, 1, true), cupWall); wall.position.y = -0.062;
+      const liner = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.022, 32, 1, true), cupLiner); liner.position.y = -0.011;
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24), cupBottom); bottom.rotation.x = -Math.PI / 2; bottom.position.y = -0.102;
+      for (const m of [wall, liner, bottom]) { m.renderOrder = 3; inside.add(m); }
+      // from far off the hole is too small to see, so a soft ring on the green marks it instead
+      const far = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }));
+      far.rotation.x = -Math.PI / 2; far.position.y = 0.03;
+      gp.add(punch, inside, far);
+      gp.userData.punch = punch; gp.userData.inside = inside; gp.userData.far = far;
+      cups.push(gp);
+    }
     gp.position.set(x, y, -d);
-    gp.userData.flag = flag;
     return gp;
   }
+  // the flagstick comes out once the ball is on the green
+  function setFlagIn(on) { for (const c of cups) if (c.userData.stick) c.userData.stick.visible = on; }
   function makeLabel(text, color) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const g = c.getContext('2d');
@@ -507,7 +655,7 @@ export function createView(canvas) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(m.r - w, m.r, 48), new THREE.MeshBasicMaterial({ color: m.color || '#ffffff', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
         ring.rotation.x = -Math.PI / 2; ring.position.set(m.x, H.height(m.x, m.d) + 0.14, -m.d); marks.add(ring);
       } else if (m.kind === 'flag') {
-        marks.add(makeFlag(m.x, m.d, H.height(m.x, m.d), m.color || '#e8322c'));
+        marks.add(makeFlag(m.x, m.d, H.height(m.x, m.d), m.color || '#e8322c', false));
       } else if (m.kind === 'line') {
         const pts = [];
         for (let i = 0; i < m.pts.length - 1; i++) {
@@ -529,25 +677,50 @@ export function createView(canvas) {
   // ---------- ball, tracer, aim ----------
   // the ball sits on the ground as drawn (not just the maths of the hill), and lifts off it in flight
   const ballAt = { x: 0, y: 0, z: 0, above: 0, surfY: 0 };
-  function setBall(x, y, z, visible = true) {
+  const ballQ = new THREE.Quaternion(), qStep = new THREE.Quaternion(), qAxis = new THREE.Vector3();
+  let ballR = 0.055;
+  function setBall(x, y, z, visible = true, spin = null, dt = 0) {
     const d = -z, gh = H ? H.height(x, d) : 0;
-    ballAt.x = x; ballAt.z = z; ballAt.above = y - gh < -0.03 ? y - gh : Math.max(0, y - gh); ballAt.surfY = H ? groundY(x, d) : y;
+    ballAt.x = x; ballAt.z = z; ballAt.above = y - gh < -0.004 ? y - gh : Math.max(0, y - gh); ballAt.surfY = H ? groundY(x, d) : y;
     ballGroup.visible = visible;
-    shadow.position.set(x, ballAt.surfY + 0.02, z); shadow.visible = visible && ballAt.above < 60;
+    // turn the ball the way it spins: a rolling velocity S turns it about (up x S) at |S| / radius
+    if (spin && dt > 0) {
+      const sp = Math.hypot(spin.x, spin.z);
+      if (sp > 1e-3) {
+        const ang = Math.min(0.55, sp * dt / ballR);   // past about 5 turns a second it would only strobe
+        qAxis.set(spin.z / sp, 0, -spin.x / sp);
+        qStep.setFromAxisAngle(qAxis, ang); ballQ.premultiply(qStep); ball.quaternion.copy(ballQ);
+      }
+    }
+    shadow.position.set(x, ballAt.surfY + 0.02, z); shadow.visible = visible && ballAt.above < 60 && ballAt.above > -0.004;
     scaleBall();
   }
-  // the ball grows with distance so it stays easy to follow on the projector
-  const BALL_R = 0.055;
+  // Real size up close, so it fits the real 4.25 in hole; it grows with distance so it stays easy to follow on the
+  // projector, and a soft halo (a fixed size on screen) marks it far off. Near the cup it is always real size.
+  const BALL_REAL = 0.02135;
   function scaleBall() {
-    const p = new THREE.Vector3(ballAt.x, ballAt.surfY + ballAt.above + BALL_R, ballAt.z);
+    const p = new THREE.Vector3(ballAt.x, ballAt.surfY + ballAt.above + ballR, ballAt.z);
     const dist = camera.position.distanceTo(p);
-    // real size up close; it grows only gently with distance, and a soft halo (a fixed size on screen) marks it far off
-    const k = Math.max(1, Math.min(3.2, dist / 24));
-    ball.scale.setScalar(k);
-    ballGroup.position.set(ballAt.x, ballAt.surfY + ballAt.above + BALL_R * k, ballAt.z);
-    shadow.scale.setScalar(k * Math.max(0.3, 1 - ballAt.above / 60));
+    let r = Math.max(BALL_REAL, Math.min(0.176, 0.055 * dist / 24));
+    if (H && H.pin) {
+      const dc = Math.hypot(ballAt.x - H.pin.x, -ballAt.z - H.pin.d);
+      // real size beside the cup so it fits the hole, but only when the camera is close enough to see into the
+      // hole; from further back (an approach finishing by the pin) it stays big enough to follow
+      const near = 1 - Math.max(0, Math.min(1, (dist - 12) / 14));
+      r = BALL_REAL + (r - BALL_REAL) * (1 - near * (1 - Math.max(0, Math.min(1, (dc - 0.2) / 1.2))));
+    }
+    ballR = r;
+    ball.scale.setScalar(r);
+    ballGroup.position.set(ballAt.x, ballAt.surfY + ballAt.above + r, ballAt.z);
+    shadow.scale.setScalar(r / 0.055 * Math.max(0.3, 1 - ballAt.above / 60));
     glow.material.opacity = Math.min(0.7, Math.max(0, (dist - 18) / 50)) * (ballGroup.visible ? 1 : 0);
-    glow.scale.setScalar(dist * 0.016 / k);
+    glow.scale.setScalar(dist * 0.016);
+    // the hole: only drawn open when you are near enough to see into it
+    for (const c of cups) {
+      const cd = camera.position.distanceTo(c.position);
+      c.userData.punch.visible = c.userData.inside.visible = cd < 45;
+      if (c.userData.far) c.userData.far.material.opacity = Math.min(0.45, Math.max(0, (cd - 20) / 40));
+    }
   }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
@@ -589,8 +762,8 @@ export function createView(canvas) {
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
   flash.renderOrder = 12; scene.add(flash);
   let flashT = 9, shakeT = 9, shakeAmp = 0;
-  function impact(at, power = 1) {
-    flash.position.set(at.x, at.y + 0.06, at.z); flashT = 0; shakeT = 0; shakeAmp = 0.04 + 0.08 * Math.min(1.2, power);
+  function impact(at, power = 1, jolt = 0) {
+    flash.position.set(at.x, at.y + 0.06, at.z); flashT = 0; shakeT = 0; shakeAmp = 0.04 + 0.08 * Math.min(1.2, power) + jolt * 0.16;
   }
   function stepImpact(dt) {
     flashT += dt; shakeT += dt;
@@ -676,6 +849,7 @@ export function createView(canvas) {
     else if (kind === 'sand') emit(80, at, { heading, spread: 1.4, speed: [1, 5], up: [2, 5.5], life: [0.8, 1.6], size: [0.012, 0.03], colors: [st.sand, '#d9c48c', '#f2e4b8'], drag: 1.2 });
     else if (kind === 'tee') { emit(1, at, { heading, spread: 0.4, speed: [2.5, 4], up: [3, 4], life: [1.2, 1.4], size: [0.02, 0.02], shape: [0.35, 2.6], colors: ['#ffffff'], drag: 0.3, back: false }); emit(8, at, { heading, spread: 1.2, speed: [1, 3], up: [1, 2.5], life: [0.5, 0.9], size: [0.008, 0.015], colors: [st.fairway, st.rough], drag: 1.2 }); }
     else if (kind === 'impact') emit(10, at, { heading, spread: 1.6, speed: [3, 7], up: [0.5, 2.5], life: [0.12, 0.25], size: [0.006, 0.012], colors: ['#ffffff', '#fff6c8'], drag: 2, g: 0 });
+    else if (kind === 'perfect') { emit(26, at, { heading, spread: 3.1, speed: [4, 9], up: [0.5, 3.5], life: [0.18, 0.35], size: [0.01, 0.022], colors: ['#ffffff', '#ffe36b', '#ffd23f'] }); }
     else if (kind === 'land') emit(8, at, { heading, spread: 3.1, speed: [0.5, 1.5], up: [0.8, 1.8], life: [0.4, 0.7], size: [0.008, 0.016], colors: [st.rough, st.fairway], drag: 1.4 });
     else if (kind === 'sandland') emit(30, at, { heading, spread: 3.1, speed: [0.5, 2], up: [1, 2.5], life: [0.6, 1.1], size: [0.01, 0.025], colors: [st.sand, '#f2e4b8'], drag: 1.2 });
     else if (kind === 'splash') emit(60, at, { heading, spread: 3.1, speed: [0.3, 2.2], up: [2.5, 6], life: [0.7, 1.3], size: [0.015, 0.04], colors: ['#ffffff', '#d8ecf8', '#a9d2ee'], drag: 0.5 });
@@ -867,7 +1041,7 @@ export function createView(canvas) {
     camMode = 'follow';
   }
   let shotCam = null;
-  function shotCamera(ball, start, land, u) {
+  function shotCamera(ball, start, land, u, end, onGround) {
     const dx = land.x - start.x, dz = land.z - start.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
     if (!shotCam || shotCam.start !== start) {
       // where the camera waits near the landing: behind it, off to one side, up a little, further for long shots
@@ -877,8 +1051,18 @@ export function createView(canvas) {
     }
     camMode = 'shot';
     if (shotCam.short) {
-      // short shots and putts: stay behind, rise a touch
+      // short shots and putts: stay behind, rise a touch, and once the ball is well away walk after it,
+      // so a long putt is watched into the hole and not from 20 m back
       wantPos.copy(shotCam.from).add(new THREE.Vector3(0, 0.6 * Math.min(1, u), 0));
+      // (only once the ball is rolling, and never closer than a few metres to the flag, so it stays in view)
+      const bx = ball.x - shotCam.from.x, bz = ball.z - shotCam.from.z, bl = Math.hypot(bx, bz);
+      if (onGround && bl > 7) {
+        let k2 = (bl - 7) / bl;
+        if (H.pin) { const px = H.pin.x - shotCam.from.x, pz = -H.pin.d - shotCam.from.z, pl = Math.hypot(px, pz); k2 = Math.min(k2, Math.max(0, (pl - 5) / bl)); }
+        shotCam.walk = Math.max(shotCam.walk || 0, k2);
+        wantPos.x += bx * shotCam.walk; wantPos.z += bz * shotCam.walk;
+        wantPos.y = Math.max(wantPos.y, H.height(wantPos.x, -wantPos.z) + 1.5);
+      }
     } else {
       const k = Math.max(0, Math.min(1, (u - 0.18) / 0.62)), e = k * k * (3 - 2 * k);
       wantPos.lerpVectors(shotCam.from, shotCam.wait, e);
@@ -923,11 +1107,15 @@ export function createView(canvas) {
   }
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    // keep the same view across on a tall phone screen instead of a narrow slot
+    camera.fov = camera.aspect < 1 ? Math.min(85, 2 * Math.atan(Math.tan(BASE_FOV * Math.PI / 360) * 1.25 / camera.aspect) * 180 / Math.PI * 0.82) : BASE_FOV;
+    camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize); resize();
   return { scene,
-    build, setBall, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
+    debugBall: () => ({ x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, r: ballR, cx: camera.position.x, cy: camera.position.y, cz: camera.position.z }),
+    build, setBall, setFlagIn, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     skipFly() { if (fly) fly.t = fly.dur; },
     pose(p, l) { fly = null; wantPos.set(p.x, p.y, p.z); wantLook.set(l.x, l.y, l.z); snap = true; },

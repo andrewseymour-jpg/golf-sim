@@ -103,7 +103,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const end = along(line, total);
   const g = Object.assign({ r: 13, shape: 1.15, rot: 0, tilt: [0.008, -0.006] }, spec.green || {});
   const gHead = Math.atan2(end.hx, end.hd);
-  const green = { x: end.x, d: end.d, rx: g.r * (g.shape >= 1 ? 1 : g.shape), rd: g.r * (g.shape >= 1 ? g.shape : 1), rot: -gHead + (g.rot || 0), tiltX: g.tilt[0], tiltD: g.tilt[1] };
+  // shape is depth over width: under 1 is shallow and wide (Augusta 12), over 1 long and narrow
+  const green = { x: end.x, d: end.d, rx: g.r, rd: g.r * g.shape, rot: -gHead + (g.rot || 0), tiltX: g.tilt[0], tiltD: g.tilt[1], hx: end.hx, hd: end.hd };
   // pin: a little off the centre unless given
   const pinOff = spec.pin || [(R() - 0.5) * green.rx * 0.9, (R() - 0.5) * green.rd * 0.9];
   const pin = { x: green.x + pinOff[0] * Math.cos(gHead) + pinOff[1] * Math.sin(gHead), d: green.d - pinOff[0] * Math.sin(gHead) + pinOff[1] * Math.cos(gHead) };
@@ -144,9 +145,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     }
     else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) - Math.atan2(p.hx, p.hd) }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true }); }
-    else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; creeks.push({ line: [[p.x - nx * len, p.d - nd * len], [p.x + nx * len * 0.33, p.d + nd * len * 0.33], [p.x + nx * len, p.d + nd * len]], w: z.w || 5 }); }
-    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + 30) * YD, off: z.off != null ? z.off : fwW / 2 + 6 });
-    else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: 'pine', special: true }); }
+    else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = (z.w || 5) * 0.9 * Math.sin(u * 4.2 + z.at * 0.07) + 2.2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
+    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + 30) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w });
+    else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
     else if (z.t === 'hollow' || z.t === 'mound') { const p = z.green ? { x: green.x + (z.side || 0), d: green.d + (z.dd || 0) } : at(z.at, z.side || 0); hollows.push({ x: p.x, d: p.d, r: z.r || 8, h: z.t === 'hollow' ? -(z.depth || 1.2) : (z.h || 1.5) }); }
     else if (z.t === 'path') { const p0 = at(z.from, z.side), p1 = at(z.to, z.side); paths.push({ line: [[p0.x, p0.d], [p1.x, p1.d]], w: z.w || 4 }); }
   }
@@ -156,10 +157,27 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const undul = (x, d) => baseAmp * (1.1 * Math.sin(0.027 * x + ph) * Math.sin(0.019 * d + 1.3 + ph) + 0.6 * Math.sin(0.011 * (x + 0.6 * d) + 2 + ph) + 0.35 * Math.sin(0.05 * x - 0.043 * d + ph)) + (st.gorse ? 0.35 * Math.sin(0.11 * x + ph) * Math.sin(0.09 * d) : 0);
   const greenH = elev + undul(green.x, green.d) * 0.3 + 0.25;
 
+  // Water beside the hole is a lake with a natural shore (it wanders, and its ends round off), and the sea has a
+  // wandering coast whose ends curve away. shore(z, s) gives the near and far edge (metres out from the line of play).
+  sides.forEach((z, i) => { z.ph = i * 1.7 + 0.4; });
+  function shore(z, s) {
+    const L = Math.min(z.kind === 'ocean' ? 90 : 32, (z.s1 - z.s0) / 2);
+    const u = Math.max(0, (z.s0 + L - s) / L, (s - (z.s1 - L)) / L);
+    if (u >= 1) return null;
+    const wob = 2.6 * Math.sin(s / 19 + z.ph) + 1.5 * Math.sin(s / 7.3 + 2 * z.ph);
+    if (z.kind === 'ocean') return { a: z.off + wob + 260 * u * u * u + 40 * u, b: 1e9 };
+    const W = z.w || 42, c = z.off + W / 2 + wob * 0.6, hw = W / 2 * Math.sqrt(1 - u * u) + wob * 0.4 * Math.sqrt(1 - u * u);
+    return { a: c - hw, b: c + hw * (1.1 + 0.15 * Math.sin(s / 31 + z.ph)) };
+  }
   function sideHit(p, kinds) {
     for (const z of sides) {
       if (!kinds.includes(z.kind)) continue;
       if (p.s < z.s0 || p.s > z.s1) continue;
+      if (z.kind === 'water' || z.kind === 'ocean') {
+        const e = shore(z, p.s), l = p.l * z.side;
+        if (e && l > e.a && l < e.b) return z;
+        continue;
+      }
       if (p.l * z.side > z.off) return z;
     }
     return null;
@@ -200,10 +218,13 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // ocean and cliffs drop away
     for (const z of sides) {
       if (z.kind !== 'ocean' && z.kind !== 'water') continue;
-      const inS = smooth(z.s0 - 25, z.s0, p.s) * (1 - smooth(z.s1, z.s1 + 25, p.s));
-      const out = (p.l * z.side - z.off);
       const drop = z.kind === 'ocean' ? 7 : 1.4;
-      h -= inS * drop * smooth(-6, 4, out);
+      if (p.s < z.s0 - 25 || p.s > z.s1 + 25) continue;
+      const e = shore(z, Math.max(z.s0, Math.min(z.s1, p.s))), l = p.l * z.side;
+      if (!e) continue;
+      // how far inside the water this point is (negative on land), for a bank that slopes down to it
+      const inside = Math.min(l - e.a, e.b - l) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);
+      h -= drop * smooth(-6, 4, inside);
     }
     // tee box
     const td = Math.hypot(x / 7, d / 9);
@@ -211,7 +232,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     h = h * smooth(0.8, 1.7, td) + teeH * (1 - smooth(0.8, 1.7, td));
     // green plane
     const k = ellipseK(x, d, green);
-    const gp = greenH + (x - green.x) * green.tiltX + (d - green.d) * green.tiltD;
+    // tilt in the hole's own frame: tilt[0] > 0 falls to the right, tilt[1] < 0 falls toward the player (back to front)
+    const gdx = x - green.x, gdd = d - green.d, gu = gdx * green.hd - gdd * green.hx, gv = gdx * green.hx + gdd * green.hd;
+    const gp = greenH - gu * green.tiltX - gv * green.tiltD;
     const m = smooth(1.0, 1.9, k);
     h = h * m + gp * (1 - m);
     for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (w.island && k < 1.35 ? 0 : 1); }
@@ -227,8 +250,24 @@ export function buildHole(spec, styleName, holeNo, seed) {
     return undul(x, d) + elev * smooth(0, total, Math.max(0, Math.min(total, p.s))) - 1.0;
   };
   H.project = (x, d) => project(line, x, d);
+  H.shore = shore;
   H.fwHalf = fwHalf; H.fwInside = (x, d) => fwInside(project(line, x, d));
   H.corridor = corridor;
+
+  // no bunker may sit in water: slide it toward the green (or the line of play) until it is dry, or drop it
+  const wetAt = (x, d) => ponds.some(w => ellipseK(x, d, w) < 1.08) || creeks.some(c => polyDist(c.line, x, d) < c.w / 2 + 1) || !!sideHit(project(line, x, d), ['water', 'ocean']);
+  const wetBunker = b => [[0, 0], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k * 0.785) * b.r, Math.sin(k * 0.785) * b.r])].some(([ox, od]) => wetAt(b.x + ox, b.d + od));
+  for (let i = bunkers.length - 1; i >= 0; i--) {
+    const b = bunkers[i];
+    if (!wetBunker(b)) continue;
+    const toG = Math.hypot(green.x - b.x, green.d - b.d) < green.rx + green.rd + 25;
+    const pr = project(line, b.x, b.d), on = along(line, pr.s);
+    const tx = toG ? green.x : on.x, td = toG ? green.d : on.d;
+    let ok = false;
+    for (let k = 0; k < 10 && !ok; k++) { const L = Math.hypot(tx - b.x, td - b.d) || 1; b.x += (tx - b.x) / L; b.d += (td - b.d) / L; if (toG && ellipseK(b.x, b.d, green) < 1 + (b.r + 1) / Math.min(green.rx, green.rd)) break; ok = !wetBunker(b); }
+    if (!ok) { b.r *= 0.7; ok = !wetBunker(b) && ellipseK(b.x, b.d, green) > 1.05; }
+    if (!ok) bunkers.splice(i, 1);
+  }
 
   // trees, deterministic
   const dens = spec.trees != null ? spec.trees : st.trees;
@@ -251,6 +290,20 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // keep the line of play a little open on links courses
     if (st.gorse && Math.abs(p.l) < corridor && R() < 0.5) continue;
     trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : 8 + R() * 10, r: st.gorse ? 1.5 + R() * 1.5 : 2.4 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < (st.fall ? 0.45 : 0.65) ? 'pine' : 'leaf'), tint: R() });
+  }
+  // the bands the hole notes call trees (or gorse on a links) are planted thickly
+  for (const z of sides) {
+    if (z.kind !== 'trees') continue;
+    const len = Math.min(z.s1, total + 20) - z.s0, want = Math.round(len / (st.gorse ? 3.2 : 7));
+    for (let k = 0, tries2 = 0; k < want && tries2 < want * 6; tries2++) {
+      const sA = z.s0 + R() * len, a = along(line, sA), off = z.off + R() * (st.gorse ? 16 : 24);
+      const x = a.x + a.hd * off * z.side, d = a.d - a.hx * off * z.side;
+      const sf = H.surface(x, d);
+      if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee') continue;
+      if (ellipseK(x, d, green) < 1.6) continue;
+      if (trees.some(t => Math.hypot(t.x - x, t.d - d) < (st.gorse ? 1.6 : 3.5))) continue;
+      trees.push({ x, d, h: st.gorse ? 1.1 + R() * 1.3 : 9 + R() * 10, r: st.gorse ? 1.6 + R() * 1.6 : 2.6 + R() * 2.4, kind: st.gorse ? 'gorse' : (R() < 0.6 ? 'pine' : 'leaf'), tint: R() }); k++;
+    }
   }
   H.trees = trees;
   // rocks out in the rough and the long grass: solid, the ball bounces off them

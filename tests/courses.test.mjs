@@ -41,3 +41,33 @@ for (const c of all) {
   console.log(c.name, c.holes.length + ' holes', c.range ? '' : 'par ' + par + ' robot ' + strokes, (Date.now() - t0) + 'ms');
 }
 console.log('problems', problems);
+
+// course design checks: each made-up course has its signature holes, spread out; nothing sits in water;
+// greens fall the way the hole notes say (toward the player for back-to-front); lakes have real shores
+{
+  let bad = 0;
+  const say = m => { console.log('  !! ' + m); bad++; };
+  for (let seed = 1; seed <= 40; seed++) {
+    const c = generateCourse(seed, seed % 3 ? 18 : 9);
+    const sig = c.holes.map((h, i) => h.sig ? i : -1).filter(i => i >= 0);
+    if (sig.length < (c.holes.length >= 18 ? 2 : 1)) say(`${c.name} #${seed}: only ${sig.length} signature holes`);
+    for (let k = 1; k < sig.length; k++) if (sig[k] - sig[k - 1] < 2) say(`${c.name} #${seed}: signature holes ${sig[k - 1] + 1} and ${sig[k] + 1} are next to each other`);
+    c.holes.forEach((spec, i) => {
+      const H = buildHole(spec, c.style, i + 1);
+      for (const b of H.bunkers) if (H.surface(b.x, b.d) !== 'sand') say(`${c.name} #${seed} hole ${i + 1}: a bunker is under ${H.surface(b.x, b.d)}`);
+      const t = H.trees.find(t => t.special);
+      if (spec.sig === 'tree' && !t) say(`${c.name} #${seed} hole ${i + 1}: the signature tree is missing`);
+      if (t && H.surface(t.x, t.d) === 'water') say(`${c.name} #${seed} hole ${i + 1}: the signature tree is in water`);
+      if (H.surface(0, 0) !== 'tee' || H.surface(H.pin.x, H.pin.d) !== 'green') say(`${c.name} #${seed} hole ${i + 1}: tee or pin not where they should be`);
+      // a fair way round: the robot above plays every hole within par + 4
+    });
+  }
+  // green tilt: a back-to-front green (tilt[1] < 0) is higher at the back
+  const H = buildHole({ par: 4, yd: 400, green: { r: 14, tilt: [0, -0.02] } }, 'parkland', 1);
+  const g = H.green, back = H.height(g.x + g.hx * 8, g.d + g.hd * 8), front = H.height(g.x - g.hx * 8, g.d - g.hd * 8);
+  if (!(back > front)) say('a back-to-front green is not higher at the back');
+  const W = buildHole({ par: 3, yd: 155, green: { r: 18, shape: 0.42 } }, 'parkland', 1);
+  if (!(W.green.rx > W.green.rd * 2)) say('a shallow, wide green (shape 0.42) is not wider than it is deep');
+  console.log('design checks', bad ? bad + ' problems' : 'passed');
+  if (bad) process.exitCode = 1;
+}

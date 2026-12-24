@@ -2,8 +2,9 @@
 // Club strikes by club and strike, landings by surface, the cup, a crowd, and a living background:
 // wind and leaves, birds, water, and a soft musical bed.
 
-let ctx = null, master = null, sfx = null, amb = null, mus = null, verb = null, verbIn = null;
-let enabled = true, ambOn = true, musicOn = true;
+let ctx = null, master = null, sfx = null, amb = null, mus = null, windBus = null, verb = null, verbIn = null;
+let enabled = true, ambOn = true, musicOn = true, windOn = true;
+const VOL = { sfx: 1, amb: 1, music: 1 };
 let noiseBuf = null, pinkBuf = null;
 
 function ensure() {
@@ -15,6 +16,7 @@ function ensure() {
   sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master);
   amb = ctx.createGain(); amb.gain.value = 0; amb.connect(master);
   mus = ctx.createGain(); mus.gain.value = 0; mus.connect(master);
+  windBus = ctx.createGain(); windBus.gain.value = 1; windBus.connect(amb);
   // a soft outdoor reverb, made from decaying noise
   verb = ctx.createConvolver(); verb.buffer = impulse(2.6, 2.8);
   verbIn = ctx.createGain(); verbIn.gain.value = 1; verbIn.connect(verb);
@@ -39,13 +41,20 @@ function makeNoise(sec, pink) {
   return b;
 }
 export function unlock() { ensure(); }
-export function setOptions({ sound, ambience, music }) {
-  enabled = sound !== false; ambOn = ambience !== false; musicOn = music !== false;
+// sound: everything; ambience: birds, water and wind; windNoise: the wind on its own; vol: { sfx, amb, music } 0 to 1
+export function setOptions({ sound, ambience, music, windNoise, vol } = {}) {
+  if (sound !== undefined) enabled = sound !== false;
+  if (ambience !== undefined) ambOn = ambience !== false;
+  if (music !== undefined) musicOn = music !== false;
+  if (windNoise !== undefined) windOn = windNoise !== false;
+  if (vol) Object.assign(VOL, vol);
   if (!ctx) return;
   const t = ctx.currentTime;
   master.gain.setTargetAtTime(enabled ? 0.9 : 0, t, 0.1);
-  amb.gain.setTargetAtTime(enabled && ambOn && scene.on ? 0.55 : 0, t, 0.6);
-  mus.gain.setTargetAtTime(enabled && musicOn && scene.on ? 0.16 : 0, t, 1.2);
+  sfx.gain.setTargetAtTime(VOL.sfx, t, 0.1);
+  amb.gain.setTargetAtTime(enabled && ambOn && scene.on ? 0.55 * VOL.amb : 0, t, 0.6);
+  windBus.gain.setTargetAtTime(windOn ? 1 : 0, t, 0.4);
+  mus.gain.setTargetAtTime(enabled && musicOn && scene.on ? 0.16 * VOL.music : 0, t, 1.2);
 }
 
 // ---------- small building blocks ----------
@@ -168,6 +177,16 @@ export function applause(big = false) {
     burst(tt, { dur: rr(0.012, 0.025), type: 'bandpass', f: rr(1100, 2600), q: rr(0.8, 1.6), gain: rr(0.03, 0.08) * (big ? 1.2 : 1), pan: rr(-0.8, 0.8), wet: 0.4 });
   }
 }
+// a perfect strike: a deep, crisp thwack under the usual club sound
+export function thwack(club = '7i') {
+  if (!ensure() || !enabled) return;
+  const t = ctx.currentTime + 0.004, wood = club === 'D' || club === '3W' || club === '5W';
+  burst(t, { dur: 0.006, type: 'highpass', f: 5200, gain: 0.9, wet: 0.15 });
+  ping(t, { f: wood ? 120 : 150, dur: 0.16, gain: 0.55, wet: 0.08, bend: 0.45 });
+  ping(t, { f: wood ? 62 : 75, dur: 0.22, gain: 0.45, wet: 0.05, bend: 0.6 });
+  burst(t, { dur: 0.05, type: 'bandpass', f: 1300, q: 1.1, gain: 0.5, wet: 0.35 });
+  ping(t + 0.02, { f: 2637, dur: 0.35, gain: 0.05, type: 'triangle', wet: 0.7 });
+}
 export function chime() {
   if (!ensure() || !enabled) return;
   const t = ctx.currentTime;
@@ -185,10 +204,10 @@ export function startScene({ style = 'parkland', wind = 2, water = 0, sea = fals
   {
     const src = ctx.createBufferSource(); src.buffer = pinkBuf; src.loop = true;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500 + wind * 60; lp.Q.value = 0.3;
-    const g = ctx.createGain(); g.gain.value = 0.12 + Math.min(0.5, wind * 0.06);
+    const g = ctx.createGain(); g.gain.value = 0.05 + Math.min(0.2, wind * 0.024);   // it was too loud: a background, not a gale
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07 + Math.random() * 0.05; const lg = ctx.createGain(); lg.gain.value = g.gain.value * 0.6; lfo.connect(lg).connect(g.gain);
     const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.13; const lg2 = ctx.createGain(); lg2.gain.value = 180; lfo2.connect(lg2).connect(lp.frequency);
-    src.connect(lp).connect(g).connect(amb); src.start(t); lfo.start(t); lfo2.start(t);
+    src.connect(lp).connect(g).connect(windBus); src.start(t); lfo.start(t); lfo2.start(t);
     scene.nodes.push(src, lfo, lfo2);
     // leaves rustling in the trees, following the gusts
     if (style !== 'links') {
@@ -196,7 +215,7 @@ export function startScene({ style = 'parkland', wind = 2, water = 0, sea = fals
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3800;
       const g2 = ctx.createGain(); g2.gain.value = 0.02 + Math.min(0.06, wind * 0.008);
       const lg3 = ctx.createGain(); lg3.gain.value = g2.gain.value * 0.9; lfo.connect(lg3).connect(g2.gain);
-      s2.connect(hp).connect(g2).connect(amb); s2.start(t); scene.nodes.push(s2);
+      s2.connect(hp).connect(g2).connect(windBus); s2.start(t); scene.nodes.push(s2);
     }
   }
   // waves for the sea, a gentle lap for ponds
@@ -232,7 +251,7 @@ export function startScene({ style = 'parkland', wind = 2, water = 0, sea = fals
     cr();
   }
   startMusic();
-  setOptions({ sound: enabled, ambience: ambOn, music: musicOn });
+  setOptions({});
 }
 export function setWind(w) { scene.wind = w; }
 export function stopScene(keepMusic) {
