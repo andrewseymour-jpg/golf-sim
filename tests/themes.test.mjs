@@ -8,7 +8,7 @@ const C = COURSES.find(c => c.id === 'holly');
 ok(C && C.holes.length === 9, 'Christmas course has 9 holes');
 C.holes.forEach((sp, i) => {
   const H = buildHole(sp, C.style, i + 1);
-  for (const p of H.props) { const s = H.surface(p.x, p.d); if (s === 'green' || s === 'water' || s === 'ice' || s === 'sand') { ok(false, `hole ${i + 1} ${p.kind} sits on ${s}`); } }
+  for (const p of H.props) { if (p.lift < 0) continue; const s = H.surface(p.x, p.d); if (s === 'green' || s === 'water' || s === 'ice' || s === 'sand') { ok(false, `hole ${i + 1} ${p.kind} sits on ${s}`); } }
 });
 let H = buildHole(C.holes[0], C.style, 1), env = worldEnv(H);
 const sm = H.props[0], head = Math.atan2(sm.x, sm.d);
@@ -28,7 +28,7 @@ for (const id of ['fossil', 'skull', 'hollow', 'mars', 'twister']) {
   let bad = 0, tw = 0, qs = 0;
   T.holes.forEach((sp, i) => {
     const Hh = buildHole(sp, T.style, i + 1);
-    for (const p of Hh.props) { if (PROPS[p.kind].deco) continue; const s = Hh.surface(p.x, p.d); if (s === 'green' || s === 'water' || s === 'ice' || (s === 'sand' && !Hh.ponds.some(w => w.island))) { bad++; console.log(`   ${id} ${i + 1} ${p.kind} on ${s}`); } }
+    for (const p of Hh.props) { if (PROPS[p.kind].deco || p.lift < 0) continue; const s = Hh.surface(p.x, p.d); if (s === 'green' || s === 'water' || s === 'ice' || (s === 'sand' && !Hh.ponds.some(w => w.island))) { bad++; console.log(`   ${id} ${i + 1} ${p.kind} on ${s}`); } }
     tw += (Hh.twisters || []).length; qs += sp.hz.filter(z => z.t === 'quick').length;
     for (const w of Hh.twisters || []) if (Math.hypot(w.x - Hh.pin.x, w.d - Hh.pin.d) < 40) { bad++; console.log(`   ${id} ${i + 1} twister next to the green`); }
   });

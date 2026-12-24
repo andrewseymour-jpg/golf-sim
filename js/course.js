@@ -61,7 +61,7 @@ export const STYLES = {
   capebreton: { amp: 1.6, trees: 0.7, rough: '#93a552', fairway: '#7cc04a', fringe: '#86c656', green: '#8fd85c', sand: '#e9d8a8', tee: '#86c656', deep: '#6a7a3c', water: '#23688f', sky: ['#7fb8e8', '#e4eef4'], hills: '#4f7048', gorse: false,
               pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.14, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
   // tropical islands. Hawaii: bright fairways cut through black lava rock, coconut palms and monkeypods, green ridges behind
-  hawaii:   { amp: 1.5, trees: 0.5, rough: '#4f9e3a', fairway: '#6fcf4a', fringe: '#7ad458', green: '#86e062', sand: '#e8dcb8', tee: '#7ad458', deep: '#3f7a2e', water: '#1f74b8', sky: ['#7fc4f2', '#e6f4fb'], hills: '#3f7a48', gorse: false,
+  hawaii:   { width: 40, amp: 1.5, trees: 0.5, rough: '#4f9e3a', fairway: '#6fcf4a', fringe: '#7ad458', green: '#86e062', sand: '#e8dcb8', tee: '#7ad458', deep: '#3f7a2e', water: '#1f74b8', sky: ['#7fc4f2', '#e6f4fb'], hills: '#3f7a48', gorse: false,
               kinds: [['palm', 0.55], ['canopy', 0.3], ['jungle', 0.15]], leaf: '#4f9a3a', farPalm: 0.45, jungle: '#3f8f34', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'hawaii', lavaOut: true, lava: '#1f1e21', rock: '#2e2b2c', tuft: '#5aa842' },
   // Fiji's Coral Coast: white sand, a turquoise lagoon inside the reef, palms leaning over the beach
   fiji:     { amp: 1.2, trees: 0.45, rough: '#5aa83e', fairway: '#74d04c', fringe: '#7ed656', green: '#88e266', sand: '#f6eed6', tee: '#7ed656', deep: '#468a32', water: '#1fb4c0', sky: ['#7cc8f4', '#e4f6fb'], hills: '#4f8a54', gorse: false,
@@ -230,7 +230,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (!ds) return hw - Math.abs(p.l);
     return hw - Math.hypot(ds * 1.6, Math.abs(p.l));
   };
-  const corridor = (spec.width || 58) + fwW / 2;     // how far either side play stays in bounds
+  const corridor = (spec.width || st.width || 58) + fwW / 2;   // a style can bring its out-of-bounds edge in (lava close on both sides)     // how far either side play stays in bounds
   const elev = spec.elev || 0;
 
   // hazards in map units
@@ -239,10 +239,11 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // themed obstacles (snowmen, candy canes, presents...): solid, the ball bounces off them like a rock
   const props = [], twisters = [], pads = [], moose = [], lavas = [];
   const GPOS = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 };
-  function putProp(kind, x, d, rot, sc) {
+  function putProp(kind, x, d, rot, sc, z = {}) {
     if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
     const sh = PROPS[kind]; if (!sh) return;
-    props.push({ kind, x, d, rot, s: sc, br: sh.br * sc });
+    // roll and pitch tilt it (a wreck heeled over on the shore), lift raises or sinks it (half under water)
+    props.push({ kind, x, d, rot, s: sc, br: sh.br * sc, roll: (z.roll || 0) * Math.PI / 180, pitch: (z.pitch || 0) * Math.PI / 180, lift: z.lift || 0 });
   }
   function addProps(z) {
     const sc = z.s || 1;
@@ -250,10 +251,10 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const ang = GPOS[z.pos] ?? 0, sa = Math.sin(ang), ca = Math.cos(ang);
       const edge = 1 / Math.hypot(sa / green.rx, ca / green.rd), dist = edge + (z.gap != null ? z.gap : 6) + (PROPS[z.kind] ? PROPS[z.kind].br * sc : 4);
       const gc = Math.cos(green.rot), gs = Math.sin(green.rot), ox = sa * dist, od = ca * dist;
-      putProp(z.kind, green.x + ox * gc + od * gs, green.d - ox * gs + od * gc, green.rot + (z.rot || 0), sc);
+      putProp(z.kind, green.x + ox * gc + od * gs, green.d - ox * gs + od * gc, green.rot + (z.rot || 0), sc, z);
       return;
     }
-    if (z.t === 'prop') { const p = at(z.at, z.side || 0); putProp(z.kind, p.x, p.d, Math.atan2(p.hx, p.hd) + (z.rot || 0), sc); return; }
+    if (z.t === 'prop') { const p = at(z.at, z.side || 0); putProp(z.kind, p.x, p.d, Math.atan2(p.hx, p.hd) + (z.rot || 0), sc, z); return; }
     // a row along the hole, on one side or both
     const sidesList = z.side === 'L' ? [-1] : z.side === 'R' ? [1] : [-1, 1];
     for (let a = z.from; a <= z.to + 0.01; a += z.every || 30) for (const sd of sidesList) {
@@ -397,13 +398,14 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a green on a mesa (up > 0) or down in a bowl (up < 0), with banks round it
     if (g.up) h += g.up * (1 - smooth(1.3, 2.6, k));
     // a tee up on a high platform: a ship's deck, a crater rim, a rooftop
-    if (spec.teeUp) h += spec.teeUp * (1 - smooth(11, 24, Math.hypot(x, d * 0.8)));
+    // a high tee stands on its own bluff that falls away in front, so you see down to the landing area
+    if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.teeUp >= 8 ? smooth(6.5, 7 + spec.teeUp * 0.6, r) : smooth(11, 24, r))); }
     for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
     // lava rock stands a little proud of the grass, broken and lumpy
-    if (lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) { const lk = lavaIn(x, d, p); if (lk > 0) h += lk * (0.45 + 0.35 * Math.sin(x * 0.9 + 1.3 * Math.sin(d * 0.7)) * Math.sin(d * 1.1 + 0.8 * Math.sin(x * 0.6)) + 0.25 * Math.sin(x * 2.3 - d * 1.9)); }
+    if (lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) { const lk = lavaIn(x, d, p); if (lk > 0) h += lk * (1.0 + 0.6 * Math.sin(x * 0.9 + 1.3 * Math.sin(d * 0.7)) * Math.sin(d * 1.1 + 0.8 * Math.sin(x * 0.6)) + 0.3 * Math.sin(x * 2.3 - d * 1.9)); }   // an old flow stands up as a rough black ridge
     return h;
   };
   H.waterY = (x, d) => {
@@ -539,8 +541,11 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const pr of props) {
       const dx = x - pr.x, dd = d - pr.d; if (dx * dx + dd * dd > (pr.br + 1) * (pr.br + 1)) continue;
       const c = Math.cos(pr.rot), sn = Math.sin(pr.rot), k = 1 / pr.s;
-      const lx = (dx * c - dd * sn) * k, lz = (dx * sn + dd * c) * k, ly = (y - pr.gy) * k;
+      let lx = (dx * c - dd * sn) * k, lz = (dx * sn + dd * c) * k, ly = (y - pr.gy - pr.lift) * k;
       const sh = PROPS[pr.kind]; if (sh.deco) continue;
+      // undo the tilt: pitch about the prop's own x axis, then roll about its length
+      const cp = Math.cos(pr.pitch), sp = Math.sin(pr.pitch), cr = Math.cos(pr.roll), sr = Math.sin(pr.roll);
+      if (pr.pitch || pr.roll) { const y1 = ly * cp - lz * sp, z1 = ly * sp + lz * cp; const x2 = lx * cr + y1 * sr, y2 = -lx * sr + y1 * cr; lx = x2; ly = y2; lz = z1; }
       let n = null;
       for (const [sx, sy, sz, r] of sh.sph || []) { const ax = lx - sx, ay = ly - sy, az = lz - sz, q = Math.hypot(ax, ay, az); if (q < r) { n = [ax / (q || 1), ay / (q || 1), az / (q || 1)]; break; } }
       if (!n) for (const [cx, cy, cz, hx, hy, hz] of sh.box || []) {
@@ -548,6 +553,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
         const px = hx - Math.abs(ax), py = hy - Math.abs(ay), pz = hz - Math.abs(az);
         if (px > 0 && py > 0 && pz > 0) { n = px < py && px < pz ? [Math.sign(ax) || 1, 0, 0] : py < pz ? [0, Math.sign(ay) || 1, 0] : [0, 0, Math.sign(az) || 1]; break; }
       }
+      if (n && (pr.pitch || pr.roll)) { const x1 = n[0] * cr - n[1] * sr, y1 = n[0] * sr + n[1] * cr; n = [x1, y1 * cp + n[2] * sp, -y1 * sp + n[2] * cp]; }
       if (n) return { prop: pr, nx: n[0] * c + n[2] * sn, ny: n[1], nd: -n[0] * sn + n[2] * c, q: 0.5 };
     }
     return null;

@@ -21,7 +21,7 @@ const SHOTS = {
   hiddencove: { hole: 4, back: 48, side: -8, up: 4 },
   holly: { hole: 0, subj: [244, 4, 1.8], dist: 13, az: 15, up: 2.2 },
   fossil: { hole: 0, subj: [240, 34, 6.5], dist: 30, az: -35, up: 2.5 },
-  skull: { hole: 0, subj: [228, -14, 3], dist: 22, az: 60, up: 3 },
+  skull: { hole: 0, subj: [205, -32, 4], dist: 45, az: -25, up: 6 },
   hollow: { hole: 1, subj: [122, 3, 0.8], dist: 13, az: 15, up: 2.2, bright: 1.6 },
   mars: { hole: 8, back: 28, side: 6, up: 3 },
   twister: { hole: 0, subj: [232, -11, 6], dist: 45, az: 10, up: 10 },

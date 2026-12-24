@@ -1456,6 +1456,7 @@ function paintMini(H, w, h, V) {
   const col = { rough: hex(st.rough), fairway: hex(st.fairway), tee: hex(st.fairway), fringe: hex(st.fringe), green: hex(st.green), sand: hex(st.sand), water: hex(st.water), path: [201, 180, 140], native: (st.mini && st.mini.native) || [176, 168, 98], ice: (st.mini && st.mini.ice) || [206, 232, 244] };
   col.first = col.fairway.map((v, i) => Math.round(v * 0.55 + col.rough[i] * 0.45));
   col.bounce = hex(st.bounce || '#ff5fa2');
+  col.lava = hex(st.lava || '#2e2c2e');
   col.tee = col.tee.map(v => Math.min(255, v + 18));
   // half resolution for the plan, smoothed up when drawn
   const S2 = 2, iw = Math.ceil(cw / S2), ih = Math.ceil(ch / S2);

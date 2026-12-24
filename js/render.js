@@ -633,7 +633,16 @@ export function createView(canvas) {
     // lava fields: broken black rock, lumps of it all over (scenery: a ball in the lava is lost anyway)
     if (st.lavaOut || (H.lavas && H.lavas.length) || H.sides.some(z => z.kind === 'lava')) {
       const want = quality >= 2 ? 1400 : quality >= 1 ? 800 : 300, spots = [];
-      for (let i = 0; i < want * 8 && spots.length < want; i++) {
+      // the fields in play come first and thickest, so a flow across the fairway reads from the tee
+      for (const lv of H.lavas || []) {
+        const R0 = Math.max(lv.rx, lv.rd) * 1.15, n = Math.round(want * 0.25);
+        for (let i = 0, got = 0; i < n * 6 && got < n; i++) {
+          const x = lv.x + (hash(i, 3.7 + lv.x) * 2 - 1) * R0, d = lv.d + (hash(9.1 + lv.d, i) * 2 - 1) * R0;
+          if (surf(x, d) !== 'lava') continue;
+          spots.push([x, d, 0.6 + 1.6 * Math.pow(hash(x, d), 2)]); got++;
+        }
+      }
+      for (let i = 0; i < want * 8 && spots.length < want * (1 + 0.25 * (H.lavas || []).length); i++) {
         const x = b.x0 + hash(i, 5.1) * (b.x1 - b.x0), d = b.d0 + hash(7.3, i) * (b.d1 - b.d0);
         if (surf(x, d) !== 'lava') continue;
         if (Math.abs(H.project(x, d).l) > H.corridor + 60) continue;
@@ -649,7 +658,7 @@ export function createView(canvas) {
     // themed obstacles, and decorations on a decorated tree
     for (const pr of H.props || []) {
       const m = buildProp(pr.kind); if (!m) continue;
-      m.position.set(pr.x, hgt(pr.x, pr.d) - 0.05, -pr.d); m.rotation.y = -pr.rot; m.scale.setScalar(pr.s);
+      m.position.set(pr.x, hgt(pr.x, pr.d) - 0.05 + (pr.lift || 0), -pr.d); m.rotation.set(pr.pitch || 0, -pr.rot, pr.roll || 0, 'YXZ'); m.scale.setScalar(pr.s);
       if (quality < 1) m.traverse(o => { o.castShadow = false; });
       holeGroup.add(m); m.updateMatrixWorld(true); fx.adopt(m);
     }

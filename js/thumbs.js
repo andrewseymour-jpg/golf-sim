@@ -17,6 +17,6 @@ export const THUMBS = {
   "mars": 'thumbs/mars.webp?v=cf8ab386',
   "oldcourse": 'thumbs/oldcourse.webp?v=33031f8d',
   "pebble": 'thumbs/pebble.webp?v=aafd40d3',
-  "skull": 'thumbs/skull.webp?v=66e60b37',
+  "skull": 'thumbs/skull.webp?v=21a99c51',
   "twister": 'thumbs/twister.webp?v=3bd750b2',
 };
