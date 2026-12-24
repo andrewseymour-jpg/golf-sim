@@ -172,7 +172,7 @@ export const COURSES = [
     how: 'A made-up course in a jungle cove: tree ferns and palms, waterfalls down rock walls, and shots across the bay. Not a copy of any real course.',
     holes: [
       { par: 4, yd: 362, name: 'Jungle Gate', note: 'Out through the jungle, toward a waterfall behind the green.', hz: [{ t: 'trees', side: 'L', off: 24 }, { t: 'trees', side: 'R', off: 26 }, { t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'B', gap: 26 }, GB('FL', 4)] },
-      { par: 3, yd: 176, name: 'Across the Bay', note: 'All carry across the bay to a green on the far side.', teeUp: 4, green: { r: 14 }, hz: [{ t: 'ocean', side: 'L', from: 25, to: 150, off: -34, cliff: 6 }, GB('B', 4)] },
+      { par: 3, yd: 176, name: 'Across the Bay', note: 'All carry across the bay to a green on the far side.', teeUp: 4, green: { r: 14 }, hz: [{ t: 'ocean', side: 'L', from: 25, to: 150, off: -34, beach: 6, drop: 3 }, GB('B', 4)] },
       { par: 4, yd: 392, name: 'The Falls', note: 'A stream from the falls crosses short of the green.', legs: [[250, 10]], hz: [{ t: 'creek', at: 330, w: 7, angle: -6, bridge: true }, { t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'BR', gap: 22 }, B(240, -18, 6), GB('L', 4)] },
       { par: 5, yd: 508, name: 'Canopy', note: 'A long dogleg left under tall trees. Cut the corner if you can carry it.', legs: [[280, -20]], trees: 0.8, hz: [{ t: 'trees', side: 'L', off: 26 }, { t: 'trees', side: 'R', off: 28 }, GB('FR', 5), GB('BL', 3)] },
       { par: 3, yd: 152, name: 'Lagoon Pool', note: 'Over a still pool to a green under a waterfall.', green: { r: 13 }, hz: [{ t: 'pond', at: 95, side: 0, rx: 22, rd: 24 }, { t: 'prop', kind: 'waterfall', s: 1.5, green: true, pos: 'BL', gap: 18 }, GB('R', 4)] },

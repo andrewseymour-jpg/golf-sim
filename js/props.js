@@ -505,17 +505,18 @@ const BUILD = {
     const face = [], probe = new THREE.Mesh(body.clone().translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), rc = new THREE.Raycaster(), dirZ = new THREE.Vector3(0, 0, -1);
     probe.updateMatrixWorld();
     const onSurf = (x, y) => { rc.set(new THREE.Vector3(x, y, 3), dirZ); const h = rc.intersectObject(probe)[0]; return h ? h.point.z + 0.02 : 0.6; };
-    const polys = [], lay = (shape) => polys.push(shape.getPoints(6).map(v => [v.x, v.y]));
+    const polys = [], lay = (shape) => { const pts = shape.getPoints(10).map(v => [v.x, v.y]); if (pts.length > 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 1e-6) pts.pop(); polys.push(pts); };
     const inside = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
     const tri = (cx, cy, w, h, flip) => { const t = new THREE.Shape(); t.moveTo(cx - w / 2, cy - (flip ? 0 : h / 2)); t.lineTo(cx + w / 2, cy - (flip ? 0 : h / 2)); t.lineTo(cx + (flip ? w * 0.1 : 0), cy + h / 2); t.lineTo(cx - w / 2, cy - (flip ? 0 : h / 2)); return t; };
     lay(tri(-0.21, 0.67, 0.27, 0.22)); lay(tri(0.21, 0.67, 0.27, 0.22)); lay(tri(0, 0.53, 0.12, 0.11));
     const sh = new THREE.Shape(); sh.moveTo(-0.3, 0.44); for (let k = 0; k <= 6; k++) { const x = -0.3 + k * 0.1; sh.lineTo(x, 0.44 + (k % 2 ? -0.035 : 0.03) - Math.pow(x / 0.3, 2) * -0.02); } sh.quadraticCurveTo(0.12, 0.28, 0, 0.27); sh.quadraticCurveTo(-0.15, 0.28, -0.3, 0.44);
     lay(sh);
-    // a fine grid over the face, keeping the cells inside the cut shapes, each corner laid on the surface
-    { const N = 64, x0 = -0.4, x1 = 0.4, y0 = 0.22, y1 = 0.82, P = [];
-      const pt = (i, j) => { const x = x0 + (x1 - x0) * i / N, y = y0 + (y1 - y0) * j / N; return [x, y, onSurf(x, y)]; };
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const cx = x0 + (x1 - x0) * (i + 0.5) / N, cy = y0 + (y1 - y0) * (j + 0.5) / N; if (!polys.some(pp => inside(cx, cy, pp))) continue;
-        const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1); P.push(...a, ...b, ...c, ...a, ...c, ...d); }
+    // each cut shape triangulated, its triangles split until small, and every corner laid on the curved surface:
+    // clean straight edges that follow the pumpkin
+    { const P = [], L = 0.035;
+      const split = (a, b, c) => { const d = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]); if (Math.max(d(a, b), d(b, c), d(c, a)) < L) { for (const q of [a, b, c]) P.push(q[0], q[1], onSurf(q[0], q[1])); return; }
+        const ab = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], bc = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], ca = [(c[0] + a[0]) / 2, (c[1] + a[1]) / 2]; split(a, ab, ca); split(ab, b, bc); split(ca, bc, c); split(ab, bc, ca); };
+      for (const pp of polys) { const tris = THREE.ShapeUtils.triangulateShape(pp.map(([x, y]) => new THREE.Vector2(x, y)), []); for (const [a, b, c] of tris) split(pp[a], pp[b], pp[c]); }
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.computeVertexNormals(); face.push({ g: fg }); }
     const glow = new THREE.Mesh(join(face.map(f => ({ ...f, color: '#ffd15a' }))), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); g.add(glow);
     return g;
@@ -673,8 +674,8 @@ export function buildMoose() {
   const legs = [], legCol = (p) => tc.set('#7a6450').lerp(C('#33241b'), Math.min(1, Math.max(0, (p.y - 0.9) * 1.6))).clone();   // dark coat on the thighs, pale grey-brown lower legs
   for (const [x, z, fr] of [[-0.3, -0.85, 1], [0.3, -0.85, 1], [-0.28, 0.95, 0], [0.28, 0.95, 0]]) {
     const pivot = new THREE.Group(); pivot.position.set(x, 1.55, z);
-    const lg = sweep(fr ? [[-x * 0.3, 0.3, 0], [0, -0.45, 0.02], [0, -0.85, 0.05], [0, -1.25, 0.0], [0, -1.5, -0.02]] : [[-x * 0.35, 0.35, -0.05], [0, -0.35, -0.1], [0, -0.75, 0.12], [0, -1.15, 0.05], [0, -1.5, 0.0]],
-      radii(fr ? [[0.15, 0.18], [0.13, 0.15], [0.095, 0.1], [0.072, 0.078], [0.078, 0.082]] : [[0.18, 0.22], [0.16, 0.19], [0.1, 0.11], [0.072, 0.078], [0.078, 0.082]]), (p) => legCol({ y: p.y + 1.55 }), { uniform: true, seg: 9, steps: 18, capLen: 0.3 });
+    const lg = sweep(fr ? [[-x * 0.45, 0.45, 0], [-x * 0.1, -0.2, 0.02], [0, -0.85, 0.05], [0, -1.25, 0.0], [0, -1.5, -0.02]] : [[-x * 0.5, 0.5, -0.05], [-x * 0.12, -0.25, -0.1], [0, -0.75, 0.12], [0, -1.15, 0.05], [0, -1.5, 0.0]],
+      radii(fr ? [[0.13, 0.15], [0.12, 0.14], [0.09, 0.095], [0.07, 0.075], [0.078, 0.082]] : [[0.15, 0.18], [0.14, 0.17], [0.095, 0.105], [0.07, 0.075], [0.078, 0.082]]), (p) => legCol({ y: p.y + 1.55 }), { uniform: true, seg: 9, steps: 18, capLen: 0.3 });
     const lm = new THREE.Mesh(lg, paintMat('moose')); lm.castShadow = true; pivot.add(lm);
     pivot.add(mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.09, 6), M('#1f1611'), 0, -1.52, -0.02));
     g.add(pivot); legs.push(pivot);
@@ -685,7 +686,7 @@ export function buildMoose() {
     radii([[0.4, 0.46], [0.32, 0.38], [0.22, 0.27], [0.19, 0.24], [0.17, 0.2], [0.19, 0.22], [0.15, 0.17]]), coat, { uniform: true, seg: 12, steps: 22, capLen: 0.5,
       squash: (t, a) => 1 + (t > 0.62 ? 0.22 * Math.max(0, Math.cos(a)) * Math.min(1, (t - 0.62) * 4) : 0) });
   const nm = new THREE.Mesh(nk, paintMat('moose')); nm.castShadow = true; neck.add(nm);
-  neck.add(mesh(new THREE.ConeGeometry(0.08, 0.4, 5), M('#33241b'), 0, -0.42, -0.6));            // the dewlap under the throat
+  { const dw = mesh(new THREE.ConeGeometry(0.09, 0.34, 5), M('#33241b'), 0, -0.3, -0.62); dw.rotation.x = Math.PI; neck.add(dw); }   // the dewlap, hanging from the throat
   const antM = M('#d9c9a0');
   for (const sx of [-1, 1]) {
     neck.add(mesh(new THREE.SphereGeometry(0.04, 6, 4), M('#0e0b09'), sx * 0.16, 0.08, -0.82));      // eye

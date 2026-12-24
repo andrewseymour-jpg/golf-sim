@@ -660,7 +660,7 @@ export function treeModels() {
     parts.push(clump(0, 0.72, 0, 0.36, 0.78, r() * 50, 1, 1, true));
     for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + r() * 0.5, rad = 0.26 + 0.08 * r(); parts.push(clump(Math.cos(a) * rad, 0.6 + 0.2 * r(), Math.sin(a) * rad, 0.2 + 0.07 * r(), 0.8, r() * 50, 0, 0.82 + 0.26 * r(), true)); }
     // vines: thin dark strands from the crown
-    for (let i = 0; i < 2; i++) { const a = r() * 6.28, rad = 0.15 + 0.2 * r(), x = Math.cos(a) * rad, z = Math.sin(a) * rad, L = 0.18 + 0.2 * r(); parts.push(limb(x, 0.66 - L, z, x, 0.68, z, 0.004, 0.004, false, 0.45)); }
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + r() * 0.6, rad = 0.2 + 0.2 * r(), x = Math.cos(a) * rad, z = Math.sin(a) * rad, L = 0.22 + 0.32 * r(); parts.push(limb(x, 0.66 - L, z, x * 1.05, 0.7, z * 1.05, 0.006, 0.004, false, 0.45)); }
     models.jungle.push(joinParts(parts));
   }
   // far tropical woods: a cheap palm (trunk and a few fronds, its own colours) and a dark, flat jungle crown
