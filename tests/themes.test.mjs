@@ -28,7 +28,7 @@ for (const id of ['fossil', 'skull', 'hollow', 'mars', 'twister']) {
   let bad = 0, tw = 0, qs = 0;
   T.holes.forEach((sp, i) => {
     const Hh = buildHole(sp, T.style, i + 1);
-    for (const p of Hh.props) { if (PROPS[p.kind].deco) continue; const s = Hh.surface(p.x, p.d); if (s === 'green' || s === 'water' || s === 'ice' || s === 'sand') { bad++; console.log(`   ${id} ${i + 1} ${p.kind} on ${s}`); } }
+    for (const p of Hh.props) { if (PROPS[p.kind].deco) continue; const s = Hh.surface(p.x, p.d); if (s === 'green' || s === 'water' || s === 'ice' || (s === 'sand' && !Hh.ponds.some(w => w.island))) { bad++; console.log(`   ${id} ${i + 1} ${p.kind} on ${s}`); } }
     tw += (Hh.twisters || []).length; qs += sp.hz.filter(z => z.t === 'quick').length;
     for (const w of Hh.twisters || []) if (Math.hypot(w.x - Hh.pin.x, w.d - Hh.pin.d) < 40) { bad++; console.log(`   ${id} ${i + 1} twister next to the green`); }
   });

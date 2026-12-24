@@ -15,15 +15,15 @@ export const STYLES = {
               tuft: '#eef3f6', nativeCol: '#f3f6f9', pine: '#24513f', leaf: '#4f7a62', bush: ['#e9eff2', '#dfe8ec', '#d3dfe5'], farLeaf: '#557d68', bounce: '#e8445a', mini: { native: [236, 242, 246], ice: [206, 232, 244] } },
   // themed courses
   jurassic: { amp: 1.9, trees: 1.05, rough: '#4f9a3a', fairway: '#78c84a', fringe: '#82cf55', green: '#8fdc5c', sand: '#e8d39a', tee: '#82cf55', deep: '#3c7a2c', water: '#2a8aa8', sky: ['#9fd0f5', '#e8f4fb'], hills: '#5d8a4a', gorse: false,
-              tuft: '#5aa842', nativeCol: '#6f9c44', pine: '#2d5e36', leaf: '#3f8a3a', farLeaf: '#3d7a38', bush: ['#3f8a35', '#4a9a3a', '#357a30'], mini: { native: [100, 150, 70] }, life: 'jurassic' },
+              tuft: '#5aa842', nativeCol: '#6f9c44', pine: '#2d5e36', leaf: '#3f8a3a', farLeaf: '#3d7a38', bush: ['#3f8a35', '#4a9a3a', '#357a30'], mini: { native: [100, 150, 70] }, bounce: '#ff8a3a', life: 'jurassic' },
   pirate:   { amp: 1.0, trees: 0.25, rough: '#7cb04a', fairway: '#8fd35a', fringe: '#96d862', green: '#9ce266', sand: '#f6e7b8', tee: '#96d862', deep: '#6a9a40', water: '#1fa9c4', sky: ['#8ccaf2', '#e6f3fb'], hills: '#7a9a5a', gorse: false,
-              leaf: '#3f9a3a', farLeaf: '#3f8a3a', life: 'pirate' },
+              leaf: '#3f9a3a', farLeaf: '#3f8a3a', bounce: '#ffb020', life: 'pirate' },
   haunted:  { amp: 1.6, trees: 0.7, rough: '#3d6a30', fairway: '#5a9442', fringe: '#62a048', green: '#6aac4e', sand: '#8a8070', tee: '#6a8050', deep: '#3a4232', water: '#1c2430', sky: ['#3a2a5a', '#c98a6a'], hills: '#3a3a4a', gorse: false,
-              tuft: '#55643e', nativeCol: '#5f6046', pine: '#232f28', leaf: '#33352c', farLeaf: '#2e3230', bush: ['#3a4030', '#33382c', '#2e3428'], mini: { native: [90, 92, 70] }, life: 'haunted' },
+              tuft: '#55643e', nativeCol: '#5f6046', pine: '#232f28', leaf: '#33352c', farLeaf: '#2e3230', bush: ['#3a4030', '#33382c', '#2e3428'], mini: { native: [90, 92, 70] }, bounce: '#a878ff', life: 'haunted' },
   mars:     { amp: 1.5, trees: 0, rough: '#b65a32', fairway: '#c97a4a', fringe: '#5fb07a', green: '#6fbf7a', sand: '#e0a070', tee: '#9a6a52', deep: '#9a4a2a', water: '#3a6a8a', sky: ['#c98a5a', '#e8b88a'], hills: '#a85a38', gorse: false,
-              tuft: '#a8563a', nativeCol: '#9a4a2a', bush: ['#8a4a2e', '#9a5232', '#7a4028'], mini: { native: [154, 74, 42] }, life: 'mars', noGrass: true },
+              tuft: '#a8563a', nativeCol: '#9a4a2a', bush: ['#8a4a2e', '#9a5232', '#7a4028'], mini: { native: [154, 74, 42] }, bounce: '#46d6c4', life: 'mars', noGrass: true },
   storm:    { amp: 1.4, trees: 0.8, rough: '#5f8a45', fairway: '#78a85a', fringe: '#7fae5f', green: '#84b864', sand: '#c9b98a', tee: '#7fae5f', deep: '#4a6a3a', water: '#3a5a6a', sky: ['#4a5560', '#9aa4a8'], hills: '#5a6a5a', gorse: false,
-              leaf: '#4a7a3a', pine: '#2c5038', farLeaf: '#466e38', life: 'storm' },
+              leaf: '#4a7a3a', pine: '#2c5038', farLeaf: '#466e38', bounce: '#3a9aff', life: 'storm' },
   autumn:   { amp: 1.7, trees: 1.0, rough: '#6a8c3c', fairway: '#86bb4f', fringe: '#8cc35a', green: '#93d460', sand: '#ead7a2', tee: '#8cc35a', deep: '#55752f', water: '#3b7fb5', sky: ['#a6cfee', '#f1efe6'], hills: '#7d8f55', gorse: false, fall: true }
 };
 
@@ -232,7 +232,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // springy ground: the ball bounces high off it
     else if (z.t === 'bounce') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 8, rd: (z.r || 8) * (z.long || 1), rot: Math.atan2(p.hx, p.hd), bounce: true }); }
     else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
-    else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true }); }
+    else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true, beach: z.beach || 0 }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
     else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w });
     else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
@@ -259,7 +259,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
   }
   // a green bunker on an island green keeps its own bit of island round it (Sawgrass 17)
   const hasIsle = ponds.some(w => w.island);
-  const isleDry = (x, d, m) => bunkers.some(b => b.gb && Math.hypot(x - b.x, d - b.d) < b.r + m);
+  const isleBeach = (ponds.find(w => w.island) || {}).beach || 0, gMin = Math.min(green.rx, green.rd);
+  // an island green can have a sandy beach round it (treasure island)
+  const isleDry = (x, d, m) => bunkers.some(b => b.gb && Math.hypot(x - b.x, d - b.d) < b.r + m) || (isleBeach > 0 && ellipseK(x, d, green) < 1 + (isleBeach + m * 0.5) / gMin);
   function sideHit(p, kinds) {
     for (const z of sides) {
       if (!kinds.includes(z.kind)) continue;
@@ -292,6 +294,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const b of bunkers) if (Math.hypot(x - b.x, d - b.d) < b.r) return 'sand';
     for (const q of paths) if (polyDist(q.line, x, d) < q.w / 2) return 'path';
     if (gk < 1 + 2.4 / Math.min(green.rx, green.rd)) return 'fringe';
+    if (isleBeach > 0 && gk < 1 + (isleBeach + 0.6) / gMin) return 'sand';
     if (Math.abs(x) < 6 && d > -8 && d < 6) return 'tee';
     // fairway, then a first cut a couple of metres wide, then rough, then long native grass at the edges
     const inn = fwInside(p);
