@@ -104,7 +104,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const g = Object.assign({ r: 13, shape: 1.15, rot: 0, tilt: [0.008, -0.006] }, spec.green || {});
   const gHead = Math.atan2(end.hx, end.hd);
   // shape is depth over width: under 1 is shallow and wide (Augusta 12), over 1 long and narrow
-  const green = { x: end.x, d: end.d, rx: g.r, rd: g.r * g.shape, rot: -gHead + (g.rot || 0), tiltX: g.tilt[0], tiltD: g.tilt[1], hx: end.hx, hd: end.hd };
+  const green = { x: end.x, d: end.d, rx: g.r, rd: g.r * g.shape, rot: gHead + (g.rot || 0), tiltX: g.tilt[0], tiltD: g.tilt[1], hx: end.hx, hd: end.hd };
   // pin: a little off the centre unless given
   const pinOff = spec.pin || [(R() - 0.5) * green.rx * 0.9, (R() - 0.5) * green.rd * 0.9];
   const pin = { x: green.x + pinOff[0] * Math.cos(gHead) + pinOff[1] * Math.sin(gHead), d: green.d - pinOff[0] * Math.sin(gHead) + pinOff[1] * Math.cos(gHead) };
@@ -138,15 +138,16 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (z.t === 'bunker' || z.t === 'pot') { const p = at(z.at, z.side || 0); bunkers.push({ x: p.x, d: p.d, r: z.r || (z.t === 'pot' ? 3 : 7), deep: z.t === 'pot' ? 0.9 : 0.45 }); }
     else if (z.t === 'gbunker') {   // bunker beside the green: side -1 left, 1 right, 0 front, 2 back
       const ang = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 }[z.pos] ?? 0;
-      const dist = (z.pos.includes('L') || z.pos.includes('R')) && !z.pos.includes('F') && !z.pos.includes('B') ? green.rx : green.rd;
-      const rr = z.r || 6;
-      const ox = Math.sin(ang) * (dist + rr * 0.75), od = Math.cos(ang) * (dist + rr * 0.75);
-      bunkers.push({ x: green.x + ox * Math.cos(gHead) + od * Math.sin(gHead), d: green.d - ox * Math.sin(gHead) + od * Math.cos(gHead), r: rr, deep: 0.55 });
+      // sit it just outside the green's real edge in that direction (a strip of collar between), in the green's own frame
+      const rr = z.r || 6, sa = Math.sin(ang), ca = Math.cos(ang);
+      const edge = 1 / Math.hypot(sa / green.rx, ca / green.rd), dist = edge + rr + 1.0;
+      const ox = sa * dist, od = ca * dist, gc = Math.cos(green.rot), gs = Math.sin(green.rot);
+      bunkers.push({ x: green.x + ox * gc + od * gs, d: green.d - ox * gs + od * gc, r: rr, deep: 0.55, gb: true });
     }
-    else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) - Math.atan2(p.hx, p.hd) }); }
+    else if (z.t === 'pond') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.rx || 20, rd: z.rd || 15, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd) }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true }); }
-    else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = (z.w || 5) * 0.9 * Math.sin(u * 4.2 + z.at * 0.07) + 2.2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
-    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + 30) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w });
+    else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
+    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees') sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w });
     else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
     else if (z.t === 'hollow' || z.t === 'mound') { const p = z.green ? { x: green.x + (z.side || 0), d: green.d + (z.dd || 0) } : at(z.at, z.side || 0); hollows.push({ x: p.x, d: p.d, r: z.r || 8, h: z.t === 'hollow' ? -(z.depth || 1.2) : (z.h || 1.5) }); }
     else if (z.t === 'path') { const p0 = at(z.from, z.side), p1 = at(z.to, z.side); paths.push({ line: [[p0.x, p0.d], [p1.x, p1.d]], w: z.w || 4 }); }
@@ -161,7 +162,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // wandering coast whose ends curve away. shore(z, s) gives the near and far edge (metres out from the line of play).
   sides.forEach((z, i) => { z.ph = i * 1.7 + 0.4; });
   function shore(z, s) {
-    const L = Math.min(z.kind === 'ocean' ? 90 : 32, (z.s1 - z.s0) / 2);
+    const L = Math.min(z.kind === 'ocean' ? 30 : 32, (z.s1 - z.s0) / 2);
     const u = Math.max(0, (z.s0 + L - s) / L, (s - (z.s1 - L)) / L);
     if (u >= 1) return null;
     const wob = 2.6 * Math.sin(s / 19 + z.ph) + 1.5 * Math.sin(s / 7.3 + 2 * z.ph);

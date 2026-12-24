@@ -18,9 +18,9 @@ export const COURSES = [
       { par: 5, yd: 595, legs: [[300, 6], [480, -6]], note: 'Nearly 600 yards. Bunker right for long drives, front-left green bunker.', hz: [B(275, 20, 8), GB('FL', 7), { t: 'mound', green: true, side: 0, dd: 20, r: 10, h: 2 }] },
       { par: 4, yd: 271, legs: [[150, -8]], note: 'Short par 4. Water right about 25 yards out. Trees behind the green.', hz: [{ t: 'water', side: 'R', from: 15, to: 150, off: 16 }, { t: 'trees', side: 'L', from: 255, off: 14 }] },
       { par: 3, yd: 192, note: 'Water front right and left, woods behind. Anything straight works.', hz: [{ t: 'pond', at: 140, side: 18, rx: 16, rd: 22 }, { t: 'pond', at: 135, side: -20, rx: 15, rd: 20 }, { t: 'trees', side: 'L', from: 205, off: 12 }, { t: 'trees', side: 'R', from: 205, off: 12 }] },
-      { par: 4, yd: 426, elev: -5, width: 34, note: 'The hardest hole. Trees both sides, out of bounds right, green downhill with water behind.', trees: 1.3, treeGap: 6, hz: [{ t: 'ob', side: 'R', off: 30 }, { t: 'pond', at: 455, side: 0, rx: 28, rd: 12 }] },
+      { par: 4, yd: 426, elev: -5, width: 34, note: 'The hardest hole. Trees both sides, out of bounds right, green downhill with water behind.', trees: 1.3, treeGap: 6, hz: [{ t: 'ob', side: 'R', off: 30 }, { t: 'pond', at: 462, side: 0, rx: 28, rd: 12 }] },
       { par: 4, yd: 344, legs: [[230, -24]], note: 'Dogleg left. Fairway bunkers, out of bounds long. Big green with a hidden break.', green: { r: 16, tilt: [0.016, 0] }, hz: [B(235, 14, 6), B(220, -14, 6), { t: 'ob', side: 'R', from: 345, off: 34 }] },
-      { par: 4, yd: 407, legs: [[240, 14]], elev: -4, note: 'Elevated tee, turns slightly right. Trees right; a hazard behind the green.', hz: [{ t: 'trees', side: 'R', from: 120, to: 260, off: 18 }, { t: 'pond', at: 432, side: 0, rx: 30, rd: 9 }] },
+      { par: 4, yd: 407, legs: [[240, 14]], elev: -4, note: 'Elevated tee, turns slightly right. Trees right; a hazard behind the green.', hz: [{ t: 'trees', side: 'R', from: 120, to: 260, off: 18 }, { t: 'pond', at: 446, side: 0, rx: 30, rd: 9 }] },
       { par: 4, yd: 430, elev: 4, note: 'Straight, gently uphill. Ditch along the left all the way. Contoured green.', green: { tilt: [0.012, -0.014] }, hz: [{ t: 'water', side: 'L', from: 20, off: 24, w: 5 }] },
       { par: 4, yd: 354, note: 'Short but tricky: the green runs away from you. Bunker over the back, out of bounds far left and long.', green: { tilt: [0, 0.018] }, hz: [GB('B', 6), { t: 'ob', side: 'L', off: 40 }] },
       { par: 4, yd: 353, elev: -3, note: 'Scenic view from the tee. A few fairway bunkers. Aim for the middle of the green.', hz: [B(225, -15, 6), B(250, 16, 6), B(270, -12, 5)] },
@@ -90,7 +90,7 @@ export const COURSES = [
       { par: 3, yd: 195, note: 'Cliff and ocean right.', hz: [{ t: 'ocean', side: 'R', off: 22 }, GB('L', 5)] },
       { par: 5, yd: 523, legs: [[300, -10]], elev: 9, note: 'Second shot climbs a hill with the cliff all along the right.', hz: [{ t: 'ocean', side: 'R', off: 24 }, B(280, -15, 6), GB('L', 5)] },
       { par: 3, yd: 109, elev: -12, note: 'Tiny green, ocean left, right and long.', green: { r: 9, shape: 1.4 }, hz: [{ t: 'ocean', side: 'R', from: 40, off: 12 }, { t: 'ocean', side: 'L', from: 80, off: 18 }, { t: 'pond', at: 135, side: 0, rx: 40, rd: 10 }, GB('F', 4), GB('L', 3), GB('R', 3)] },
-      { par: 4, yd: 428, note: 'Blind drive, then a second shot over a chasm of ocean to a small green.', green: { r: 11 }, hz: [{ t: 'ocean', side: 'R', off: 20 }, { t: 'creek', at: 290, w: 32, angle: -20, len: 50 }, GB('FL', 4)] },
+      { par: 4, yd: 428, note: 'Blind drive, then a second shot over a chasm of ocean to a small green.', green: { r: 11 }, hz: [{ t: 'ocean', side: 'R', off: 20 }, { t: 'creek', at: 325, w: 88, angle: -20, len: 75, wig: 5 }, GB('FL', 4)] },
       { par: 4, yd: 505, note: 'Long par 4 along the cliff edge.', hz: [{ t: 'ocean', side: 'R', off: 20 }, GB('L', 5)] },
       { par: 4, yd: 495, note: 'Cliff and beach right, fairway tilts toward the ocean.', hz: [{ t: 'ocean', side: 'R', off: 20 }, GB('FL', 5)], amp: 1.6 },
       { par: 4, yd: 390, elev: 5, hz: [B(240, 15, 5), GB('L', 4)] },
@@ -108,7 +108,7 @@ export const COURSES = [
     how: 'Four well-known short holes built from their published yardages and hole guides: Sawgrass 17, Augusta 12, Pebble Beach 7 and Royal Troon 8. Shapes are simplified.',
     holes: [
       { par: 3, yd: 137, name: 'Island Green (TPC Sawgrass 17)', note: 'All carry to an island. One small bunker on the front right.', green: { r: 14, shape: 0.85 }, trees: 0.3, hz: [{ t: 'island', m: 6 }, { t: 'pond', at: 95, side: 0, rx: 34, rd: 56 }, GB('FR', 3)] },
-      { par: 3, yd: 155, name: 'Golden Bell (Augusta 12)', note: 'Rae\'s Creek in front, a shallow wide green, bunkers front and back.', green: { r: 18, shape: 0.42, rot: 0.25 }, trees: 1.2, hz: [{ t: 'creek', at: 132, w: 9, angle: 6 }, GB('F', 5), GB('BL', 5), GB('BR', 4)] },
+      { par: 3, yd: 155, name: 'Golden Bell (Augusta 12)', note: 'Rae\'s Creek in front, a shallow wide green, bunkers front and back.', green: { r: 18, shape: 0.42, rot: 0.25 }, trees: 1.2, hz: [{ t: 'creek', at: 124, w: 9, angle: 6, wig: 2 }, GB('F', 5), GB('BL', 5), GB('BR', 4)] },
       { par: 3, yd: 109, name: 'Pebble Beach 7', elev: -12, note: 'Straight downhill to a tiny green with the ocean all round.', green: { r: 9, shape: 1.4 }, hz: [{ t: 'ocean', side: 'R', from: 40, off: 12 }, { t: 'ocean', side: 'L', from: 80, off: 18 }, { t: 'pond', at: 135, side: 0, rx: 40, rd: 10 }, GB('F', 4), GB('L', 3), GB('R', 3)] },
       { par: 3, yd: 123, name: 'Postage Stamp (Royal Troon 8)', elev: 3, note: 'A narrow green on a dune, five deep bunkers round it.', green: { r: 11, shape: 2.2 }, trees: 0.1, hz: [GB('L', 4), GB('R', 4), GB('FL', 3), GB('FR', 3), GB('B', 3), { t: 'mound', green: true, side: -20, r: 10, h: 3 }, { t: 'mound', green: true, side: 20, r: 10, h: 3 }] }
     ]

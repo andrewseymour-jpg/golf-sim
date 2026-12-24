@@ -230,9 +230,9 @@ export function createView(canvas) {
     }
     for (const w of H.ponds) {
       const lvl = Math.min(hgt(w.x + w.rx * 1.05, w.d), hgt(w.x - w.rx * 1.05, w.d), hgt(w.x, w.d + w.rd * 1.05), hgt(w.x, w.d - w.rd * 1.05)) - 0.25;
-      blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, -w.rot, 0, waterMat, 36, 0.03, () => lvl);
+      blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, w.rot, 0, waterMat, 36, 0.03, () => lvl);
       {
-        const o = [], i = [], c = Math.cos(-w.rot || 0), sn = Math.sin(-w.rot || 0), band = Math.min(9, Math.min(w.rx, w.rd) * 0.4);
+        const o = [], i = [], c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0), band = Math.min(9, Math.min(w.rx, w.rd) * 0.4);
         for (let k = 0; k <= 48; k++) {
           const a = k / 48 * Math.PI * 2;
           for (const [arr, kr] of [[o, 1.0], [i, 1.0]]) {
