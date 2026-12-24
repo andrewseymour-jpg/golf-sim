@@ -218,6 +218,10 @@ ${PATTERN}`)
   float sunAmt = pow(max(dot(dir, uSunDir), 0.0), 6.0);
   vec3 haze = mix(uHazeCol, uSunCol * 1.05, sunAmt * 0.45);
   float f = 1.0 - exp(-pow(dist * uHazeDen, 2.1));
+#if LOOK_KIND == 9
+  // water keeps more of its colour through the haze, so a lake or creek down the hole still reads as water
+  f *= 0.55;
+#endif
   f *= mix(1.0, 0.7, clamp((vLookW.y - 40.0) / 600.0, 0.0, 1.0));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, clamp(f, 0.0, 0.97));
 }`);
