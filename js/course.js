@@ -59,7 +59,8 @@ export const STYLES = {
               leaf: '#4a7a3a', pine: '#2c5038', farLeaf: '#466e38', bounce: '#3a9aff', life: 'storm' },
   // the west coast of Cape Breton: golden fescue, spruce and fir bent by the wind, sea cliffs of grey and red rock over the Gulf
   capebreton: { amp: 1.6, trees: 0.7, rough: '#93a552', fairway: '#7cc04a', fringe: '#86c656', green: '#8fd85c', sand: '#e9d8a8', tee: '#86c656', deep: '#6a7a3c', water: '#23688f', sky: ['#7fb8e8', '#e4eef4'], hills: '#4f7048', gorse: false,
-              pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.14, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
+              pine: '#264a3a', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.3, rocks: 2.2, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', windswept: 0.5, bareRock: 0.35,
+              cliffs: { strata: ['#6e5a50', '#6a6764', '#7a5e52', '#5a5652', '#7f705f', '#4f4b48'], band: 1.7, ledge: '#7a9446', wet: '#33312f', stacks: 0.22, ledges: [{ at: 0.28, out: 1.6 }, { at: 0.55, out: 2.2 }, { at: 0.8, out: 1.4 }] }, nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
   // tropical islands. Hawaii: bright fairways cut through black lava rock, coconut palms and monkeypods, green ridges behind
   hawaii:   { width: 40, amp: 1.5, trees: 0.5, rough: '#4f9e3a', fairway: '#6fcf4a', fringe: '#7ad458', green: '#86e062', sand: '#e8dcb8', tee: '#7ad458', deep: '#3f7a2e', water: '#1f74b8', sky: ['#7fc4f2', '#e6f4fb'], hills: '#3f7a48', gorse: false,
               kinds: [['palm', 0.55], ['canopy', 0.3], ['jungle', 0.15]], leaf: '#4f9a3a', farPalm: 0.45, jungle: '#3f8f34', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'hawaii', lavaOut: true, lava: '#1f1e21', rock: '#2e2b2c', tuft: '#5aa842' },
@@ -376,12 +377,12 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const z of sides) {
       if (z.kind !== 'ocean' && z.kind !== 'water') continue;
       // a sea cliff drops sheer to the water; otherwise a bank slopes down to the shore
-      const drop = z.cliff || z.drop || (z.kind === 'ocean' ? 7 : 1.4);
+      const drop = z.cliff ? z.cliff + 4 : z.drop || (z.kind === 'ocean' ? 7 : 1.4);   // under a cliff the sea bed lies well below the water
       if (p.s < z.s0 - 25 || p.s > z.s1 + 25) continue;
       const e = shore(z, Math.max(z.s0, Math.min(z.s1, p.s))), l = p.l * z.side;
       if (!e) continue;
       // how far inside the water this point is (negative on land), for a bank that slopes down to it
-      const inside = Math.min(l - e.a, e.b - l) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);
+      const inside = (z.kind === 'ocean' ? l - e.a : Math.min(l - e.a, e.b - l)) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);   // the sea has no far shore
       h -= drop * (z.cliff ? smooth(-1.5, 3.5, inside) : smooth(-6, 4, inside));
     }
     // tee box
@@ -479,7 +480,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.trees = trees;
   // rocks out in the rough and the long grass: solid, the ball bounces off them
   const rocks = [];
-  for (let i = 0; i < 400 && rocks.length < 26; i++) {
+  const nRocks = Math.round(26 * (st.rocks || 1));
+  for (let i = 0; i < 400 * (st.rocks || 1) && rocks.length < nRocks; i++) {
     const sA = 45 + R() * Math.max(10, total - 45), a = along(line, sA), side = R() < 0.5 ? -1 : 1;
     const off = fwW / 2 + 12 + R() * Math.max(4, corridor - fwW / 2 - 12);
     const x = a.x + a.hd * off * side, d = a.d - a.hx * off * side;
@@ -487,7 +489,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (sf !== 'rough' && sf !== 'native') continue;
     if (trees.some(t => Math.hypot(t.x - x, t.d - d) < t.r + 1.5)) continue;
     if (props.some(q => Math.hypot(x - q.x, d - q.d) < q.br + 3)) continue;
-    const r = 0.5 + 1.6 * Math.pow(R(), 2);
+    const r = (0.5 + 1.6 * Math.pow(R(), 2)) * (st.rocks > 1 && R() < 0.3 ? 1.5 : 1);   // a rugged coast: more of them, some big
     rocks.push({ x, d, r, rot: R() * 6.28, tilt: R(), gy: H.height(x, d) });
   }
   H.rocks = rocks;

@@ -185,7 +185,8 @@ export function createView(canvas) {
       const dhx = (vy[kR] - vy[kL]) / Math.max(0.01, vx[kR] - vx[kL]), dhd = (vy[kU] - vy[kD]) / Math.max(0.01, vd[kU] - vd[kD]);
       const L = Math.hypot(dhx, 1, dhd); vn[k * 3] = -dhx / L; vn[k * 3 + 1] = 1 / L; vn[k * 3 + 2] = dhd / L;
     }
-    const cols = { rough: rich(st.rough), deep: rich(st.deep), fairway: rich(st.rough), fringe: rich(st.rough), green: rich(st.rough), tee: rich(st.rough), sand: rich(st.rough), water: C(st.sand).lerp(C(st.rough), 0.45).offsetHSL(0, -0.05, -0.08), path: C('#b8a888'), ob: rich(st.deep), lava: C(st.lava || '#2e2c2e') };
+    const cols = { rough: rich(st.rough), deep: rich(st.deep), fairway: rich(st.rough), fringe: rich(st.rough), green: rich(st.rough), tee: rich(st.rough), sand: rich(st.rough), water: C(st.water).lerp(C('#10202a'), 0.45), path: C('#b8a888'), ob: rich(st.deep), lava: C(st.lava || '#2e2c2e') };
+    // (the bed under water is dark, so shallow water still reads as water; a pond's sandy bank is its own ring)
     const tmp = new THREE.Color(), cc2 = new THREE.Color(), rockC = C(st.rock || '#8c7466');
     // bare banded rock only on real sea cliffs; a pond bank or a gentle slope just darkens a little
     const seaCliff = H.sides.some(z => z.kind === 'ocean' && z.cliff);
@@ -199,6 +200,8 @@ export function createView(canvas) {
       // the steep face of a sea cliff shows bare rock, banded
       // (blended in by steepness, so a bank that is only partly steep doesn't come out in stripes)
       if (!kept) { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, w = Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - ny) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, 0, Math.sin(yy * 1.7) * 0.05), w); } }
+      // a rugged coast: bare rock showing through the thin grass in patches
+      if (st.bareRock && !kept && s !== 'sand') { const nz = Math.sin(cx * 0.09 + Math.sin(cd * 0.05) * 2) * Math.sin(cd * 0.08 + Math.cos(cx * 0.04) * 2) + 0.5 * hash(Math.floor(cx / 6), Math.floor(cd / 6)); if (nz > 1.1 - st.bareRock) tmp.lerp(rockC, Math.min(0.7, (nz - (1.1 - st.bareRock)) * 3)); }
       const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * (kept ? 0.02 : 0.07);
       tmp.offsetHSL(0, 0, v);
       for (const q of [a, c2, e]) { pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); }
@@ -295,6 +298,16 @@ export function createView(canvas) {
     // shallows: a pale band of clear water along every shore, fading out toward the middle, so a lake reads as
     // water lapping the bank rather than a flat blue sheet laid on the grass
     const shallowMat = new THREE.MeshBasicMaterial({ color: C('#b9e8da'), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const smooth01 = t => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+    // surf: bright white where the sea breaks on rock, fading out to sea
+    const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true });
+    function foamRing(outer, inner, y) {
+      const P = [], Cc = [], idx = [], n = outer.length;
+      for (let k = 0; k < n; k++) { const yy = typeof y === 'function' ? y(k) : y; P.push(outer[k][0], yy, -outer[k][1], inner[k][0], yy, -inner[k][1]); const w = Math.max(0, 0.35 + 0.55 * Math.sin(k * 0.9 + Math.sin(k * 0.37) * 3) * Math.sin(k * 0.23 + 1.1) + 0.25 * hash(k, 3.3)); Cc.push(1, 1, 1, Math.min(0.9, w + 0.2), 1, 1, 1, 0); }   // broken, patchy surf
+      for (let k = 0; k < n - 1; k++) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); gg.setIndex(idx);
+      const m = new THREE.Mesh(gg, foamMat); m.renderOrder = 2; holeGroup.add(m);
+    }
     function shallows(outer, inner, y) {
       const P = [], Cc = [], idx = [], n = outer.length;
       for (let k = 0; k < n; k++) {
@@ -472,6 +485,67 @@ export function createView(canvas) {
       { const nm = gg.attributes.normal; let sy = 0; for (let k = 0; k < nm.count; k++) sy += nm.getY(k); if (sy < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } gg.setIndex(idx); gg.computeVertexNormals(); } }
       const m = new THREE.Mesh(gg, waterMat); holeGroup.add(m);
     }
+    // sea cliffs: a wall of layered rock in front of the ground's own drop, with broken ledges, grassy shelves,
+    // a dark wet foot, surf where the sea meets it, and sea stacks standing off the face
+    if (isFinite(oceanLvl) && st.cliffs) for (const z of H.sides) {
+      if (z.kind !== 'ocean' || !z.cliff) continue;
+      const CL = st.cliffs, strata = CL.strata.map(c => C(c)), ledgeC = C(CL.ledge), wetC = C(CL.wet), foam = [];
+      const sStep = quality >= 2 ? 2.2 : quality >= 1 ? 3 : 4.5, NV = quality >= 2 ? 16 : quality >= 1 ? 12 : 8;
+      const s0 = Math.max(-60, z.s0 - 20), s1 = Math.min(H.total + 60, z.s1 + 20), cols = [];
+      for (let s2 = s0; s2 <= s1; s2 += sStep) {
+        const e = H.shore(z, Math.max(z.s0, Math.min(z.s1, s2))); if (!e) continue;
+        const a = alongLine(H.line, s2), nx = a.hd * z.side, nd = -a.hx * z.side;
+        const ex = a.x + nx * (e.a - 1.2), ed = a.d + nd * (e.a - 1.2), top = hgt(a.x + nx * (e.a - 2.5), a.d + nd * (e.a - 2.5)) + 0.15;
+        const lv = Math.max(oceanLvl, hgt(a.x + nx * (e.a - 3), a.d + nd * (e.a - 3)) - (z.cliff - 1.5));   // the water's own level here
+        cols.push({ s: s2, ex, ed, nx, nd, top, lv });
+      }
+      if (cols.length < 2) continue;
+      const P = [], Cc = [], idx = [], tc = new THREE.Color(), bot = oceanLvl - 0.6;
+      cols.forEach((c, i) => {
+        const H0 = c.top - bot;
+        for (let j = 0; j <= NV; j++) {
+          const v = j / NV, y = c.top - H0 * v;
+          // how far the face stands out to sea at this height: a slight lean, two or three broken ledges, and lumps
+          const ledges = CL.ledges.reduce((t, L, k) => t + L.out * smooth01((v - (L.at + 0.06 * Math.sin(c.s * 0.07 + k * 2))) / 0.05), 0);
+          const out = 4.2 * smooth01(v * 3) + 0.08 * H0 * v + ledges + 0.9 * hash(c.s * 0.31, j * 1.7) + 1.4 * (0.5 + 0.5 * Math.sin(c.s * 0.05 + v * 4)) * v;   // always in front of the ground's own drop
+          const x = c.ex + c.nx * out, d = c.ed + c.nd * out;
+          P.push(x, y, -d);
+          // rock in bands by height, tilted gently along the coast; grass on the shelves; dark and wet at the foot
+          const band = Math.floor((y - bot) / CL.band + 0.6 * Math.sin(c.s * 0.021) + 0.25 * hash(i, j));
+          tc.copy(strata[((band % strata.length) + strata.length) % strata.length]).offsetHSL(0, 0, (hash(c.s * 0.7, y * 1.3) - 0.5) * 0.08);
+          if (v < 0.04) tc.lerp(ledgeC, 0.85);
+          if (y - bot < 1.6) tc.lerp(wetC, 0.75);
+          Cc.push(tc.r, tc.g, tc.b);
+        }
+      });
+      for (let i = 0; i < cols.length - 1; i++) for (let j = 0; j < NV; j++) { const a0 = i * (NV + 1) + j, b0 = a0 + NV + 1; idx.push(a0, a0 + 1, b0, b0, a0 + 1, b0 + 1); }
+      let wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); wg.setIndex(idx);
+      wg = wg.toNonIndexed(); wg.computeVertexNormals();
+      // grass on the ledges: any face that looks up turns green
+      { const pa = wg.attributes.position, na = wg.attributes.normal, ca = wg.attributes.color; for (let k = 0; k < pa.count; k += 3) { const ny = (na.getY(k) + na.getY(k + 1) + na.getY(k + 2)) / 3; if (ny > 0.62 && pa.getY(k) - bot > 2.5) for (let q2 = 0; q2 < 3; q2++) { tc.setRGB(ca.getX(k + q2), ca.getY(k + q2), ca.getZ(k + q2)).lerp(ledgeC, 0.8); ca.setXYZ(k + q2, tc.r, tc.g, tc.b); } } }
+      const wall = new THREE.Mesh(wg, toon(0xffffff, 0, { flat: true, mat: { vertexColors: true, side: THREE.DoubleSide } })); wall.receiveShadow = true; wall.castShadow = quality >= 2; holeGroup.add(wall);
+      // surf along the foot, and sea stacks a little way out
+      const SO2 = [], SI2 = [], stacks = [];
+      cols.forEach(c => { const o = 4.2 + 0.08 * (c.top - bot) + CL.ledges.reduce((t, L) => t + L.out, 0) + 1.4; SO2.push([c.ex + c.nx * (o - 1), c.ed + c.nd * (o - 1)]); SI2.push([c.ex + c.nx * (o + 4.5 + 2 * hash(c.s, 1.9)), c.ed + c.nd * (o + 4.5 + 2 * hash(c.s, 1.9))]);
+        if (hash(c.s * 0.13, 7.7) < CL.stacks * sStep / 30) stacks.push({ x: c.ex + c.nx * (o + 10 + 22 * hash(c.s, 3.1)), d: c.ed + c.nd * (o + 10 + 22 * hash(c.s, 3.1)), h: (c.top - bot) * (0.28 + 0.4 * hash(c.s, 5.3)), r: 2.5 + 3 * hash(c.s, 9.1) }); });
+      foamRing(SO2, SI2, k => cols[k].lv + 0.08);
+      for (const k of stacks) {
+        const parts = [], nS = Math.max(3, Math.round(k.h / 3.2));
+        const lean = (hash(k.x, 2.2) - 0.5) * 0.12;
+        for (let j = 0; j < nS; j++) { const y0 = bot + j * k.h / nS, hh = k.h / nS, rr = k.r * (1 - 0.4 * j / nS) * (0.8 + 0.35 * hash(j, k.x)), g0 = new THREE.CylinderGeometry(rr * 0.9, rr, hh * 1.03, 9, 2);
+          { const pa = g0.attributes.position; for (let t = 0; t < pa.count; t++) { const ax = pa.getX(t), az = pa.getZ(t), ang = Math.atan2(az, ax), f = 0.78 + 0.44 * hash(Math.round(ang * 3) + j * 7, k.d); pa.setX(t, ax * f); pa.setZ(t, az * f); } }
+          const g1 = g0.toNonIndexed(); g1.translate((hash(j, k.d) - 0.5) * 0.6 + lean * (y0 - bot), y0 + hh / 2, (hash(k.x, j) - 0.5) * 0.6); const band = strata[(j + Math.floor(hash(k.x, k.d) * 4)) % strata.length]; parts.push({ g: g1, c: y0 - bot < 1.6 ? wetC : band }); }
+        parts.push({ g: new THREE.CylinderGeometry(k.r * 0.5, k.r * 0.62, 0.45, 9).toNonIndexed().translate(lean * k.h, bot + k.h + 0.15, 0), c: ledgeC });
+        let n = 0; for (const q2 of parts) n += q2.g.attributes.position.count;
+        const PP = new Float32Array(n * 3), CC = new Float32Array(n * 3); let o2 = 0;
+        for (const q2 of parts) { const pa = q2.g.attributes.position; for (let t = 0; t < pa.count; t++) { PP.set([pa.getX(t), pa.getY(t), pa.getZ(t)], (o2 + t) * 3); tc.copy(q2.c).offsetHSL(0, 0, (hash(t, o2) - 0.5) * 0.06); CC.set([tc.r, tc.g, tc.b], (o2 + t) * 3); } o2 += pa.count; }
+        const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(PP, 3)); sg.setAttribute('color', new THREE.BufferAttribute(CC, 3)); sg.computeVertexNormals();
+        const sm = new THREE.Mesh(sg, toon(0xffffff, 0, { flat: true, mat: { vertexColors: true } })); sm.position.set(k.x, 0, -k.d); sm.castShadow = quality >= 2; holeGroup.add(sm);
+        const ring = []; const ri = []; for (let t = 0; t <= 24; t++) { const a2 = t / 24 * Math.PI * 2; ring.push([k.x + Math.cos(a2) * (k.r + 0.3), k.d + Math.sin(a2) * (k.r + 0.3)]); ri.push([k.x + Math.cos(a2) * (k.r + 4), k.d + Math.sin(a2) * (k.r + 4)]); }
+        foamRing(ring, ri, oceanLvl + 0.08);
+      }
+    }
+
     // land around the course: it meets the edge of the hole, rolls up into wooded hills, and drops to the sea where there is one
     {
       const ext = 900, cellS = quality >= 2 ? 14 : 24;
@@ -629,6 +703,7 @@ export function createView(canvas) {
       const im = new THREE.InstancedMesh(TUFT, toon(0xffffff, K.grass, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 0.25, flat: false }), nGrass);
       const fl = new THREE.InstancedMesh(FLOWER, toon(0xffffff, 0, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 2, flat: false }), Math.round(nGrass / 8));
       const rc = st.tuft ? C(st.tuft) : C(st.rough).lerp(C('#7fb24a'), 0.25), yc = st.tuft ? C(st.nativeCol || st.tuft) : C('#d8c97a'), nc = st.tuft ? C(st.nativeCol || st.tuft) : C('#a9a85e').lerp(C(st.rough), 0.3), fc = (st.flowers || ['#ffffff', '#ffe25a', '#c9a8f0', '#ffb0c8']).map(C);
+      const windQ = new THREE.Quaternion(), WIND_AX = new THREE.Vector3(Math.cos(0.6), 0, Math.sin(0.6));
       let n = 0, nf = 0, tries = 0;
       while (n < nGrass && tries++ < nGrass * 6) {
         const x = b.x0 + hash(tries, 1.3) * (b.x1 - b.x0), d = b.d0 + hash(1.7, tries) * (b.d1 - b.d0);
@@ -642,6 +717,8 @@ export function createView(canvas) {
         if (hash(x * 3.1, d * 2.7) > w) continue;
         const hgtT = nat ? 0.34 + 0.34 * hash(d, x) : 0.07 + 0.08 * hash(d, x) * Math.min(1, edge / 6);
         ps.set(x, hgt(x, d) - 0.03, -d); sc.set(hgtT * (1.4 + hash(x, 9)), hgtT, hgtT * (1.4 + hash(9, d))); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(x, d) * 6.28);
+        // a windswept coast: the grass lies flatter and combed one way, away from the sea
+        if (st.windswept) { sc.y *= 1 - 0.35 * st.windswept; q.premultiply(windQ.setFromAxisAngle(WIND_AX, st.windswept * (0.7 + 0.5 * hash(d, x)))); }
         m4.compose(ps, q, sc); im.setMatrixAt(n, m4);
         if (nat) cc.copy(nc).lerp(yc, 0.35 + 0.4 * hash(d * 0.05, x * 0.05)).multiplyScalar(0.9 + 0.25 * hash(x * 0.11, d * 0.13));
         else cc.copy(rc).multiplyScalar(0.92 + 0.16 * hash(x * 0.11, d * 0.13));
@@ -1539,6 +1616,7 @@ export function createView(canvas) {
     const fl = o => { if (o.userData.flag) o.userData.flag.rotation.y = (windSpd > 0.5 ? windAng : 0) + wig; };
     if (holeGroup) holeGroup.traverse(fl);
     if (marks) marks.traverse(fl);
+    if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o.x, o.y, o.z); camera.lookAt(o.tx, o.ty, o.tz); }   // test pictures only
     if (!noDraw) { if (usePost && quality >= 1) post.render(scene, camera); else renderer.render(scene, camera); }
   }
   function resize() {
