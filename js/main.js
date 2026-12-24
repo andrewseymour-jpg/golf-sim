@@ -7,6 +7,7 @@ import { createView } from './render.js';
 import { createTracker, listCameras } from './tracker.js';
 import { openRoom, newCode, online } from './net.js';
 import * as SND from './sound.js';
+import * as CLOUD from './cloud.js';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -16,7 +17,23 @@ const SKEY = 'homelinks_v1';
 const DEFAULTS = { input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true };
 let S = load();
 function load() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { return Object.assign({}, DEFAULTS); } }
-function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
+function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } cloudPush(); }
+// cloud save of the parts that follow a player between devices
+function cloudPush() { if (!online() || S.cloud === false || cloudPulling) return; S.cloudAt = Date.now(); try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } CLOUD.saveProfile({ profiles: S.profiles, players: S.players, units: S.units, hand: S.hand, at: S.cloudAt }); }
+let cloudPulling = false;
+async function cloudPull() {
+  if (!online() || S.cloud === false) return;
+  cloudPulling = true;
+  try {
+    const row = await CLOUD.loadProfile();
+    if (row && row.data && (row.data.at || 0) > (S.cloudAt || 0)) {
+      Object.assign(S, { profiles: row.data.profiles || S.profiles, players: row.data.players && row.data.players.length ? row.data.players : S.players, units: row.data.units || S.units, hand: row.data.hand || S.hand, cloudAt: row.data.at });
+      try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { }
+      if (current === 'scr-menu') renderMenu();
+    }
+  } finally { cloudPulling = false; }
+  if (CLOUD.cloudState().state === 'on') cloudPush();
+}
 function profile(name) { if (!S.profiles[name]) S.profiles[name] = defaultPlayer(); const p = S.profiles[name]; p.assist = S.assist; p.hand = S.hand; p.gimme = S.gimme; return p; }
 
 // units
@@ -568,6 +585,7 @@ function holeOut(pickedUp) {
 
 function showCard(final) {
   G.phase = 'card';
+  if (final && !G.cloudSaved) { G.cloudSaved = true; cloudRound(); }
   const nH = holeSpecs.length;
   const pars = holeSpecs.map(h => h.par);
   let html = `<h2>${esc(course.name)}${final ? ': final card' : ''}</h2><div class="sc-scroll"><table class="card"><tr><th>Hole</th>${holeSpecs.map(h => `<th>${h._no}</th>`).join('')}<th>Total</th></tr>`;
@@ -1474,7 +1492,8 @@ $('btn-settings').onclick = () => openSettings();
 let selCourse = null, randomSeed = Math.floor(Math.random() * 900) + 100;
 function renderCourses() {
   const list = [...COURSES, generateCourse(1, 9), generateCourse(2, 18), generateCourse(3, 9), generateCourse(4, 18), generateCourse(randomSeed, 9)];
-  $('course-list').innerHTML = list.map((c, i) => `<button class="course" data-i="${i}"><b>${esc(c.name)}</b><span class="small">${esc(c.where)}</span><span class="meta">${c.holes.length} holes · par ${coursePar(c)} · ${S.units === 'yd' ? courseYards(c).toLocaleString() + ' yd' : Math.round(courseYards(c) * YD).toLocaleString() + ' m'}</span><span class="how">${esc(c.how)}</span></button>`).join('');
+  $('course-list').innerHTML = list.map((c, i) => `<button class="course" data-i="${i}"><b>${esc(c.name)}</b><span class="small">${esc(c.where)}</span><span class="meta">${c.holes.length} holes · par ${coursePar(c)} · ${S.units === 'yd' ? courseYards(c).toLocaleString() + ' yd' : Math.round(courseYards(c) * YD).toLocaleString() + ' m'}</span><span class="how">${esc(c.how)}</span><span class="rec" data-rec="${i}"></span></button>`).join('');
+  if (online() && S.cloud !== false) list.forEach(async (c, i) => { const rows = await CLOUD.topRecords(c.name, 'round', c.holes.length, 1); const el = document.querySelector(`[data-rec="${i}"]`); if (el && rows && rows[0]) el.textContent = `Course record: ${rows[0].value} by ${rows[0].player}`; });
   $('course-list').querySelectorAll('.course').forEach(b => b.onclick = async () => {
     const c = list[+b.dataset.i];
     if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
@@ -1563,16 +1582,31 @@ const FIELDS = [
   ['ambience', 'Course sounds', [[true, 'On: wind, birds and water'], [false, 'Off']]],
   ['music', 'Music', [[true, 'On: soft background music'], [false, 'Off']]]
 ];
+function cloudHtml() {
+  if (!online()) return '';
+  const c = CLOUD.cloudState();
+  const line = S.cloud === false ? 'Off: everything stays in this browser.' : c.state === 'on' ? (c.email ? `On, signed in as ${esc(c.email)}.` : 'On for this browser. Sign in with your email to have the same players, calibration and distances on every device.') : `Not connected${c.error ? ': ' + esc(c.error) : ''}. The game keeps working, and saves in this browser.`;
+  return `<div class="full"><h3>Cloud save</h3><p class="help">${line} Course records show on the course list. Rounds played with the keyboard don't count for records.</p>
+    <div class="row"><label style="border:0">Email <input id="cl-email" type="text" inputmode="email" placeholder="you@example.com" style="width:220px"></label><button id="cl-send">Email me a code</button></div>
+    <div class="row"><label style="border:0">Code <input id="cl-code" type="text" inputmode="numeric" style="width:120px"></label><button id="cl-verify">Sign in</button><button id="cl-toggle">${S.cloud === false ? 'Turn cloud save on' : 'Turn cloud save off'}</button></div></div>`;
+}
+function bindCloud() {
+  if (!$('cl-send')) return;
+  $('cl-send').onclick = async () => { const e = $('cl-email').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { toast('Type your email first'); return; } try { await CLOUD.sendCode(e); toast('Code sent. Check your email.'); } catch (err) { toast('Could not send the code: ' + err.message, 5000); } };
+  $('cl-verify').onclick = async () => { const e = $('cl-email').value.trim(), c = $('cl-code').value.trim(); if (!e || !c) { toast('Type your email and the code'); return; } try { await CLOUD.verifyCode(e, c); toast('Signed in'); await cloudPull(); openSettings(); } catch (err) { toast('That code did not work: ' + err.message, 5000); } };
+  $('cl-toggle').onclick = () => { S.cloud = S.cloud === false; save(); if (S.cloud) cloudPull(); openSettings(); };
+}
 function openSettings() {
   backTo = G ? null : (S.device === 'camera' ? 'scr-phone' : 'scr-menu');
   const P = playersList()[0], prof = profile(P);
   const tab = clubDistances(prof);
   let html = FIELDS.map(([k, label, opts, help]) => `<label>${label}<select data-k="${k}">${opts.map(([v, t]) => `<option value="${v}" ${String(S[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${help ? `<div class="help">${help}</div>` : ''}`).join('');
-  html += `<div class="full"><h3>Your distances</h3><p class="help">The game learns your normal swing from your first few full swings. To match your real distances, type how far your 7 iron usually carries.</p>
+  html += `<div class="full"><h3>Your distances</h3><p class="help">The game learns your normal swing from your first few full swings. For your real distances, use Calibrate my swing in Camera setup, or type how far your 7 iron usually carries.</p>
     <div class="row">${playersList().map((n, i) => `<label style="border:0">${esc(n)}: 7 iron carry <input type="number" min="60" max="230" data-cal="${i}" value="${Math.round(clubDistances(profile(n)).find(c => c.id === '7i').carry / (S.units === 'yd' ? YD : 1))}" style="width:90px"> ${U()}</label>`).join('')}</div>
     <p class="help">${esc(P)} now: ${tab.filter(c => ['D', '5i', '7i', '9i', 'SW'].includes(c.id)).map(c => c.id + ' ' + yds(c.carry)).join(' · ')} ${U()} carry</p>
     ${bagHtml()}
     <div class="row"><button id="reset-learn">Forget my swing and learn again</button>${playersList().some(n => profile(n).bag && Object.keys(profile(n).bag).length) ? '<button id="reset-bag">Clear measured club distances</button>' : ''}</div></div>`;
+  html += cloudHtml();
   $('settings').innerHTML = html;
   $('settings').querySelectorAll('select').forEach(s => s.onchange = () => {
     const k = s.dataset.k; let v = s.value;
@@ -1597,6 +1631,7 @@ function openSettings() {
     const kk = newMph / p.driverMph; p.factor *= kk; if (p.cal) for (const c of Object.values(p.cal)) if (c) c.factor *= kk; p.driverMph = newMph;
     S.profiles[name] = p; save(); toast(`${name}: 7 iron set to ${v} ${U()}`); void tab7;
   });
+  bindCloud();
   if ($('reset-bag')) $('reset-bag').onclick = () => { for (const n of playersList()) { const p = profile(n); p.bag = {}; } save(); toast('Measured club distances cleared'); openSettings(); };
   $('reset-learn').onclick = () => { for (const n of playersList()) { const p = profile(n); p.calSwings = []; p.autoCal = true; } save(); toast('I\'ll learn your swing again from the next few full swings'); };
   show('scr-settings');
@@ -1656,6 +1691,18 @@ $('phone-setup').onclick = () => { openSetup(); };
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
+// finished rounds go to the player's history, and a full stroke round to the course records
+function cloudRound() {
+  if (!online() || S.cloud === false || G.mode !== 'course') return;
+  const n = holeSpecs.length, par = holeSpecs.reduce((a, h) => a + h.par, 0);
+  for (const P of G.players) {
+    if (P.scores.filter(x => x != null).length !== n) continue;
+    const strokes = P.scores.reduce((a, b) => a + b, 0);
+    CLOUD.saveRound({ player: P.name.slice(0, 24), course: course.name.slice(0, 60), holes: n, strokes, par, format: G.format || 'stroke', card: P.scores });
+    if ((G.format || 'stroke') === 'stroke' && !(P.picked || []).some(Boolean) && S.input !== 'keyboard') CLOUD.addRecord({ player: P.name.slice(0, 24), course: course.name.slice(0, 60), kind: 'round', holes: n, value: strokes });
+  }
+}
+
 // ---------------- start ----------------
 // a starter scene behind the menus
 {
@@ -1671,6 +1718,7 @@ if (qs.get('device')) S.device = qs.get('device');
 if (!S.device) show('scr-device');
 else if (S.device === 'camera') { setDevice('camera'); openPhone(); if (S.room && qs.get('join') !== '0') { openLink(S.room, 'camera'); $('phone-info').textContent = 'Linking to room ' + S.room + '...'; } }
 else { setDevice(S.device); show('scr-menu'); renderMenu(); }
+if (S.device !== 'camera') cloudPull();
 
 // test hooks (used by the automated browser tests)
 window.__golf = {
