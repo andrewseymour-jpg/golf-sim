@@ -821,7 +821,21 @@ function meterPowerAt(now) {
   const u = (now - M.t0) / POWER_TIME;
   return u <= 1.1 ? u : Math.max(0.05, 1.1 - (u - 1.1));
 }
+// the bar has filled past full and fallen all the way back down (by the clock, so a slow frame can't miss it)
+function meterSpent(now) {
+  if (G && G.clubId === 'P') { const u = (now - M.t0) / PUTT_TIME; return u > PUTT_TOP && 0.5 * u + 0.5 * u * u >= 2.15; }
+  return (now - M.t0) / POWER_TIME >= 2.15;
+}
 function meterAccAt(now) { return M.tCross > M.t0 ? LINE + (M.tCross - now) * RETURN_SPEED : LINE; }
+// a swing left unfinished (the power never set, or the last press never made) is called off, not hit:
+// the meter goes back to rest, the ball stays where it is, no stroke counts, and the club and aim stay (Andrew, Dec 24)
+function cancelMeter() {
+  M.phase = 'off';
+  $('hud-touch').classList.remove('meter-on');
+  $('hud-meter').classList.remove('over', 'phase-power');
+  toast('No swing: take it again when you\'re ready');
+  idleMeter();
+}
 function finishMeter(ms) {
   M.phase = 'off';
   $('hud-touch').classList.remove('meter-on');
@@ -893,7 +907,8 @@ function drawMeter() {
   if (M.phase === 'off') return;
   const now = performance.now() / 1000;
   const pos = M.phase === 'power' ? meterPowerAt(now) : meterAccAt(now);
-  if (M.phase === 'acc' && (now - M.tCross) * 1000 > MISS_MS + 260) { finishMeter((now - M.tCross) * 1000); return; }   // never pressed: way late
+  if (M.phase === 'acc' && (now - M.tCross) * 1000 > MISS_MS + 260) { cancelMeter(); return; }   // the last press never came
+  if (M.phase === 'power' && meterSpent(now)) { cancelMeter(); return; }   // filled, fell all the way back, and the power was never set
   const el = $('hud-meter');
   el.classList.remove('idle');
   layoutMeter(pos, M.phase === 'power' ? pos : M.power);
