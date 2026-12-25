@@ -1,7 +1,7 @@
 // Cloud saves, round history and course records on the Supabase project (tables made by supabase/home-links.sql).
 // Everything here is optional: if the tables aren't there, sign-ins are off or the network is down,
 // the game carries on with what's saved in this browser and says so in Settings.
-import { CONFIG } from './config.js?v=1225.1625';
+import { CONFIG } from './config.js?v=1225.1915';
 
 const SESS = 'homelinks_cloud';
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');

@@ -473,3 +473,5 @@ body.phone #scr-setup .bar .back, body.phone #calib-close { position: fixed; lef
 body.phone #scr-setup .panel, body.phone #scr-calib .panel { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 .hud-zones.dim .zp { opacity: 0.22; }   /* in the stance or swinging: the spots fade back (they do nothing then) */
 body.phone #calib-close { background: var(--panel-solid); color: var(--ink); border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+.boot-fail { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg); }
+.boot-fail .panel { max-width: 560px; }
