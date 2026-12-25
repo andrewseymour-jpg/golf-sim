@@ -16,13 +16,13 @@ const m = buildMoose(); sc.add(m);
 const ph = +(q.get('ph') || 0) * 1.7;
 // settle into the pose: walk to the given phase, or stand and browse, look or huff
 for (let i = 0; i < 240; i++) animateMoose(m, 1 / 60, { moved: pose === 'walk' && i === 239 ? ph : 0, moving: pose === 'walk', turning: false, graze: pose === 'graze', look: pose === 'look' || pose === 'huff' ? 0.8 : null, hit: pose === 'huff' && i === 228, ground: [0, 0, 0, 0] });
-const views = [[Math.PI / 2, 0.08, 'side'], [Math.PI, 0.1, 'front'], [2.35, 0.22, 'three-quarter'], [0.5, 0.3, 'behind']];
+const views = [[Math.PI / 2, 0.08, 'side'], [Math.PI, 0.1, 'front'], [2.35, 0.22, 'three-quarter'], [0.5, 0.3, 'behind'], [-0.6, 0.15, 'rearleft'], [0, 0.9, 'above'], [1.2, -0.15, 'below'], [Math.PI / 2, 0.05, 'head']];
 r.setScissorTest(true);
 let tris = 0; m.traverse(o => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
-const one = q.get('one'); const vs = one ? views.filter(v => v[2] === one) : views;
+const one = q.get('one'); const vs = one ? views.filter(v => v[2] === one) : views.slice(0, 4);
 vs.forEach(([az, el], i) => {
-  const cam = new THREE.PerspectiveCamera(one ? 30 : 36, 1.7778, 0.05, 500), d = 7.2, cy = 1.25;
-  cam.position.set(Math.sin(az) * Math.cos(el) * d, cy + Math.sin(el) * d, -0.3 + Math.cos(az) * Math.cos(el) * d); cam.lookAt(0, cy, -0.3);
+  const head = one === 'head', cam = new THREE.PerspectiveCamera(one ? (head ? 22 : 30) : 36, 1.7778, 0.05, 500), d = head ? 5.4 : 7.2, cy = head ? 1.6 : 1.25, cz = head ? -1.75 : -0.3;
+  cam.position.set(Math.sin(az) * Math.cos(el) * d, Math.max(0.1, cy + Math.sin(el) * d), cz + Math.cos(az) * Math.cos(el) * d); cam.lookAt(0, cy, cz);
   const x = (i % 2) * W / 2, y = (1 - Math.floor(i / 2)) * H / 2;
   if (one) { r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); } else { r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); } r.render(sc, cam);
 });

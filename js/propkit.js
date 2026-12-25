@@ -51,14 +51,14 @@ export function sweep(pts, rad, col, opts = {}) {
   }
   for (let i = 0; i < steps; i++) for (let j = 0; j < seg; j++) {
     const a = i * seg + j, b = i * seg + (j + 1) % seg, c2 = a + seg, d = b + seg;
-    idx.push(a, c2, b, b, c2, d);
+    idx.push(a, b, c2, b, d, c2);   // wound so the faces point outward
   }
   // caps
   for (const [end, dir] of [[0, -1], [steps, 1]]) {
     const f = frames[end], tg = (opts.uniform ? curve.getTangent(f.t) : curve.getTangentAt(f.t)).multiplyScalar(dir * (opts.capLen ?? 0.6) * Math.min(...rad(f.t)));
     const tip = f.c.clone().add(tg); const ti = P.length / 3; P.push(tip.x, tip.y, tip.z);
     const cc = col(tip, tg.clone().normalize(), f.t, 0); C.push(cc.r, cc.g, cc.b);
-    for (let j = 0; j < seg; j++) { const a = end * seg + j, b = end * seg + (j + 1) % seg; if (dir < 0) idx.push(ti, a, b); else idx.push(ti, b, a); }
+    for (let j = 0; j < seg; j++) { const a = end * seg + j, b = end * seg + (j + 1) % seg; if (dir < 0) idx.push(ti, b, a); else idx.push(ti, a, b); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));

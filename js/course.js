@@ -295,7 +295,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // springy ground: the ball bounces high off it
     else if (z.t === 'bounce') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 8, rd: (z.r || 8) * (z.long || 1), rot: Math.atan2(p.hx, p.hd), bounce: true }); }
     // a moose that wanders across the fairway now and then: solid, slow and never hurt
-    else if (z.t === 'moose') { const p = at(z.at, 0); moose.push({ x: p.x, d: p.d, hx: p.hx, hd: p.hd, span: z.span || (fwW / 2 + 26), speed: z.speed || 1.5, rest: z.rest || 35, ph: z.ph || 0 }); }
+    else if (z.t === 'moose') { const p = at(z.at, 0); moose.push({ x: p.x, d: p.d, hx: p.hx, hd: p.hd, span: z.span || (fwW / 2 + 9), speed: z.speed || 1.5, rest: z.rest || 35, ph: z.ph || 0 }); }
     else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true, beach: z.beach || 0 }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }

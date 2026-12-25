@@ -79,13 +79,12 @@ export function buildMoose() {
     const hip = new THREE.Group(); hip.position.set(L.x, L.y, L.z); g.add(hip);   // in the moose's own frame, so the body's bob never drags a planted foot
     const legCol = (p, n) => tc.copy(COAT).lerp(PALE, Math.min(1, Math.max(0, (-p.y - L.l1 * 0.55) * 4))).offsetHSL(0, 0, jitter(p, 0.04)).clone();
     const up = L.front
-      ? sweep([[-L.x * 0.2, 0.1, 0.0], [-L.x * 0.08, -0.12, 0.01], [0, -L.l1 * 0.55, 0.0], [0, -L.l1, 0]], radii([[0.15, 0.19], [0.14, 0.17], [0.085, 0.1], [0.07, 0.078]]), legCol, { uniform: true, seg: 8, steps: 10, capLen: 0.3 })
-      : sweep([[-L.x * 0.2, 0.12, -0.04], [-L.x * 0.08, -0.12, 0.01], [0, -L.l1 * 0.55, 0.07], [0, -L.l1, 0.02]], radii([[0.2, 0.25], [0.18, 0.23], [0.1, 0.13], [0.07, 0.08]]), legCol, { uniform: true, seg: 8, steps: 10, capLen: 0.3 });
+      ? sweep([[-L.x * 0.2, 0.1, 0.0], [-L.x * 0.08, -0.12, 0.01], [0, -L.l1 * 0.55, 0.0], [0, -L.l1, 0]], radii([[0.19, 0.24], [0.16, 0.2], [0.09, 0.105], [0.085, 0.098]]), legCol, { uniform: true, seg: 8, steps: 10, capLen: 0.3 })
+      : sweep([[-L.x * 0.2, 0.12, -0.04], [-L.x * 0.08, -0.12, 0.01], [0, -L.l1 * 0.55, 0.07], [0, -L.l1, 0.02]], radii([[0.25, 0.31], [0.21, 0.27], [0.11, 0.14], [0.08, 0.1]]), legCol, { uniform: true, seg: 8, steps: 10, capLen: 0.3 });
     hip.add(M(up, fur));
     const knee = new THREE.Group(); knee.position.set(0, -L.l1, 0); hip.add(knee);
-    { const kc = M(new THREE.IcosahedronGeometry(1, 1), solid('#4a3a2e'), 0, 0, L.front ? -0.005 : 0.04); kc.scale.set(0.075, 0.09, L.front ? 0.08 : 0.095); knee.add(kc); }   // the knee, or the point of the hock
     const lowCol = (p) => tc.copy(PALE).lerp(GREY, Math.min(1, Math.max(0, -p.y * 2))).offsetHSL(0, 0, jitter(p, 0.04)).clone();
-    const lo = sweep([[0, 0.02, 0], [0, -L.l2 * 0.45, 0.005], [0, -L.l2 * 0.8, 0.0], [0, -L.l2 + 0.13, -0.015]], radii([[0.068, 0.072], [0.05, 0.056], [0.062, 0.068], [0.05, 0.055]]), lowCol, { uniform: true, seg: 6, steps: 8, capLen: 0.3 });
+    const lo = sweep([[0, 0.06, L.front ? 0 : 0.03], [0, -0.05, L.front ? -0.005 : 0.025], [0, -L.l2 * 0.45, 0.005], [0, -L.l2 * 0.8, 0.0], [0, -L.l2 + 0.13, -0.015]], radii([[0.085, 0.098], [0.075, 0.09], [0.05, 0.056], [0.06, 0.066], [0.05, 0.055]]), lowCol, { uniform: true, seg: 6, steps: 10, capLen: 0.3 });
     knee.add(M(lo, fur));
     // the split hoof: two dark toes with a gap between them
     const hoof = new THREE.Group(); hoof.position.set(0, -L.l2, 0); knee.add(hoof);   // at the very end of the leg, where it meets the ground
@@ -96,25 +95,29 @@ export function buildMoose() {
 
   // the neck: short and thick, carrying the hump forward; the head hangs from its end
   const neck = new THREE.Group(); neck.position.set(0, 1.72, -0.85); body.add(neck);
-  const nk = sweep([[0, 0.02, 0.38], [0, 0.08, 0.05], [0, 0.02, -0.28], [0, -0.06, -0.5]], radii([[0.36, 0.44], [0.32, 0.42], [0.25, 0.33], [0.2, 0.27]]),
+  const nk = sweep([[0, 0.02, 0.38], [0, 0.08, 0.05], [0, 0.02, -0.28], [0, -0.06, -0.5]], radii([[0.4, 0.52], [0.36, 0.48], [0.29, 0.4], [0.24, 0.32]]),
     (p, n) => coatCol({ x: p.x, y: p.y + 1.72, z: p.z - 0.85 }, n), { uniform: true, seg: 10, steps: 10, capLen: 0.4, squash: (t, a) => 1 + Math.max(0, Math.cos(a)) * 0.1 * (1 - t) });
   neck.add(M(nk, fur));
   // the bell: a beard of skin and hair hanging from the throat
   const bell = new THREE.Group(); bell.position.set(0, -0.24, -0.42); neck.add(bell);
-  { const bg = sweep([[0, 0.02, 0], [0, -0.16, 0.02], [0, -0.34, 0.05]], radii([[0.03, 0.07], [0.022, 0.05], [0.04, 0.05]]), () => tc.copy(BLACK).clone(), { uniform: true, seg: 5, steps: 6, capLen: 0.6 }); bell.add(M(bg, fur)); }
+  { const sh = new THREE.Shape(); sh.moveTo(-0.07, 0.02); sh.lineTo(0.06, 0.02); sh.lineTo(0.035, -0.14); sh.lineTo(0.05, -0.27); sh.lineTo(0.02, -0.36); sh.lineTo(-0.015, -0.31); sh.lineTo(-0.01, -0.2); sh.lineTo(-0.035, -0.08);
+    const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 1, curveSegments: 1 });
+    bg.translate(0, 0, -0.0225); bg.rotateY(Math.PI / 2);   // thin from side to side, long from the throat down
+    const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { const y = bp.getY(i); bp.setX(i, bp.getX(i) * (1 - Math.min(0.6, -y * 1.4))); }
+    bell.add(M(bg, solid('#21170f'))); }
 
   const head = new THREE.Group(); head.position.set(0, -0.06, -0.5); neck.add(head);
   // the head: long, dropping to a big bulbous muzzle
   const headCol = (p, n) => tc.copy(COAT).lerp(C('#4a3628'), Math.max(0, -p.z - 0.45) * 1.4).lerp(BLACK, Math.max(0, -n.y) * 0.4).offsetHSL(0, 0, jitter(p, 0.05)).clone();
-  const hd = sweep([[0, 0.1, 0.12], [0, 0.06, -0.12], [0, -0.06, -0.38], [0, -0.17, -0.6], [0, -0.27, -0.76]], radii([[0.19, 0.23], [0.19, 0.22], [0.13, 0.16], [0.13, 0.15], [0.16, 0.14]]),
-    headCol, { uniform: true, seg: 9, steps: 12, capLen: 0.55, squash: (t, a) => 1 + (t > 0.7 ? Math.max(0, Math.cos(a)) * 0.25 * (t - 0.7) * 3 : 0) });
+  // a long, heavy muzzle that gets deeper and squarer to the end, with a humped nose bridge, and the soft upper lip
+  // hanging over a smaller lower jaw
+  const box = (t, a) => { const k = Math.min(1, Math.max(0, (t - 0.3) * 2.5)), sq = 1 / Math.pow(Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))), 0.55); return 1 + (sq - 1) * k; };
+  const hd = sweep([[0, 0.1, 0.14], [0, 0.07, -0.1], [0, 0.0, -0.36], [0, -0.07, -0.58], [0, -0.15, -0.76], [0, -0.2, -0.84]],
+    radii([[0.19, 0.22], [0.18, 0.21], [0.13, 0.19], [0.14, 0.215], [0.15, 0.225], [0.14, 0.2]]), headCol, { uniform: true, seg: 8, steps: 14, capLen: 0.45, squash: box });
   head.add(M(hd, fur));
-  // the overhanging upper lip and the small chin under it
-  { const lip = M(new THREE.IcosahedronGeometry(1, 1), fur, 0, -0.35, -0.82); lip.geometry = lip.geometry.clone(); lip.scale.set(0.14, 0.11, 0.13);
-    const cg = lip.geometry, cl = []; for (let i = 0; i < cg.attributes.position.count; i++) { const c2 = tc.copy(C('#3d2c21')).offsetHSL(0, 0, (i % 3) * 0.015); cl.push(c2.r, c2.g, c2.b); } cg.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); head.add(lip); }
-  head.add(M(new THREE.IcosahedronGeometry(0.07, 0), solid('#2c2019'), 0, -0.4, -0.66));
+  { const jaw = sweep([[0, -0.17, -0.26], [0, -0.24, -0.5], [0, -0.29, -0.68]], radii([[0.11, 0.08], [0.09, 0.07], [0.075, 0.055]]), headCol, { uniform: true, seg: 6, steps: 6, capLen: 0.5 }); head.add(M(jaw, fur)); }
   for (const sx of [-1, 1]) {
-    const no = M(new THREE.IcosahedronGeometry(0.04, 0), solid('#0d0907'), sx * 0.075, -0.31, -0.9); no.scale.set(0.8, 1.4, 0.6); no.rotation.z = sx * 0.4; head.add(no);   // nostril
+    const no = M(new THREE.IcosahedronGeometry(1, 0), solid('#0d0907'), sx * 0.145, -0.2, -0.82); no.scale.set(0.022, 0.06, 0.035); no.rotation.set(0.5, 0, sx * 0.45); head.add(no);   // a big comma-shaped nostril on the side of the muzzle
     head.add(M(new THREE.IcosahedronGeometry(0.036, 1), solid('#0b0806'), sx * 0.155, 0.04, -0.2));                           // eye
     const gl = new THREE.Mesh(new THREE.SphereGeometry(0.011, 5, 4), new THREE.MeshBasicMaterial({ color: '#fff8ea' })); gl.position.set(sx * 0.178, 0.055, -0.222); head.add(gl);   // its glint
     { const br = M(new THREE.IcosahedronGeometry(1, 0), solid('#3e2c21'), sx * 0.13, 0.085, -0.2); br.scale.set(0.05, 0.03, 0.06); head.add(br); }   // brow over the eye
@@ -122,26 +125,26 @@ export function buildMoose() {
   // big ears, on joints so they can turn and flick
   const ears = [];
   for (const sx of [-1, 1]) {
-    const ear = new THREE.Group(); ear.position.set(sx * 0.15, 0.17, 0.06); head.add(ear);
-    const eg = new THREE.IcosahedronGeometry(1, 1); eg.scale(0.075, 0.2, 0.035); eg.translate(0, 0.17, 0);
-    const em = M(eg, solid('#3b2b20')); em.rotation.set(-0.35, 0, -sx * 0.95); ear.add(em);
+    const ear = new THREE.Group(); ear.position.set(sx * 0.15, 0.06, 0.25); head.add(ear);
+    const eg = new THREE.IcosahedronGeometry(1, 1); eg.scale(0.09, 0.25, 0.04); eg.translate(0, 0.22, 0);
+    const em = M(eg, solid('#3b2b20')); em.rotation.set(-0.5, sx * 0.3, -sx * 1.4); ear.add(em);
     ears.push(ear);
   }
   // the antlers: a short beam from the skull, then the broad cupped palm
-  const antM = solid('#cdb68b'), palm = palmGeo();
+  const antM = solid('#c9c1ab'), palm = palmGeo();
   for (const sx of [-1, 1]) {
     const bg = new THREE.CylinderGeometry(0.05, 0.065, 0.24, 6); bg.rotateZ(Math.PI / 2);
     const bm = M(bg, antM, sx * 0.2, 0.22, 0.02); bm.rotation.z = -sx * 0.25; head.add(bm);
-    head.add(M(new THREE.IcosahedronGeometry(0.07, 0), solid('#8a7a5e'), sx * 0.1, 0.19, 0.02));   // the burr where it grows
+    head.add(M(new THREE.IcosahedronGeometry(0.07, 0), solid('#a39780'), sx * 0.1, 0.19, 0.02));   // the burr where it grows
     const pm = M(palm, antM, sx * 0.3, 0.26, 0.04); pm.scale.x = sx; pm.rotation.set(0.05, sx * 0.12, sx * 0.42); pm.receiveShadow = false; head.add(pm);
   }
   // the huff: a few puffs of breath at the nose, shown when a ball hits it
-  const puffs = new THREE.Group(); puffs.position.set(0, -0.32, -0.95); head.add(puffs);
+  const puffs = new THREE.Group(); puffs.position.set(0, -0.2, -0.95); head.add(puffs);
   const pmat = new THREE.MeshBasicMaterial({ color: '#f4f2ee', transparent: true, opacity: 0, depthWrite: false });
   for (let i = 0; i < 5; i++) { const p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), pmat); p.userData.dir = [Math.sin(i * 2.3) * 0.5, -0.3 + (i % 2) * 0.2, -1]; puffs.add(p); }
   puffs.visible = false;
 
-  g.userData = { body, legs, neck, head, ears, tail, puffs, pmat, st: { dist: 0, walk: 0, t: Math.random() * 50, earT: [1.5, 3], earK: [0, 0], tailT: 2, tailK: 0, huff: 9, yaw: null,
+  g.userData = { body, legs, neck, head, bell, ears, tail, puffs, pmat, st: { dist: 0, walk: 0, t: Math.random() * 50, earT: [1.5, 3], earK: [0, 0], tailT: 2, tailK: 0, huff: 9, yaw: null,
     ny: 0, np: 0, hp: 0, seed: Math.random() * 10 } };
   poseLegs(g, 0, 0, [0, 0, 0, 0]);
   return g;
@@ -190,10 +193,10 @@ export function animateMoose(g, dt, o) {
   if (o.hit) { st.huff = 0; st.earK = [1, 1]; }
   st.huff += dt;
   let ny, np, hp;
-  if (o.look != null) { ny = Math.max(-1.1, Math.min(1.1, o.look)); np = 0.12; hp = 0.08; }
-  else if (walking) { ny = 0; np = -0.08 + 0.05 * Math.sin(ph * Math.PI * 4 - 0.5); hp = 0.05 * Math.sin(ph * Math.PI * 4); }
+  if (o.look != null) { ny = Math.max(-1.1, Math.min(1.1, o.look)); np = 0.0; hp = 0.0; }
+  else if (walking) { ny = 0; np = -0.2 + 0.05 * Math.sin(ph * Math.PI * 4 - 0.5); hp = -0.05 + 0.05 * Math.sin(ph * Math.PI * 4); }
   else if (o.graze) { ny = 0.12 * Math.sin(st.t * 0.3 + st.seed); np = -1.0; hp = -0.45 + 0.04 * Math.sin(st.t * 5.5); }
-  else { ny = 0.45 * Math.sin(st.t * 0.33 + st.seed) * Math.min(1, Math.abs(Math.sin(st.t * 0.11 + st.seed)) * 2); np = 0.06; hp = 0.05 * Math.sin(st.t * 0.5); }
+  else { ny = 0.45 * Math.sin(st.t * 0.33 + st.seed) * Math.min(1, Math.abs(Math.sin(st.t * 0.11 + st.seed)) * 2); np = -0.1; hp = -0.04 + 0.05 * Math.sin(st.t * 0.5); }
   const toss = st.huff < 1.4 ? Math.sin(st.huff * 9) * Math.exp(-st.huff * 3) * 0.35 : 0;
   const kp = Math.min(1, dt * (o.look != null ? 4 : 1.6));
   st.ny += (ny - st.ny) * kp; st.np += (np - st.np) * kp; st.hp += (hp - st.hp) * kp;
@@ -203,6 +206,7 @@ export function animateMoose(g, dt, o) {
     const k = st.huff / 1.3; u.puffs.visible = true; u.pmat.opacity = 0.75 * (1 - k) * Math.min(1, st.huff * 8);
     u.puffs.children.forEach((p, i) => { const d = p.userData.dir, s = 0.6 + k * 2.4, r = k * 0.55 * (0.7 + i * 0.12); p.position.set(d[0] * r, d[1] * r, d[2] * r); p.scale.setScalar(s); });
   } else u.puffs.visible = false;
+  u.bell.rotation.x = 0.12 * Math.sin(ph * Math.PI * 4 + 1) * st.walk + 0.05 * Math.sin(st.t * 1.3) - st.np * 0.6 - st.hp * 0.5;   // the bell hangs and swings
   // ears: turning now and then, a quick flick, and both pricked forward when it is startled
   u.ears.forEach((e, i) => {
     st.earT[i] -= dt; if (st.earT[i] < 0) { st.earT[i] = 1.5 + 4 * Math.abs(Math.sin(st.t * 3.1 + i * 7 + st.seed)); st.earK[i] = 1; }
