@@ -349,7 +349,7 @@ export function createView(canvas) {
         blob(w.x, w.d, w.rx * 0.78, w.rd * 0.78, w.rot, 0.075, toon('#7fbde2', 0, { flat: false }), 32, 0.12);
         continue;
       }
-      const lvl = Math.min(hgt(w.x + w.rx * 1.05, w.d), hgt(w.x - w.rx * 1.05, w.d), hgt(w.x, w.d + w.rd * 1.05), hgt(w.x, w.d - w.rd * 1.05)) - 0.25;
+      const lvl = H.pondLevel(w);
       blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, w.rot, 0, waterMat, 36, 0.03, () => lvl);
       // a clean bank: a smooth ring of damp sand that follows the ground round the edge, so the water meets the
       // grass on an even curve instead of the ground's triangles
@@ -435,11 +435,8 @@ export function createView(canvas) {
         const nxv = a.hd * z.side, ndv = -a.hx * z.side;
         const na = e.a - 1.5, nb = Math.min(e.b + 1.5, z.kind === 'ocean' ? 900 : 400);
         const x0 = a.x + nxv * na, d0 = a.d + ndv * na, x1 = a.x + nxv * nb, d1 = a.d + ndv * nb;
-        // under a rugged cliff, read the level from ground behind the broken edge, so the sea stays flat
-        // (unless that ground is itself over the far side's sea, out on a narrow point)
-        const h3 = hgt(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)), h17 = rugged(z) ? hgt(a.x + nxv * (e.a - 17), a.d + ndv * (e.a - 17)) : h3;
-        const lvl = (h17 > h3 - 6 ? h17 : h3) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : z.drop ? z.drop * 0.64 : 4.5) : 0.8);
-        P.push(x0, lvl, -d0, x1, lvl, -d1); n++; oceanLvl = Math.min(oceanLvl, lvl);
+        const lvl = H.sideLevel(z, s);   // (course.js: under a rugged cliff it reads the ground behind the broken edge)
+        P.push(x0, lvl, -d0, x1, lvl, -d1); n++; if (z.kind === 'ocean') oceanLvl = Math.min(oceanLvl, lvl);   // a lake beside the hole sets no sea level
         if (z.kind === 'water') { const sa = e.a - 0.5, sb = e.a + 10; SO.push([a.x + nxv * sa, a.d + ndv * sa]); SI.push([a.x + nxv * sb, a.d + ndv * sb]); SY.push(lvl + 0.03); }
       }
       if (SO.length > 1 && z.kind !== 'water') shallows(SO, SI, k => SY[k]);
@@ -454,7 +451,7 @@ export function createView(canvas) {
         for (let k = 0; k < P.length; k += 3) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); d0 = Math.min(d0, -P[k + 2]); d1 = Math.max(d1, -P[k + 2]); }
         const cs = 2, nx = Math.ceil((x1 - x0) / cs) + 1, nd = Math.ceil((d1 - d0) / cs) + 1;
         const lvlAt = new Map(), Q = [], qi = [], vid = new Int32Array((nx + 1) * (nd + 1)).fill(-1), ok = new Uint8Array((nx + 1) * (nd + 1));
-        const levelFor = sv => { const key = Math.round(sv); if (lvlAt.has(key)) return lvlAt.get(key); const e = H.shore(z, Math.max(z.s0, Math.min(z.s1, key))); let v = null; if (e) { const a = alongLine(H.line, key); v = hgt(a.x + a.hd * z.side * (e.a - 3), a.d - a.hx * z.side * (e.a - 3)) - 0.8; } lvlAt.set(key, v); return v; };
+        const levelFor = sv => { const key = Math.round(sv); if (lvlAt.has(key)) return lvlAt.get(key); const v = H.sideLevel(z, key); lvlAt.set(key, v); return v; };
         for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) {
           const x = x0 + i * cs, d = d0 + j * cs, pr = H.project(x, d), l = pr.l * z.side;
           if (pr.s < z.s0 - 4 || pr.s > z.s1 + 4) continue;
@@ -614,6 +611,9 @@ export function createView(canvas) {
       }
     }
 
+    // the far-off sea on a coastal course with no sea beside this hole sits well below the lowest ground of the hole,
+    // so a hole that runs downhill into a valley (Margaree Bluffs 4) is never flooded by it
+    const seaY = isFinite(oceanLvl) ? oceanLvl : H.farSeaLevel();
     // land around the course: it meets the edge of the hole, rolls up into wooded hills, and drops to the sea where there is one
     {
       const ext = 900, cellS = quality >= 2 ? 14 : 24;
@@ -636,7 +636,7 @@ export function createView(canvas) {
         // straight past the ends of the hole
         if (oceans.length) { const p = H.project(qx, qd); for (const z of oceans) { if (Math.sign(p.l || z.side) !== z.side) continue; const L2 = Math.min(30, (z.s1 - z.s0) / 2) + 1, e2 = H.shore(z, Math.max(z.s0 + L2, Math.min(z.s1 - L2, p.s))); if (e2 && p.l * z.side > e2.a + 4) sea = 1; } }
         if (seaCourse && !oceans.length && e > 450) sea = Math.min(1, (e - 450) / 200);
-        if (sea) { const kk = Math.min(1, e / 60), deep = Math.min(-14, (isFinite(oceanLvl) ? oceanLvl : -6) - 5); h = h * (1 - kk * sea) + deep * kk * sea; }
+        if (sea) { const kk = Math.min(1, e / 60), deep = Math.min(-14, seaY - 5); h = h * (1 - kk * sea) + deep * kk * sea; }
         return { h, e, sea };
       };
       const nX = Math.ceil((X1 - X0) / cellS), nD = Math.ceil((D1 - D0) / cellS);
@@ -714,10 +714,10 @@ export function createView(canvas) {
         const sx = oceans.reduce((a, z) => a + hd * z.side, 0), sd = oceans.reduce((a, z) => a - hx * z.side, 0), sl = Math.hypot(sx, sd) || 1;
         skip = a => (Math.sin(a) * sx + Math.cos(a) * sd) / sl > -0.15;
       }
-      holeGroup.add(mountains(cx, cd, R0, mood.mtn, Math.round(Math.abs(H.total * 13 + (H.no || 1) * 7)) + 1, skip ? { skip, under: (isFinite(oceanLvl) ? oceanLvl : -6) - 40, scale: mood.mtnScale } : { scale: mood.mtnScale }));
+      holeGroup.add(mountains(cx, cd, R0, mood.mtn, Math.round(Math.abs(H.total * 13 + (H.no || 1) * 7)) + 1, skip ? { skip, under: seaY - 40, scale: mood.mtnScale } : { scale: mood.mtnScale }));
       if (seaCourse || oceans.length) {
         const sea = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), toon(st.water, K.water, { flat: false, uniforms: { uWhite: { value: st.whitecaps || 0 } } }));
-        sea.rotation.x = -Math.PI / 2; sea.position.set(cx, isFinite(oceanLvl) ? oceanLvl - 0.05 : -6, -cd); holeGroup.add(sea);
+        sea.rotation.x = -Math.PI / 2; sea.position.set(cx, isFinite(oceanLvl) ? oceanLvl - 0.05 : seaY, -cd); holeGroup.add(sea);
         seaLevel = isFinite(oceanLvl) ? oceanLvl - 0.05 : -6;
       }
     }

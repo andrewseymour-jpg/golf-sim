@@ -136,6 +136,16 @@ function centreline(spec) {
 }
 
 // Point and heading at a distance along a polyline
+// a point s along the line of play, carried on straight past either end (for water that starts behind the tee)
+function alongFree(line, s) {
+  let acc = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ad] = line[i], [bx, bd] = line[i + 1], L = Math.hypot(bx - ax, bd - ad);
+    if (acc + L >= s || i === line.length - 2) { const k = L ? (s - acc) / L : 0; return { x: ax + (bx - ax) * k, d: ad + (bd - ad) * k, hx: (bx - ax) / (L || 1), hd: (bd - ad) / (L || 1) }; }
+    acc += L;
+  }
+  return { x: 0, d: 0, hx: 0, hd: 1 };
+}
 function along(line, s) {
   let acc = 0;
   for (let i = 0; i < line.length - 1; i++) {
@@ -414,7 +424,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a tee up on a high platform: a ship's deck, a crater rim, a rooftop
     // a high tee stands on its own bluff that falls away in front, so you see down to the landing area
     if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.teeUp >= 8 ? smooth(6.5, 7 + spec.teeUp * 0.6, r) : smooth(11, 24, r))); }
-    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1); }
+    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
@@ -455,6 +465,20 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const dens = spec.trees != null ? spec.trees : st.trees;
   const box = bbox(line, corridor + 45);
   H.box = box;
+  // the water levels the picture uses, kept here so a test can check them against the ground (tests/water.test.mjs)
+  // a pond: a flat sheet a little under its lowest bank
+  H.pondLevel = w => Math.min(H.height(w.x + w.rx * 1.05, w.d), H.height(w.x - w.rx * 1.05, w.d), H.height(w.x, w.d + w.rd * 1.05), H.height(w.x, w.d - w.rd * 1.05)) - 0.25;
+  // water or sea beside the hole, at a point s along it: read from the bank (under a rugged cliff, from the ground
+  // behind the broken edge, unless that ground is itself over the far side's sea, out on a narrow point)
+  H.sideLevel = (z, s) => {
+    const e = shore(z, Math.max(z.s0, Math.min(z.s1, s))); if (!e) return null;
+    const a = alongFree(line, s), nxv = a.hd * z.side, ndv = -a.hx * z.side;
+    const h3 = H.height(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)), h17 = cliffy(z) ? H.height(a.x + nxv * (e.a - 17), a.d + ndv * (e.a - 17)) : h3;
+    return (h17 > h3 - 6 ? h17 : h3) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : z.drop ? z.drop * 0.64 : 4.5) : 0.8);
+  };
+  // the far-off sea on a coastal course with no sea beside this hole: well below the hole's lowest ground, so a hole
+  // that runs downhill into a valley (Margaree Bluffs 4) is never flooded by it
+  H.farSeaLevel = () => { let y = -6; for (let x = box.x0; x <= box.x1; x += 12) for (let d = box.d0; d <= box.d1; d += 12) y = Math.min(y, H.height(x, d) - 4); return y; };
   const area = (box.x1 - box.x0) * (box.d1 - box.d0);
   const n = Math.round(area / 420 * dens);
   let tries = 0;
