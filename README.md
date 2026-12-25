@@ -11,7 +11,7 @@ A home golf simulator that runs in a web page. Swing a real club in front of a l
 | **Phone does everything** | iPhone and an HDMI adapter | Open the page on the phone, choose **Camera and game**, turn the phone sideways and plug it into the projector. |
 | **Keyboard only** | Any computer | Choose **Keyboard only**. No camera: you swing with a three-press meter. |
 
-The phone and the big screen talk through Supabase Realtime (the same Canada-region project as the class games, broadcast only: nothing is stored). Without a connection, two tabs of one browser can still link, for testing.
+The phone and the big screen talk through Supabase Realtime (Home Links' own project, set in js/config.js; linking is broadcast only and stores nothing). Without a connection, two tabs of one browser can still link, for testing.
 
 ## Where to put the camera
 
