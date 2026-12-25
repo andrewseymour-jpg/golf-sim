@@ -1,10 +1,10 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0322';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0322';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0322';
-import { createThemeFx } from './themefx.js?v=1225.0322';
-import { MOOSE_SCALE } from './course.js?v=1225.0322';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0411';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0411';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0411';
+import { createThemeFx } from './themefx.js?v=1225.0411';
+import { MOOSE_SCALE } from './course.js?v=1225.0411';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1668,6 +1668,8 @@ export function createView(canvas) {
     camPos.copy(fly.from); camLook.copy(fly.look0); snap = false;
   }
   function snapCamera() { snap = true; }
+  // a set camera spot looking at a point (the hole-out replay)
+  function director(pos, look) { wantPos.set(pos.x, pos.y, pos.z); wantLook.set(look.x, look.y, look.z); camMode = 'shot'; }
   function stepMoose(dt) {
     if (!mooseModels.length || !H || !H.mooseAt) return;
     const at = H.mooseAt(courseT);
@@ -1734,7 +1736,7 @@ export function createView(canvas) {
   return { scene,
     debugBall: () => ({ x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, r: ballR, cx: camera.position.x, cy: camera.position.y, cz: camera.position.z }),
     look: { start: lookStart, pan: lookPan, zoom: lookZoom, turn: lookTurn, end: lookEnd, get on() { return !!look; } },
-    setCourseTime(T) { courseT = T; },
+    setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
     build, setBall, setFlagIn, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,

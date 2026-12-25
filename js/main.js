@@ -1,24 +1,24 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.0322';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.0322';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed } from './physics.js?v=1225.0322';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.0322';
-import { createView } from './render.js?v=1225.0322';
-import { createTracker, listCameras, errText } from './tracker.js?v=1225.0322';
-import { BUILD } from './build.js?v=1225.0322';
-import { openRoom, newCode, online } from './net.js?v=1225.0322';
-import * as SND from './sound.js?v=1225.0322';
-import * as CLOUD from './cloud.js?v=1225.0322';
-import * as BOARD from './board.js?v=1225.0322';
-import { PAD_COL } from './props.js?v=1225.0322';
-import { THUMBS } from './thumbs.js?v=1225.0322';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.0411';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.0411';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.0411';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.0411';
+import { createView } from './render.js?v=1225.0411';
+import { createTracker, listCameras, errText } from './tracker.js?v=1225.0411';
+import { BUILD } from './build.js?v=1225.0411';
+import { openRoom, newCode, online } from './net.js?v=1225.0411';
+import * as SND from './sound.js?v=1225.0411';
+import * as CLOUD from './cloud.js?v=1225.0411';
+import * as BOARD from './board.js?v=1225.0411';
+import { PAD_COL } from './props.js?v=1225.0411';
+import { THUMBS } from './thumbs.js?v=1225.0411';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, volSfx: 1, volAmb: 1, volMusic: 1 };
+const DEFAULTS = { holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, volSfx: 1, volAmb: 1, volMusic: 1 };
 let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
@@ -410,6 +410,7 @@ function onSwing(sw, reading, src) {
   if (current === 'scr-calib') { calibSwing(sw); return; }
   EVENTS.push({ t: Date.now(), swing: true, seen: sw.seen, tempo: sw.tempo });
   if (current === 'scr-setup') { setupSwing(sw, reading); return; }
+  if (G && G.replay) { G.replay.skip = true; return; }   // a swing during the hole-out replay just skips it
   if (!G || G.phase !== 'ready' || G.paused) return;
   if (view.look.on) lookBack();
   if (src === 'phone' && reading && reading.hit && G.clubBall == null) setTimeout(askClubBall, 2500);
@@ -557,10 +558,15 @@ function takeShot(sw, reading) {
   shot.result = r.result; shot.out = f.out;
   shot.land = { x: f.land.x, d: -f.land.z }; shot.end = { x: r.end.x, d: -r.end.z }; shot.club = shot.club || club.id;
   if (G.wind && G.wind.speed > 0.5 && club.id !== 'P') { const wr = windRel(h); shot.windNote = Math.abs(wr.tail) > 1.5 ? (wr.tail > 0 ? 'Wind helping' : 'Into the wind') : ''; }
-  // gimme: a putt that stops close counts as holed
-  if (club.id === 'P' && r.result === 'stop' && H.pin) {
+  // any shot that stops by the hole (putts and chips alike): within 6 inches of the cup's edge it waits a moment
+  // on the lip and then drops, from whichever side it stopped (a real hole-out, no tap-in); further out but within
+  // the gimme distance it is a gimme, and the tap-in counts as a stroke
+  // (tests only: make the ball stop at a set spot, rolling there in a straight line)
+  if (window.__golfStopAt) { const q = window.__golfStopAt, ex = q.x, ez = -q.d, n = 20, pts = []; for (let k = 0; k <= n; k++) { const u = 1 - (1 - k / n) ** 2, x = start.x + (ex - start.x) * u, z = start.z + (ez - start.z) * u; pts.push({ x, y: H.height(x, -z), z, t: k * 0.08, sx: 0, sz: 0 }); } f = { pts: [start], t: 0, land: start, treeHits: 0 }; r = { pts, end: { x: ex, y: H.height(ex, -ez), z: ez }, result: 'stop', events: [] }; }
+  if (r.result === 'stop' && H.pin && G.mode === 'course') {
     const left = Math.hypot(r.end.x - H.pin.x, -r.end.z - H.pin.d);
-    if (left < S.gimme && left > 0.02) { shot.gimme = true; }
+    if (left <= ROLL_IN) { r = rollIn(r, H); shot.rolledIn = true; }
+    else if (left < S.gimme) { shot.gimme = true; shot.gimmeFt = left; }
   }
   SND.strike(club.id, shot.strike || 'pure', lie(), club.id === 'P' ? Math.min(1, (shot.ballSpeed || 2) / 4) : Math.min(1.1, (shot.ballSpeed || 40) / (expectedClubSpeed(prof, club) * club.smash || 1)));
   if (club.id !== 'P') {
@@ -576,6 +582,25 @@ function takeShot(sw, reading) {
   hud();
 }
 
+// 6 inches from the cup's edge to the ball's nearest side
+const ROLL_IN = CUP_R + 0.02135 + 0.1524;
+// the ball's path after it has stopped by the hole: a pause on the lip (about a second, never quite the same), then a
+// slow roll that picks up speed into the cup and drops; part of the shot's path, so the replay and saved round agree
+function rollIn(r, H) {
+  const pts = (r.pts || []).slice(), last = pts.length ? pts[pts.length - 1] : { x: r.end.x, y: r.end.y, z: r.end.z, t: 0 };
+  const t0 = last.t || 0, wait = 0.85 + Math.random() * 0.45;
+  const cx = H.pin.x, cz = -H.pin.d, gy = H.height(H.pin.x, H.pin.d), lift = last.y - H.height(last.x, -last.z);
+  const dx = cx - last.x, dz = cz - last.z, L = Math.hypot(dx, dz) || 1e-3, dur = 0.55 + L * 2.4, n = 16;
+  pts.push({ x: last.x, y: last.y, z: last.z, t: t0 + wait, sx: 0, sz: 0 });
+  for (let k = 1; k <= n; k++) {
+    const u = k / n, e = u * u, x = last.x + dx * e, z = last.z + dz * e, near = Math.hypot(cx - x, cz - z);
+    let y = H.height(x, -z) + lift; if (near < CUP_R) y -= (CUP_R - near) * 1.6;
+    const v = 2 * u * L / dur; pts.push({ x, y, z, t: t0 + wait + dur * u, sx: dx / L * v, sz: dz / L * v });
+  }
+  pts.push({ x: cx, y: gy - 0.09, z: cz, t: t0 + wait + dur + 0.14, sx: 0, sz: 0 });
+  const events = (r.events || []).concat([{ t: t0 + wait + dur, kind: 'drop', surf: 'green', speed: 0.3 }]);
+  return { ...r, pts, end: { x: cx, y: gy - 0.09, z: cz }, result: 'holed', events, rolledIn: true, waitAt: t0 };
+}
 function animateShot(f, r, shot, start) {
   G.phase = 'flight';
   if (tracker) tracker.setArmed(false);
@@ -600,6 +625,45 @@ function animateAutoPutt(start, n) {
   view.setAim(null, 0, 0, false);
 }
 
+// ---- the replay of a hole-out from off the green: the ball's own recorded path, watched from low by the hole, the
+// last few feet in slow motion, with its tracer; any key, tap or swing skips it
+function playHoleReplay(A, done) {
+  const H = G.H; if (!H.pin) { done(); return; }
+  hideResult();
+  const cup = { x: H.pin.x, y: H.height(H.pin.x, H.pin.d), z: -H.pin.d };
+  const s0 = A.path[0], bx = s0.x - cup.x, bz = s0.z - cup.z, bl = Math.hypot(bx, bz) || 1;
+  // low, just behind the hole and a little to one side, looking back down the line the ball comes in on: the cup
+  // and flag in the foreground, the ball rolling toward you
+  const ang = Math.atan2(bz, bx) + Math.PI + 0.32, dist = 4.2;
+  const cam = { x: cup.x + Math.cos(ang) * dist, z: cup.z + Math.sin(ang) * dist };
+  cam.y = Math.max(H.height(cam.x, -cam.z), cup.y) + 1.0;
+  const evs = (A.evs || []).map(e => ({ ...e, done: false }));
+  G.replay = { A, path: A.path, i: 0, t: 0, end: A.end, tFly: A.tFly, cup, cam, evs, trail: [], done, skip: false };
+  const tag = $('hud-replay-tag'); if (tag) tag.classList.remove('hidden');
+  const skip = e => { if (G && G.replay) { if (e && e.type === 'keydown' && e.key === 'r') return; G.replay.skip = true; } };
+  G.replay.unhook = () => { window.removeEventListener('keydown', skip, true); window.removeEventListener('pointerdown', skip, true); };
+  setTimeout(() => { if (G && G.replay) { window.addEventListener('keydown', skip, true); window.addEventListener('pointerdown', skip, true); } }, 250);
+  view.snapCamera(); view.setTrail([]);
+}
+function stepReplay(dt) {
+  const R = G.replay, path = R.path;
+  // real time until the ball is a few feet from the hole, then slow motion
+  const near = Math.hypot(path[R.i].x - R.cup.x, path[R.i].z - R.cup.z) < 1.2;
+  R.t += dt * (near ? 0.35 : 1);
+  while (R.i < path.length - 1 && path[R.i + 1].t <= R.t) R.i++;
+  const p = path[R.i], q = path[Math.min(path.length - 1, R.i + 1)], k = q.t > p.t ? Math.min(1, (R.t - p.t) / (q.t - p.t)) : 1;
+  const x = p.x + (q.x - p.x) * k, y = p.y + (q.y - p.y) * k, z = p.z + (q.z - p.z) * k;
+  view.setBall(x, y, z, true, null, dt);
+  if (R.t <= R.tFly + 0.05) { R.trail.push({ x, y, z }); view.setTrail(R.trail); }
+  for (const e of R.evs) if (!e.done && R.t >= e.at) { e.done = true; if (e.kind === 'drop') SND.cup(); else if (e.kind === 'bounce' && e.speed > 0.8) SND.land(e.surf, e.speed, 0); else if (e.kind === 'tree') SND.tree(0); }
+  // look at the ball, but never so far round that the hole leaves the picture
+  view.director(R.cam, { x: x + (R.cup.x - x) * 0.25, y: y + (R.cup.y - y) * 0.25 + 0.1, z: z + (R.cup.z - z) * 0.25 });
+  if (R.skip || R.t >= R.end + 0.6) {
+    G.replay = null; R.unhook(); R.A.replayed = true;
+    const tag = $('hud-replay-tag'); if (tag) tag.classList.add('hidden');
+    view.setTrail([]); R.done();
+  }
+}
 function stepAnim(dt) {
   const A = G.anim; if (!A) return;
   A.t += dt * (A.fast || 1);
@@ -638,7 +702,9 @@ function finishShot(A) {
   let msg = '';
   let holed = r.result === 'holed' || shot.gimme;
   if (A.auto) holed = true;
-  if (holed && !(r.events || []).some(e => e.kind === 'drop')) sound('cup');
+  // a gimme: the tap-in counts, as in golf; it sounds like a pick-up, not the cup, and the ball is lifted
+  if (shot.gimme && !A.auto) { G.strokes += 1; SND.land('path', 2.2, 0); setTimeout(() => { if (G && G.H && G.H.pin && G.phase !== 'ready') view.setBall(G.H.pin.x, G.H.height(G.H.pin.x, G.H.pin.d) - 0.3, -G.H.pin.d, false); }, 900); }
+  else if (holed && !(r.events || []).some(e => e.kind === 'drop')) sound('cup');
   if (r.plugged && shot.notes) shot.notes.push('Plugged in the bunker');
   if (r.result === 'water' || r.result === 'lava') {
     G.strokes += 1; msg = r.result === 'lava' ? 'Lost in the lava rock: one stroke penalty' : 'In the water: one stroke penalty';
@@ -671,6 +737,10 @@ function finishShot(A) {
     }), 2800);
     return;
   }
+  // holed from off the green (or finished there as a gimme): watch it again from by the hole first
+  if (holed && !A.auto && !A.replayed && G.H.surface(A.start.x, -A.start.z) !== 'green' && S.holeReplay !== false) {
+    G.phase = 'replay'; setTimeout(() => { if (!G || G.phase !== 'replay') return; playHoleReplay(A, () => { if (G && G.phase === 'replay') { G.phase = 'holed'; holeOut(); } }); }, 1500); return;
+  }
   if (holed) { setTimeout(() => holeOut(), 1400); G.phase = 'holed'; return; }
   const spec = holeSpecs[G.hole];
   const limit = G.format === 'stableford' ? spec.par + 2 : Math.max(10, spec.par + 5);
@@ -689,8 +759,10 @@ function landingCallout(shot, r, holed, A) {
   if (r.result === 'water') { const e = r.end || A.end || null, qs = e && H.ponds.some(w => w.quick && Math.hypot(e.x - w.x, -e.z - w.d) < w.rx + 1); callout(qs ? 'Swallowed by quicksand!' : 'Splash!', 'bad', 1200); return; }
   if (r.result === 'ob' || shot.out) { callout('Out of bounds', 'bad', 1200); return; }
   if (holed) {
-    if (shot.putt) { const d = shot.dist || 0; callout(d > 6 ? 'What a putt!' : 'In!', d > 6 ? 'gold' : 'good', 1400); }
-    else callout(G.strokes === 1 ? 'Hole in one!' : 'Holed it!', 'gold', 2000);
+    const tapIn = shot.gimme && !A.auto, pin = H.pin && { x: H.pin.x, y: H.height(H.pin.x, H.pin.d) + 0.2, z: -H.pin.d };
+    if (tapIn) callout(`Good, ${feet(shot.gimmeFt || 0)} gimme`, 'good', 1500);
+    else if (shot.putt || A.auto) { const d = shot.dist || 0; callout(shot.rolledIn ? 'It drops!' : d > 6 ? 'What a putt!' : 'In!', d > 6 || shot.rolledIn ? 'gold' : 'good', 1400); if (shot.rolledIn) SND.applause(false); }
+    else { callout(G.strokes === 1 ? 'Hole in one!' : shot.rolledIn ? 'It drops!' : 'Holed it!', 'gold', 2000); SND.applause(true); if (pin) { view.burst('confetti', pin); setTimeout(() => view.burst('confetti', pin), 450); } }
     return;
   }
   if (shot.putt || !H.pin) return;
@@ -1438,11 +1510,17 @@ function hud() {
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
 // big words for the moments that matter: impact, landing near the pin, holing out
 const PAD_SAY = { cannon: 'Boom! Fired at the green', geyser: 'The geyser blasts it on!', rocket: 'Lift off!', portal: 'Through the portal!', chimney: 'Up the chimney!', bounce: 'Boing!' };
+// a callout always fits the window: long words get a smaller size rather than running off the edge
+function fitCallout(el, text) {
+  const vw = window.innerWidth || 800, base = Math.max(28, Math.min(96, vw * (document.body.classList.contains('phone') ? 0.045 : 0.064)));
+  const per = 0.62, max = vw * 0.9 / Math.max(4, text.length * per);
+  el.style.fontSize = Math.round(Math.min(base, max)) + 'px';
+}
 function callout(text, tone = 'good', ms = 1200) {
   const el = $('hud-callout'); if (!el) return;
   el.textContent = text; el.className = 'hud-callout ' + tone;
-  void el.offsetWidth; el.classList.add('pop');
-  clearTimeout(callout.t); callout.t = setTimeout(() => el.classList.remove('pop'), ms);
+  fitCallout(el, text); void el.offsetWidth; el.classList.add('popping');
+  clearTimeout(callout.t); callout.t = setTimeout(() => el.classList.remove('popping'), ms);
 }
 // how the strike felt, said at impact
 function impactCallout(shot, sw) {
@@ -1462,10 +1540,10 @@ function hideResult() { $('hud-result').classList.add('hidden'); }
 function showResult(shot, msg, holed) {
   const el = $('hud-result');
   if (shot.putt) {
-    el.innerHTML = `<div class="lbl">${holed ? (shot.gimme ? 'Good, that\'s a gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}`;
+    el.innerHTML = `<div class="lbl">${holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}`;
   } else {
     const off = shot.offline || 0;
-    el.innerHTML = `${shot.gameLine ? `<div class="game">${esc(shot.gameLine)}</div>` : ''}<div class="lbl">${esc(holed ? 'In the hole!' : shot.label)}</div>
+    el.innerHTML = `${shot.gameLine ? `<div class="game">${esc(shot.gameLine)}</div>` : ''}<div class="lbl">${esc(holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : shot.label)}</div>
       <div class="nums">
         <div><b>${yds(shot.carry)}</b><span>carry ${U()}</span></div>
         <div><b>${yds(shot.total)}</b><span>total ${U()}</span></div>
@@ -1624,11 +1702,12 @@ function settledNow() {
   const A = G.anim, P = curPlayer();
   if (G.phase === 'flight' && A) {
     const r = A.r, shot = A.shot || {}, holed = A.auto || r.result === 'holed' || shot.gimme;
+    if (shot.gimme && !A.auto) out.strokes++;
     if (r.result === 'water' || r.result === 'lava') { out.strokes++; out.ball = dropSpot(A); }
     else if (r.result === 'ob' || shot.out) { out.strokes++; out.ball = { ...(G.prev || G.ball) }; }
     else if (!holed) out.ball = { x: r.end.x, d: -r.end.z };
     if (holed) out.pending = 'holed';
-  } else if (G.phase === 'holed' || G.phase === 'card') out.pending = 'holed';
+  } else if (G.phase === 'holed' || G.phase === 'card' || G.phase === 'replay') out.pending = 'holed';
   if (!out.pending && G.phase !== 'ready' && G.phase !== 'intro') {
     const spec = holeSpecs[G.hole], limit = G.format === 'stableford' ? spec.par + 2 : Math.max(10, spec.par + 5);
     if (out.strokes >= limit) { out.pending = 'holed'; out.picked = true; }
@@ -1750,8 +1829,9 @@ function frame(now) {
   // something on the hole moves (the moose): keep the shot preview showing where it will be when you swing
   if (G && G.phase === 'ready' && G.H && G.H.moose && G.H.moose.length && !G.paused && (movingT += dt) > 0.4) { movingT = 0; showPreview(); }
   if (G && G.anim && !G.paused) stepAnim(dt * (window.__golfFast || 1));
+  if (G && G.replay && !G.paused) stepReplay(dt * (window.__golfFast || 1));
   // while the ball is moving the screen belongs to the shot: the pre-shot panel and buttons step aside
-  const inShot = !!(G && G.anim);
+  const inShot = !!(G && (G.anim || G.replay));
   if (view.look.on && !(G && G.phase === 'ready' && !G.paused)) { view.look.end(); lookUi(); }
   { const lk = !!(view.look.on && G && G.phase === 'ready'); if (lk !== frame.lk) { frame.lk = lk; lookUi(); } }
   if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
@@ -2017,7 +2097,8 @@ const SET = {
   hand: ['Golfer', [['right', 'Right-handed'], ['left', 'Left-handed']]],
   units: ['Distances', [['yd', 'Yards'], ['m', 'Metres']]],
   putting: ['Putting', [['swing', 'I make the stroke'], ['auto', 'Count them for me']], null, isCam],
-  gimme: ['Gimme putts', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']]],
+  gimme: ['Gimmes', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']], 'A ball that stops this close is picked up, and the tap-in counts as a stroke. A ball within 6 inches always drops in.'],
+  holeReplay: ['Hole-out replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
   device: ['This device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
   view: ['Camera position', [['face-on', 'In front of me'], ['down-the-line', 'Behind me']], 'In front works best: it must see you head to feet, and the club at the top.', isCam],
   mirror: ['Mirror the preview', 'toggle', null, isCam],
@@ -2038,7 +2119,7 @@ const SET = {
   jolt: ['Perfect-strike jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.']
 };
 const TABS = [
-  ['play', 'Play', ['input', 'assist', 'hand', 'units', 'putting', 'gimme']],
+  ['play', 'Play', ['input', 'assist', 'hand', 'units', 'putting', 'gimme', 'holeReplay']],
   ['swing', 'Camera', ['device', 'view', 'mirror', 'facing', 'model', 'readBall', 'replay']],
   ['course', 'Course', ['wind', 'firm', 'greens']],
   ['sound', 'Sound', ['sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
@@ -2393,7 +2474,7 @@ if (S.device !== 'camera') cloudPull();
 
 // test hooks (used by the automated browser tests)
 window.__golf = {
-  get G() { return G; }, courseT: () => courseT, get S() { return S; }, COURSES, generateCourse, RANGE,
+  get G() { return G; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,

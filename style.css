@@ -202,7 +202,10 @@ table.card tr.sub td { color: var(--muted); font-size: 13px; }
 .hud-callout.gold { color: #ffd84a; -webkit-text-stroke-color: #5a3a07; }
 .hud-callout.good { color: #ffffff; }
 .hud-callout.bad { color: #ffd0c4; -webkit-text-stroke-color: #4a1a12; font-size: clamp(26px, 4.4vw, 66px); }
-.hud-callout.pop { animation: callout-pop 1.25s cubic-bezier(.2,1.4,.4,1) forwards; }
+.hud-callout.popping { animation: callout-pop 1.25s cubic-bezier(.2,1.4,.4,1) forwards; }
+.hud-callout { max-width: 92vw; overflow: visible; background: none; border: 0; padding: 0; }
+.hud-replay-tag { left: 50%; top: calc(2vh + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(13,42,54,0.78); border: 2px solid rgba(255,255,255,0.18); border-radius: 999px; padding: 4px 16px; font-weight: 900; letter-spacing: 0.06em; font-size: 0.8em; }
+.hud-replay-tag small { font-weight: 700; opacity: 0.7; letter-spacing: 0; margin-left: 8px; }
 @keyframes callout-pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-4deg); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1.08) rotate(1deg); } 24% { transform: translate(-50%, -50%) scale(1) rotate(0); } 78% { opacity: 1; transform: translate(-50%, -52%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -62%) scale(0.96); } }
 
 /* the title */
@@ -292,7 +295,7 @@ body.phone .hud-touch .t-swing { min-width: 96px; min-height: 64px; font-size: 2
 body.phone .meter { width: min(60vw, 420px); font-size: 0.8em; }
 body.phone .hud-result { top: calc(6px + env(safe-area-inset-top)); font-size: 0.62em; min-width: 0; max-width: 46vw; padding: 0.4em 0.8em; }
 body.phone .hud-banner { font-size: 0.75em; }
-body.phone .hud-callout { font-size: 0.7em; }
+
 body.phone .club-pick { right: calc(8px + env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); grid-template-columns: repeat(4, minmax(72px, 1fr)); max-height: 70vh; overflow: auto; }
 body.phone .club-pick button { padding: 6px; font-size: 13px; } body.phone .club-pick button b { font-size: 14px; } body.phone .club-pick button span { font-size: 11px; }
 body.phone .pop-tr { top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
