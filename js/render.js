@@ -506,13 +506,29 @@ export function createView(canvas) {
       const bot = oceanLvl - 0.6, tc = new THREE.Color();
       const bump = (v, c, w) => 1 - smooth01(Math.abs(v - c) / w);
       const rockAt = (y, k) => tc.copy(strata[((Math.floor((y - bot) / CL.band + 0.25 * hash(k, 1.3)) % strata.length) + strata.length) % strata.length]);
-      for (let s2 = s0; s2 <= s1; s2 += sStep) {
-        const e = H.shore(z, Math.max(z.s0, Math.min(z.s1, s2))); if (!e || e.a > z.off + 30) continue;   // not where the coast curves away at the ends
-        const a = alongLine(H.line, s2), nx = a.hd * z.side, nd = -a.hx * z.side;
-        const ex = a.x + nx * (e.a - 1.2), ed = a.d + nd * (e.a - 1.2), top = hgt(a.x + nx * (e.a - 2.5), a.d + nd * (e.a - 2.5)) + 0.15;
-        const g3 = hgt(a.x + nx * (e.a - 3), a.d + nd * (e.a - 3)), g17 = hgt(a.x + nx * (e.a - 17), a.d + nd * (e.a - 17));
-        const lv = Math.max(oceanLvl, (g17 > g3 - 6 ? g17 : g3) - (z.cliff - 1.5));   // the water's own level here
-        cols.push({ s: s2, ex, ed, nx, nd, top, lv, crack: hash(Math.round(s2 / sStep), 4.4) < 0.16 });
+      // the wall follows the coastline itself, round a cove's ends and a headland too: walk along the shore,
+      // keep a point every sStep metres of coast, and face each one square to the coast, out over the water
+      { const pts = [], m = 40, B = H.box;
+        for (let s2 = Math.max(z.s0, -60); s2 <= Math.min(z.s1, H.total + 80); s2 += 0.4) {
+          const e = H.shore(z, s2); if (!e) { if (pts.length) break; continue; }
+          const a = alongLine(H.line, s2), hx = a.hd * z.side, hd = -a.hx * z.side, x = a.x + hx * e.a, d = a.d + hd * e.a;
+          // stop at the edge of the course, and where this bit of coast runs out into another stretch of sea
+          const wet = H.sides.some(o => { if (o === z || o.kind !== 'ocean') return false; const pr = H.project(x, d); if (pr.s < o.s0 || pr.s > o.s1) return false; const e2 = H.shore(o, pr.s); return e2 && pr.l * o.side > e2.a + 3; });
+          if (wet || x < B.x0 - m || x > B.x1 + m || d < B.d0 - m || d > B.d1 + m) { if (pts.length) break; continue; }
+          const q = pts[pts.length - 1];
+          if (!q || Math.hypot(x - q.x, d - q.d) >= sStep) pts.push({ x, d, s: s2, hx, hd });
+        }
+        let arc = 0;
+        pts.forEach((p, i) => {
+          const A = pts[Math.max(0, i - 1)], Bp = pts[Math.min(pts.length - 1, i + 1)];
+          let tx = Bp.x - A.x, td = Bp.d - A.d; const tl = Math.hypot(tx, td) || 1; tx /= tl; td /= tl;
+          let nx = td, nd = -tx; if (nx * p.hx + nd * p.hd < 0 && H.surface(p.x + nx * 5, p.d + nd * 5) !== 'water') { nx = -nx; nd = -nd; }
+          if (H.surface(p.x + nx * 5, p.d + nd * 5) !== 'water' && H.surface(p.x - nx * 5, p.d - nd * 5) === 'water') { nx = -nx; nd = -nd; }
+          if (i) arc += Math.hypot(p.x - pts[i - 1].x, p.d - pts[i - 1].d);
+          const ex = p.x - nx * 1.2, ed = p.d - nd * 1.2, top = hgt(p.x - nx * 2.5, p.d - nd * 2.5) + 0.15;
+          const lv = Math.max(oceanLvl, H.sideLevel(z, p.s) != null ? H.sideLevel(z, p.s) : oceanLvl);   // the water's own level here
+          cols.push({ s: arc, sh: p.s, ex, ed, nx, nd, top, lv, crack: hash(Math.round(arc / sStep), 4.4) < 0.16 });
+        });
       }
       if (cols.length < 2) continue;
       const outAt = (c, v, j) => {
@@ -574,6 +590,8 @@ export function createView(canvas) {
       cols.forEach(c => { const o = outAt(c, 1, 0) + 1.4; SO2.push([c.ex + c.nx * (o - 1), c.ed + c.nd * (o - 1)]); SI2.push([c.ex + c.nx * (o + 4.5 + 2 * hash(c.s, 1.9)), c.ed + c.nd * (o + 4.5 + 2 * hash(c.s, 1.9))]);
         if (hash(c.s * 0.13, 7.7) < CL.stacks * sStep / 30) { const w = o + 8 + 22 * hash(c.s, 3.1); stacks.push({ x: c.ex + c.nx * w, d: c.ed + c.nd * w, tx: -c.nd, td: c.nx, h: (c.top - bot) * (0.5 + 0.55 * hash(c.s, 5.3)), r: 2.6 + 3 * hash(c.s, 9.1), arch: hash(c.s, 2.9) < 0.3, seed: c.s, lv: c.lv }); } });
       foamRing(SO2, SI2, k => cols[k].lv + 0.08);
+      // a hole can ask for a sea arch at a set place (Kettle Cove: below the green)
+      if (z.arch != null && cols.length) { const c = cols.reduce((b2, q) => Math.abs(q.sh - z.arch) < Math.abs(b2.sh - z.arch) ? q : b2, cols[0]); const w = outAt(c, 1, 0) + 1.4 + 12; stacks.push({ x: c.ex + c.nx * w, d: c.ed + c.nd * w, tx: -c.nd, td: c.nx, h: (c.top - bot) * 0.85, r: 4.2, arch: true, seed: c.s + 0.5, lv: c.lv }); }
       // one eroded column of rock: narrower toward the top, lumpy all round, worn in at the waterline, leaning a little
       // (wl: the water's height above the column's foot; below it the rock flares out into the sea bed)
       const column = (h, r, seed, lean, wl) => {
@@ -634,7 +652,7 @@ export function createView(canvas) {
         let sea = 0;
         // the sea carries on past the edge of the course where the course's own edge is sea, the coast running on
         // straight past the ends of the hole
-        if (oceans.length) { const p = H.project(qx, qd); for (const z of oceans) { if (Math.sign(p.l || z.side) !== z.side) continue; const L2 = Math.min(30, (z.s1 - z.s0) / 2) + 1, e2 = H.shore(z, Math.max(z.s0 + L2, Math.min(z.s1 - L2, p.s))); if (e2 && p.l * z.side > e2.a + 4) sea = 1; } }
+        if (oceans.length) { const p = H.project(qx, qd); for (const z of oceans) { if (Math.sign(p.l || z.side) !== z.side || p.s < z.s0 || p.s > z.s1) continue; const L2 = Math.min(30, (z.s1 - z.s0) / 2) + 1, e2 = H.shore(z, Math.max(z.s0 + L2, Math.min(z.s1 - L2, p.s))); if (e2 && p.l * z.side > e2.a + 4) sea = 1; } }
         if (seaCourse && !oceans.length && e > 450) sea = Math.min(1, (e - 450) / 200);
         if (sea) { const kk = Math.min(1, e / 60), deep = Math.min(-14, seaY - 5); h = h * (1 - kk * sea) + deep * kk * sea; }
         return { h, e, sea };

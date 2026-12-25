@@ -66,13 +66,18 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
     ok(st.hidden && st.btn, `${label}: start screen fine, nothing offered`);
   }
   {
-    // holes changed since the save: dropped
-    await p.evaluate(() => { __golf.startRound(__golf.COURSES.find(c => c.id === 'holly'), 'all'); });
-    await waitReady(); await p.waitForTimeout(200);
-    await p.evaluate(k => { __golf.quit(); const d = JSON.parse(localStorage.getItem(k)); d.sig = d.sig.replace(/:\d+(,|$)/, ':999$1'); localStorage.setItem(k, JSON.stringify(d)); }, KEY);
+    // a hole redesigned since the save: the round is still offered, the scores so far are kept, and the saved hole
+    // starts again from its tee (the ball's old spot may now be in the sea)
+    await p.evaluate(() => { __golf.startRound(__golf.COURSES.find(c => c.id === 'holly'), 'all'); __golf.goHole(2); });
+    await waitReady(); await shoot(); await p.waitForTimeout(300); await waitReady();
+    await p.evaluate(k => { const G = __golf.G; G.players.forEach(P => { P.scores[0] = 4; P.scores[1] = 5; }); __golf.saveRound(); __golf.quit(); const d = JSON.parse(localStorage.getItem(k)); d.sig = d.sig.replace(/:\d+(,|$)/, ':999$1'); localStorage.setItem(k, JSON.stringify(d)); }, KEY);
     await load();
-    const st = await p.evaluate(k => ({ hidden: document.getElementById('resume-box').classList.contains('hidden'), left: localStorage.getItem(k) }), KEY);
-    ok(st.hidden && !st.left, 'course changed since: save dropped, start screen fine');
+    const st = await p.evaluate(() => !document.getElementById('resume-box').classList.contains('hidden'));
+    ok(st, 'course changed since: the round is still offered');
+    if (st) { await p.click('#btn-resume'); await waitReady(); }
+    const rs = await p.evaluate(() => { const G = __golf.G; return G ? { hole: G.hole, strokes: G.strokes, ball: G.ball, s: G.players[0].scores.slice(0, 2) } : null; });
+    ok(rs && rs.hole === 2 && rs.strokes === 0 && rs.ball.x === 0 && rs.ball.d === 0 && rs.s[0] === 4 && rs.s[1] === 5, `course changed since: hole 3 starts again from the tee, scores so far kept (${JSON.stringify(rs)})`);
+    await p.evaluate(() => __golf.quit());
   }
 
   // 5. finishing the round clears the save, and a new round replaces it

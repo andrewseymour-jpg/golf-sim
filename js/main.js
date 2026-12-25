@@ -1644,7 +1644,15 @@ function loadSaved() {
     const c = d.gen ? (Number.isInteger(d.gen.seed) && Number.isInteger(d.gen.n) ? generateCourse(d.gen.seed, d.gen.n) : null) : COURSES.find(x => x.id === d.id);
     if (!c || c.range) return bad();
     const specs = specsFor(c, d.which);
-    if (holeSig(specs) !== d.sig || d.hole < 0 || d.hole >= specs.length || d.turn < 0 || d.turn >= d.players.length) return bad();
+    if (d.hole < 0 || d.hole >= specs.length || d.turn < 0 || d.turn >= d.players.length) return bad();
+    // the course's holes have changed since the round was saved (a hole redesigned): keep the scores so far and
+    // start the saved hole again from its tee, rather than drop the round or leave the ball where the hole has moved
+    if (holeSig(specs) !== d.sig) {
+      if (String(d.sig || '').split(',').length !== specs.length) return bad();
+      d.sig = holeSig(specs); d.ball = { x: 0, d: 0 }; d.prev = null; d.pending = null; d.picked = false; d.turn = 0;
+      d.strokes = 0; d.aim = 0; d.bend = 0; d.spin = 0; d.autoClub = true; d.wind = null; d.restart = true;
+      d.players.forEach(P => { if (Array.isArray(P.scores)) P.scores = P.scores.slice(0, d.hole); });
+    }
     if (!d.ball || !isFinite(d.ball.x) || !isFinite(d.ball.d) || !isFinite(d.strokes)) return bad();
     return { d, c, spec: specs[d.hole] };
   } catch (e) { return bad(); }
@@ -1681,7 +1689,7 @@ function applyResume() {
   view.snapCamera();
   placeForShot(); hud();
   const spec = holeSpecs[G.hole];
-  banner('Welcome back', `${esc(curPlayer().name)} · hole ${spec._no}, shot ${G.strokes + 1}`); setTimeout(hideBanner, 2200);
+  banner('Welcome back', d.restart ? `Hole ${spec._no} has changed since you left, so it starts again from the tee` : `${esc(curPlayer().name)} · hole ${spec._no}, shot ${G.strokes + 1}`); setTimeout(hideBanner, d.restart ? 3600 : 2200);
   resuming = null;
   G.keepWind = true;
   ready();

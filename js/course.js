@@ -295,7 +295,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true, beach: z.beach || 0 }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
-    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees' || (z.t === 'lava' && z.side && z.at == null)) sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w, cliff: z.cliff || 0, beach: z.beach || 0, drop: z.drop || 0 });
+    else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees' || (z.t === 'lava' && z.side && z.at == null)) sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w, cliff: z.cliff || 0, beach: z.beach || 0, drop: z.drop || 0, shape: z.shape != null ? z.shape : 1, arch: z.arch != null ? z.arch * YD : null });
     // black lava rock (Hawaii): a field of it at a spot, or (above) a band of it along one side. A ball that lands in it is lost: one stroke and a drop
     else if (z.t === 'lava') { const p = at(z.at, z.side || 0); lavas.push({ x: p.x, d: p.d, rx: z.rx || 18, rd: z.rd || 14, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd) }); }
     else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
@@ -327,7 +327,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const u = Math.max(0, (z.s0 + L - s) / L, (s - (z.s1 - L)) / L);
     if (u >= 1) return null;
     const wob = 2.6 * Math.sin(s / 19 + z.ph) + 1.5 * Math.sin(s / 7.3 + 2 * z.ph);
-    if (z.kind === 'ocean') return { a: z.off + wob + (cliffy(z) ? headland(z, s) * (z.point ? 1 - smooth(total - 60, total - 20, s) : 1) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2) - (z.point ? Math.max(0, s - total - 18) * 1.2 : 0) : 0) + 260 * u * u * u + 40 * u, b: 1e9 };
+    if (z.kind === 'ocean') return { a: z.off + wob + (cliffy(z) ? z.shape * (headland(z, s) * (z.point ? 1 - smooth(total - 60, total - 20, s) : 1) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2)) - (z.point ? Math.max(0, s - total - 18) * 1.2 : 0) : 0) + 260 * u * u * u + 40 * u, b: 1e9 };
     const W = z.w || 42, c = z.off + W / 2 + wob * 0.6, hw = W / 2 * Math.sqrt(1 - u * u) + wob * 0.4 * Math.sqrt(1 - u * u);
     return { a: c - hw, b: c + hw * (1.1 + 0.15 * Math.sin(s / 31 + z.ph)) };
   }
