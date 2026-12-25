@@ -37,7 +37,7 @@ ok(size.y > 2.2 && size.y < 2.9 && size.z > 3 && size.z < 4.2, `size about right
 // a sphere (or just outside it), and no sphere sticks far out into empty air
 const { MOOSE_PARTS, MOOSE_HEAD } = await import('../js/course.js');
 for (const graze of [false, true]) {
-  const mm = buildMoose(); for (let i = 0; i < 300; i++) animateMoose(mm, dt, { moved: 0, moving: false, graze, look: null, ground: [0, 0, 0, 0] });
+  const mm = buildMoose(); for (let i = 0; i < 300; i++) animateMoose(mm, dt, { moved: 0, moving: false, graze, look: graze ? null : 0, ground: [0, 0, 0, 0] });   // standing with its head straight (it only glances round a little)
   mm.updateMatrixWorld(true);
   const sph = []; for (const q of MOOSE_PARTS.concat(graze ? MOOSE_HEAD.down : MOOSE_HEAD.up)) { if (q[3]) sph.push([q[3], q[1], -q[0], q[2]], [-q[3], q[1], -q[0], q[2]]); else sph.push([0, q[1], -q[0], q[2]]); }
   let n = 0, inn = 0; const legs = new Set(); mm.userData.legs.forEach(l => l.hip.traverse(o => legs.add(o)));

@@ -193,7 +193,7 @@ export function animateMoose(g, dt, o) {
   if (o.look != null) { ny = Math.max(-1.1, Math.min(1.1, o.look)); np = 0.12; hp = 0.08; }
   else if (walking) { ny = 0; np = -0.08 + 0.05 * Math.sin(ph * Math.PI * 4 - 0.5); hp = 0.05 * Math.sin(ph * Math.PI * 4); }
   else if (o.graze) { ny = 0.12 * Math.sin(st.t * 0.3 + st.seed); np = -1.0; hp = -0.45 + 0.04 * Math.sin(st.t * 5.5); }
-  else { ny = 0.6 * Math.sin(st.t * 0.33 + st.seed) * Math.min(1, Math.abs(Math.sin(st.t * 0.11 + st.seed)) * 2); np = 0.06; hp = 0.05 * Math.sin(st.t * 0.5); }
+  else { ny = 0.45 * Math.sin(st.t * 0.33 + st.seed) * Math.min(1, Math.abs(Math.sin(st.t * 0.11 + st.seed)) * 2); np = 0.06; hp = 0.05 * Math.sin(st.t * 0.5); }
   const toss = st.huff < 1.4 ? Math.sin(st.huff * 9) * Math.exp(-st.huff * 3) * 0.35 : 0;
   const kp = Math.min(1, dt * (o.look != null ? 4 : 1.6));
   st.ny += (ny - st.ny) * kp; st.np += (np - st.np) * kp; st.hp += (hp - st.hp) * kp;
