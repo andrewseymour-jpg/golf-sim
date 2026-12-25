@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1225.0532';
+import { rng } from './course.js?v=1225.0604';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 const GB = (pos, r) => ({ t: 'gbunker', pos, r });
@@ -118,23 +118,23 @@ export const COURSES = [
     how: 'A made-up course inspired by the west coast of Cape Breton: dunes and a river valley going out, then a run along sea cliffs high over the Gulf of St. Lawrence coming home. Golden fescue, wind-bent spruce and fir, and the sea in view from almost every tee. Not a copy of any real course.',
     holes: [
       { par: 4, yd: 396, name: 'Gulf Road', note: 'Downhill from a raised tee to a wide fairway, with the Gulf far off to the left.', teeUp: 6, hz: [{ t: 'mound', at: 230, side: -26, r: 14, h: 3 }, { t: 'pot', at: 248, side: 18 }, GB('FL', 4), GB('R', 4)] },
-      { par: 4, yd: 418, name: 'Dune Ridge', note: 'Through the dunes. Pot bunkers at the corner and a green tucked behind a dune.', legs: [[250, -14]], hz: [{ t: 'mound', at: 150, side: 30, r: 16, h: 4 }, { t: 'mound', at: 270, side: 34, r: 18, h: 5 }, { t: 'pot', at: 240, side: -20 }, { t: 'pot', at: 252, side: -12 }, { t: 'mound', green: true, side: -24, dd: -10, r: 12, h: 3.5 }, GB('FR', 4)] },
+      { par: 4, yd: 418, name: 'Dune Ridge', note: 'A sharp dogleg left through the dunes, round a thicket of wind-bent spruce and a sand blowout in the corner. Carry them for a short iron in, or play out to the right and come in from 190.', legs: [[192, -58]], hz: [{ t: 'corner', leg: 0, what: 'pines', kind: 'spruce', r: 24, h: 15 }, { t: 'corner', leg: 0, what: 'sand', r: 9, gap: -2 }, { t: 'trees', side: 'R', from: 170, to: 250, off: 20 }, { t: 'mound', at: 150, side: 30, r: 16, h: 4 }, { t: 'mound', at: 260, side: 34, r: 18, h: 5 }, { t: 'pot', at: 228, side: 22 }, { t: 'pot', at: 175, side: -24 }, { t: 'mound', green: true, side: -24, dd: -10, r: 12, h: 3.5 }, GB('FR', 4)] },
       { par: 3, yd: 168, name: 'Marram', note: 'A green set down among the dunes, with sand on both sides.', green: { r: 14 }, hz: [{ t: 'mound', green: true, side: -22, r: 12, h: 4 }, { t: 'mound', green: true, side: 24, dd: 6, r: 12, h: 4.5 }, GB('L', 4), GB('R', 4), GB('FR', 3)] },
       { par: 5, yd: 548, name: 'Margaree Run', note: 'Down into the river valley. The river crosses at the end of the drive zone; lay up short of it or carry it to set up a go at the green.', elev: -8, legs: [[330, 16]], hz: [{ t: 'creek', at: 285, w: 12, angle: 10, wig: 6 }, { t: 'pond', at: 300, side: -34, rx: 22, rd: 30 }, { t: 'trees', side: 'L', off: 30 }, { t: 'trees', side: 'R', off: 32 }, GB('FL', 5), GB('BR', 4)] },
-      { par: 4, yd: 384, name: 'Spruce Gap', note: 'A dogleg left through the spruce and fir. A moose sometimes wanders across the fairway short of the corner: wait for it, or play over it.', legs: [[230, -26]], hz: [{ t: 'moose', at: 150, ph: 0 }, { t: 'trees', side: 'L', off: 24 }, { t: 'trees', side: 'R', off: 28 }, { t: 'pot', at: 250, side: 18 }, GB('FR', 5)] },
+      { par: 4, yd: 384, name: 'Spruce Gap', note: 'A sharp dogleg left round a stand of tall spruce. Carry the spruce to cut the corner and leave a wedge, or lay up to the corner. A moose sometimes wanders across the fairway short of the corner: wait for it, or play over it.', legs: [[200, -54]], hz: [{ t: 'moose', at: 150, ph: 0 }, { t: 'corner', leg: 0, what: 'pines', r: 27, kind: 'spruce', h: 19 }, { t: 'trees', side: 'R', from: 170, to: 260, off: 22 }, { t: 'pot', at: 222, side: 16 }, GB('FR', 5)] },
       { par: 4, yd: 412, name: 'First Look', note: 'Up onto the bluffs and the first full view of the Gulf: the cliffs fall away down the left side.', teeUp: 7, perch: true, fwStart: 40, hz: [{ t: 'ocean', side: 'L', from: -160, off: 20, offTee: 11, cliff: 22, stacks: [170, 300] }, { t: 'pot', at: 255, side: 14 }, GB('FR', 4), GB('BL', 4)] },
       { par: 3, yd: 204, name: 'Over the Marsh', note: 'All carry over a wetland of reeds and still water, to a long green.', green: { r: 13, shape: 1.4 }, hz: [{ t: 'pond', at: 110, side: 0, rx: 34, rd: 40 }, GB('L', 4), { t: 'mound', green: true, side: 22, r: 10, h: 3 }] },
       { par: 4, yd: 362, name: 'The Saddle', note: 'Uphill to a green in a saddle between two dunes. Short is fine; long falls away.', elev: 6, hz: [{ t: 'mound', green: true, side: -24, r: 14, h: 5 }, { t: 'mound', green: true, side: 24, r: 14, h: 5 }, { t: 'pot', at: 230, side: -10 }, { t: 'pot', at: 236, side: 9 }, GB('F', 3)] },
-      { par: 4, yd: 428, name: 'Cliff Edge', note: 'Along the cliff top to a green out on its own point, with the Gulf on the left, behind and round to the right. Bail out right off the tee; the approach has to carry onto the point.', teeUp: 7, perch: true, fwStart: 45, hz: [{ t: 'ocean', side: 'L', from: -160, off: 18, offTee: 11, cliff: 30, stacks: [230] }, { t: 'ocean', side: 'R', from: 372, off: 24, cliff: 30 }, { t: 'pot', at: 260, side: 20 }, GB('L', 3), GB('B', 3), { t: 'mound', at: 300, side: 34, r: 16, h: 3 }] },
-      { par: 4, yd: 402, name: 'Turn for Home', note: 'Back inland over rolling ground, with the highlands in front of you, and a moose that likes this fairway.', legs: [[220, 12]], hz: [{ t: 'moose', at: 165, ph: 40 }, { t: 'mound', at: 200, side: -24, r: 16, h: 3 }, { t: 'pot', at: 232, side: -14 }, GB('FL', 5), GB('R', 4)] },
-      { par: 5, yd: 562, name: 'Highland View', note: 'A long downhill par 5 toward the hills, through spruce. Reachable in two with a big drive.', elev: -12, hz: [{ t: 'trees', side: 'L', off: 30 }, { t: 'trees', side: 'R', off: 30 }, { t: 'pot', at: 300, side: 12 }, { t: 'pot', at: 430, side: -14 }, GB('FR', 5)] },
+      { par: 4, yd: 428, name: 'Cliff Edge', note: 'Along the cliff top, bending left round a bay of the Gulf to a green out on its own point. Carry the bay for a short iron onto the point, or play out to the right and come in from further back.', teeUp: 7, perch: true, fwStart: 45, legs: [[215, -38]], hz: [{ t: 'ocean', side: 'L', from: -160, off: 18, offTee: 11, cliff: 30, stacks: [120] }, { t: 'ocean', side: 'L', from: 160, to: 268, off: -4, cliff: 26, shape: 0.3 }, { t: 'ocean', side: 'R', from: 372, off: 24, cliff: 30 }, { t: 'pot', at: 248, side: 22 }, GB('L', 3), GB('B', 3), { t: 'mound', at: 300, side: 34, r: 16, h: 3 }] },
+      { par: 4, yd: 402, name: 'Turn for Home', note: 'Back inland, a dogleg right round a highland lake. Bite off as much of the lake as you dare, or play out to the left for a longer shot in. A moose likes this fairway.', legs: [[200, 50]], hz: [{ t: 'moose', at: 140, ph: 40 }, { t: 'corner', leg: 0, what: 'water', r: 28, long: 1.5, gap: 1 }, { t: 'trees', side: 'L', from: 175, to: 250, off: 22 }, { t: 'pot', at: 222, side: -16 }, GB('FL', 5), GB('R', 4)] },
+      { par: 5, yd: 540, name: 'Highland View', note: 'A long downhill par 5 toward the hills, turning sharp left round a stand of tall spruce. Carry the spruce and the hole is reachable in two; play out to the corner and it is a three-shot hole.', elev: -12, legs: [[190, -56]], hz: [{ t: 'corner', leg: 0, what: 'pines', r: 27, kind: 'spruce', h: 19 }, { t: 'trees', side: 'R', from: 165, to: 260, off: 22 }, { t: 'trees', side: 'L', from: 260, off: 30 }, { t: 'pot', at: 214, side: 18 }, { t: 'pot', at: 430, side: -14 }, GB('FR', 5)] },
       { par: 3, yd: 162, name: 'Kettle Cove', note: 'From a bluff, all carry across a cove to a green set down in a hollow on the far headland, with a sea arch below it on the left. Short and right stays dry.', teeUp: 9, perch: true, green: { r: 14, up: -2, shape: 1.15 }, hz: [{ t: 'ocean', side: 'L', from: 16, to: 128, off: -24, cliff: 22, shape: 0.25 }, { t: 'ocean', side: 'L', from: 134, off: 17, cliff: 24, arch: 168 }, GB('R', 3), GB('BR', 3)] },
-      { par: 4, yd: 352, name: 'The Chasm', note: 'A narrow chasm cuts in from the sea across the drive zone. Carry it down the left for a wedge in, or play right over the land bridge and come in from further back.', teeUp: 9, perch: true, fwStart: 40, hz: [{ t: 'ocean', side: 'L', from: -160, off: 24, offTee: 11, cliff: 26 }, { t: 'ocean', side: 'L', from: 122, to: 212, off: -20, cliff: 24, shape: 0.15 }, { t: 'mound', at: 175, side: 30, r: 16, h: 3 }, { t: 'pot', at: 252, side: 12 }, GB('FL', 3), GB('BR', 3)] },
+      { par: 4, yd: 352, name: 'The Chasm', note: 'From the high tee you look straight across a chasm that cuts in from the sea, and the hole swings right beyond it. Fly the edge of the chasm for a wedge in, or play right over the land bridge past the spruce.', teeUp: 9, perch: true, fwStart: 40, legs: [[110, 30]], hz: [{ t: 'ocean', side: 'L', from: -160, off: 24, offTee: 11, cliff: 26 }, { t: 'ocean', side: 'L', from: 140, to: 222, off: -13, cliff: 24, shape: 0.15 }, { t: 'stand', at: 205, side: 34, r: 10, kind: 'spruce', h: 15 }, { t: 'mound', at: 175, side: 30, r: 16, h: 3 }, { t: 'pot', at: 252, side: 12 }, GB('FL', 3), GB('BR', 3)] },
       { par: 4, yd: 418, name: 'The Outcrop', note: 'The highest tee on the course, with the coast laid out below on the right and a sea arch beside the landing area. Downhill to a rocky outcrop ringed by bunkers. Go left of it to stay well clear of the cliffs.', teeUp: 9, perch: true, fwStart: 45, elev: -12, hz: [{ t: 'ocean', side: 'R', from: -160, off: 26, offTee: 12, cliff: 24, arch: 205, stacks: [330] }, { t: 'mound', at: 245, side: 2, r: 12, h: 3.5 }, { t: 'pot', at: 232, side: -6 }, { t: 'pot', at: 236, side: 9 }, { t: 'pot', at: 258, side: -4 }, { t: 'pot', at: 260, side: 8 }, GB('FR', 4), GB('BL', 4)] },
-      { par: 5, yd: 528, name: 'Sea Road', note: 'From a knoll on the cliff edge, out along the cliffs high above the water, past a sea arch and stacks. Favour the right.', teeUp: 7, perch: true, fwStart: 45, hz: [{ t: 'ocean', side: 'L', from: -160, off: 19, offTee: 10, cliff: 26, arch: 135, stacks: [250, 400] }, { t: 'pot', at: 270, side: -12 }, { t: 'pot', at: 420, side: 14 }, GB('FR', 4)] },
+      { par: 5, yd: 508, name: 'Sea Road', note: 'From a knoll on the cliff edge, out along the cliffs past a sea arch, then the hole bends hard left round a bay. Drive down the left and a second shot over the bay gets home in two; the safe way round the bay to the right takes three.', teeUp: 7, perch: true, fwStart: 45, legs: [[262, -52]], hz: [{ t: 'ocean', side: 'L', from: -160, off: 19, offTee: 10, cliff: 26, arch: 135, stacks: [200] }, { t: 'ocean', side: 'L', from: 215, to: 345, off: -8, cliff: 24, shape: 0.3 }, { t: 'trees', side: 'R', from: 240, to: 330, off: 22 }, { t: 'pot', at: 250, side: 16 }, { t: 'pot', at: 420, side: 14 }, GB('FR', 4)] },
       { par: 3, yd: 176, name: 'The Point', teeUp: 8, perch: true, note: 'A cliff-top par 3: the green sits out on a point over the Gulf, with sea on both sides and behind. A mid iron, if the wind lets you.', green: { r: 14, shape: 1.2 }, hz: [{ t: 'ocean', side: 'L', from: -160, off: 17, offTee: 10, cliff: 32 }, { t: 'ocean', side: 'R', from: 150, off: 18, cliff: 32 }, GB('FL', 2.5), GB('R', 3)] },
       { par: 4, yd: 398, name: 'Over the Drop', teeUp: 7, perch: true, fwStart: 40, note: 'From a knoll on the cliff edge, downhill with the cliffs down the right. A fade that holds its line is perfect; one that keeps going finds the Gulf.', elev: -10, legs: [[240, 18]], hz: [{ t: 'ocean', side: 'R', from: -160, off: 20, offTee: 11, cliff: 28, stacks: [210] }, { t: 'pot', at: 245, side: -16 }, GB('FL', 4), GB('L', 3)] },
-      { par: 4, yd: 446, name: 'Last Light', note: 'The home hole bends left round a bay of the Gulf. The more of the bay you dare to carry, the shorter the way home; the safe line is out to the right. An angled green that opens up from the right.', teeUp: 8, perch: true, fwStart: 40, legs: [[240, -36]], green: { r: 14, shape: 1.3, rot: 0.6 }, hz: [{ t: 'ocean', side: 'L', from: -160, off: 13, offTee: 10, cliff: 20, shape: 0.4 }, { t: 'ocean', side: 'L', from: 150, to: 262, off: -3, cliff: 20, shape: 0.3 }, { t: 'pot', at: 270, side: 18 }, GB('FL', 5), GB('BR', 4)] }
+      { par: 4, yd: 446, name: 'Last Light', note: 'The home hole bends left round a bay of the Gulf. The more of the bay you dare to carry, the shorter the way home; the safe line is out to the right. An angled green that opens up from the right.', teeUp: 8, perch: true, fwStart: 40, legs: [[222, -46]], green: { r: 14, shape: 1.3, rot: 0.6 }, hz: [{ t: 'ocean', side: 'L', from: -160, off: 13, offTee: 10, cliff: 20, shape: 0.4 }, { t: 'ocean', side: 'L', from: 135, to: 262, off: -7, cliff: 20, shape: 0.3 }, { t: 'trees', side: 'R', from: 190, to: 280, off: 22 }, { t: 'pot', at: 270, side: 18 }, GB('FL', 5), GB('BR', 4)] }
     ]
   },
   {
@@ -298,10 +298,10 @@ function routeCourse(R, style, nHoles) {
   if (nHoles === 18) pars = pars.concat(p9[Math.floor(R() * p9.length)]);
   const n4 = pars.filter(p => p === 4).length, n5 = pars.filter(p => p === 5).length, n3 = pars.filter(p => p === 3).length;
   // one or two straight holes a nine, the rest each a different question
-  const pick4 = nHoles === 18 ? ['straight', 'straight', 'corner', 'corner', 'cape', 'cape', 'split', 'pinch', 'drivable', 'creek', 'pinch', 'split'] : ['straight', 'corner', 'cape', 'split', 'pinch', 'drivable'];
+  const pick4 = nHoles === 18 ? ['straight', 'cross', 'corner', 'corner', 'cape', 'cape', 'split', 'pinch', 'drivable', 'creek', 'pinch', 'corner'] : ['straight', 'corner', 'cape', 'pinch', 'drivable', 'corner'];
   const t4 = shuffle(pick4.slice(0, Math.max(n4, 1)).concat([])); while (t4.length < n4) t4.push('pinch');
   const t5 = shuffle(['sbend', 'reach', 'cape5', 'long']).concat(shuffle(['sbend', 'reach', 'cape5', 'long'])).slice(0, n5);
-  const t3 = shuffle(['carry', 'long3', 'short', 'down']).concat(shuffle(['carry', 'long3', 'short', 'down'])).slice(0, n3);
+  const t3 = shuffle(['carry', 'redan', 'drop', 'diagonal', 'long3', 'short']).slice(0, n3);
   // a gentle first hole: put a straight or pinch hole first if hole 1 is a par 4
   if (pars[0] === 4) { const k = t4.findIndex(t => t === 'straight' || t === 'pinch'); if (k > 0) [t4[0], t4[k]] = [t4[k], t4[0]]; }
   let i4 = 0, i5 = 0, i3 = 0;
@@ -310,6 +310,9 @@ function routeCourse(R, style, nHoles) {
   for (let i = 1; i < types.length; i++) if (types[i] === types[i - 1]) {
     for (let j = i + 1; j < types.length; j++) if (pars[j] === pars[i] && types[j] !== types[i] && types[j] !== types[i - 1]) { [types[i], types[j]] = [types[j], types[i]]; break; }
   }
+  // the finishing hole is one of the strongest: water in play, a real decision
+  { const k = types.length - 1, strong = pars[k] === 4 ? ['cape', 'corner'] : pars[k] === 5 ? ['sbend', 'cape5'] : ['carry'];
+    if (!strong.includes(types[k])) { const j = types.findIndex((t, q) => q < k - 1 && pars[q] === pars[k] && strong.includes(t)); if (j >= 0) [types[j], types[k]] = [types[k], types[j]]; else types[k] = strong[0]; } }
   let dir = R() < 0.5 ? -1 : 1;
   return pars.map((par, i) => { const h = makeHole(types[i], par, R, style, dir); if (h.legs && Math.abs(h.legs[0][1]) >= 10) dir = -dir; return h; });
 }
@@ -327,21 +330,21 @@ function makeHole(type, par, R, style, dir) {
     case 'corner': {
       // the corner close enough that a full carry over the pines runs well down the second leg, and woods through the
       // corner, so the safe drive is a measured one to the corner
-      const at = ri(196, 206), turn = dir * pick(50, 62);
-      Object.assign(h, { yd: ri(385, 420), legs: [[at, turn]], sig: 'tall pines in the corner', note: `Sharp dogleg ${L} round a stand of tall pines. Carry them to cut the corner and leave a wedge, or lay up to the corner and come in from 180.` });
+      const at = ri(186, 196), turn = dir * pick(56, 66);
+      Object.assign(h, { yd: ri(405, 430), legs: [[at, turn]], sig: 'tall pines in the corner', note: `Sharp dogleg ${L} round a stand of tall pines. Carry them to cut the corner and leave a wedge, or lay up to the corner and come in from 180.` });
       h.hz.push({ t: 'corner', leg: 0, what: 'pines', r: ri(26, 30), kind: pine }, { t: 'trees', side: dir < 0 ? 'R' : 'L', from: at - 25, to: at + 60, off: fw / 2 + 4 }, B(at + 18, -dir * (fw / 2 + 2), 6), ...gbs(2));
       break;
     }
     case 'cape': {
-      const at = ri(194, 204), turn = dir * pick(46, 56);
-      Object.assign(h, { yd: ri(385, 420), legs: [[at, turn]], sig: 'round the water', note: `Dogleg ${L} round water. Bite off as much of it as you dare for a short iron in, or play out to the corner and the ${O} side.` });
+      const at = ri(186, 196), turn = dir * pick(54, 62);
+      Object.assign(h, { yd: ri(405, 430), legs: [[at, turn]], sig: 'round the water', note: `Dogleg ${L} round water. Bite off as much of it as you dare for a short iron in, or play out to the corner and the ${O} side.` });
       h.hz.push({ t: 'corner', leg: 0, what: 'water', r: ri(28, 32), long: 1.5, gap: 1 }, { t: 'trees', side: dir < 0 ? 'R' : 'L', from: at - 20, to: at + 50, off: fw / 2 + 5 }, B(at + 20, -dir * (fw / 2 + 2), 6), ...gbs(1));
       break;
     }
     case 'split': {
       const at = ri(228, 242);
-      Object.assign(h, { yd: ri(375, 410), fw: ri(70, 74), legs: [[ri(250, 270), dir * pick(12, 18)]], sig: 'a split fairway', note: `An island of tall pines splits the fairway. The ${L} side is shorter but narrow and guarded by sand; the ${O} side is wide open and longer.` });
-      h.hz.push({ t: 'stand', at, side: dir * 16, r: 11, isle: true, kind: pine }, B(at + 18, dir * (h.fw / 2 + 1), 5), ...gbs(2));
+      Object.assign(h, { yd: ri(390, 420), fw: ri(70, 74), legs: [[ri(258, 268), dir * pick(28, 34)]], sig: 'a split fairway', note: `An island of tall pines splits the fairway. The ${L} side is shorter but narrow and guarded by sand; the ${O} side is wide open and longer.` });
+      h.hz.push({ t: 'stand', at, side: dir * 6, r: 11, isle: true, kind: pine }, B(at + 18, dir * (h.fw / 2 + 1), 5), ...gbs(2));
       break;
     }
     case 'pinch': {
@@ -365,9 +368,14 @@ function makeHole(type, par, R, style, dir) {
       const land = ri(225, 245); h.hz.push(B(land, -(fw / 2 + 2), 6), B(land + 22, fw / 2 + 2, 6), ...gbs(2));
       break;
     }
+    case 'cross': {
+      Object.assign(h, { yd: ri(420, 450), note: 'Straight, with a band of cross bunkers across the fairway at the end of a good drive. Lay up short of them, or carry them all for a short iron in.' });
+      const at = ri(238, 248); h.hz.push(B(at, -10, 6), B(at + 4, 2, 6), B(at, 13, 5), ...gbs(2));
+      break;
+    }
     case 'sbend': {
-      const a1 = ri(196, 206), a2 = a1 + ri(165, 180);
-      Object.assign(h, { yd: ri(525, 555), legs: [[a1, dir * pick(46, 54)], [a2, -dir * pick(42, 50)]], sig: 'a double dogleg', note: `A double dogleg: ${L} round tall pines, then back ${O} round water. Cut both corners to get home in two.` });
+      const a1 = ri(186, 196), a2 = a1 + ri(165, 175);
+      Object.assign(h, { yd: ri(510, 530), legs: [[a1, dir * pick(58, 64)], [a2, -dir * pick(42, 50)]], sig: 'a double dogleg', note: `A double dogleg: ${L} round tall pines, then back ${O} round water. Cut both corners to get home in two.` });
       h.hz.push({ t: 'corner', leg: 0, what: 'pines', r: ri(24, 28), kind: pine }, { t: 'corner', leg: 1, what: 'water', r: ri(18, 22), long: 1.4 }, ...gbs(1));
       break;
     }
@@ -378,8 +386,8 @@ function makeHole(type, par, R, style, dir) {
       break;
     }
     case 'cape5': {
-      const at = ri(196, 206);
-      Object.assign(h, { yd: ri(515, 545), legs: [[at, dir * pick(46, 54)]], sig: 'round the water', note: `Dogleg ${L} round a lake. The more you carry off the tee, the shorter the hole, and the second shot can get home.` });
+      const at = ri(186, 196);
+      Object.assign(h, { yd: ri(505, 525), legs: [[at, dir * pick(54, 62)]], sig: 'round the water', note: `Dogleg ${L} round a lake. The more you carry off the tee, the shorter the hole, and the second shot can get home.` });
       h.hz.push({ t: 'corner', leg: 0, what: 'water', r: ri(24, 28), long: 1.6 }, { t: 'trees', side: dir < 0 ? 'R' : 'L', from: at - 20, to: at + 50, off: fw / 2 + 5 }, B(ri(390, 410), dir * (fw / 2 + 2), 6), ...gbs(2));
       break;
     }
@@ -392,6 +400,22 @@ function makeHole(type, par, R, style, dir) {
       const yd = ri(150, 185), side = R() < 0.5 ? -1 : 1;
       Object.assign(h, { yd, sig: 'all carry over water', note: `All carry over water to the green. Bail out to the ${side > 0 ? 'left' : 'right'} if you need to.` });
       h.hz.push({ t: 'pond', at: Math.round(yd * 0.62), side: side * 7, rx: ri(24, 30), rd: Math.round(yd * 0.17), rot: 0 }, GB('B', 5));
+      break;
+    }
+    case 'redan': {
+      Object.assign(h, { yd: ri(175, 198), green: { r: 13, shape: 1.6, rot: dir * 0.65, tilt: [dir * 0.012, 0.014] }, note: `A redan: the green runs away from you on the diagonal, falling to the back ${L}. Land it short ${O} and let it feed down to the flag; a deep bunker guards the front ${L}.` });
+      h.hz.push(GB(dir < 0 ? 'FL' : 'FR', 6), GB('B', 4));
+      break;
+    }
+    case 'drop': {
+      Object.assign(h, { yd: ri(150, 172), teeUp: 9, elev: -13, green: green(13, 15), note: 'A drop shot from a high tee down to a green ringed with sand. Take less club and let the wind have its say.' });
+      h.hz.push(GB('FL', 4), GB('FR', 4), GB('B', 4));
+      break;
+    }
+    case 'diagonal': {
+      const yd = ri(165, 190);
+      Object.assign(h, { yd, green: { r: 10, shape: 1.9, rot: dir * 0.85, tilt: [0.004, -0.008] }, note: `A long, narrow green set on the diagonal behind water. A back pin needs a carry over more water; the front ${O} is the safe side.` });
+      h.hz.push({ t: 'pond', at: yd - 30, side: dir * 10, rx: 18, rd: 12, rot: dir * 0.6 }, GB(dir < 0 ? 'R' : 'L', 4));
       break;
     }
     case 'short': {

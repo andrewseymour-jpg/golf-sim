@@ -749,34 +749,42 @@ export function worldEnv(H) {
 export function aimPoint(H, x, d, dist) {
   const p = project(H.playLine, x, d);
   const tot = H.total;
-  let pick = null, safe = null;
+  let pick = null, safe = null, safeS = -1;
   for (let s = Math.max(0, p.s); s <= tot; s += 2) {
     const q = along(H.playLine, s), far = Math.hypot(q.x - x, q.d - d);
     if (far < 8) continue;
-    if (clearPath(H, x, d, q.x, q.d)) safe = [q.x, q.d];
-    if (far >= dist) { pick = [q.x, q.d]; break; }
+    if (clearPath(H, x, d, q.x, q.d)) { safe = [q.x, q.d]; safeS = s; }
+    if (far >= dist) { pick = [q.x, q.d, s]; break; }
   }
   if (!pick) return [H.pin.x, H.pin.d];
-  // a straight line to the point at full distance that stays in the corridor of play is fine; otherwise the farthest
-  // point that does (on a gentle hole the two are the same)
-  if (clearPath(H, x, d, pick[0], pick[1]) || !safe) return pick;
-  return safe;
+  // a straight line to the point at full distance that stays in the corridor of play is fine
+  if (clearPath(H, x, d, pick[0], pick[1])) return [pick[0], pick[1]];
+  // otherwise the farthest point that is clear: on the line, or to one side of it when something sits on the line
+  // itself (an island of pines splitting the fairway: go round it on the wide side)
+  let best = safe ? { s: safeS - 6, t: safe } : null;
+  for (let s = Math.max(0, p.s) + 20; s <= pick[2]; s += 4) {
+    const q = along(H.playLine, s), half = H.fwHalf(Math.max(0, Math.min(tot, s)));
+    for (const o of [10, -10, 18, -18, 26, -26]) {
+      if (Math.abs(o) > half - 3) continue;
+      const tx = q.x + q.hd * o, td = q.d - q.hx * o;
+      if (Math.hypot(tx - x, td - d) > dist) continue;
+      if ((!best || s > best.s) && clearPath(H, x, d, tx, td)) best = { s, t: [tx, td] };
+    }
+  }
+  return best ? best.t : [pick[0], pick[1]];
 }
 // does a straight shot from (x, d) to (tx, td) stay over the fairway's corridor (a few metres outside its edge at
 // most) once it is clear of the start?
 function clearPath(H, x, d, tx, td) {
-  const L = Math.hypot(tx - x, td - d), n = Math.ceil(L / 6);
+  const L = Math.hypot(tx - x, td - d), n = Math.ceil(L / 5), ux = (tx - x) / (L || 1), ud = (td - d) / (L || 1);
   for (let k = 1; k <= n; k++) {
     const u = k / n; if (u * L < 25) continue;
     const px = x + (tx - x) * u, pd = d + (td - d) * u, pr = H.project(px, pd), off = Math.abs(pr.l) - H.fwHalf(Math.max(0, Math.min(H.total, pr.s)));
     // a stand of pines or a set tree in the way (an island splitting the fairway too)
     if (H.trees.some(t => t.special && Math.hypot(t.x - px, t.d - pd) < t.r + 1.5)) return false;
-    if (off > 6) {
-      // off to the side of the fairway: only a problem if that ground is guarded, or well wide
-      const sf = H.surface(px, pd);
-      if (sf === 'water' || sf === 'ob' || sf === 'lava') return false;
-      if (off > 16) return false;
-    }
+    // water, out of bounds or lava under the line or just beside it (the safe line keeps a few metres clear)
+    for (const o of [0, -4, 4]) { const sf = H.surface(px - ud * o, pd + ux * o); if (sf === 'water' || sf === 'ob' || sf === 'lava') return false; }
+    if (off > 16) return false;
   }
   return true;
 }

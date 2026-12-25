@@ -9,7 +9,8 @@ fine when they are purposeful and force a hard decision.
 
 1. **From the tee you can see the choice** (Margaree 18 is the model). The thing you are deciding to carry, cut or
    play round is in view: a stand of pines in the corner, the water in the elbow, a bay, a split.
-2. **The bold line pays.** It leaves a clearly shorter shot in (at least 20 yards), or reaches a par 5 in two.
+2. **The bold line pays.** It leaves a clearly shorter shot in (at least 25 yards; 15 on a split fairway, where the
+   short side also gives the better angle), or reaches a par 5 in two. `tools/design.mjs` marks a hole that fails with !.
 3. **The safe line works.** Auto-aim plays it, and a short hitter (85 % speed) makes par or bogey without a lost ball.
 4. **It punishes the half-hearted shot.** Through the corner there is a bunker, trees or rough; short of the carry
    there is the hazard itself.

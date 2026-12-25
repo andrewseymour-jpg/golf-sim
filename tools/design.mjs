@@ -21,7 +21,7 @@ function boldTee(H, env, cl, carryD) {
   let best = null;
   for (const q of linePts(H)) {
     const ch = Math.hypot(q[0], q[1]); if (ch < carryD * 0.85 || ch > carryD * 1.12) continue;
-    for (const off of [-8, -4, 0, 4, 8]) {
+    for (const off of [-22, -15, -8, -4, 0, 4, 8, 15, 22]) {
       const a = Math.atan2(q[0], q[1]) + off / ch, scale = Math.min(1, ch / carryD);
       const f = flight({ speed: cl[1] * Math.sqrt(scale), launch: cl[2], back: cl[3] }, { x: 0, y: H.height(0, 0), z: 0 }, a, env), r = bounceRoll(f, env);
       if (r.result === 'water' || r.result === 'ob' || r.result === 'lava' || f.out) continue;
@@ -59,6 +59,7 @@ function play(H, k, bold) {
   return { n, wet, path, afterTee: afterTee == null ? 0 : afterTee / YD };
 }
 const out = { id: c.id, name: c.name, holes: [] };
+const weak = [];
 let sum = { par: 0, safe: 0, bold: 0, shortSafe: 0, straight: 0, p45: 0, dog: 0, big: 0 };
 c.holes.forEach((spec, i) => {
   const H = buildHole(spec, spec.style || c.style, i + 1, (c.seed || 1) * 1000 + (i + 1));
@@ -72,7 +73,14 @@ c.holes.forEach((spec, i) => {
   out.holes.push({ no: i + 1, par: spec.par, yd: spec.yd, name: spec.name || '', note: spec.note || '', box: b, step, grid,
     trees: H.trees.map(t => [+t.x.toFixed(1), +t.d.toFixed(1), +t.r.toFixed(1), t.special ? 1 : 0]), line: H.line, pin: [H.pin.x, H.pin.d],
     safe: safe.path, bold: bold.path, res: { safe: safe.n, bold: bold.n, short: short.n, shortBold: shortBold.n, safeWet: safe.wet, boldWet: bold.wet, shortWet: short.wet, safeLeft: +safe.afterTee.toFixed(0), boldLeft: +bold.afterTee.toFixed(0) }, maxT });
-  console.log(`${String(i + 1).padStart(2)} par ${spec.par} ${String(spec.yd).padStart(3)} yd  turn ${String(Math.round(maxT)).padStart(3)}  safe ${safe.n}${safe.wet ? '(' + safe.wet + 'w)' : '   '} bold ${bold.n}${bold.wet ? '(' + bold.wet + 'w)' : '   '} short ${short.n}${short.wet ? '(' + short.wet + 'w)' : '   '}  left after tee: safe ${safe.afterTee.toFixed(0)} bold ${bold.afterTee.toFixed(0)} yd  ${spec.name || ''}`);
+  // a risk-and-reward hole: the bold line must pay at least 25 yards, or a stroke
+  const risky = spec.par > 3 && ((spec.hz || []).some(z => z.t === 'corner' || (z.t === 'stand' && z.isle) || (z.t === 'ocean' && z.to != null && z.off < 0)) || maxT >= 38);
+  const split = (spec.hz || []).some(z => z.t === 'stand' && z.isle);
+  const pays = bold.n < safe.n || safe.afterTee - bold.afterTee >= (split ? 15 : 25);   // a split fairway pays in angle as much as yards
+  if (risky && !pays) weak.push(i + 1);
+  out.holes[out.holes.length - 1].risky = risky; out.holes[out.holes.length - 1].pays = pays;
+  console.log(`${risky ? (pays ? '+' : '!') : ' '}${String(i + 1).padStart(2)} par ${spec.par} ${String(spec.yd).padStart(3)} yd  turn ${String(Math.round(maxT)).padStart(3)}  safe ${safe.n}${safe.wet ? '(' + safe.wet + 'w)' : '   '} bold ${bold.n}${bold.wet ? '(' + bold.wet + 'w)' : '   '} short ${short.n}${short.wet ? '(' + short.wet + 'w)' : '   '}  left after tee: safe ${safe.afterTee.toFixed(0)} bold ${bold.afterTee.toFixed(0)} yd  ${spec.name || ''}`);
 });
+console.log(`bold line pays less than 25 yd on: ${weak.join(', ') || 'none'}`);
 console.log(`${c.name}: par ${sum.par}, safe ${sum.safe}, bold ${sum.bold}, short hitter ${sum.shortSafe}; par 4s and 5s: ${sum.p45}, straight ${sum.straight}, doglegs ${sum.dog} (sharp ${sum.big})`);
 if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify(out));
