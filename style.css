@@ -425,3 +425,21 @@ body.panel-open #hud > *:not(.hud-scrim):not(#club-pick):not(#pop-sound):not(#po
 .resume .what span { display: block; opacity: 0.85; font-size: 15px; overflow-wrap: anywhere; }
 .resume .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .resume button { padding: 10px 16px; min-height: 44px; }
+
+/* online matches */
+.code-in { width: 7.5em; text-transform: uppercase; letter-spacing: 0.15em; }
+.on-msg { min-height: 1.2em; }
+.lobby { margin: 10px 0 14px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); }
+.lobby-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lobby-top > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lobby .code { font-size: 1.9em; font-weight: 800; letter-spacing: 0.18em; color: var(--accent); }
+.lobby .row input#on-link { flex: 1 1 220px; min-width: 0; }
+.lobby-players h3 { margin: 10px 0 4px; }
+.lobby-players .lp { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.lobby-players .live { font-size: 0.75em; color: #7be38f; }
+.match-list h3 { margin: 12px 0 6px; }
+.match-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; margin: 0 0 8px; }
+.match-row .st { color: var(--accent); }
+.hud-match { margin-top: 4px; font-size: 0.85em; line-height: 1.35; }
+.hud-match .hm-h { font-weight: 700; opacity: 0.9; }
+.lobby #on-link { color: #17323a; font-size: 0.85em; }

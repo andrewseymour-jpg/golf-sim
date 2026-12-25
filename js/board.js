@@ -1,7 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
-// It talks to two functions made by supabase/leaderboard.sql and needs no sign-in. Everything here is
+// It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
-import { CONFIG } from './config.js?v=1225.0704';
+import { CONFIG } from './config.js?v=1225.0824';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
@@ -21,7 +21,7 @@ export function boardKey(c, which) {
 // the same rules the server uses, so a nickname is fixed before it's sent
 export function cleanNick(s) { return String(s || '').replace(/[^A-Za-z0-9 ._'-]/g, '').replace(/\s+/g, ' ').trim().replace(/^[^A-Za-z0-9]+/, '').slice(0, 16); }
 
-async function rpc(fn, body) {
+export async function rpc(fn, body) {
   if (!base() || !CONFIG.supabaseKey) { boardState = 'offline'; throw new Error('The leaderboard is not connected'); }
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
   try {

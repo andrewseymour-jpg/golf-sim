@@ -1,12 +1,14 @@
 // Links the phone (camera) and the projector (game) with a short room code.
 // Uses Supabase Realtime broadcast (the same project and pattern as Shop Defense co-op).
 // With no server settings it falls back to BroadcastChannel, which links two tabs of one browser (handy for testing).
-import { CONFIG } from './config.js?v=1225.0704';
+import { CONFIG } from './config.js?v=1225.0824';
 
 export function online() { return !!(CONFIG.supabaseUrl && CONFIG.supabaseKey) && !/[?&]local=1/.test(location.search); }
 
-export function openRoom(code, onMsg, onStatus) {
-  const name = 'golf-' + code.toUpperCase();
+// prefix: 'golf-' for the phone camera's room, 'hlm-' for an online match (kept apart, so a player can use their
+// phone as the camera while they're in a match)
+export function openRoom(code, onMsg, onStatus, prefix = 'golf-') {
+  const name = prefix + code.toUpperCase();
   const me = Math.random().toString(36).slice(2, 10);
   let ch;
   const wrapped = (ev, m) => { if (!m || m.from === me) return; onMsg(ev, m.d, m.from); };

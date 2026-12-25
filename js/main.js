@@ -1,17 +1,18 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.0704';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.0704';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.0704';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.0704';
-import { createView } from './render.js?v=1225.0704';
-import { createTracker, listCameras, errText } from './tracker.js?v=1225.0704';
-import { BUILD } from './build.js?v=1225.0704';
-import { openRoom, newCode, online } from './net.js?v=1225.0704';
-import * as SND from './sound.js?v=1225.0704';
-import * as CLOUD from './cloud.js?v=1225.0704';
-import * as BOARD from './board.js?v=1225.0704';
-import { PAD_COL } from './props.js?v=1225.0704';
-import { THUMBS } from './thumbs.js?v=1225.0704';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.0824';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.0824';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.0824';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.0824';
+import { createView } from './render.js?v=1225.0824';
+import { createTracker, listCameras, errText } from './tracker.js?v=1225.0824';
+import { BUILD } from './build.js?v=1225.0824';
+import { openRoom, newCode, online } from './net.js?v=1225.0824';
+import * as SND from './sound.js?v=1225.0824';
+import * as CLOUD from './cloud.js?v=1225.0824';
+import * as BOARD from './board.js?v=1225.0824';
+import * as MATCH from './match.js?v=1225.0824';
+import { PAD_COL } from './props.js?v=1225.0824';
+import { THUMBS } from './thumbs.js?v=1225.0824';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -50,7 +51,7 @@ const feet = m => Math.round(m * 3.281) + ' ft';
 const shortDist = m => S.units === 'yd' ? (m < 9 ? Math.round(m * 3.281) + ' ft' : Math.round(m / YD) + ' yd') : (m < 9 ? m.toFixed(1) + ' m' : Math.round(m) + ' m');
 
 // ---------------- screens ----------------
-const screens = ['scr-device', 'scr-menu', 'scr-courses', 'scr-range', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings'];
+const screens = ['scr-device', 'scr-menu', 'scr-courses', 'scr-range', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online'];
 let current = null, backTo = 'scr-menu';
 function show(id) {
   current = id;
@@ -190,6 +191,17 @@ function startRound(c, which, game, startHole = 0) {
     if (f === 'skins' && G.players.length < 2) { toast('Skins needs 2 or more players, so this is stroke play'); f = 'stroke'; }
     G.format = f;
   } else G.game = newRangeGame(game || 'free');
+  if (!c.range && (matchStart || (resuming && resuming.match))) {
+    // an online match: one player on this device, stroke play, the match's own conditions
+    const ms = matchStart || resuming.match, set = MATCH.checkSetup(ms.setup);
+    if (set) {
+      G.match = { setup: set, nick: BOARD.cleanNick(ms.nick) || 'Player', peers: {} };
+      G.players = [{ name: G.match.nick, scores: [] }]; G.format = 'stroke';
+      setConditions({ firm: set.firm || S.firm, greens: set.greens || S.greens });
+      MATCH.rememberMatch(set);
+    }
+    matchStart = null;
+  }
   if (!c.range) {
     if (resuming) {
       // a saved round: the same players, scores and format, and the round keeps its place on the leaderboard
@@ -203,6 +215,7 @@ function startRound(c, which, game, startHole = 0) {
   show(null);
   $('hud').classList.remove('hidden');
   loadHole(startHole);
+  if (G && G.match) matchConnect();
 }
 
 function curPlayer() { return G.players[G.turn]; }
@@ -737,8 +750,11 @@ function finishShot(A) {
     }), 2800);
     return;
   }
+  if (G.match && !holed) matchSend('shot', {});
   // holed from off the green (or finished there as a gimme): watch it again from by the hole first
   if (holed && !A.auto && !A.replayed && G.H.surface(A.start.x, -A.start.z) !== 'green' && S.holeReplay !== false) {
+    // in an online match the others get the score now, not after the replay
+    if (G.match) { curPlayer().scores[G.hole] = G.strokes; matchSend('hole', {}); G.match.sentEarly = G.hole; }
     G.phase = 'replay'; setTimeout(() => { if (!G || G.phase !== 'replay') return; playHoleReplay(A, () => { if (G && G.phase === 'replay') { G.phase = 'holed'; holeOut(); } }); }, 1500); return;
   }
   if (holed) { setTimeout(() => holeOut(), 1400); G.phase = 'holed'; return; }
@@ -782,6 +798,7 @@ function holeOut(pickedUp) {
   const diff = G.strokes - spec.par;
   P.picked = P.picked || []; P.picked[G.hole] = !!pickedUp;
   G.phase = 'holed'; saveRound();
+  if (G.match) { if (G.match.sentEarly !== G.hole) matchSend('hole', {}); if (G.hole < holeSpecs.length - 1) matchStore(false); }
   hud();
   const name = pickedUp ? 'Picked up' : G.strokes === 1 ? 'Hole in one!' : ({ '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', '0': 'Par', '1': 'Bogey', '2': 'Double bogey', '3': 'Triple bogey' })[diff] || ('+' + diff);
   let extra = '';
@@ -806,6 +823,7 @@ function showCard(final) {
   G.phase = 'card';
   if (final) { G.finished = true; clearSaved(); } else saveRound();
   if (final && !G.cloudSaved) { G.cloudSaved = true; cloudRound(); }
+  if (final && G.match && !G.match.sentDone) { G.match.sentDone = true; matchSend('done', {}); matchStore(true).then(() => matchCardHtml()).then(h => { const el = document.querySelector('#sc-body .match-box'); if (el && h) el.outerHTML = h; }); }
   const nH = holeSpecs.length;
   const pars = holeSpecs.map(h => h.par);
   let html = `<h2>${esc(course.name)}${final ? ': final card' : ''}</h2><div class="sc-scroll"><table class="card"><tr><th>Hole</th>${holeSpecs.map(h => `<th>${h._no}</th>`).join('')}<th>Total</th></tr>`;
@@ -833,6 +851,7 @@ function showCard(final) {
     html += `<tr class="sub"><td class="name">skin</td>${cells}<td>${G.players.map((p, i) => esc(p.name.split(' ')[0]) + ' ' + k.won[i]).join(', ')}</td></tr>`;
   }
   html += '</table></div>';
+  if (final && G.match) html += `<div class="post-box match-box"><h3>Match ${G.match.setup.code}</h3><p class="small">Getting the others' scores...</p></div>`;
   if (final) html += boardPostHtml();
   if (G.format !== 'stroke') html = html.replace('</h2>', ` · ${FORMATS[G.format]}</h2>`);
   if (G.format === 'match' && matchState().decided) html += `<p class="lead">${esc(matchState().text)}</p>`;
@@ -840,8 +859,8 @@ function showCard(final) {
   // on a narrow screen the card scrolls sideways: bring the hole just played into view
   { const sc = document.querySelector('#sc-body .sc-scroll'), th = sc && sc.querySelectorAll('tr:first-child th')[Math.min(G.hole, nH - 1) + 1];
     if (sc && th && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, th.offsetLeft - sc.clientWidth * 0.6); }
-  $('sc-next').textContent = final ? 'Play again' : 'Next hole';
-  $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
+  $('sc-next').textContent = final ? (G.match ? 'Back to the match' : 'Play again') : 'Next hole';
+  $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); if (final && G.match) { const m = G.match.setup; quit(); openLobby(m); } else if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
   $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
   if (final) bindBoardPost();
   $('scorecard').classList.remove('hidden');
@@ -1169,6 +1188,13 @@ function keyboardSwing(p, e = 0, grade = null) {
 // ---------------- wind ----------------
 const WIND_LEVELS = { off: null, light: [0.6, 3.1], breezy: [3.1, 6.3], windy: [6.3, 9.8] };
 function makeWind() {
+  if (G && G.match) {
+    // everyone in a match gets the same wind on each hole
+    const lvl = WIND_LEVELS[G.match.setup.wind]; if (!lvl) return { speed: 0, dir: 0, base: 0, baseDir: 0 };
+    const R = MATCH.rng(G.match.setup.seed * 7919 + (holeSpecs[G.hole] ? holeSpecs[G.hole]._no : 0)), k = course && (course.style === 'links' || course.style === 'coastal') ? 1.2 : 1;
+    const sp = (lvl[0] + R() * (lvl[1] - lvl[0])) * k, dir = R() * Math.PI * 2;
+    return { speed: sp, dir, base: sp, baseDir: dir };
+  }
   const lvl = WIND_LEVELS[S.wind];
   const rangeCalm = G && G.mode === 'range' && (!G.game || G.game.kind === 'free' || G.game.kind === 'bag');
   if (!lvl || rangeCalm) return { speed: 0, dir: 0, base: 0, baseDir: 0 };
@@ -1177,7 +1203,7 @@ function makeWind() {
   return { speed: sp, dir, base: sp, baseDir: dir };
 }
 // a little gust from shot to shot
-function gust() { const w = G && G.wind; if (!w || !w.base) return; w.speed = w.base * (0.85 + Math.random() * 0.3); w.dir = w.baseDir + (Math.random() - 0.5) * 0.25; applyWind(); }
+function gust() { const w = G && G.wind; if (!w || !w.base) return; const R = G.match ? MATCH.rng(G.match.setup.seed * 31 + G.hole * 1009 + G.strokes * 7 + 3) : Math.random; w.speed = w.base * (0.85 + R() * 0.3); w.dir = w.baseDir + (R() - 0.5) * 0.25; applyWind(); }
 function applyWind() {
   const w = G.wind || { speed: 0, dir: 0 };
   G.env.wind = w.speed > 0.05 ? { x: w.speed * Math.sin(w.dir), z: -w.speed * Math.cos(w.dir) } : null;
@@ -1472,6 +1498,7 @@ function hud() {
     $('hud-sub').textContent = `${course.name} · ${S.units === 'yd' ? spec.yd + ' yd' : Math.round(spec.yd * YD) + ' m'} · Shot ${G.strokes + 1}`;
     $('hud-player').textContent = `${P.name} · ${formatStanding(P, tp, par)}`;
   }
+  { const hm = $('hud-match'), h = G.mode === 'course' ? matchHudHtml() : ''; hm.innerHTML = h; hm.classList.toggle('hidden', !h); }
   const club = clubById(G.clubId);
   $('hud-club').textContent = club.name + (G.autoClub || G.mode === 'range' ? '' : ' (you picked)');
   const ls = lie();
@@ -1724,7 +1751,8 @@ function saveRound() {
       which: G.which || 'all', sig: holeSig(holeSpecs), hole: G.hole, turn: G.turn, players: G.players,
       ball: st.ball, prev: G.prev, strokes: st.strokes, pending: st.pending, picked: st.picked,
       clubId: G.clubId, autoClub: G.autoClub, aim: G.aim || 0, bend: G.bend || 0, spin: G.spin || 0,
-      format: G.format, wind: G.wind, boardKey: G.boardKey, startedAt: G.startedAt, clubBall: G.clubBall == null ? null : G.clubBall
+      format: G.format, wind: G.wind, boardKey: G.boardKey, startedAt: G.startedAt, clubBall: G.clubBall == null ? null : G.clubBall,
+      match: G.match ? { setup: G.match.setup, nick: G.match.nick } : null
     }));
   } catch (e) { }
 }
@@ -1793,7 +1821,7 @@ function applyResume() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRound(); });
 window.addEventListener('pagehide', () => saveRound());
 
-function quit() { SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
+function quit() { if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
 
 // ---------------- state to the phone ----------------
 function sendState() {
@@ -1989,7 +2017,7 @@ function renderMenu() {
   $('menu-note').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line. Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
   renderLink();
 }
-$('btn-play').onclick = () => { renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
+$('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
 $('btn-range').onclick = () => { backTo = 'scr-menu'; show('scr-range'); };
 document.querySelectorAll('[data-game]').forEach(b => b.onclick = async () => { if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); } startRound(RANGE, 'all', b.dataset.game); hud(); });
 $('btn-setup').onclick = () => openSetup();
@@ -2022,6 +2050,7 @@ function renderCourses() {
   boardList = list;
   $('course-list').querySelectorAll('.course').forEach(b => b.onclick = async () => {
     const c = list[+b.dataset.i];
+    if (matchPick) { newMatch(c, $('sel-holes').value); return; }
     if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
     startRound(c, $('sel-holes').value);
   });
@@ -2465,6 +2494,213 @@ $('btn-board').onclick = () => openBoard(null, null, null);
   view.setAim(null, 0, 0, false);
   view.setBall(0, H.height(0, 0), 0, true);
 }
+// ---------------- online matches: play with people in other places ----------------
+// A match is one course, its holes, wind and conditions, shared by code or link. Everyone plays their own round on
+// their own device under a nickname. Live: shots and scores go to the others as they happen (match.js). In your
+// own time: each card is kept on the server, so the match shows whose score is in and the result once all are done.
+let matchPick = null, matchStart = null, lobby = null;
+const meNick = () => BOARD.cleanNick(S.nick || playersList()[0] || '');
+const matchInput = P => roundInput(P) || (S.input === 'keyboard' ? 'keys' : 'stick');
+function courseFor(m) { return m.gen ? generateCourse(m.gen.seed, m.gen.n) : COURSES.find(c => c.id === m.id) || null; }
+function windWord(w) { return { off: 'no wind', light: 'light wind', breezy: 'breezy', windy: 'windy' }[w] || 'no wind'; }
+function onlineMsg(t) { $('on-msg').textContent = t || ''; }
+
+function openOnline() {
+  backTo = 'scr-menu';
+  closeLobby();
+  $('on-nick').value = meNick();
+  onlineMsg('');
+  $('on-lobby').classList.add('hidden');
+  show('scr-online');
+  renderMyMatches();
+}
+function saveNick() {
+  const n = BOARD.cleanNick($('on-nick').value);
+  if (n.length < 2) { onlineMsg('Pick a nickname of 2 to 16 letters or numbers first.'); $('on-nick').focus(); return null; }
+  $('on-nick').value = n; S.nick = n; save(); return n;
+}
+async function renderMyMatches() {
+  const list = MATCH.myMatches(), el = $('on-list');
+  if (!list.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<h3>Your matches</h3>' + list.map((m, i) => `<button class="match-row" data-mi="${i}"><b>${esc(m.name)}</b><span class="small">Code ${m.code} · ${m.holes || ''} holes · ${windWord(m.wind)}</span><span class="small st" data-mst="${m.code}"></span></button>`).join('');
+  el.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => openLobby(list[+b.dataset.mi]));
+  if (!MATCH.storeOn()) return;
+  for (const m of list.slice(0, 6)) {
+    try {
+      const got = await MATCH.getMatch(m.code); const st = el.querySelector(`[data-mst="${m.code}"]`);
+      if (st && got) st.textContent = matchLine(got);
+    } catch (e) { if (MATCH.storeState === 'missing') break; }
+  }
+}
+function matchLine(got) {
+  const rows = MATCH.standings(got.players || [], got.pars || [], got.holes);
+  if (!rows.length) return 'Nobody has teed off yet';
+  const all = rows.every(r => r.done);
+  return (all ? 'Final: ' : '') + rows.slice(0, 4).map(r => `${r.nickname} ${BOARD.toPar(r.toPar)}${r.done ? '' : ' thru ' + r.thru}`).join(', ');
+}
+$('btn-online').onclick = () => openOnline();
+$('on-new').onclick = () => { if (!saveNick()) return; matchPick = true; renderCourses(); backTo = 'scr-online'; show('scr-courses'); toast('Pick the course for your match'); };
+$('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); });
+$('on-code').addEventListener('keyup', e => e.stopPropagation());
+$('on-nick').addEventListener('keydown', e => e.stopPropagation());
+$('on-nick').addEventListener('keyup', e => e.stopPropagation());
+$('on-join').onclick = async () => {
+  if (!saveNick()) return;
+  const code = MATCH.cleanCode($('on-code').value);
+  if (code.length !== 5) { onlineMsg('Match codes are 5 letters.'); return; }
+  const known = MATCH.myMatches().find(m => m.code === code);
+  if (known) { openLobby(known); return; }
+  onlineMsg('Looking for match ' + code + '...');
+  let m = null;
+  if (MATCH.storeOn()) try { const got = await MATCH.getMatch(code); if (got) m = MATCH.checkSetup({ ...got.setup, code }); } catch (e) { }
+  if (!m) m = await askLive(code);
+  if (!m) { onlineMsg(MATCH.storeState === 'missing' ? `No one in match ${code} is online right now. Ask for the match link, which works any time.` : `There's no match ${code}. Check the code, or ask for the match link.`); return; }
+  MATCH.rememberMatch(m); openLobby(m);
+};
+// before the setup script is run, a code can still be found from anyone in the match who's online now
+function askLive(code) {
+  return new Promise(res => {
+    let done = false, rm = null;
+    const end = v => { if (done) return; done = true; try { rm && rm.close(); } catch (e) { } res(v); };
+    rm = MATCH.liveRoom(code, (ev, d) => { if (ev === 'setup' && d) end(MATCH.checkSetup({ ...d, code })); }, st => { if (st === 'open') rm.send('ask', {}); });
+    setTimeout(() => end(null), 3500);
+  });
+}
+// a new match from the course list
+async function newMatch(c, which) {
+  matchPick = null;
+  const specs = specsFor(c, which), part = which === 'front' && c.holes.length >= 18 ? ', front 9' : which === 'back' && c.holes.length >= 18 ? ', back 9' : '';
+  const m = { code: MATCH.newMatchCode(), id: c.generated ? null : c.id, gen: c.generated ? { seed: c.seed, n: c.holes.length } : null, which: which || 'all',
+    name: (c.name + part).slice(0, 60), wind: S.wind || 'off', seed: Math.floor(Math.random() * 1e9), firm: S.firm || '', greens: S.greens || '', holes: specs.length };
+  let note = '';
+  if (MATCH.storeOn()) {
+    try { await MATCH.createMatch(m, BOARD.boardKey(c, which), specs.map(h => h.par)); }
+    catch (e) { note = MATCH.storeState === 'missing' ? 'Matches in your own time aren\'t set up on the server yet, so share the link (not just the code). Live play works now.' : e.message; }
+  }
+  MATCH.rememberMatch(m);
+  openLobby(m, note);
+}
+// the match's page: its code and link, who's in, and Tee off
+async function openLobby(m, note) {
+  backTo = 'scr-menu';
+  show('scr-online');
+  $('on-nick').value = meNick();
+  closeLobby();
+  lobby = { m, peers: {}, stored: null, room: null };
+  const link = MATCH.matchLink(m);
+  const el = $('on-lobby');
+  el.innerHTML = `<div class="lobby-top"><div><b>${esc(m.name)}</b><span class="small">${m.holes || ''} holes · ${windWord(m.wind)} · everyone plays the same course and wind</span></div><div class="code">${m.code}</div></div>
+    <div class="row"><input id="on-link" readonly value="${esc(link)}"><button id="on-copy">Copy link</button>${navigator.share ? '<button id="on-share">Share</button>' : ''}</div>
+    <div id="on-players" class="lobby-players"></div>
+    <div class="row"><button id="on-tee" class="primary big">Tee off</button><button id="on-close">Leave this page</button></div>`;
+  el.classList.remove('hidden');
+  onlineMsg(note || '');
+  $('on-copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { $('on-link').select(); document.execCommand && document.execCommand('copy'); toast('Link copied'); } };
+  if ($('on-share')) $('on-share').onclick = () => navigator.share({ title: 'Home Links match ' + m.code, text: `Play ${m.name} with me in Home Links. Match code ${m.code}`, url: link }).catch(() => { });
+  $('on-close').onclick = () => { closeLobby(); el.classList.add('hidden'); renderMyMatches(); };
+  $('on-tee').onclick = () => teeOff(m);
+  // who's online now, and anyone asking this page for the match's settings gets them
+  if (MATCH.liveOn()) {
+    lobby.room = MATCH.liveRoom(m.code, (ev, d) => {
+      if (!lobby) return;
+      if (ev === 'ask') { lobby.room.send('setup', m); return; }
+      if (d && d.nick) { lobby.peers[d.nick] = { ...d, at: Date.now() }; renderLobbyPlayers(); }
+      if (ev === 'hello' && d && d.ask) lobby.room.send('hello', { nick: meNick(), lobby: true });
+    }, st => { if (st === 'open' && lobby) lobby.room.send('hello', { nick: meNick(), lobby: true, ask: true }); });
+  }
+  if (MATCH.storeOn()) try { lobby.stored = await MATCH.getMatch(m.code); } catch (e) { }
+  renderLobbyPlayers();
+}
+function closeLobby() { if (lobby && lobby.room) { try { lobby.room.close(); } catch (e) { } } lobby = null; }
+function renderLobbyPlayers() {
+  if (!lobby) return;
+  const m = lobby.m, pars = (lobby.stored && lobby.stored.pars) || [], players = {};
+  for (const p of (lobby.stored && lobby.stored.players) || []) players[p.nickname.toLowerCase()] = { nickname: p.nickname, card: p.card, done: p.done, input: p.input };
+  for (const [n, p] of Object.entries(lobby.peers)) { const k = n.toLowerCase(); players[k] = { ...(players[k] || { nickname: n }), live: Date.now() - p.at < 45000, card: p.card || (players[k] && players[k].card) || [], done: p.done || (players[k] && players[k].done) }; }
+  const rows = MATCH.standings(Object.values(players), pars.length ? pars : (courseFor(m) ? specsFor(courseFor(m), m.which).map(h => h.par) : []), m.holes);
+  const mine = rows.find(r => r.nickname.toLowerCase() === meNick().toLowerCase());
+  const all = rows.length && rows.every(r => r.done);
+  $('on-players').innerHTML = rows.length ? `<h3>${all ? 'Final result' : 'Players'}</h3>` + rows.map((r, i) => `<div class="lp"><span>${all && i === 0 ? '🏆 ' : ''}<b>${esc(r.nickname)}</b>${r.live ? ' <span class="live">online</span>' : ''}</span><span>${r.thru ? `${r.strokes} (${BOARD.toPar(r.toPar)})${r.done ? ', done' : ', thru ' + r.thru}` : 'not started'}</span></div>`).join('')
+    : `<p class="small">Nobody has teed off yet. Send the link to the people you're playing with: they can play now with you, or later in their own time.</p>`;
+  if (!lobby.stored && MATCH.storeState === 'missing') $('on-players').innerHTML += '<p class="small">Scores from people who aren\'t online now show once matches are set up on the server.</p>';
+  if (mine && mine.done) { $('on-tee').textContent = 'Your round is in'; $('on-tee').disabled = true; }
+}
+async function teeOff(m) {
+  const nick = saveNick(); if (!nick) return;
+  const c = courseFor(m); if (!c) { onlineMsg('This match is on a course this version of the game doesn\'t have.'); return; }
+  closeLobby();
+  if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
+  matchStart = { setup: m, nick };
+  startRound(c, m.which);
+}
+// in a round: the live room, and what the others are doing
+function matchConnect() {
+  const mt = G && G.match; if (!mt || !MATCH.liveOn()) return;
+  if (mt.room) { try { mt.room.close(); } catch (e) { } }
+  mt.peers = mt.peers || {};
+  mt.room = MATCH.liveRoom(mt.setup.code, (ev, d) => onMatchMsg(ev, d), st => { mt.status = st; if (st === 'open') matchSend('hello', { ask: true }); hud(); });
+  clearInterval(mt.timer); mt.timer = setInterval(() => matchSend('hello', {}), 20000);
+}
+function myCard() { const P = G.players[0]; const out = []; for (let i = 0; i < holeSpecs.length; i++) { if (P.scores[i] == null) break; out.push(P.scores[i]); } return out; }
+function matchSend(ev, extra) {
+  const mt = G && G.match; if (!mt || !mt.room) return;
+  if (ev === 'hello') { if (Date.now() - (mt.saidHi || 0) < 2500 && !extra.ask) return; mt.saidHi = Date.now(); }
+  mt.room.send(ev, { nick: mt.nick, card: myCard(), hole: G.hole, strokes: G.strokes, done: !!G.finished, input: matchInput(G.players[0]), ...extra });
+}
+function onMatchMsg(ev, d) {
+  const mt = G && G.match; if (!mt || !d || !d.nick) return;
+  if (ev === 'ask') { mt.room.send('setup', mt.setup); return; }
+  if (d.lobby) return;
+  if (d.nick.toLowerCase() === mt.nick.toLowerCase()) return;
+  const was = mt.peers[d.nick];
+  mt.peers[d.nick] = { ...(was || {}), ...d, card: Array.isArray(d.card) ? d.card.slice(0, 18).map(v => +v) : (was && was.card) || [], at: Date.now() };
+  if (ev === 'hello' && d.ask) matchSend('hello', {});
+  if (ev === 'hole' && Number.isInteger(d.hole) && holeSpecs[d.hole]) {
+    const s = d.card && d.card[d.hole], par = holeSpecs[d.hole].par, nm = s === 1 ? 'a hole in one' : ({ '-3': 'an albatross', '-2': 'an eagle', '-1': 'a birdie', '0': 'par', '1': 'a bogey', '2': 'a double bogey' })[s - par] || s;
+    if (s) toast(`${d.nick}: ${nm} on ${holeSpecs[d.hole]._no}`, 3200);
+  }
+  if (ev === 'done') toast(`${d.nick} has finished the round`, 3200);
+  hud();
+}
+function matchHudHtml() {
+  const mt = G && G.match; if (!mt) return '';
+  const pars = holeSpecs.map(h => h.par), now = Date.now();
+  const others = Object.values(mt.peers || {}).filter(p => now - p.at < 60000 || p.done);
+  const rows = MATCH.standings(others.map(p => ({ nickname: p.nick, card: p.card, done: p.done })), pars, holeSpecs.length);
+  const st = mt.status === 'open' ? '' : mt.status === 'reconnecting' || mt.status === 'connecting' ? ' · connecting' : mt.status === 'error' ? ' · offline' : '';
+  return `<div class="hm-h">Match ${mt.setup.code}${st}</div>` + (rows.length ? rows.slice(0, 4).map(r => `<div>${esc(r.nickname)} ${r.thru ? BOARD.toPar(r.toPar) : ''}${r.done ? ' · done' : r.thru ? ' · thru ' + r.thru : ' · on 1'}</div>`).join('') : '<div class="small">No one else on the course right now</div>');
+}
+async function matchStore(done) {
+  const mt = G && G.match; if (!mt || !MATCH.storeOn()) return;
+  try { await MATCH.postCard(mt.setup.code, mt.nick, matchInput(G.players[0]), myCard(), done); mt.storeNote = ''; }
+  catch (e) { mt.storeNote = MATCH.storeState === 'missing' ? 'not kept' : e.message; if (/nickname/.test(e.message)) toast(e.message); }
+}
+async function matchCardHtml() {
+  const mt = G && G.match; if (!mt) return '';
+  let got = null; if (MATCH.storeOn()) try { got = await MATCH.getMatch(mt.setup.code); } catch (e) { }
+  const players = {}, pars = holeSpecs.map(h => h.par);
+  for (const p of (got && got.players) || []) players[p.nickname.toLowerCase()] = { nickname: p.nickname, card: p.card, done: p.done };
+  for (const p of Object.values(mt.peers || {})) { const k = p.nick.toLowerCase(); if (!players[k] || (p.card || []).length > (players[k].card || []).length) players[k] = { nickname: p.nick, card: p.card, done: p.done }; }
+  players[mt.nick.toLowerCase()] = { nickname: mt.nick, card: myCard(), done: !!G.finished };
+  const rows = MATCH.standings(Object.values(players), pars, holeSpecs.length), all = rows.every(r => r.done);
+  const waiting = rows.filter(r => !r.done).map(r => r.nickname);
+  return `<div class="post-box match-box"><h3>Match ${mt.setup.code}: ${all ? 'final result' : 'so far'}</h3>${rows.map((r, i) => `<div class="post-row"><b>${all && i === 0 ? '🏆 ' : ''}${esc(r.nickname)}</b><span>${r.thru ? `${r.strokes} (${BOARD.toPar(r.toPar)})` : ''}${r.done ? '' : ' thru ' + r.thru}</span></div>`).join('')}
+    ${waiting.length ? `<p class="small">Waiting for ${esc(waiting.join(', '))}. ${MATCH.storeState === 'missing' ? 'Their scores show here if they finish while you\'re online.' : 'Open the match from Play online to see the result later.'}</p>` : ''}</div>`;
+}
+// the link opens straight into the match
+{ const q = new URLSearchParams(location.search), code = MATCH.cleanCode(q.get('match'));
+  if (code.length === 5) {
+    const m = q.get('m') ? MATCH.decodeSetup(q.get('m')) : null;
+    setTimeout(async () => {
+      if (S.device === 'camera') return;
+      // a round of this match left part way through on this device: offer to pick it up instead of the lobby
+      const got = loadSaved(); if (got && got.d && got.d.match && got.d.match.setup && got.d.match.setup.code === code) { renderMenu(); return; }
+      if (m && m.code === code) { MATCH.rememberMatch(m); openLobby(m); return; }
+      openOnline(); $('on-code').value = code; $('on-join').click();
+    }, 400);
+  }
+}
+
 const qs = new URLSearchParams(location.search);
 if (qs.get('device')) S.device = qs.get('device');
 if (!S.device) show('scr-device');
@@ -2479,6 +2715,7 @@ window.__golf = {
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
+  MATCH, openOnline, openLobby, newMatch, teeOff, matchHudHtml, myCard,
   goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1225.0704">
+<meta name="build" content="1225.0824">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Home Links</title>
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1225.0704">
+<link rel="stylesheet" href="style.css?v=1225.0824">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -38,6 +38,7 @@
     <div id="resume-box" class="resume hidden"></div>
     <div class="menu-grid">
       <button id="btn-play" class="big primary">Play a course</button>
+      <button id="btn-online" class="big">Play online</button>
       <button id="btn-range" class="big">Driving range</button>
       <button id="btn-setup" class="big">Camera setup</button>
       <button id="btn-settings" class="big">Settings</button>
@@ -46,6 +47,19 @@
     <div id="build-no" class="build-no"></div>
     <div id="link-box" class="link-box hidden"></div>
     <p class="small" id="menu-note"></p>
+  </div>
+</section>
+
+<!-- online matches -->
+<section id="scr-online" class="screen">
+  <div class="panel wide tall">
+    <div class="bar"><h2>Play online</h2><button class="back">Back</button></div>
+    <p class="lead small">Play with people in other places. Everyone plays the same course and wind on their own screen, at the same time or in their own time.</p>
+    <div class="row"><label>Your nickname <input id="on-nick" type="text" maxlength="16" autocomplete="nickname"></label></div>
+    <div class="row"><button id="on-new" class="primary">Start a match</button><label>Match code <input id="on-code" type="text" maxlength="5" placeholder="ABCDE" class="code-in" autocomplete="off" autocapitalize="characters"></label><button id="on-join">Join</button></div>
+    <p id="on-msg" class="small on-msg"></p>
+    <div id="on-lobby" class="lobby hidden"></div>
+    <div id="on-list" class="match-list"></div>
   </div>
 </section>
 
@@ -157,6 +171,7 @@
     <div id="hud-hole" class="hud-big"></div>
     <div id="hud-sub"></div>
     <div id="hud-player" class="hud-player"></div>
+    <div id="hud-match" class="hud-match hidden"></div>
   </div>
   <canvas id="minimap" class="hud-tr"></canvas>
   <div class="hud-bl">
@@ -204,6 +219,6 @@
 <div id="toast" class="toast hidden"></div>
 <video id="video" playsinline muted></video>
 
-<script type="module" src="js/main.js?v=1225.0704"></script>
+<script type="module" src="js/main.js?v=1225.0824"></script>
 </body>
 </html>
