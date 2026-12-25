@@ -33,7 +33,10 @@ function boldTee(H, env, cl, carryD) {
   return best;
 }
 function play(H, k, bold) {
-  const env = worldEnv(H), clubs = BAG.map(cl => [cl[0], cl[1] * k, cl[2], cl[3]]), dist = clubs.map(carry);
+  const env = worldEnv(H); if (c.air) { env.g = 9.81 * c.air.g; env.rho = 1.2 * c.air.rho; }
+  const AIR = c.air ? { g: 9.81 * c.air.g, rho: 1.2 * c.air.rho } : {};
+  const carry = cl => -flight({ speed: cl[1], launch: cl[2], back: cl[3] }, { x: 0, y: 0, z: 0 }, 0, { ...calm, ...AIR }).land.z;
+  const _e = 0, clubs = BAG.map(cl => [cl[0], cl[1] * k, cl[2], cl[3]]), dist = clubs.map(carry);
   let x = 0, d = 0, n = 0, wet = 0; const path = [[0, 0]]; let afterTee = null;
   while (n < 12) {
     const s = H.surface(x, d), toPin = Math.hypot(H.pin.x - x, H.pin.d - d);

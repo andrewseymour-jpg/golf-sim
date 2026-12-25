@@ -1,10 +1,10 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0625';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0625';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0625';
-import { createThemeFx } from './themefx.js?v=1225.0625';
-import { MOOSE_SCALE } from './course.js?v=1225.0625';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0635';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0635';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0635';
+import { createThemeFx } from './themefx.js?v=1225.0635';
+import { MOOSE_SCALE } from './course.js?v=1225.0635';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
