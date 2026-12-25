@@ -1,0 +1,29 @@
+<!doctype html><html><body style="margin:0;background:#9fd0f5"><canvas id="c"></canvas>
+<script type="module">
+// deer viewer for testing: ?pose=stand|graze|walk|alarm&buck=1 draws it from the side, front, three-quarter and close
+import * as THREE from '../../vendor/three.module.min.js';
+import { U } from '../../js/look.js';
+import { buildDeer, animateDeer } from '../../js/deer.js';
+const q = new URLSearchParams(location.search), pose = q.get('pose') || 'stand', W = 1280, H = 720;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); r.setSize(W, H); r.shadowMap.enabled = true;
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#9fd0f5');
+const sun = new THREE.DirectionalLight('#fff4dc', 2.6); sun.position.set(-12, 22, 14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sc.add(sun, new THREE.HemisphereLight('#cfe8ff', '#4f7a3a', 1.1));
+if (U.uSunDir) U.uSunDir.value.copy(sun.position).normalize();
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#6fbf4a' })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; sc.add(ground);
+const m = buildDeer({ buck: !!q.get('buck') }); sc.add(m);
+const dt = 1 / 60, sp = 0.6;
+for (let i = 0; i < 400; i++) animateDeer(m, dt, { moved: pose === 'walk' ? sp * dt : 0, moving: pose === 'walk', graze: pose === 'graze', look: pose === 'stand' ? 0 : null, alarm: pose === 'alarm' });
+if (q.get('t')) for (let i = 0; i < +q.get('t'); i++) animateDeer(m, dt, { moved: pose === 'walk' ? sp * dt : 0, moving: pose === 'walk', graze: pose === 'graze', look: pose === 'stand' ? 0 : null, alarm: pose === 'alarm' });
+r.setScissorTest(true);
+const views = [[Math.PI / 2, 0.05, 2.6, 0.7], [0.0, 0.08, 2.4, 0.7], [-0.7, 0.3, 2.8, 0.7], [-2.2, 0.15, 1.0, +(q.get('hy') || 1.38)]];
+views.forEach(([az, el, d, ty], i) => {
+  const cam = new THREE.PerspectiveCamera(40, 1.7778, 0.05, 500);
+  const cz = i === 3 ? +(q.get('hz') || -0.72) : 0;
+  cam.position.set(Math.sin(az) * Math.cos(el) * d, ty + Math.sin(el) * d, cz - Math.cos(az) * Math.cos(el) * d); cam.lookAt(0, ty, cz);
+  const x = (i % 2) * W / 2, y = (1 - Math.floor(i / 2)) * H / 2;
+  r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); r.render(sc, cam);
+});
+window.__done = true;
+</script></body></html>

@@ -1,8 +1,8 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1225.0824';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1225.0824';
+import { toon } from './look.js?v=1225.0840';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1225.0840';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -626,27 +626,6 @@ const BUILD = {
   }
 };
 
-// a white-tailed deer: slim, tan, a white flag of a tail, big ears. Scenery only (it grazes at the edge of the woods)
-export function buildDeer() {
-  const g = new THREE.Group(), coat = M('#a8784a'), dark = M('#6e4e32'), white = M('#f2ece2'), hoof = M('#2a1d16');
-  const body = mesh(new THREE.IcosahedronGeometry(1, 1), coat, 0, 0.95, 0); body.scale.set(0.3, 0.32, 0.72); g.add(body);
-  const belly = mesh(new THREE.IcosahedronGeometry(1, 0), white, 0, 0.8, 0.05); belly.scale.set(0.22, 0.16, 0.5); g.add(belly);
-  const legs = [];
-  for (const [x, z] of [[-0.15, -0.45], [0.15, -0.45], [-0.14, 0.5], [0.14, 0.5]]) {
-    const pivot = new THREE.Group(); pivot.position.set(x, 0.82, z);
-    pivot.add(mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.8, 5), coat, 0, -0.4, 0));
-    pivot.add(mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.06, 5), hoof, 0, -0.8, 0));
-    g.add(pivot); legs.push(pivot);
-  }
-  const tail = mesh(new THREE.ConeGeometry(0.08, 0.26, 5), white, 0, 1.08, 0.74); tail.rotation.x = -2.4; g.add(tail);
-  const neck = new THREE.Group(); neck.position.set(0, 1.1, -0.58); g.add(neck);
-  const nk = mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.55, 6), coat, 0, 0.2, -0.05); nk.rotation.x = 0.35; neck.add(nk);
-  const head = mesh(new THREE.BoxGeometry(0.17, 0.18, 0.36), coat, 0, 0.46, -0.24); head.rotation.x = 0.5; neck.add(head);
-  neck.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 0.12), dark, 0, 0.36, -0.42));
-  for (const sx of [-1, 1]) { const ear = mesh(new THREE.ConeGeometry(0.06, 0.2, 4), coat, sx * 0.11, 0.62, -0.16); ear.rotation.z = -sx * 0.9; neck.add(ear); }
-  g.userData = { legs, neck, tail };
-  return g;
-}
 // a harbour seal hauled out on the shore: a fat grey body, a round head that lifts now and then (scenery only)
 export function buildSeal() {
   const g = new THREE.Group(), coat = M('#7d8186'), spot = M('#5e6266'), pale = M('#a9adb0');
@@ -660,7 +639,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildMoose } from './moose.js?v=1225.0824';
+export { buildDeer, animateDeer } from './deer.js?v=1225.0840';
+export { buildMoose } from './moose.js?v=1225.0840';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {

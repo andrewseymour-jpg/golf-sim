@@ -1,10 +1,11 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0824';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0824';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0824';
-import { createThemeFx } from './themefx.js?v=1225.0824';
-import { MOOSE_SCALE } from './course.js?v=1225.0824';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0840';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1225.0840';
+import { DEER_LEGS } from './deer.js?v=1225.0840';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0840';
+import { createThemeFx } from './themefx.js?v=1225.0840';
+import { MOOSE_SCALE } from './course.js?v=1225.0840';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -37,6 +38,7 @@ export function createView(canvas) {
   let holeGroup = null, H = null;
   // the course clock (seconds of play, stopped while paused) drives anything that moves on its own, like the moose
   let mooseModels = [], courseT = 0, mooseLook = null;
+  const DEER_SCALE = 1.1;
   const ballGroup = new THREE.Group();
   // a white ball with a thin alignment line round it (as many players draw on theirs), so you can see it roll
   const ballTex = (() => {
@@ -1451,10 +1453,11 @@ export function createView(canvas) {
         const sf = H.surface(x, d); if (sf !== 'rough' && sf !== 'native') continue;
         if (H.trees.some(u => Math.hypot(u.x - x, u.d - d) < u.r + 1.2)) continue;
         if (deer.some(q => Math.hypot(q.x - x, q.d - d) < 30)) continue;
-        const g = buildDeer(); g.scale.setScalar(1.25); life.add(g);
-        deer.push({ g, x, d, head: hash(x, d) * 6.28, ph: hash(d, x) * 20 });
+        const g = buildDeer({ buck: hash(x * 1.3, d) < 0.35 }); g.scale.setScalar(DEER_SCALE); if (quality < 1) g.traverse(o => { o.castShadow = false; }); life.add(g);
+        deer.push({ g, x, d, hx: x, hd: d, yaw: hash(x, d) * 6.28, mode: 'graze', left: 3 + hash(d, x) * 10, n: tries, tx: x, td: d });
       }
     }
+    if (window.__debugScene) window.__deer = deer;   // test pictures find them here
     // harbour seals hauled out along the shore of a Pacific coast hole
     if (fauna === 'seals' && H.sides) {
       const oc = H.sides.find(z => z.kind === 'ocean');
@@ -1499,6 +1502,38 @@ export function createView(canvas) {
       motes.frustumCulled = false; scene.add(motes);
     }
   }
+  // a deer's day: it grazes, lifts its head to look round, then walks a few steps to a fresh patch near where it
+  // started, turning as it goes; its feet are driven by how far it really moved, so they stay planted
+  function stepDeer(p, dt) {
+    const r = k => hash(p.n * 7.1 + k, p.hx * 0.37 + p.hd * 0.11);
+    p.left -= dt;
+    if (p.left <= 0) {
+      p.n++;
+      if (p.mode === 'graze') { p.mode = 'look'; p.left = 2.5 + r(1) * 4; }
+      else if (p.mode === 'look') {
+        const a = r(2) * Math.PI * 2, rr = 2 + r(3) * 5; p.tx = p.hx + Math.cos(a) * rr; p.td = p.hd + Math.sin(a) * rr;
+        const sf = H.surface(p.tx, p.td);
+        if ((sf === 'rough' || sf === 'native') && !H.trees.some(u => Math.hypot(u.x - p.tx, u.d - p.td) < u.r + 1.2)) { p.mode = 'walk'; p.left = 30; }
+        else { p.mode = 'graze'; p.left = 6 + r(4) * 10; }
+      } else { p.mode = 'graze'; p.left = 8 + r(5) * 12; }
+    }
+    let moved = 0, moving = false;
+    if (p.mode === 'walk') {
+      const dx = p.tx - p.x, dd = p.td - p.d, dist = Math.hypot(dx, dd);
+      if (dist < 0.15) { p.mode = 'graze'; p.left = 8 + r(6) * 12; }
+      else {
+        const want = Math.atan2(dx, dd), dy = ((want - p.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        p.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 1.3);
+        const step = Math.min(dist, dt * 0.55 * Math.max(0.25, Math.cos(dy)));
+        p.x += Math.sin(p.yaw) * step; p.d += Math.cos(p.yaw) * step; moved = step / DEER_SCALE; moving = true;
+      }
+    }
+    const g0 = groundY(p.x, p.d);
+    p.g.position.set(p.x, g0 - 0.01, -p.d); p.g.rotation.y = -p.yaw;
+    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+    const ground = DEER_LEGS.map(L => { const f = -L.z * DEER_SCALE, sd = L.x * DEER_SCALE; return Math.max(-0.25, Math.min(0.25, (groundY(p.x + sy * f + cy * sd, p.d + cy * f - sy * sd) - g0) / DEER_SCALE)); });
+    animateDeer(p.g, dt, { moved, moving, graze: p.mode === 'graze', look: p.mode === 'look' ? Math.sin(p.n * 2.1) * 0.9 : null, ground });
+  }
   function stepLife(dt) {
     const t = U.uTime.value;
     for (const w of whales) {
@@ -1519,15 +1554,7 @@ export function createView(canvas) {
         p.g.rotation.set(Math.cos(u * Math.PI) * 0.9, -p.head, 0, 'YXZ');
       }
     }
-    for (const p of deer) {
-      // drifting slowly round a small patch while it grazes, lifting its head to look round now and then
-      const w = 0.05, a = p.ph + t * w, x = p.x + Math.cos(a) * 3, d = p.d + Math.sin(a) * 3;
-      p.g.position.set(x, H.height(x, d), -d); p.g.rotation.y = a;
-      const u = ((t + p.ph) % 18) / 18, up = u < 0.7 ? 0 : Math.sin((u - 0.7) / 0.3 * Math.PI);
-      p.g.userData.neck.rotation.x = 1.3 * (1 - up) - 0.1 * up;
-      const sw = Math.sin(t * 1.6 + p.ph) * 0.12; p.g.userData.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? sw : -sw); });
-      p.g.userData.tail.rotation.x = -2.4 + Math.sin(t * 3 + p.ph) * 0.15;
-    }
+    for (const p of deer) stepDeer(p, dt);
     for (const p of seals) {
       p.g.position.set(p.x, H.height(p.x, p.d) - 0.05, -p.d); p.g.rotation.y = p.head;
       const u = ((t + p.ph) % 14) / 14; p.g.userData.neck.rotation.x = u > 0.7 ? -0.6 * Math.sin((u - 0.7) / 0.3 * Math.PI) : 0;
