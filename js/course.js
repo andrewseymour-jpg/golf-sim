@@ -329,8 +329,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a hazard tucked into the inside of a dogleg's corner (legs[leg]), the thing a bold line carries:
     // what 'pines' (a stand), 'water' (a pond), 'sand' (a big bunker) or 'trees' + 'water' both
     else if (z.t === 'corner') {
-      const r = z.r || (z.what === 'water' ? 20 : z.what === 'sand' ? 10 : 24), sh = cornerAt(z.leg || 0, (z.gap != null ? z.gap : 3) + r * (z.what === 'pines' || !z.what ? 0.45 : 0.85), r); if (!sh) continue;
-      if (z.what === 'water') ponds.push({ x: sh.x, d: sh.d, rx: r, rd: r * (z.long || 1.25), rot: sh.rot });
+      const r = z.r || (z.what === 'water' || z.what === 'ice' ? 20 : z.what === 'sand' ? 10 : z.what === 'quick' ? 14 : 24), sh = cornerAt(z.leg || 0, (z.gap != null ? z.gap : 3) + r * (z.what === 'pines' || !z.what ? 0.45 : 0.85), r); if (!sh) continue;
+      if (z.what === 'water' || z.what === 'ice') ponds.push({ x: sh.x, d: sh.d, rx: r, rd: r * (z.long || 1.25), rot: sh.rot, ice: z.what === 'ice' });
+      else if (z.what === 'quick') ponds.push({ x: sh.x, d: sh.d, rx: r, rd: r * (z.long || 1.1), rot: sh.rot, quick: true });
       else if (z.what === 'sand') bunkers.push({ x: sh.x, d: sh.d, r: Math.min(r, 11), deep: 0.45 });
       else if (z.what === 'lava') lavas.push({ x: sh.x, d: sh.d, rx: r, rd: r * (z.long || 1.3), rot: sh.rot });
       else stands.push({ x: sh.x, d: sh.d, r, h: z.h || 20, kind: z.kind || tallKind(st), gap: z.spacing || 6.5 });
