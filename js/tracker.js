@@ -1,7 +1,8 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js';
-import { readLaunch, ballVisible, findBall } from './ball.js';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1225.0322';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1225.0322';
+import { BUILD } from './build.js?v=1225.0322';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -9,13 +10,24 @@ const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', imp
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [0, 11], [0, 12]];
 
 export function createTracker({ video, preview: preview0, onSwing, onState, onReject, onStatus, settings }) {
-  let preview = preview0;
+  let preview = null;
+  // The picture you see is the camera's own video element, shown full size under a see-through canvas that only
+  // draws the body lines and the ball ring. So the picture moves even if our code or the tracking stalls: an
+  // iPhone can stop updating a video that is hidden, and a copy of it on a canvas then shows one still.
+  function placeVideo(c) {
+    const home = c && c.parentElement;
+    if (home) { if (video.parentElement !== home || video.nextSibling !== c) home.insertBefore(video, c); video.classList.add('cam-live'); }
+    else { if (video.parentElement !== document.body) document.body.appendChild(video); video.classList.remove('cam-live'); }
+    video.style.transform = settings.mirror ? 'scaleX(-1)' : '';
+  }
+  function setPreview(c) { preview = c || null; placeVideo(preview); }
+  setPreview(preview0);
   let landmarker = null, stream = null, running = false, lastT = -1, fps = 0, fpsFrames = 0, fpsT = 0;
   // phones start on the light model: the full one can take seconds per frame at first on an iPhone and look frozen
   const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   let modelName = settings.model === 'lite' || PHONE ? 'lite' : (settings.model || 'full');
   // what the camera is doing, for the line on the setup screen and the messages there
-  let lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
+  let lastDetAt = 0, lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
   let lastLm = null, lastSeenAt = 0;
   const det = createSwingDetector(handle, { view: settings.view || 'face-on' });
   // ball reading: small grey crops kept for the last couple of seconds
@@ -86,7 +98,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   async function start(deviceId) {
     stop();
     const my = ++gen; lastDevice = deviceId || null; lastError = '';
-    const cons = { audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60, min: 24 } } };
+    const cons = { audio: false, video: PHONE ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } };
     if (deviceId) cons.video.deviceId = { exact: deviceId };
     else if (settings.facing) cons.video.facingMode = settings.facing;
     try { stream = await navigator.mediaDevices.getUserMedia(cons); }
@@ -139,14 +151,14 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   // picture. If frame callbacks stop coming for a moment it falls back to the screen's refresh.
   function loop(my) {
     if (!running) return;
-    let useRvfc = !!video.requestVideoFrameCallback && !/[?&]norvfc=1/.test(location.search), lastCb = performance.now(), lastVt = -1;
+    let useRvfc = !!video.requestVideoFrameCallback && !/[?&]norvfc=1/.test(location.search), lastCb = performance.now(), lastStepAt = 0;
     loopMode = useRvfc ? 'frame callback' : 'screen refresh';
     const go = (now, meta) => {
       if (!running || my !== gen) return;
       lastCb = performance.now();
-      // without frame callbacks, skip refreshes where the camera hasn't given a new picture
-      const vt = video.currentTime, fresh = useRvfc || vt !== lastVt; lastVt = vt;
-      if (fresh) { try { step(performance.now() / 1000, performance.now()); } catch (err) { console.error(err); lastError = String(err && err.message || err); } }
+      // without frame callbacks, step at a steady rate whatever the video's clock says (an iPhone's may not move)
+      const tnow = performance.now(), fresh = useRvfc || tnow - lastStepAt >= 1000 / 30;
+      if (fresh) { lastStepAt = tnow; try { step(tnow / 1000, tnow); } catch (err) { console.error(err); lastError = String(err && err.message || err); } }
       schedule();
     };
     const schedule = () => { if (useRvfc) video.requestVideoFrameCallback(go); else requestAnimationFrame(t => go(t, null)); };
@@ -163,7 +175,11 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     lastT = t; lastFrameAt = now;
     fpsFrames++; if (now - fpsT > 1000) { fps = fpsFrames * 1000 / (now - fpsT); fpsFrames = 0; fpsT = now; if (landmarker) checkSpeed(now); }
     // the picture first, every frame, so it always moves; the body lines are added once tracking is ready
+    placeVideo(preview);
     if (!landmarker) { draw(null); drawn++; return; }
+    // on a phone, track at most 20 times a second so the page stays responsive
+    if (PHONE && now - lastDetAt < 50) { draw(lastLm && lastT - lastSeenAt < 0.3 ? lastLm : null); drawn++; return; }
+    lastDetAt = now;
     const vw = video.videoWidth, vh = video.videoHeight;
     // grey frame for the ball reader
     const H = Math.round(W * vh / vw);
@@ -233,8 +249,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     const cw = c.clientWidth || 320, ch = Math.round(cw * vh / vw);
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     g.save();
+    g.clearRect(0, 0, cw, ch);
     if (settings.mirror) { g.translate(cw, 0); g.scale(-1, 1); }
-    g.drawImage(video, 0, 0, cw, ch);
     if (lm) {
       g.lineWidth = Math.max(2, cw / 160); g.strokeStyle = 'rgba(120,255,160,0.9)';
       for (const [a, b] of BONES) { const p = lm[a], q = lm[b]; if (p.visibility < 0.4 || q.visibility < 0.4) continue; g.beginPath(); g.moveTo(p.x * cw, p.y * ch); g.lineTo(q.x * cw, q.y * ch); g.stroke(); }
@@ -296,7 +312,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   return {
     start, stop, loadModel,
     // one line for the setup screen: frames a second, engine, model, and the last problem
-    diag() { return { fps: Math.round(fps), engine: landmarker ? delegate : 'loading', model: modelName, loop: loopMode, detMs: Math.round(detMs), size: video.videoWidth ? video.videoWidth + 'x' + video.videoHeight : '-', stale: running && lastFrameAt ? Math.round(performance.now() - lastFrameAt) : null, drawn, error: lastError, running }; },
+    diag() { return { build: BUILD, playing: !video.paused, vt: +video.currentTime.toFixed(1), fps: Math.round(fps), engine: landmarker ? delegate : 'loading', model: modelName, loop: loopMode, detMs: Math.round(detMs), size: video.videoWidth ? video.videoWidth + 'x' + video.videoHeight : '-', stale: running && lastFrameAt ? Math.round(performance.now() - lastFrameAt) : null, drawn, error: lastError, running }; },
     get lastError() { return lastError; },
     get fps() { return fps; },
     get model() { return modelName; },
@@ -309,7 +325,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     get ball() { return ball; }, set ball(b) { ball = b; },
     clearBall() { ball = null; },
     feedTest: (f) => det.feed(f),
-    setPreview(c) { preview = c; },
+    setPreview,
     get running() { return running; },
     // the replay of the last swing (pictures and body points), taken once
     takeClip() { const c = lastClip; lastClip = null; return c; },

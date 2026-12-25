@@ -1,16 +1,17 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js';
-import { COURSES, generateCourse, RANGE } from './courses.js';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed } from './physics.js';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js';
-import { createView } from './render.js';
-import { createTracker, listCameras, errText } from './tracker.js';
-import { openRoom, newCode, online } from './net.js';
-import * as SND from './sound.js';
-import * as CLOUD from './cloud.js';
-import * as BOARD from './board.js';
-import { PAD_COL } from './props.js';
-import { THUMBS } from './thumbs.js';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.0322';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.0322';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed } from './physics.js?v=1225.0322';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.0322';
+import { createView } from './render.js?v=1225.0322';
+import { createTracker, listCameras, errText } from './tracker.js?v=1225.0322';
+import { BUILD } from './build.js?v=1225.0322';
+import { openRoom, newCode, online } from './net.js?v=1225.0322';
+import * as SND from './sound.js?v=1225.0322';
+import * as CLOUD from './cloud.js?v=1225.0322';
+import * as BOARD from './board.js?v=1225.0322';
+import { PAD_COL } from './props.js?v=1225.0322';
+import { THUMBS } from './thumbs.js?v=1225.0322';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -92,11 +93,15 @@ async function restartCamera(previewCanvas, msgEl) {
   if (msgEl) msgEl.textContent = 'Starting camera...';
   return startCamera(previewCanvas, msgEl);
 }
+{ const b = document.getElementById('build-no'); if (b) b.innerHTML = 'Build ' + BUILD + ' · <a href="camtest.html" style="color:inherit">camera test</a>'; }
+// the page and its scripts must be from the same build: a cached mix of old and new files shows here, with a way out
+{ const m = document.querySelector('meta[name="build"]'), page = m && m.content;
+  if (page && page !== BUILD) { const b = document.getElementById('build-no'); if (b) b.innerHTML = `Old files are cached (page ${page}, scripts ${BUILD}). <a href="?r=${Date.now()}" style="color:#ffd34d">Reload</a>`; console.warn('build mismatch', page, BUILD); } }
 // the small line under the picture: frames a second, engine, model and the last problem, to read out if it goes wrong
 function camDiag(el) {
   if (!el || !tracker) return;
   const d = tracker.diag();
-  el.textContent = d.running ? `${d.fps} fps · ${d.engine} · ${d.model} · ${d.size} · ${d.loop}${d.detMs ? ' · ' + d.detMs + ' ms' : ''}${d.stale > 1500 ? ' · no new picture for ' + (d.stale / 1000).toFixed(0) + ' s' : ''}${d.error ? ' · ' + d.error : ''}` : (d.error ? 'Camera off · ' + d.error : 'Camera off');
+  el.textContent = d.running ? `build ${d.build} · ${d.playing ? 'playing' : 'PAUSED'} ${d.vt}s · ${d.fps} fps · ${d.engine} · ${d.model} · ${d.size} · ${d.loop}${d.detMs ? ' · ' + d.detMs + ' ms' : ''}${d.stale > 1500 ? ' · no new picture for ' + (d.stale / 1000).toFixed(0) + ' s' : ''}${d.error ? ' · ' + d.error : ''}` : (d.error ? 'Camera off · ' + d.error : 'Camera off');
 }
 async function startCamera(previewCanvas, msgEl) {
   ensureTracker();
@@ -1964,8 +1969,8 @@ async function openSetup() {
   clearInterval(checkTimer);
   checkTimer = setInterval(() => { renderChecks(); camDiag($('setup-diag')); }, 500);
 }
-$('btn-cam-restart').onclick = async () => { const ok = await restartCamera($('setup-cam'), $('setup-msg')); if (ok && current === 'scr-setup') openSetup(); };
-$('btn-phone-restart').onclick = async () => { const ok = await restartCamera($('phone-cam'), $('phone-msg')); if (ok) bindPhoneTracker(); };
+$('btn-cam-restart').onclick = async () => { const bt = $('btn-cam-restart'); bt.textContent = 'Restarting...'; bt.disabled = true; try { const ok = await restartCamera($('setup-cam'), $('setup-msg')); if (ok && current === 'scr-setup') openSetup(); } finally { bt.textContent = 'Restart camera'; bt.disabled = false; } };
+$('btn-phone-restart').onclick = async () => { const bt = $('btn-phone-restart'); bt.textContent = 'Restarting...'; bt.disabled = true; try { const ok = await restartCamera($('phone-cam'), $('phone-msg')); if (ok) bindPhoneTracker(); } finally { bt.textContent = 'Restart camera'; bt.disabled = false; } };
 setInterval(() => { if (current === 'scr-phone') camDiag($('phone-diag')); }, 700);
 function leaveSetup() { clearInterval(checkTimer); if (S.device === 'solo') { tracker && tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); }
 $('sel-camera').onchange = async () => { S.cameraId = $('sel-camera').value; save(); trackerStarted = false; await startCamera($('setup-cam'), $('setup-msg')); };

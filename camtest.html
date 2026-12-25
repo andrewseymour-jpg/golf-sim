@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home Links camera test</title>
+<style>
+  body { font: 15px system-ui, sans-serif; background: #12303c; color: #eef; margin: 0; padding: 12px; }
+  h1 { font-size: 20px; margin: 4px 0 8px; } h2 { font-size: 16px; margin: 14px 0 6px; }
+  .box { background: #0b1f27; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  video, canvas { width: 100%; max-width: 480px; display: block; background: #000; border-radius: 8px; }
+  .n { font-variant-numeric: tabular-nums; font-size: 13px; margin-top: 6px; line-height: 1.5; }
+  button { font: 600 15px system-ui; padding: 10px 14px; margin: 4px 6px 4px 0; border-radius: 10px; border: 0; background: #ffd34d; color: #222; }
+  button.alt { background: #cfe; } .bad { color: #ff9b8a; } .good { color: #9cf5a8; }
+  a { color: #cfe; }
+</style></head><body>
+<h1>Camera test</h1>
+<div class="n">Build <b id="build"></b> · <span id="ua"></span> · <a href="./">back to the game</a></div>
+<div class="box"><button id="go">Start camera</button><button id="flip" class="alt">Switch front and back</button>
+<div class="n" id="cam"></div></div>
+<div class="box"><h2>1. The camera's own video</h2><video id="v" playsinline muted autoplay></video><div class="n" id="n1">not started</div></div>
+<div class="box"><h2>2. The video copied onto a canvas</h2><canvas id="c"></canvas><div class="n" id="n2">not started</div></div>
+<div class="box"><h2>3. Body tracking</h2><button id="tg">Start tracking (GPU)</button><button id="tc" class="alt">Start tracking (CPU)</button>
+<canvas id="c3"></canvas><div class="n" id="n3">not started</div></div>
+<div class="box n">Read out the three lines under each step if something is stuck. Step 1 not moving means the phone isn't giving the page pictures; 1 moving but 2 not means copying the picture fails; 1 and 2 moving but 3 stuck means body tracking is the problem.</div>
+<script type="module" src="camtest.js?v=1225.0322"></script>
+</body></html>

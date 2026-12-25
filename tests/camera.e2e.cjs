@@ -27,13 +27,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     return p;
   }
   // a hash of the preview's pixels; it changes while the picture moves (the fake camera's picture moves)
-  const snap = p => p.evaluate(() => { const c = document.getElementById('setup-cam'); if (!c.width) return null; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0; return h; });
+  // the picture is the camera's own video, shown in the setup box: take its current frame and hash it
+  const snap = p => p.evaluate(() => { const v = document.getElementById('video'); if (!v.videoWidth || !v.closest('.cam-wrap') || v.paused) return null; const c = document.createElement('canvas'); c.width = 160; c.height = 90; const g = c.getContext('2d'); g.drawImage(v, 0, 0, 160, 90); const d = g.getImageData(0, 0, 160, 90).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0; return h; });
   const moving = async (p, what, ms = 2500) => { const seen = new Set(); for (let i = 0; i < 6; i++) { seen.add(await snap(p)); await p.waitForTimeout(ms / 6); } seen.delete(null); const d = await p.evaluate(() => __golf.tracker() && __golf.tracker().diag()); ok(seen.size >= 4, `${what}: the picture keeps moving (${seen.size} different pictures in ${ms / 1000} s; ${d ? d.fps + ' fps, ' + d.loop + ', ' + d.engine : 'no camera'})`); return d; };
+  const shown = p => p.evaluate(() => { const v = document.getElementById('video'), r = v.getBoundingClientRect(), c = document.getElementById('setup-cam').getBoundingClientRect(); return !!v.closest('.cam-wrap') && getComputedStyle(v).opacity === '1' && Math.abs(r.width - c.width) < 2 && Math.abs(r.height - c.height) < 2; });
   const openSetup = async p => { await p.evaluate(() => { document.getElementById('btn-setup') ? document.getElementById('btn-setup').click() : null; }); await p.waitForFunction(() => document.getElementById('setup-cam').width > 0, null, { timeout: 30000 }).catch(() => {}); };
 
   let p = await page();
   await openSetup(p);
-  await moving(p, 'first start, before body tracking has loaded', 1500);
+  await p.waitForTimeout(800); await moving(p, 'first start, before body tracking has loaded', 1800);
+  ok(await shown(p), 'the camera video itself is the picture, filling the setup box under the body lines');
   await p.waitForFunction(() => __golf.tracker().diag().engine !== 'loading', null, { timeout: 90000 });
   let d = await moving(p, 'first start, with body tracking');
   ok(/fps/.test(await p.textContent('#setup-diag')), `the camera details line shows: "${(await p.textContent('#setup-diag')).slice(0, 90)}"`);
@@ -62,6 +65,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await p.evaluate(() => { document.getElementById('video').pause(); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
   await p.waitForTimeout(1200);
   await moving(p, 'page sent to the background and back');
+  // a page that stalls for a second and a half (a slow first tracking frame on a phone): the video keeps playing on its own
+  const vt0 = await p.evaluate(() => { const v = document.getElementById('video'), a = v.currentTime; const t = performance.now(); while (performance.now() - t < 1500) { } return [a, v.currentTime]; });
+  await p.waitForTimeout(300);
+  const vt1 = await p.evaluate(() => document.getElementById('video').currentTime);
+  ok(vt1 > vt0[0] + 1, `the video keeps playing through a stalled page (${vt0[0].toFixed(1)} s to ${vt1.toFixed(1)} s)`);
+  ok(/build \d{4}\.\d{4}|build dev/.test(await p.textContent('#setup-diag')), 'the details line starts with the build number');
+  ok(!/Old files/.test(await p.textContent('#build-no')), 'the page and its scripts are from the same build');
   ok(!p.errs.length, 'no page errors' + (p.errs.length ? ': ' + p.errs.slice(0, 3).join(' | ') : ''));
   await p.context().close();
 

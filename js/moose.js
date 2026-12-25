@@ -5,8 +5,8 @@
 // It walks with a four-beat walk whose feet stay planted (they are driven by how far it has really moved), bobs its
 // head, flicks its ears and tail, stops to browse and look round, and turns and huffs when a ball hits it.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js';
-import { paintMat, sweep, radii, vnoise, C } from './propkit.js';
+import { toon } from './look.js?v=1225.0322';
+import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1225.0322';
 
 const mats = {};
 const solid = c => mats[c] || (mats[c] = toon(c, 0, {}));
