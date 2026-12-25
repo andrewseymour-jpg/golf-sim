@@ -1,18 +1,18 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.2053';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.2053';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.2053';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.2053';
-import { createView } from './render.js?v=1225.2053';
-import { createTracker, listCameras, errText } from './tracker.js?v=1225.2053';
-import { BUILD } from './build.js?v=1225.2053';
-import { openRoom, newCode, online } from './net.js?v=1225.2053';
-import * as SND from './sound.js?v=1225.2053';
-import * as CLOUD from './cloud.js?v=1225.2053';
-import * as BOARD from './board.js?v=1225.2053';
-import * as MATCH from './match.js?v=1225.2053';
-import { PAD_COL } from './props.js?v=1225.2053';
-import { THUMBS } from './thumbs.js?v=1225.2053';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.2136';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.2136';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.2136';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.2136';
+import { createView } from './render.js?v=1225.2136';
+import { createTracker, listCameras, errText } from './tracker.js?v=1225.2136';
+import { BUILD } from './build.js?v=1225.2136';
+import { openRoom, newCode, online } from './net.js?v=1225.2136';
+import * as SND from './sound.js?v=1225.2136';
+import * as CLOUD from './cloud.js?v=1225.2136';
+import * as BOARD from './board.js?v=1225.2136';
+import * as MATCH from './match.js?v=1225.2136';
+import { PAD_COL } from './props.js?v=1225.2136';
+import { THUMBS } from './thumbs.js?v=1225.2136';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
