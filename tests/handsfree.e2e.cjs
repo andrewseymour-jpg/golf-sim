@@ -44,10 +44,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await feed('[S.standing(2.8), S.handAt("L", "top", 1.0), S.standing(0.5)]'); await p.waitForTimeout(600);
   const cl = await p.evaluate(() => document.getElementById('scr-calib').classList.contains('on'));
   ok(!cl, 'a hand over the head closes the calibration');
-  // the start: Play a course, Front 9 of Eagle Crest. Nothing is pressed after this.
+  // the start: Play a course, Front 9 of Eagle Crest, and this computer's camera. Nothing is pressed after this.
   await p.click('#btn-play'); await p.selectOption('#sel-holes', 'front');
   const ei = await p.evaluate(() => [...document.querySelectorAll('#course-list .course b')].findIndex(e => /Eagle Crest/.test(e.textContent)));
   await p.click(`#course-list .course >> nth=${ei}`);
+  // "How will you be playing?": this computer's camera. It checks it can see you, then starts by itself.
+  await p.evaluate(() => document.querySelector('[data-how="webcam"]').click()); await p.waitForTimeout(1500);
+  await feed('[S.standing(4)]');
   await p.evaluate(() => { window.__golfFast = 6; });
   let s = null; for (let k = 0; k < 120; k++) { s = await st(); if (s && s.ph === 'ready') break; await p.waitForTimeout(500); }
   ok(s && s.ph === 'ready', `the flyover ends by itself and the first shot is ready (${s && s.ph})`);
@@ -86,7 +89,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
       }
       swings++;
       const after = await st(); same = after && after.strokes === s.strokes && after.hole === s.hole && after.ph === 'ready' ? same + 1 : 0;
-      if (same > 6) { ok(false, `swings stopped counting on hole ${s.hole + 1} (club ${s.club})`); break; }
+      if (same > 6) { ok(false, `swings stopped counting on hole ${s.hole + 1} (club ${s.club})`); console.log('  at the stop: ' + JSON.stringify(await p.evaluate(() => { const t = __golf.tracker(); return { state: t.diag ? t.diag().state : null, det: t.limits, armed: t.armed, ev: __golf.EVENTS.slice(-8), status: document.getElementById('hud-status').textContent, screens: [...document.querySelectorAll('.screen.on')].map(e => e.id) }; }))); break; }
       if (DBG) { await p.waitForTimeout(2500); console.log(JSON.stringify(await p.evaluate(() => { const G = __golf.G, x = G.lastShot || {}; return { h: G.hole, c: G.clubId, lab: x.label, carry: x.carry && Math.round(x.carry), tot: x.total && Math.round(x.total), st: G.strokes, ph: G.phase }; }))); } await p.waitForTimeout(700); continue;
     }
     await p.waitForTimeout(600);

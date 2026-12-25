@@ -1,7 +1,7 @@
 // Links the phone (camera) and the projector (game) with a short room code.
 // Uses Supabase Realtime broadcast (the same project and pattern as Shop Defense co-op).
 // With no server settings it falls back to BroadcastChannel, which links two tabs of one browser (handy for testing).
-import { CONFIG } from './config.js?v=1225.2136';
+import { CONFIG } from './config.js?v=1225.2350';
 
 export function online() { return !!(CONFIG.supabaseUrl && CONFIG.supabaseKey) && !/[?&]local=1/.test(location.search); }
 
@@ -27,7 +27,7 @@ function realtime(name, onMsg, onStatus) {
   const base = C.supabaseUrl.trim().replace(/\/+$/, '');
   const url = base.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(C.supabaseKey) + '&vsn=1.0.0';
   const topic = 'realtime:' + name;
-  let ws, ref = 0, joined = false, hb = null, closed = false, retry = 0;
+  let ws, ref = 0, joined = false, hb = null, closed = false, retry = 0, refused = false;
   const queue = [];
   function connect() {
     onStatus && onStatus('connecting');
@@ -41,11 +41,12 @@ function realtime(name, onMsg, onStatus) {
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.topic !== topic) return;
       if (m.event === 'phx_reply' && m.payload && m.payload.status === 'ok' && !joined) { joined = true; retry = 0; onStatus && onStatus('open'); queue.splice(0).forEach(x => ws.send(x)); }
-      else if (m.event === 'phx_reply' && m.payload && m.payload.status === 'error') onStatus && onStatus('error');
+      // the server answered but turned the room down: Realtime is set to private channels only
+      else if (m.event === 'phx_reply' && m.payload && m.payload.status === 'error') { refused = true; onStatus && onStatus('refused'); }
       else if (m.event === 'broadcast' && m.payload) onMsg(m.payload.event, m.payload.payload);
     };
-    ws.onerror = () => onStatus && onStatus('error');
-    ws.onclose = () => { clearInterval(hb); joined = false; if (!closed) { onStatus && onStatus('reconnecting'); setTimeout(connect, Math.min(8000, 1000 * ++retry)); } };
+    ws.onerror = () => onStatus && onStatus(refused ? 'refused' : 'error');
+    ws.onclose = () => { clearInterval(hb); joined = false; if (!closed) { onStatus && onStatus(refused ? 'refused' : 'reconnecting'); setTimeout(connect, Math.min(8000, 1000 * ++retry)); } };
   }
   connect();
   return {

@@ -1,18 +1,20 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.2136';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.2136';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.2136';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.2136';
-import { createView } from './render.js?v=1225.2136';
-import { createTracker, listCameras, errText } from './tracker.js?v=1225.2136';
-import { BUILD } from './build.js?v=1225.2136';
-import { openRoom, newCode, online } from './net.js?v=1225.2136';
-import * as SND from './sound.js?v=1225.2136';
-import * as CLOUD from './cloud.js?v=1225.2136';
-import * as BOARD from './board.js?v=1225.2136';
-import * as MATCH from './match.js?v=1225.2136';
-import { PAD_COL } from './props.js?v=1225.2136';
-import { THUMBS } from './thumbs.js?v=1225.2136';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.2350';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.2350';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.2350';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.2350';
+import { createView } from './render.js?v=1225.2350';
+import { createTracker, listCameras, errText } from './tracker.js?v=1225.2350';
+import { BUILD } from './build.js?v=1225.2350';
+import { openRoom, newCode, online } from './net.js?v=1225.2350';
+import * as SND from './sound.js?v=1225.2350';
+import * as CLOUD from './cloud.js?v=1225.2350';
+import * as BOARD from './board.js?v=1225.2350';
+import * as MATCH from './match.js?v=1225.2350';
+import { PAD_COL } from './props.js?v=1225.2350';
+import { THUMBS } from './thumbs.js?v=1225.2350';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1225.2350';
+import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -41,7 +43,17 @@ async function cloudPull() {
   } finally { cloudPulling = false; }
   if (CLOUD.cloudState().state === 'on') cloudPush();
 }
-function profile(name) { if (!S.profiles[name]) S.profiles[name] = defaultPlayer(); const p = S.profiles[name]; p.assist = S.assist; p.hand = S.hand; p.gimme = S.gimme; return p; }
+// each player's own profile: hand, shot help, units, height, what they swing, calibration and habits are theirs;
+// the gimme distance is a house rule, so it comes from the settings
+function profile(name) {
+  if (!S.profiles[name]) S.profiles[name] = Object.assign(defaultPlayer(), { assist: S.assist || 'medium', hand: S.hand || 'right', units: S.units || 'yd', own: 1 });
+  const p = S.profiles[name]; p.gimme = S.gimme; if (!p.hand) p.hand = 'right'; if (!p.assist) p.assist = 'medium';
+  return p;
+}
+// players saved before profiles had their own hand, help and units take the ones this device had
+for (const p of Object.values(S.profiles || {})) if (p && !p.own) { p.assist = S.assist || p.assist || 'medium'; p.hand = S.hand || p.hand || 'right'; p.units = S.units || 'yd'; p.own = 1; }
+// the hand of whoever is playing (or the first player)
+const handOf = () => (G && G.players ? profile(curPlayer().name) : profile(playersList()[0])).hand;
 
 // units
 const yds = m => S.units === 'yd' ? Math.round(m / YD) : Math.round(m);
@@ -51,7 +63,7 @@ const feet = m => Math.round(m * 3.281) + ' ft';
 const shortDist = m => S.units === 'yd' ? (m < 9 ? Math.round(m * 3.281) + ' ft' : Math.round(m / YD) + ' yd') : (m < 9 ? m.toFixed(1) + ' m' : Math.round(m) + ' m');
 
 // ---------------- screens ----------------
-const screens = ['scr-device', 'scr-menu', 'scr-courses', 'scr-range', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online'];
+const screens = ['scr-menu', 'scr-how', 'scr-pair', 'scr-check', 'scr-players', 'scr-courses', 'scr-range', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online'];
 let current = null, backTo = 'scr-menu';
 function show(id) {
   current = id;
@@ -60,6 +72,9 @@ function show(id) {
   if (id === null) view.resize();
 }
 document.querySelectorAll('.back').forEach(b => b.addEventListener('click', () => {
+  if (current === 'scr-how') { show(howBack); if (howBack === 'scr-menu') renderMenu(); return; }
+  if (current === 'scr-pair' || current === 'scr-check') { clearInterval(pairTimer); clearInterval(checkTimer2); if (pairNext) { pairNext = null; openPlayers(editing); return; } renderHow(); show('scr-how'); return; }
+  if (current === 'scr-players') { editing = null; show(playersBack); if (playersBack === 'scr-menu') renderMenu(); if (playersBack === 'scr-how') renderHow(); if (G && G.paused && playersBack === null) resumeGame(); return; }
   if (current === 'scr-setup') leaveSetup();
   if (current === 'scr-settings') { applySettings(); }
   if (G && G.paused && (current === 'scr-setup' || current === 'scr-settings')) { resumeGame(); return; }
@@ -124,7 +139,7 @@ async function startCamera(previewCanvas, msgEl) {
 }
 
 // ---------------- link between phone and big screen ----------------
-let room = null, roomCode = '', linkState = '', peerSeen = 0;
+let room = null, roomCode = '', linkState = '', peerSeen = 0, phoneWelcomed = false;
 function openLink(code, role) {
   if (room) room.close();
   roomCode = code;
@@ -136,30 +151,37 @@ function onLink(ev, d, role) {
   if (role === 'screen') {
     if (ev === 'hello') { room.send('welcome', {}); toast('Phone camera linked'); sendState(); renderLink(); }
     else if (ev === 'swing') onSwing(d.s, d.reading, 'phone');
-    else if (ev === 'reject') onReject(d.text, d.reason);
+    else if (ev === 'reject') onReject(d.text, d.reason, d.m);
+    else if (ev === 'framing') { phoneFraming = d; phoneFramingAt = performance.now(); }
     else if (ev === 'track') onTrackState(d.state, d.why);
     else if (ev === 'cmd') { if (d.c === 'zone') zoneFire(d.id, d.rep); else command(d.c); }
     else if (ev === 'zone') zoneShow(d.id, d.k);
     else if (ev === 'clip') { if (G && (G.phase === 'flight' || G.phase === 'result' || G.phase === 'ready')) showReplay(d.c); }
     else if (ev === 'ping') room.send('pong', {});
   } else {
+    if (ev === 'welcome' && !phoneWelcomed) { phoneWelcomed = true; phoneFlash('Linked'); $('phone-info').innerHTML = '<b>Linked to the big screen.</b> Stand the phone up 2 to 3 metres in front of you, about waist high, so it sees you head to feet. Then follow the big screen.'; }
     if (ev === 'welcome' || ev === 'pong') renderLink();
     if (ev === 'state') phoneState(d);
   }
 }
 function renderLink() {
-  if (S.device === 'screen') {
-    const box = $('link-box');
-    box.classList.remove('hidden');
-    const linked = performance.now() - peerSeen < 15000 && peerSeen > 0;
-    box.innerHTML = `<div class="code">${roomCode}</div><div><b>${linked ? 'Phone linked' : 'Link your phone'}</b><br><span class="small">On the phone, open this page, choose <b>Phone camera</b> and type this code.${online() ? '' : ' (Test mode: only another tab of this browser can join.)'}</span></div>`;
-  }
+  $('link-box').classList.add('hidden');
   if (S.device === 'camera') {
+    const linked = linkState === 'open' && performance.now() - peerSeen < 15000 && peerSeen > 0;
     $('phone-room').textContent = roomCode ? 'Room ' + roomCode : 'Not linked';
-    $('phone-link').textContent = linkState === 'open' ? (performance.now() - peerSeen < 15000 && peerSeen ? 'Linked' : 'Waiting for the big screen...') : linkState;
+    $('phone-link').textContent = linked ? 'Linked to the big screen' : linkState === 'open' ? 'Waiting for the big screen...' : linkState === 'refused' ? 'The link server turned the room down' : linkState === 'error' || linkState === 'reconnecting' ? 'Can\'t reach the link server, trying again...' : 'Linking...';
+    $('phone-link').className = linked ? 'ok' : '';
   }
 }
 setInterval(() => { if (room && S.device === 'camera') room.send('ping', {}); renderLink(); }, 5000);
+setInterval(() => {
+  if (S.device !== 'camera' || !tracker || !tracker.running) return;
+  const f = tracker.framing(), ok = f.seen && f.head && f.feet && (S.zones === false || f.handRoom);
+  if (room) room.send('framing', { seen: f.seen, head: f.head, feet: f.feet, faceOn: f.faceOn, roomAbove: f.roomAbove, handRoom: f.handRoom, fps: Math.round(tracker.fps) });
+  const el = $('phone-place'); if (!el) return;
+  el.classList.toggle('hidden', ok);
+  el.innerHTML = ok ? '' : [[f.seen, 'I can see you'], [f.seen && f.head && f.feet, 'Head to feet in the picture'], [f.seen && f.roomAbove, 'Room above your head']].concat(S.zones !== false ? [[f.seen && f.handRoom, 'Room for a hand held up over your head']] : []).map(([g, t]) => `<li class="${g ? 'ok' : ''}">${t}</li>`).join('');
+}, 700);
 
 // ---------------- game state ----------------
 let G = null;
@@ -416,6 +438,7 @@ function placeForShot() {
 
 function ready() {
   G.phase = 'ready';
+  applyLimits();
   if (view.setFlagIn) view.setFlagIn(G.mode !== 'course' || lie() !== 'green');
   $('hud-result').classList.add('mini');
   if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
@@ -439,8 +462,9 @@ function onTrackState(st, why) {
   if (text) setStatus(text, st === 'address' ? 'go' : '');
 }
 const EVENTS = [];
-function onReject(text, reason) {
+function onReject(text, reason, e) {
   EVENTS.push({ t: Date.now(), reject: reason });
+  learnFromReject(reason, e);
   if (current === 'scr-setup') { $('swing-test').textContent = text; return; }
   if (reason === 'practice' && G && tracker && S.device === 'solo') tracker.takeClip(c => showReplay(c));
   if (G && G.phase === 'ready') { setStatus(text, 'warn'); setTimeout(() => G && G.phase === 'ready' && setStatus('Address the ball', ''), 2200); }
@@ -448,12 +472,13 @@ function onReject(text, reason) {
 }
 
 function onSwing(sw, reading, src) {
-  if (!sw.keyboard && !sw.scaled) { sw = Object.assign({}, sw, { handSpeed: sw.handSpeed * bodyScale(profile(G ? curPlayer().name : playersList()[0])), scaled: true }); }
+  if (!sw.keyboard && !sw.scaled) { sw = Object.assign({}, sw, { handSpeed: sw.handSpeed * bodyScale(profile(current === 'scr-calib' && CB.player ? CB.player : G ? curPlayer().name : playersList()[0])), scaled: true }); }
   if (current === 'scr-calib') { calibSwing(sw); return; }
   EVENTS.push({ t: Date.now(), swing: true, seen: sw.seen, tempo: sw.tempo });
   if (current === 'scr-setup') { setupSwing(sw, reading); return; }
   if (G && G.replay) { G.replay.skip = true; return; }   // a swing during the hole-out replay just skips it
   if (!G || G.phase !== 'ready' || G.paused) return;
+  learnFromSwing(sw);
   if (view.look.on) lookBack();
   if (src === 'phone' && reading && reading.hit && G.clubBall == null) setTimeout(askClubBall, 2500);
   if (G.practice) {
@@ -923,6 +948,7 @@ function command(c) {
   if ((c === 'bendL' || c === 'bendR') && G.clubId !== 'P') { G.bend = Math.max(-2, Math.min(2, (G.bend || 0) + (c === 'bendL' ? 1 : -1))); placeForShot(); hud(); }
   if (c === 'practice') { G.practice = !G.practice; setStatus(G.practice ? 'Practice swing: this one won\'t count' : 'Address the ball', G.practice ? 'go' : ''); sendState(); }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
+    { const n = curPlayer().name, p = profile(n); learnMulligan(p, performance.now() / 1000); S.profiles[n] = p; applyLimits(); }
     curPlayer().mull = true; G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
   }
 }
@@ -1546,7 +1572,7 @@ function hud() {
     // keyboard: the shot shape and where a clean strike lands
     const pr = G.preview;
     if (pr && S.input === 'keyboard') {
-      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, S.hand === 'left')}${G.spin ? (G.spin > 0 ? ' · backspin' : ' · topspin') : ''}</span> · full swing carries <b>${yds(pr.carry)} ${U()}</b>${pr.out ? ' <span class="warn">(ends out of bounds)</span>' : pr.result === 'water' ? ' <span class="warn">(ends in water)</span>' : ''}`;
+      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, handOf() === 'left')}${G.spin ? (G.spin > 0 ? ' · backspin' : ' · topspin') : ''}</span> · full swing carries <b>${yds(pr.carry)} ${U()}</b>${pr.out ? ' <span class="warn">(ends out of bounds)</span>' : pr.result === 'water' ? ' <span class="warn">(ends in water)</span>' : ''}`;
     }
   }
   renderWind();
@@ -1815,10 +1841,16 @@ function loadSaved() {
 }
 function resumeRound() {
   const got = loadSaved(); if (!got) { renderMenu(); return; }
-  resuming = got.d;
-  try { startRound(got.c, got.d.which, null, got.d.hole); }
-  finally { resuming = null; }
+  playLastWay(async () => {
+    await camForPlay();
+    const g2 = loadSaved(); if (!g2) { show('scr-menu'); renderMenu(); return; }
+    resuming = g2.d;
+    try { startRound(g2.c, g2.d.which, null, g2.d.hole); }
+    finally { resuming = null; }
+  }, 'Pick up your round · ' + got.c.name);
 }
+// the camera on this device goes on for the round (with the phone as the camera, or the keyboard, nothing to do)
+async function camForPlay() { if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); tracker.setPreview($('hud-cam')); bindPlayTracker(); } }
 // called from startTurn while a saved round is being put back: the ball, strokes, club and aim as they were
 function applyResume() {
   const d = resuming;
@@ -1859,12 +1891,12 @@ function quit() { stopAuto(); if (G && G.match) { clearInterval(G.match.timer); 
 function sendState() {
   if (!room || S.device !== 'screen') return;
   if (current === 'scr-calib') { const on = CB.step === 's7' || CB.step === 'sD'; room.send('state', { armed: on, calib: true, putt: false, club: CB.step === 'sD' ? 'Driver' : '7 iron', mode: 'calib', zones: zoneLabels(), got: (CB.s7 || []).length + (CB.sD || []).length, gotText: CB.gotText || '' }); return; }
-  if (!G) { room.send('state', { idle: true }); return; }
+  if (!G) { room.send('state', { idle: true, setup: current === 'scr-check' || current === 'scr-pair' }); return; }
   const spec = holeSpecs[G.hole];
   room.send('state', {
     armed: G.phase === 'ready' && !G.paused, putt: G.clubId === 'P', club: clubById(G.clubId).name, mode: G.mode,
     hole: spec ? spec._no : 0, par: spec ? spec.par : 0, toPin: G.mode === 'range' ? null : (G.clubId === 'P' ? feet(distToPin()) : yds(distToPin()) + ' ' + U()),
-    zones: zoneLabels(), player: curPlayer().name, strokes: G.strokes, practice: !!G.practice, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
+    zones: zoneLabels(), limits: limitsFor(profile(curPlayer().name)), player: curPlayer().name, strokes: G.strokes, practice: !!G.practice, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
   });
 }
 
@@ -1925,10 +1957,11 @@ function bindPlayTracker() {
   tracker.setHandlers({
     onSwing: (s, r) => onSwing(s, r, 'local'),
     onState: (st, why) => onTrackState(st, why),
-    onReject: (t, reason) => onReject(t, reason),
+    onReject: (t, reason, e) => onReject(t, reason, e),
     onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
   });
   tracker.setZoneLabels(zoneLabels);
+  applyLimits();
 }
 
 // ---------------- hands free ----------------
@@ -1969,7 +2002,7 @@ function zoneActions() {
   if (G.phase !== 'ready') return null;
   const a = { outL: ['Aim left', () => command('aimL')], outR: ['Aim right', () => command('aimR')] };
   if (G.clubId !== 'P') {
-    const lefty = S.hand === 'left';
+    const lefty = handOf() === 'left';
     a.highL = [lefty ? 'Fade' : 'Draw', () => command('bendL')]; a.highR = [lefty ? 'Draw' : 'Fade', () => command('bendR')];
     a.top = [!G.spin ? 'Spin: none' : G.spin > 0 ? 'Spin: back' : 'Spin: top', () => command('spinCycle')];
   }
@@ -2004,8 +2037,8 @@ setInterval(() => { if (!(G || current === 'scr-calib')) return; renderZones(); 
 // camera or with the phone camera linked to the big screen.
 const CB = { step: 'intro', impl: 'club', height: '', carry7: '', carryD: '', s7: [], sD: [], player: '' };
 function calibUnits(m) { return S.units === 'yd' ? Math.round(m / YD) : Math.round(m); }
-async function openCalib() {
-  const name = playersList()[0], prof = profile(name);
+async function openCalib(who) {
+  const name = who && S.profiles[who] ? who : playersList()[0], prof = profile(name);
   const tab = clubDistances(prof);
   Object.assign(CB, { step: 'intro', player: name, impl: prof.implement || 'club', height: prof.heightCm || '', carry7: calibUnits(tab.find(c => c.id === '7i').carry), carryD: '', s7: [], sD: [] });
   show('scr-calib');
@@ -2024,12 +2057,13 @@ async function openCalib() {
   tracker.setZoneLabels && tracker.setZoneLabels(zoneLabels);
   tracker.setArmed && tracker.setArmed(true);
 }
-function closeCalib() { if (S.device === 'solo' && tracker) { tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); show(G ? null : 'scr-menu'); if (G) resumeGame(); }
+function closeCalib() { if (S.device === 'solo' && tracker) { tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); const then = calibThen; calibThen = null; if (then && !G) { then(); return; } show(G ? null : 'scr-menu'); if (G) resumeGame(); else renderMenu(); }
 $('calib-close').onclick = () => { stopAuto(); closeCalib(); };
 $('btn-calib').onclick = () => { leaveSetup(); openCalib(); };
 function calibSwing(sw) {
   if (CB.step !== 's7' && CB.step !== 'sD') return;
   if (!sw.full || sw.putt) { $('calib-msg').textContent = 'That looked like a short swing. Make a full, smooth swing.'; return; }
+  { const p = profile(CB.player); learnAccepted(p, sw, performance.now() / 1000); S.profiles[CB.player] = p; }   // calibration swings also teach how this player sets up and swings
   const list = CB.step === 's7' ? CB.s7 : CB.sD;
   list.push(sw.handSpeed);
   SND.whoosh(1, CB.step === 's7' ? '7i' : 'D');
@@ -2112,7 +2146,10 @@ function renderCalib() {
 
 // ---------------- menu ----------------
 function renderMenu() {
+  syncLead();
+  $('btn-be-camera').classList.toggle('hidden', !TOUCH);
   const box = $('menu-players');
+  box.classList.add('hidden');
   box.innerHTML = '<span class="small">Players:</span>' + playersList().map((n, i) => `<span class="chip">${esc(n)} <button data-del="${i}" title="Remove">×</button></span>`).join('') + '<button id="add-player">Add player</button>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (S.players.length > 1) { S.players.splice(+b.dataset.del, 1); save(); renderMenu(); } });
   $('add-player').onclick = () => {
@@ -2134,15 +2171,12 @@ function renderMenu() {
       $('btn-resume-drop').onclick = () => { clearSaved(); renderMenu(); };
     } else { rb.classList.add('hidden'); rb.innerHTML = ''; }
   }
-  $('btn-setup').classList.toggle('hidden', S.device === 'screen' || S.input === 'keyboard');
-  $('btn-input').textContent = S.input === 'keyboard' ? 'Controls: keyboard' : 'Controls: camera';
-  $('btn-input').classList.toggle('hidden', S.device !== 'solo');
-  $('menu-note').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line. Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
+  $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line. Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
   renderLink();
 }
 $('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
 $('btn-range').onclick = () => { backTo = 'scr-menu'; show('scr-range'); };
-document.querySelectorAll('[data-game]').forEach(b => b.onclick = async () => { if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); } startRound(RANGE, 'all', b.dataset.game); hud(); });
+document.querySelectorAll('[data-game]').forEach(b => b.onclick = () => playVia(async () => { await camForPlay(); startRound(RANGE, 'all', b.dataset.game); hud(); }, 'Driving range · ' + b.querySelector('b').textContent));
 $('btn-setup').onclick = () => openSetup();
 $('btn-input').onclick = () => { S.input = S.input === 'keyboard' ? 'camera' : 'keyboard'; save(); renderMenu(); };
 $('btn-settings').onclick = () => openSettings();
@@ -2174,8 +2208,8 @@ function renderCourses() {
   $('course-list').querySelectorAll('.course').forEach(b => b.onclick = async () => {
     const c = list[+b.dataset.i];
     if (matchPick) { newMatch(c, $('sel-holes').value); return; }
-    if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
-    startRound(c, $('sel-holes').value);
+    const which = $('sel-holes').value, part = { all: '', front: ' · front 9', back: ' · back 9' }[which] || '';
+    playVia(async () => { await camForPlay(); startRound(c, which); }, c.name + part);
   });
   $('sel-format').value = S.format || 'stroke';
 }
@@ -2273,12 +2307,11 @@ const SET = {
   jolt: ['Perfect-strike jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.']
 };
 const TABS = [
-  ['play', 'Play', ['input', 'assist', 'hand', 'units', 'putting', 'gimme', 'holeReplay']],
-  ['swing', 'Camera', ['device', 'view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
+  ['play', 'Play', ['putting', 'gimme', 'holeReplay']],
+  ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
   ['course', 'Course', ['wind', 'firm', 'greens']],
   ['sound', 'Sound', ['sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
-  ['display', 'Display', ['quality', 'flyover', 'jolt']],
-  ['players', 'Players', []]
+  ['display', 'Display', ['quality', 'flyover', 'jolt']]
 ];
 const ON = k => S[k] !== false;
 function ctrlHtml(k) {
@@ -2349,7 +2382,8 @@ function renderSettings() {
   const cur = tabs.find(t => t[0] === setTab);
   let html = `<div class="tabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-tab="${id}" class="${id === setTab ? 'on' : ''}">${name}</button>`).join('')}</div><div class="tab-body">`;
   html += cur[2].map(ctrlHtml).join('');
-  if (setTab === 'players') html += playersHtml();
+  if (setTab === 'play') html += `<div class="set-row"><div class="set-l"><div class="set-name">Players</div><div class="help">Each golfer's name, hand, height, shot help, distances and calibration.</div></div><div class="set-c"><button id="set-players">Player setup</button></div></div>`;
+  if (setTab === 'swing') html += `<div class="set-row"><div class="set-l"><div class="set-name">Camera setup</div><div class="help">Pick which camera, mark the ball on the mat, and try a test swing.</div></div><div class="set-c"><button id="set-camsetup">Camera setup</button></div></div>`;
   if (setTab === 'play') html += `<div class="set-foot"><button id="set-reset">Reset settings to defaults</button><span class="help">Keeps your players, calibration and club distances.</span></div>`;
   html += '</div>';
   $('settings').innerHTML = html;
@@ -2360,6 +2394,8 @@ function renderSettings() {
     toast('Settings back to their defaults'); renderSettings();
   };
   if ($('set-calib')) $('set-calib').onclick = () => openCalib();
+  if ($('set-players')) $('set-players').onclick = () => openPlayers();
+  if ($('set-camsetup')) $('set-camsetup').onclick = () => openSetup();
   $('settings').querySelectorAll('[data-cal]').forEach(inp => inp.onchange = () => {
     const name = playersList()[+inp.dataset.cal]; const v = +inp.value; if (!v) return;
     const yd = S.units === 'yd' ? v : v / YD;
@@ -2405,13 +2441,332 @@ function setDevice(d) {
   if (d === 'screen') { if (!S.room) { S.room = newCode(); save(); } openLink(S.room, 'screen'); }
   else if (room && d === 'solo') { room.close(); room = null; $('link-box').classList.add('hidden'); }
 }
-document.querySelectorAll('[data-device]').forEach(b => b.onclick = () => {
-  const d = b.dataset.device;
-  if (d === 'keyboard') { S.input = 'keyboard'; save(); setDevice('solo'); show('scr-menu'); renderMenu(); return; }
-  if (d === 'solo') { S.input = 'camera'; save(); }
-  setDevice(d);
-  if (d === 'camera') openPhone(); else { show('scr-menu'); renderMenu(); }
-});
+// a phone opened first: one button makes it the camera for the big screen
+$('btn-be-camera').onclick = () => { setDevice('camera'); S.input = 'camera'; save(); openPhone(); };
+$('phone-stop').onclick = () => {
+  if (room) { room.close(); room = null; } roomCode = ''; phoneWelcomed = false;
+  if (tracker && tracker.stop) { tracker.stop(); trackerStarted = false; }
+  S.device = 'solo'; save(); show('scr-menu'); renderMenu();
+};
+
+// ---------------- how will you be playing? ----------------
+// Once a course, a range game or a match is picked (or a round is picked up), the game asks how you'll play, with the
+// last way first, and walks through only the setup that way needs:
+// - this computer's camera (or this phone's): a quick look that it sees you head to feet, then off you go
+// - my phone as the camera: this screen shows a QR code; scanning it opens the game on the phone, already linked
+// - keyboard (or tapping, on a phone): straight in
+// Calibration is offered only when the player hasn't done it, and can always be skipped.
+const ON_PHONE = TOUCH && Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600;
+const HOWS = {
+  webcam: { name: 'This computer\'s camera', line: 'Stand in front of the camera on this computer and swing.', pic: 'cam' },
+  phone: { name: 'My phone as the camera', line: 'The game shows here, on this screen or a projector. Your phone watches you swing.', pic: 'phone' },
+  keys: { name: 'Keyboard', line: 'Press Space three times: to start, for the power, and on the line. No camera.', pic: 'keys' },
+  touch: { name: 'Tap to swing', line: 'Play right here on the phone: tap to start, for the power, and on the line.', pic: 'touch' },
+  phonecam: { name: 'This phone\'s camera', line: 'Stand the phone up, step back until it sees you head to feet, and swing.', pic: 'stand' }
+};
+// small line pictures for the choices (drawn here, our own)
+const PIC = {
+  cam: '<svg viewBox="0 0 80 56" aria-hidden="true"><rect x="14" y="6" width="52" height="34" rx="4"/><path d="M6 46h68l-6 6H12z"/><circle cx="40" cy="12" r="2.5" class="f"/><circle cx="40" cy="24" r="4"/><path d="M33 38c1-5 4-7 7-7s6 2 7 7"/></svg>',
+  phone: '<svg viewBox="0 0 80 56" aria-hidden="true"><rect x="4" y="6" width="46" height="30" rx="3"/><path d="M20 44h14M27 36v8"/><path d="M12 28l9-8 7 5 10-11 6 5"/><rect x="58" y="16" width="16" height="30" rx="3"/><circle cx="66" cy="21" r="1.8" class="f"/><path d="M50 22c3-2 5-2 7 0" class="d"/></svg>',
+  keys: '<svg viewBox="0 0 80 56" aria-hidden="true"><rect x="4" y="12" width="72" height="34" rx="5"/><path d="M12 21h6M24 21h6M36 21h6M48 21h6M60 21h8M12 29h6M24 29h6M36 29h6M48 29h6M60 29h8"/><rect x="22" y="36" width="36" height="5" rx="2" class="f"/></svg>',
+  touch: '<svg viewBox="0 0 80 56" aria-hidden="true"><rect x="24" y="2" width="32" height="52" rx="5"/><path d="M34 8h12"/><circle cx="40" cy="34" r="7"/><circle cx="40" cy="34" r="2" class="f"/><path d="M28 34c0-7 5-12 12-12" class="d"/></svg>',
+  stand: '<svg viewBox="0 0 80 56" aria-hidden="true"><rect x="8" y="10" width="16" height="30" rx="3"/><path d="M8 48h18l-4-8"/><circle cx="56" cy="10" r="5"/><path d="M56 15v18M56 33l-7 15M56 33l7 15M56 20l-9 9M56 20l7 10"/><path d="M24 25c8-3 16-3 22 0" class="d"/></svg>'
+};
+const howList = () => ON_PHONE ? ['touch', 'phonecam'] : ['webcam', 'phone', 'keys'];
+let howNext = null, howWhat = '', howBack = 'scr-menu', camCount = null;
+const lead = () => playersList()[0];
+const calibrated = p => !!(p.cal && Object.keys(p.cal).some(k => p.cal[k]));
+// the first player's own units are the ones the round shows
+function syncLead() { const p = profile(lead()); if (p.units && p.units !== S.units) { S.units = p.units; save(); } }
+function playVia(go, what) {
+  howNext = go; howWhat = what || '';
+  if (current !== 'scr-how' && current !== 'scr-pair' && current !== 'scr-check') howBack = current || 'scr-menu';
+  renderHow(); show('scr-how');
+  if (camCount == null && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(d => { camCount = d.filter(x => x.kind === 'videoinput').length; if (current === 'scr-how') renderHow(); }).catch(() => { });
+}
+function renderHow() {
+  const list = howList(), last = S.how && list.includes(S.how) ? S.how : null;
+  const order = last ? [last, ...list.filter(k => k !== last)] : list;
+  $('how-what').textContent = howWhat;
+  const names = Object.keys(S.profiles || {});
+  const who = $('how-who');
+  if (names.length > 1) {
+    who.innerHTML = '<span class="small">Who\'s playing?</span>' + names.map(n => `<button class="who ${S.players.includes(n) ? 'on' : ''}" data-who="${esc(n)}" aria-pressed="${S.players.includes(n)}">${esc(n)}</button>`).join('') + '<span class="small who-note">Tap names to add or take off. Up to 4.</span>';
+    who.querySelectorAll('[data-who]').forEach(b => b.onclick = () => {
+      const n = b.dataset.who, i = S.players.indexOf(n);
+      if (i >= 0) { if (S.players.length > 1) S.players.splice(i, 1); }
+      else if (S.players.length < 4) S.players.push(n); else toast('Up to 4 players');
+      // keep the order of Player setup, so the first player stays first
+      S.players = names.filter(x => S.players.includes(x)); save(); syncLead(); renderHow();
+    });
+  } else who.innerHTML = '';
+  $('how-cards').innerHTML = order.map(k => {
+    const h = HOWS[k], none = k === 'webcam' && camCount === 0;
+    return `<button class="how-card${k === last ? ' last' : ''}" data-how="${k}">${PIC[h.pic]}<span class="how-t"><b>${h.name}</b>${k === last ? '<em>Last time</em>' : ''}</span><span class="how-l">${h.line}</span>${none ? '<span class="how-warn">No camera found on this computer</span>' : ''}</button>`;
+  }).join('');
+  $('how-cards').querySelectorAll('[data-how]').forEach(b => b.onclick = () => chooseHow(b.dataset.how));
+}
+function chooseHow(k) {
+  S.how = k; syncLead();
+  if (k === 'keys' || k === 'touch') { S.input = 'keyboard'; save(); setDevice('solo'); runHow(); return; }
+  S.input = 'camera'; save();
+  if (k === 'phone') { setDevice('screen'); if (phoneLinked()) openCheck(); else openPair(); return; }
+  setDevice('solo'); openCheck();
+}
+function runHow() {
+  clearInterval(pairTimer); clearInterval(checkTimer2);
+  const go = howNext; howNext = null;
+  if (go) go(); else { show('scr-menu'); renderMenu(); }
+}
+// the way the round is played was picked earlier (a round picked up, a match): go through that way's setup again
+function playLastWay(go, what) {
+  if (!S.how || !howList().includes(S.how)) { playVia(go, what); return; }
+  howNext = go; howWhat = what || ''; howBack = current || 'scr-menu';
+  chooseHow(S.how);
+}
+
+// ---- phone as the camera: the big screen shows a QR code and the room code ----
+let pairTimer = null, pairT0 = 0, pairLinkedAt = 0, pairNext = null;
+function phoneUrl(code) {
+  const u = new URL(location.href); u.search = ''; u.hash = '';
+  u.searchParams.set('cam', code); if (!online()) u.searchParams.set('local', '1');
+  return u.toString();
+}
+function drawQR(canvas, text) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), quiet = 3, size = canvas.width, cell = Math.floor(size / (n + quiet * 2)), off = Math.floor((size - cell * n) / 2);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); g.fillStyle = '#0d2a36';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(off + c * cell, off + r * cell, cell, cell);
+}
+function openPair(next) {
+  pairNext = next || null;
+  if (!S.room) { S.room = newCode(); save(); }
+  if (S.device !== 'screen') setDevice('screen');
+  else if (!room || roomCode !== S.room) openLink(S.room, 'screen');
+  drawQR($('pair-qr'), phoneUrl(S.room));
+  $('pair-code').textContent = S.room;
+  $('pair-alt').innerHTML = `No camera app on the phone? Open <b>${esc(location.host + location.pathname.replace(/index\.html$/, ''))}</b> on it, tap <b>Use this phone as the camera</b> and type the room code.${online() ? '' : ' (Test mode: only another tab of this browser can join.)'}`;
+  pairT0 = performance.now(); pairLinkedAt = 0;
+  clearInterval(pairTimer); pairTimer = setInterval(renderPair, 400);
+  show('scr-pair'); renderPair();
+}
+function linkTrouble() {
+  if (linkState === 'refused') return 'The link server turned the room down. In your Supabase project, open the Realtime settings and allow public channels (switch off "private channels only"), then come back here. Nothing else needs to change.';
+  if ((linkState === 'error' || linkState === 'reconnecting' || linkState === 'connecting') && performance.now() - pairT0 > 9000)
+    return 'I can\'t reach the link server. Check this screen is online. If it is, open your Supabase project: if it says it is paused, restore it, and check Realtime is switched on.';
+  return '';
+}
+function renderPair() {
+  if (current !== 'scr-pair') { clearInterval(pairTimer); return; }
+  const el = $('pair-status');
+  if (phoneLinked()) {
+    if (!pairLinkedAt) { pairLinkedAt = performance.now(); SND.gotIt && SND.gotIt(); }
+    const left = Math.ceil(2 - (performance.now() - pairLinkedAt) / 1000);
+    el.className = 'pair-status ok'; el.textContent = 'Phone linked!';
+    if (left <= 0) { clearInterval(pairTimer); const n = pairNext; pairNext = null; if (n) n(); else openCheck(); }
+    return;
+  }
+  const bad = linkTrouble();
+  el.className = 'pair-status' + (bad ? ' bad' : '');
+  el.textContent = bad || (linkState === 'open' ? 'Waiting for your phone...' : 'Getting the room ready...');
+}
+$('pair-keys').onclick = () => { S.how = ON_PHONE ? 'touch' : 'keys'; S.input = 'keyboard'; save(); setDevice('solo'); if (pairNext) { pairNext = null; show('scr-players'); return; } runHow(); };
+
+// ---- a quick look that the camera sees you (this device's camera, or the phone's) ----
+let checkTimer2 = null, checkGood = 0, phoneFraming = null, phoneFramingAt = 0, calibThen = null;
+async function openCheck() {
+  stopAuto(); checkGood = 0;
+  const viaPhone = S.device === 'screen';
+  $('check-camwrap').classList.toggle('hidden', viaPhone);
+  $('check-title').textContent = viaPhone ? 'Stand where the phone can see you' : 'Stand in your golf spot';
+  $('check-note').textContent = viaPhone ? 'The phone shows its picture, and the same checks.' : '';
+  renderCheckSide();
+  show('scr-check');
+  sendState();
+  clearInterval(checkTimer2); checkTimer2 = setInterval(renderCheck, 300);
+  if (!viaPhone) {
+    $('check-msg').textContent = 'Starting the camera...';
+    const ok = await startCamera($('check-cam'), $('check-msg'));
+    if (current !== 'scr-check') return;
+    if (!ok) { checkFailed(); return; }
+    tracker.setPreview($('check-cam'));
+    tracker.setHandlers({ onSwing: () => { }, onState: () => { }, onReject: () => { }, onZone: null, onZoneProgress: null });
+    tracker.setArmed && tracker.setArmed(false);
+  }
+}
+function checkFailed() {
+  clearInterval(checkTimer2);
+  $('check-go').innerHTML = '<b>The camera didn\'t start.</b> Allow the camera in the browser (the camera sign in the address bar), then press Try again. Or play with the keyboard.';
+  $('check-start').textContent = 'Play with the keyboard';
+  $('check-start').onclick = () => { S.how = ON_PHONE ? 'touch' : 'keys'; S.input = 'keyboard'; save(); runHow(); };
+  $('check-calib').textContent = 'Try again'; $('check-calib').classList.remove('hidden');
+  $('check-calib').onclick = () => openCheck();
+}
+// what you're swinging is asked once per player, and calibration is offered once, both only for camera play
+function renderCheckSide() {
+  const p = profile(lead());
+  const sw = $('check-swing');
+  if (!p.implement) {
+    sw.innerHTML = `<div class="set-name">${S.players.length > 1 || Object.keys(S.profiles).length > 1 ? esc(lead()) + ', what' : 'What'} are you swinging?</div><div class="seg big">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button data-impl="${k}">${v.short}</button>`).join('')}</div>`;
+    sw.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { p.implement = b.dataset.impl; S.profiles[lead()] = p; save(); renderCheckSide(); });
+  } else sw.innerHTML = `<div class="small">${esc(lead())} · ${IMPLEMENTS[p.implement].short} · <button class="linkish" id="check-impl">change</button></div>`;
+  if ($('check-impl')) $('check-impl').onclick = () => { delete p.implement; renderCheckSide(); };
+  const cal = calibrated(p);
+  $('check-calib').classList.toggle('hidden', cal);
+  $('check-calib').textContent = 'Calibrate first';
+  $('check-calib').onclick = () => { clearInterval(checkTimer2); calibThen = () => openCheck(); openCalib(lead()); };
+  $('check-start').textContent = 'Start now';
+  $('check-start').onclick = () => runHow();
+  $('check-note').textContent = (S.device === 'screen' ? 'The phone shows its picture and the same checks. ' : '') + (cal ? '' : 'Calibrating once (about 2 minutes) makes your distances true to your swing. You can skip it, and do it any time in Player setup.');
+}
+function renderCheck() {
+  if (current !== 'scr-check') { clearInterval(checkTimer2); return; }
+  const viaPhone = S.device === 'screen';
+  if (viaPhone && !phoneLinked()) { clearInterval(checkTimer2); openPair(); return; }
+  const f = viaPhone ? (performance.now() - phoneFramingAt < 3000 ? phoneFraming : null) : (tracker && tracker.running ? tracker.framing() : null);
+  const fps = viaPhone ? (f && f.fps) || 0 : tracker ? tracker.fps : 0;
+  const items = f ? [[f.seen, 'I can see you'], [f.seen && f.head && f.feet, 'Head to feet in the picture'], [f.seen && f.faceOn, 'Camera is in front of you'], [f.seen && f.roomAbove, 'Room above your head for the club']].concat(S.zones !== false ? [[f.seen && f.handRoom, 'Room for a hand held up over your head (the hand signals)']] : []) : [];
+  if (f && fps) items.push([fps >= 20, `Camera speed: ${Math.round(fps)} frames a second${fps < 20 ? ' (more light helps)' : ''}`]);
+  $('check-list').innerHTML = items.map(([ok, t]) => `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`).join('');
+  const go = $('check-go');
+  if (!f) { go.textContent = viaPhone ? 'Waiting for the phone\'s picture...' : 'Getting body tracking ready...'; checkGood = 0; return; }
+  if (!profile(lead()).implement) { go.textContent = 'Pick what you\'re swinging, and I\'ll start.'; checkGood = 0; return; }
+  const good = f.seen && f.head && f.feet;
+  if (!good) { checkGood = 0; go.textContent = !f.seen ? 'Step into the picture.' : 'Step back until your head and feet are both in the picture.'; return; }
+  if (!checkGood) checkGood = performance.now();
+  const left = Math.ceil(3 - (performance.now() - checkGood) / 1000);
+  if (left <= 0) { go.textContent = 'Off you go!'; clearInterval(checkTimer2); runHow(); return; }
+  go.textContent = `I can see you. Starting in ${left}...`;
+}
+
+// ---- the phone dropped out in the middle of a round: say so, and show how to link it again ----
+let lostShown = false;
+setInterval(() => {
+  const lost = S.device === 'screen' && S.input !== 'keyboard' && G && !G.replay && current === null && peerSeen > 0 && !phoneLinked();
+  if (lost && !lostShown) { drawQR($('lost-qr'), phoneUrl(roomCode || S.room)); $('lost-code').textContent = roomCode || S.room; }
+  if (lost !== lostShown) { $('link-lost').classList.toggle('hidden', !lost); lostShown = lost; if (!lost && G) toast('Phone camera linked again'); }
+}, 1000);
+
+// ---------------- player setup: a profile for each golfer ----------------
+// Name, hand, height, what they swing, shot help, distances, calibration (once per player) and what the game has
+// learned about their swing. Profiles stay on this device. When the phone is the camera, the big screen's profiles count.
+let editing = null, playersBack = 'scr-menu', delArmed = false;
+function openPlayers(name) {
+  if (current !== 'scr-players' && current !== 'scr-calib') playersBack = current || 'scr-menu';
+  if (!Object.keys(S.profiles).length) profile(lead());
+  editing = name || null; delArmed = false;
+  renderPlayers(); show('scr-players');
+}
+const heightText = p => !p.heightCm ? 'height not set' : S.units === 'yd' ? `${Math.floor(p.heightCm / 2.54 / 12)} ft ${Math.round(p.heightCm / 2.54 % 12)} in` : `${p.heightCm} cm`;
+function playerLine(n) {
+  const p = profile(n), h = p.habits && p.habits.seen;
+  return `${p.hand === 'left' ? 'Left' : 'Right'}-handed · ${heightText(p)} · ${p.implement ? IMPLEMENTS[p.implement].short : 'swing not set'} · ${calibrated(p) ? 'calibrated' : 'not calibrated yet'}${h ? ` · ${h} swing${h === 1 ? '' : 's'} learned` : ''}`;
+}
+function renderPlayers() {
+  const names = Object.keys(S.profiles);
+  $('players-list').classList.toggle('hidden', !!editing);
+  $('player-edit').classList.toggle('hidden', !editing);
+  if (!editing) {
+    $('players-list').innerHTML = `<p class="lead small">Each golfer gets their own profile. Calibrate once, and the game keeps learning your swing as you play.</p>` +
+      names.map(n => `<button class="player-card" data-edit="${esc(n)}"><b>${esc(n)}</b><span>${esc(playerLine(n))}</span><em>Edit</em></button>`).join('') +
+      (names.length < 8 ? '<button class="player-card add" id="pl-add"><b>+ Add a player</b><span>A name is all it needs to start.</span></button>' : '');
+    $('players-list').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editing = b.dataset.edit; delArmed = false; renderPlayers(); });
+    if ($('pl-add')) $('pl-add').onclick = () => {
+      let i = names.length + 1, n = 'Player ' + i; while (S.profiles[n]) n = 'Player ' + (++i);
+      profile(n); if (S.players.length < 4 && !S.players.includes(n)) S.players.push(n);
+      save(); editing = n; renderPlayers(); setTimeout(() => { const el = $('pe-name'); if (el) { el.focus(); el.select(); } }, 50);
+    };
+    return;
+  }
+  const n = editing, p = profile(n), d = describe(p), yd = S.units === 'yd';
+  const seg = (k, opts, cur) => `<div class="seg">${opts.map(([v, t]) => `<button data-pk="${k}" data-pv="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const row = (label, ctl, help) => `<div class="set-row"><div class="set-l"><div class="set-name">${label}</div>${help ? `<div class="help">${help}</div>` : ''}</div><div class="set-c">${ctl}</div></div>`;
+  const c7 = Math.round(clubDistances(p).find(c => c.id === '7i').carry / (yd ? YD : 1));
+  const ft = p.heightCm ? Math.floor(p.heightCm / 2.54 / 12) : '', inch = p.heightCm ? Math.round(p.heightCm / 2.54 % 12) : '';
+  const cal = calibrated(p), calInfo = cal ? Object.entries(p.cal).filter(([, c]) => c).map(([k, c]) => `${IMPLEMENTS[k] ? IMPLEMENTS[k].short : k}${c.at ? ', ' + new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}`).join(' · ') : '';
+  $('player-edit').innerHTML = `<div class="row"><button id="pe-back">All players</button></div>
+    ${row('Name', `<input id="pe-name" type="text" maxlength="16" value="${esc(n)}" style="width:220px">`)}
+    ${row('Golfer', seg('hand', [['right', 'Right-handed'], ['left', 'Left-handed']], p.hand))}
+    ${row('Height', yd ? `<input id="pe-ft" type="number" min="3" max="7" value="${ft}" style="width:80px"> ft <input id="pe-in" type="number" min="0" max="11" value="${inch}" style="width:80px"> in` : `<input id="pe-cm" type="number" min="100" max="220" value="${p.heightCm || ''}" style="width:100px"> cm`, 'Helps the camera judge your swing before you calibrate.')}
+    ${row('What you swing', seg('implement', Object.entries(IMPLEMENTS).map(([k, v]) => [k, v.short]), p.implement || ''), 'A real club with a wiffle ball reads best. Any stick works too.')}
+    ${row('Shot help', seg('assist', SET.assist[1], p.assist || 'medium'), SET.assist[2])}
+    ${row('Distances in', seg('units', SET.units[1], p.units || S.units))}
+    ${row('Your 7 iron carries', `<input id="pe-c7" type="number" min="60" max="230" value="${c7}" style="width:90px"> ${U()}`, 'Type it if you know it. Calibrating measures it for you.')}
+    <div class="set-block"><h3>Calibration</h3><p class="help">${cal ? 'Done: ' + esc(calInfo) + '. It is kept for every round you play.' : 'Not done yet. It takes about 2 minutes: five swings with a 7 iron, and three with a driver if you like. It is kept for every round you play.'}</p>
+      <div class="row"><button id="pe-cal" class="${cal ? '' : 'primary'}">${cal ? 'Calibrate again' : 'Calibrate now'}</button></div></div>
+    <div class="set-block"><h3>What I've learned about your swing</h3>${d.lines.map(x => `<p class="help">${esc(x)}</p>`).join('')}${d.changed.map(x => `<p class="help learned">${esc(x)}</p>`).join('')}${d.facts ? `<p class="small">${esc(d.facts)}</p>` : ''}
+      <div class="row"><button id="pe-relearn">Start learning again</button>${p.bag && Object.keys(p.bag).length ? '<button id="pe-bag">Clear measured club distances</button>' : ''}</div></div>
+    ${Object.keys(S.profiles).length > 1 ? `<div class="row"><button id="pe-del" class="${delArmed ? 'danger' : ''}">${delArmed ? 'Press again to delete ' + esc(n) : 'Delete this player'}</button></div>` : ''}`;
+  const ed = $('player-edit');
+  $('pe-back').onclick = () => { editing = null; renderPlayers(); };
+  ed.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => {
+    const k = b.dataset.pk; p[k] = b.dataset.pv; S.profiles[n] = p;
+    if (k === 'units' && n === lead()) S.units = p.units;
+    save(); renderPlayers(); if (G && G.phase === 'ready') { placeForShot(); hud(); }
+  });
+  $('pe-name').onchange = () => {
+    const v = $('pe-name').value.trim().slice(0, 16);
+    if (!v || v === n) { $('pe-name').value = n; return; }
+    if (S.profiles[v]) { toast('There is already a player called ' + v); $('pe-name').value = n; return; }
+    const np = {}; for (const [k, x] of Object.entries(S.profiles)) np[k === n ? v : k] = x; S.profiles = np;   // same place in the list
+    S.players = S.players.map(x => x === n ? v : x);
+    if (S.nicks && S.nicks[n]) { S.nicks[v] = S.nicks[n]; delete S.nicks[n]; }
+    if (G) for (const P of G.players) if (P.name === n) P.name = v;
+    editing = v; save(); renderPlayers();
+  };
+  const setH = cm => { if (cm >= 100 && cm <= 230) { p.heightCm = Math.round(cm); S.profiles[n] = p; save(); } };
+  if ($('pe-cm')) $('pe-cm').onchange = () => setH(+$('pe-cm').value);
+  if ($('pe-ft')) $('pe-ft').onchange = $('pe-in').onchange = () => setH(((+$('pe-ft').value || 0) * 12 + (+$('pe-in').value || 0)) * 2.54);
+  $('pe-c7').onchange = () => { const v = +$('pe-c7').value; if (v) { setCarry7(n, v); renderPlayers(); } };
+  $('pe-cal').onclick = () => calibrateFor(n);
+  $('pe-relearn').onclick = () => { resetHabits(p); p.calSwings = []; p.autoN = 0; if (!calibrated(p)) p.autoCal = true; S.profiles[n] = p; save(); applyLimits(); toast('I\'ll learn ' + n + '\'s swing again from the next swings'); renderPlayers(); };
+  if ($('pe-bag')) $('pe-bag').onclick = () => { p.bag = {}; S.profiles[n] = p; save(); toast('Measured club distances cleared'); renderPlayers(); };
+  if ($('pe-del')) $('pe-del').onclick = () => {
+    if (!delArmed) { delArmed = true; renderPlayers(); return; }
+    delete S.profiles[n]; S.players = S.players.filter(x => x !== n);
+    if (!S.players.length) S.players = [Object.keys(S.profiles)[0]];
+    editing = null; delArmed = false; save(); syncLead(); renderPlayers();
+  };
+}
+// scale a player's speed so their 7 iron carries that far
+function setCarry7(name, v) {
+  const yd = S.units === 'yd' ? v : v / YD, p = profile(name);
+  let lo = 40, hi = 140;
+  for (let i = 0; i < 25; i++) { const mid = (lo + hi) / 2; const t = clubDistances({ ...p, driverMph: mid }).find(c => c.id === '7i').carry / YD; if (t < yd) lo = mid; else hi = mid; }
+  const newMph = (lo + hi) / 2;
+  const kk = newMph / p.driverMph; p.factor *= kk; if (p.cal) for (const c of Object.values(p.cal)) if (c) c.factor *= kk; p.driverMph = newMph;
+  S.profiles[name] = p; save(); toast(`${name}: 7 iron set to ${v} ${U()}`);
+  if (G && G.phase === 'ready') { placeForShot(); hud(); }
+}
+// calibrate one player, with whichever camera they play with (the phone's if that's the way, linking it first)
+function calibrateFor(name) {
+  calibThen = () => openPlayers(name);
+  if (S.how === 'phone') { S.input = 'camera'; save(); if (phoneLinked()) openCalib(name); else openPair(() => openCalib(name)); return; }
+  if (S.device !== 'solo') setDevice('solo');
+  if (S.how !== 'webcam' && S.how !== 'phonecam') { S.how = ON_PHONE ? 'phonecam' : 'webcam'; }
+  S.input = 'camera'; save();
+  openCalib(name);
+}
+$('btn-players').onclick = () => openPlayers();
+
+// ---- learning each player's habits as they play ----
+function habitPlayer() { return G ? curPlayer().name : lead(); }
+function applyLimits() {
+  const L = limitsFor(profile(habitPlayer()));
+  if (tracker && tracker.setLimits) tracker.setLimits(L);
+  return L;
+}
+function learnFromSwing(sw) {
+  if (sw.keyboard || sw.putt || !(sw.backswing > 0)) return;
+  const n = habitPlayer(), p = profile(n);
+  learnAccepted(p, sw, performance.now() / 1000); S.profiles[n] = p; applyLimits();
+}
+function learnFromReject(reason, e) {
+  if (!e || !G || current !== null) return;
+  const n = habitPlayer(), p = profile(n);
+  learnRejected(p, Object.assign({}, e, { reason }), performance.now() / 1000, limitsFor(p)); S.profiles[n] = p;
+}
 
 // ---------------- phone camera mode ----------------
 let phoneArmed = false;
@@ -2427,8 +2782,8 @@ async function openPhone() {
   try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) { }
 }
 function renderPhoneJoin() {
-  if (roomCode) return;
-  $('phone-info').innerHTML = `<div class="row"><label>Room code on the big screen <input id="phone-code" type="text" maxlength="4" style="width:110px;text-transform:uppercase" value="${esc(S.room || '')}"></label><button id="phone-join" class="primary">Link</button></div>`;
+  if (roomCode) { $('phone-info').textContent = 'Linking to the big screen...'; return; }
+  $('phone-info').innerHTML = `<b>Use this phone as the camera</b><br>On the big screen, pick a course and choose <b>My phone as the camera</b>. Point this phone's camera app at the code it shows, or type the room code here.<div class="row"><label>Room code <input id="phone-code" type="text" maxlength="4" autocapitalize="characters" style="width:110px;text-transform:uppercase" value="${esc(S.room || '')}"></label><button id="phone-join" class="primary">Link</button></div>`;
   $('phone-join').onclick = () => { const v = $('phone-code').value.trim().toUpperCase(); if (v.length !== 4) { toast('The code has 4 letters'); return; } S.room = v; save(); openLink(v, 'camera'); $('phone-info').textContent = 'Linking...'; };
 }
 function phoneFlash(t) { const el = $('phone-got'); if (!el) return; el.textContent = t; el.classList.remove('hidden'); clearTimeout(phoneFlash.t); phoneFlash.t = setTimeout(() => el.classList.add('hidden'), 1600); }
@@ -2437,7 +2792,7 @@ function bindPhoneTracker() {
   tracker.setHandlers({
     onSwing: (s, r) => { if (current === 'scr-setup') { setupSwing(s, r); return; } if (!phoneArmed) { $('phone-msg').textContent = 'Swing seen, but the big screen isn\'t ready'; return; } room && room.send('swing', { s, reading: r }); $('phone-msg').textContent = 'Swing sent'; tracker.takeClip(cl => { if (cl && S.replay !== false) room && room.send('clip', { c: skeletonClip(cl) }); }); },
     onState: (st, why) => { room && room.send('track', { state: st, why }); const t = { nobody: 'Step into view', idle: { hands: 'I can\'t see your hands', low: 'Hands down in front of you', still: 'Hold still at address', apart: 'Hands together on the club' }[why] || 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && current === 'scr-phone') $('phone-msg').textContent = t; },
-    onReject: (t, reason) => { room && room.send('reject', { text: t, reason }); if (current === 'scr-phone') $('phone-msg').textContent = t; },
+    onReject: (t, reason, e) => { room && room.send('reject', { text: t, reason, m: e && e.backswing ? { backswing: e.backswing, downswing: e.downswing, tempo: e.tempo, rise: e.rise, follow: e.follow, slowDown: e.slowDown, shape: e.shape, legs: e.legs } : null }); if (current === 'scr-phone') $('phone-msg').textContent = t; },
     onZone: (id, rep) => { room && room.send('cmd', { c: 'zone', id, rep: !!rep }); },
     onZoneProgress: (id, k) => { const q = Math.round(k * 4) / 4; if (id !== phoneZone.id || q !== phoneZone.k) { phoneZone = { id, k: q }; room && room.send('zone', { id, k: q }); } }
   });
@@ -2448,8 +2803,8 @@ function phoneState(d) {
   phoneArmed = !!d.armed;
   phoneZoneLabels = d.zones || null;
   if (d.calib && d.got > phoneGot) phoneFlash(d.gotText || 'Got it'); phoneGot = d.got || 0;
-  if (tracker) { tracker.setPutt(!!d.putt); tracker.setArmed(!!d.armed); }
-  if (d.idle) { $('phone-info').textContent = 'Linked. Pick a course on the big screen.'; return; }
+  if (tracker) { tracker.setPutt(!!d.putt); tracker.setArmed(!!d.armed); if (d.limits && tracker.setLimits) tracker.setLimits(d.limits); }
+  if (d.idle) { $('phone-info').innerHTML = d.setup ? '<b>Linked to the big screen.</b> Stand the phone up 2 to 3 metres in front of you, about waist high, so it sees you head to feet. The round starts by itself.' : 'Linked. Pick a course on the big screen.'; return; }
   if (d.calib) { $('phone-info').innerHTML = `<b>Calibrating</b> · ${esc(d.club)}<br>${d.armed ? '<b style="color:var(--accent)">Swing when ready</b>' : 'Follow the big screen'}`; return; }
   $('phone-info').innerHTML = `<b>${esc(d.player || '')}</b> · ${d.mode === 'range' ? 'Range' : 'Hole ' + d.hole + ' · Par ' + d.par} · ${esc(d.club)}${d.toPin ? ' · ' + esc(d.toPin) : ''}<br>${d.armed ? (d.practice ? '<b style="color:var(--accent)">Practice swing</b>' : '<b style="color:var(--accent)">Your shot</b>') : 'Wait...'}${d.last ? ' · Last: ' + esc(d.last.label) + (d.last.carry ? ', ' + esc(d.last.carry) : '') : ''}`;
 }
@@ -2761,9 +3116,7 @@ async function teeOff(m) {
   const nick = saveNick(); if (!nick) return;
   const c = courseFor(m); if (!c) { onlineMsg('This match is on a course this version of the game doesn\'t have.'); return; }
   closeLobby();
-  if (S.device === 'solo' && S.input !== 'keyboard') { await startCamera($('hud-cam'), null); bindPlayTracker(); }
-  matchStart = { setup: m, nick };
-  startRound(c, m.which);
+  playVia(async () => { await camForPlay(); matchStart = { setup: m, nick }; startRound(c, m.which); }, 'Online match · ' + c.name);
 }
 // in a round: the live room, and what the others are doing
 function matchConnect() {
@@ -2799,7 +3152,7 @@ function matchHudHtml() {
   const pars = holeSpecs.map(h => h.par), now = Date.now();
   const others = Object.values(mt.peers || {}).filter(p => now - p.at < 60000 || p.done);
   const rows = MATCH.standings(others.map(p => ({ nickname: p.nick, card: p.card, done: p.done })), pars, holeSpecs.length);
-  const st = mt.status === 'open' ? '' : mt.status === 'reconnecting' || mt.status === 'connecting' ? ' · connecting' : mt.status === 'error' ? ' · offline' : '';
+  const st = mt.status === 'open' ? '' : mt.status === 'reconnecting' || mt.status === 'connecting' ? ' · connecting' : mt.status === 'error' || mt.status === 'refused' ? ' · offline' : '';
   return `<div class="hm-h">Match ${mt.setup.code}${st}</div>` + (rows.length ? rows.slice(0, 4).map(r => `<div>${esc(r.nickname)} ${r.thru ? BOARD.toPar(r.toPar) : ''}${r.done ? ' · done' : r.thru ? ' · thru ' + r.thru : ' · on 1'}</div>`).join('') : '<div class="small">No one else on the course right now</div>');
 }
 async function matchStore(done) {
@@ -2835,8 +3188,15 @@ async function matchCardHtml() {
 
 const qs = new URLSearchParams(location.search);
 if (qs.get('device')) S.device = qs.get('device');
-if (!S.device) show('scr-device');
-else if (S.device === 'camera') { setDevice('camera'); openPhone(); if (S.room && qs.get('join') !== '0') { openLink(S.room, 'camera'); $('phone-info').textContent = 'Linking to room ' + S.room + '...'; } }
+// the QR code on the big screen opens the game here with ?cam=CODE: this phone is the camera, linked to that room
+{ const cam = (qs.get('cam') || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (cam.length === 4) {
+    S.device = 'camera'; S.input = 'camera'; S.room = cam; save();
+    const q2 = new URLSearchParams(location.search); q2.delete('cam');
+    history.replaceState(null, '', location.pathname + (q2.toString() ? '?' + q2 : ''));
+  } }
+if (!S.device) { S.device = 'solo'; save(); }
+if (S.device === 'camera') { setDevice('camera'); openPhone(); if (S.room && qs.get('join') !== '0') { openLink(S.room, 'camera'); $('phone-info').textContent = 'Linking to room ' + S.room + '...'; } }
 else { setDevice(S.device); show('scr-menu'); renderMenu(); }
 if (S.device !== 'camera') cloudPull();
 
@@ -2848,6 +3208,7 @@ window.__golf = {
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   MATCH, openOnline, openLobby, newMatch, teeOff, matchHudHtml, myCard,
+  playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits,
   goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)

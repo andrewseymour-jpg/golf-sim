@@ -1,9 +1,9 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1225.2136';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1225.2136';
-import { createZoneReader, zoneMarks } from './zones.js?v=1225.2136';
-import { BUILD } from './build.js?v=1225.2136';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1225.2350';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1225.2350';
+import { createZoneReader, zoneMarks } from './zones.js?v=1225.2350';
+import { BUILD } from './build.js?v=1225.2350';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -72,7 +72,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
       if (e.state === STATES.ADDRESS) refFrame = frames.length ? frames[frames.length - 1] : null;
       onState && onState(e.state);
     } else if (e.type === 'why') { onState && onState(det.state, e.why);
-    } else if (e.type === 'reject') onReject && onReject(REJECT_TEXT[e.reason] || 'That didn\'t count', e.reason);
+    } else if (e.type === 'reject') onReject && onReject(REJECT_TEXT[e.reason] || 'That didn\'t count', e.reason, e);
     else if (e.type === 'swing') {
       if (!armed) return;
       // wait a moment so the frames after impact (and the empty tee) are in
@@ -343,7 +343,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     const top = Math.min(...[0, 11, 12].map(i => L[i].y)), bottom = Math.max(...[27, 28].map(i => L[i].y));
     const height = bottom - top;
     const shW = Math.abs(L[11].x - L[12].x) * (video.videoWidth / video.videoHeight), torso = Math.abs((L[11].y + L[12].y) / 2 - (L[23].y + L[24].y) / 2);
-    return { seen: true, head, feet, hands, height, faceOn: shW / Math.max(0.01, torso) > 0.3, centred: Math.abs((L[23].x + L[24].x) / 2 - 0.5) < 0.25, roomAbove: top > 0.12 };
+    return { seen: true, head, feet, hands, height, faceOn: shW / Math.max(0.01, torso) > 0.3, centred: Math.abs((L[23].x + L[24].x) / 2 - 0.5) < 0.25, roomAbove: top > 0.12,
+      // room for a hand held straight up over the head (the hand signal for spin, next and go): about 1.3 torso lengths above the shoulders
+      handRoom: (L[11].y + L[12].y) / 2 - 1.3 * torso > 0.01 };
   }
 
   return {
@@ -356,6 +358,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     get engine() { return delegate; },
     get state() { return det.state; },
     setPutt: v => det.setPutt(v),
+    // the current player's own swing limits, learned from their habits (see habits.js)
+    setLimits: x => det.setOptions(x),
+    get limits() { return det.options; },
     setView: v => det.setView(v),
     setArmed: v => { armed = v; },
     setRelaxed: v => { relaxed = !!v; },

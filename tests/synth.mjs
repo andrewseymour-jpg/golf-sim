@@ -24,14 +24,14 @@ export const arc = th => [cx + r * Math.sin(th), cy + r * Math.cos(th)];
 export const still = (dur, hands = arc(0), extra = {}) => ({ dur, at: () => ({ hands, ...extra }) });
 // a full swing: back slowly to the top, down fast, through to the finish, and a moment to stand there.
 // speed scales the downswing (1 = an ordinary full swing)
-export function swingSeq({ back = 0.9, down = 0.28, top = -160, speed = 1 } = {}) {
+export function swingSeq({ back = 0.9, down = 0.28, top = -160, speed = 1, finish = 1.05 } = {}) {
   const th0 = top * Math.PI / 180, dn = down / speed;
   return [
     still(1.2),
     { dur: back, at: u => ({ hands: arc(th0 * (1 - Math.cos(u * Math.PI)) / 2), shW: 1 - 0.5 * u, hipW: 1 - 0.25 * u }) },
     { dur: dn, at: u => ({ hands: arc(th0 * (1 - u * u)), shW: 0.5 + 0.45 * u, hipW: 0.75 - 0.15 * u }) },
-    { dur: 0.8, at: u => ({ hands: arc(-th0 * 1.05 * Math.sin(Math.min(1, u * 2) * Math.PI / 2)), shW: 0.95, hipW: 0.6 }) },
-    still(2.0, arc(-th0 * 1.05))
+    { dur: 0.8, at: u => ({ hands: arc(-th0 * finish * Math.sin(Math.min(1, u * 2) * Math.PI / 2)), shW: 0.95, hipW: 0.6 }) },
+    still(2.0, arc(-th0 * finish))
   ];
 }
 // a putting stroke: a short pendulum, len in picture units back

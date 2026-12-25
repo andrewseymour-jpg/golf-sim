@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1225.2136';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1225.2350';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -273,8 +273,11 @@ export function autoCalibrate(player, swing, club) {
     const sorted = p.calSwings.map(s => s.hs).sort((a, b) => a - b);
     const med = sorted[Math.floor(sorted.length / 2)];
     // scale so this player's usual swing is the profile's usual speed (for the current implement)
-    const f = (p.driverMph / MPH) / Math.max(0.5, med);
-    p.factor = f / IMPLEMENTS[p.implement || 'club'].k;
+    const f = (p.driverMph / MPH) / Math.max(0.5, med) / IMPLEMENTS[p.implement || 'club'].k;
+    // the first 8 full swings set the scale; after that it moves at most a quarter of 1% a swing, so a run of easy
+    // swings never makes an easy swing go full distance (no drift in power)
+    p.autoN = (p.autoN || 0) + 1;
+    p.factor = p.autoN <= 8 || !p.factor ? f : p.factor * clamp(f / p.factor, 0.9975, 1.0025);
   }
   return p;
 }

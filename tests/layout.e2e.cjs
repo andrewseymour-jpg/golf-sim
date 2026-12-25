@@ -64,6 +64,12 @@ const STATES = [
   ['menu', async p => { }],
   ['course list', async p => { await p.click('#btn-play'); }],
   ['range games', async p => { await p.click('#btn-range'); }],
+  ['how will you be playing', async p => { await p.evaluate(() => __golf.playVia(() => { }, 'Eagle Crest · front 9')); }],
+  ['who is playing', async p => { await p.evaluate(() => { __golf.S.profiles = { Andrew: {}, Sam: {}, 'Grandpa Joe': {} }; __golf.S.players = ['Andrew', 'Sam']; __golf.playVia(() => { }, 'Eagle Crest'); }); }],
+  ['phone link', async p => { await p.evaluate(() => __golf.openPair()); }],
+  ['camera check', async p => { await p.evaluate(() => __golf.openCheck()); await p.waitForTimeout(600); }],
+  ['player setup', async p => { await p.evaluate(() => __golf.openPlayers()); }],
+  ['player edit', async p => { await p.evaluate(() => __golf.openPlayers('Player 1')); }],
   ['settings', async p => { await p.evaluate(() => document.getElementById('btn-settings').click()); }],
   ['ready to hit', async p => { await toReady(p); }],
   ['club list', async p => { await toReady(p); await p.evaluate(() => (document.getElementById(document.getElementById('t-club') && getComputedStyle(document.getElementById('hud-touch')).display !== 'none' && !document.getElementById('hud-touch').classList.contains('hidden') ? 't-club' : 'hud-club')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); }],
@@ -75,6 +81,7 @@ const STATES = [
   ['real club question', async p => { await toReady(p); await p.evaluate(() => __golf.askClubBall()); }],
   ['scorecard', async p => { await toReady(p); await p.evaluate(() => __golf.showCard(false)); }],
   ['final scorecard', async p => { await toReady(p, 6, 0); await p.evaluate(() => { const G = __golf.G; for (const P of G.players) { P.scores = __golf.G.H ? G.players.map(() => 0) && [] : []; } }); await p.evaluate(() => { const G = __golf.G; const n = __golf.COURSES[6].holes.length; G.players.forEach(P => { P.scores = Array(n).fill(4); P.used = { keys: true }; }); __golf.showCard(true); }); }],
+  ['phone dropped out', async p => { await toReady(p); await p.evaluate(() => document.getElementById('link-lost').classList.remove('hidden')); }],
   ['pause', async p => { await toReady(p); await p.keyboard.press('p'); }],
   ['leaderboard', async p => { await p.click('#btn-play'); await p.click('#btn-board'); }]
 ];

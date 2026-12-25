@@ -18,7 +18,7 @@ const SET = n => ({ device: 'solo', input: 'keyboard', quality: 0, flyover: fals
     await p.addInitScript(s => { if (!localStorage.getItem('homelinks_v1')) localStorage.setItem('homelinks_v1', JSON.stringify(s)); }, SET(name));
     await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 }); await p.waitForTimeout(1300); return p;
   };
-  const waitReady = async p => { for (let k = 0; k < 200; k++) { const ph = await p.evaluate(() => __golf.G && __golf.G.phase); if (ph === 'intro') await p.keyboard.press('Space'); if (ph === 'ready') return true; await p.waitForTimeout(150); } return false; };
+  const waitReady = async p => { for (let k = 0; k < 200; k++) { await p.evaluate(() => { const s = document.getElementById('scr-how'); if (s && s.classList.contains('on')) document.querySelector('[data-how="keys"]').click(); }); const ph = await p.evaluate(() => __golf.G && __golf.G.phase); if (ph === 'intro') await p.keyboard.press('Space'); if (ph === 'ready') return true; await p.waitForTimeout(150); } return false; };
   const A = await page('Ann', 'http://localhost:8123/?keepq=1&local=1');
   // Ann starts a match on Holly Hills (9 holes)
   await A.click('#btn-online'); await A.fill('#on-nick', 'Ann'); await A.click('#on-new'); await A.waitForTimeout(400);

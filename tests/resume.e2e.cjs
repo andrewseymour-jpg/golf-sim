@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
   await p.addInitScript(() => localStorage.setItem('homelinks_v1', JSON.stringify({ device: 'solo', input: 'keyboard', quality: 0, flyover: false, players: ['Ann', 'Bob'], wind: 'light', sound: false })));
   const load = async () => { await p.goto('http://localhost:8123/?keepq=1'); await p.waitForTimeout(1200); };
   const phase = () => p.evaluate(() => __golf.G && __golf.G.phase);
-  const waitReady = async () => { for (let k = 0; k < 200; k++) { const ph = await phase(); if (ph === 'intro') await p.keyboard.press('Space'); if (ph === 'ready') return true; await p.waitForTimeout(150); } return false; };
+  const waitReady = async () => { for (let k = 0; k < 200; k++) { await p.evaluate(() => { const s = document.getElementById('scr-how'); if (s && s.classList.contains('on')) document.querySelector('[data-how="keys"]').click(); }); const ph = await phase(); if (ph === 'intro') await p.keyboard.press('Space'); if (ph === 'ready') return true; await p.waitForTimeout(150); } return false; };
   const state = () => p.evaluate(() => { const G = __golf.G; return { hole: G.hole, turn: G.turn, strokes: G.strokes, ball: G.ball, wind: G.wind, players: G.players.map(P => ({ name: P.name, scores: P.scores })), course: __golf.G && document.querySelector('.hud-tl') ? document.querySelector('.hud-tl').textContent : '' }; });
   const shoot = () => p.evaluate(() => { window.__golfFast = 8; __golf.keyboardSwing(0.9, 0, 'good'); });
 

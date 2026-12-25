@@ -2,7 +2,7 @@
 // whole round needs no touch on the phone or key on the computer.
 //   out to your side at shoulder height: aim left or right (it keeps stepping while you hold it there)
 //   up and out above your shoulder:       draw or fade
-//   straight up over your head:           the main action (spin on the tee or fairway; next, go or done elsewhere)
+//   straight up (from either shoulder):   the main action (spin on the tee or fairway; next, go or done elsewhere)
 // "Left" is the player's own left, so a raised left hand works the left-hand spot. A spot works only with one hand:
 // the other hand has to be well away from it, so a swing or a waggle (both hands on the grip) can never set one off,
 // and only while the player is standing up out of their stance (never at address or during a swing). The hand has
@@ -13,7 +13,7 @@ export const ZONE_SIDE = { top: 0, highL: -1, outL: -1, highR: 1, outR: 1 };
 const LIVE = { idle: 1, cooldown: 0, nobody: 0, address: 0, backswing: 0, downswing: 0, follow: 0 };
 
 export function createZoneReader(opts = {}) {
-  const HOLD = opts.hold || 0.75, REPEAT = opts.repeat || 0.5, GRACE = 0.18;
+  const HOLD = opts.hold || 0.75, REPEAT = opts.repeat || 0.5, GRACE = 0.4;   // a hand lost for a moment doesn't restart the hold
   let onFire = opts.onFire || null, onProgress = opts.onProgress || null;
   let cur = null, since = 0, lastIn = 0, fired = false, lastFire = 0, blockUntil = 0, lastState = 'nobody', prog = 0, enabled = true;
   // where each hand is, in torso lengths: ox is how far out it is to the player's own side of the middle of the
@@ -26,29 +26,53 @@ export function createZoneReader(opts = {}) {
     const u = Math.max(0.05, hy - my);
     // the player's own left is the side their left shoulder is on in the picture
     const leftSign = Math.sign(ls.x - rs.x) || 1;
-    const hand = (i, side) => { const w = P(i); return { v: w.v, x: w.x, y: w.y, ox: (w.x - mx) * leftSign * side / u, up: (my - w.y) / u, headUp: (nose.y - w.y) / u }; };
-    return { u, L: hand(15, 1), R: hand(16, -1) };
+    // each hand (and its elbow) seen from its own shoulder: ang is the arm's angle from straight up (0) to straight
+    // out to that side (90; negative leans in over the head), reach how far from the shoulder, in torso lengths
+    const arm = (i, side, sh) => {
+      const w = P(i), dx = (w.x - sh.x) * leftSign * side / u, dy = (sh.y - w.y) / u;
+      return { v: w.v, x: w.x, y: w.y, ox: (w.x - mx) * leftSign * side / u, up: (my - w.y) / u, headUp: (nose.y - w.y) / u, ang: Math.atan2(dx, dy) * 180 / Math.PI, reach: Math.hypot(dx, dy), edge: w.y < 0.03 };
+    };
+    const L = arm(15, 1, ls), R = arm(16, -1, rs);
+    L.elbow = arm(13, 1, ls); R.elbow = arm(14, -1, rs);
+    return { u, L, R };
   }
-  function zoneOf(h, other) {
-    if (h.v < 0.6) return null;
+  // the spots, by the arm's angle from its shoulder. Neighbouring spots overlap a little for the spot already being
+  // held (stick), so a hand at the border doesn't flip between straight up and draw or fade.
+  //   top:  within 21 degrees of straight up (or leaning in over the head), hand at least 0.55 above the shoulder
+  //   high: 24 to 64 degrees out, reaching at least 0.6
+  //   out:  70 to 115 degrees, reaching at least 0.7
+  function zoneOf(h, other, cur) {
     if (other.v > 0.3 && Math.hypot(h.x - other.x, h.y - other.y) < 0.6 * (h.u || 1)) return null;   // both hands together: holding the club
     if (other.v > 0.5 && other.up > 0.35) return null;                                                // both hands up: not a control
-    if (h.ox < 0.32 && h.headUp > 0.3) return 'top';
-    if (h.ox >= 0.45 && h.up > 0.75) return 'high';
-    if (h.ox >= 0.9 && h.up > -0.3 && h.up < 0.5) return 'out';
+    const st = (z, d) => cur === z ? d : 0;
+    if (h.v < 0.6) {
+      // the hand is lost (often off the top of the picture): an elbow raised straight up still says "top"
+      const e = h.elbow;
+      if (e && e.v >= 0.5 && other.v > 0.5 && e.up > 0.4 && e.ang > -70 && e.ang < 21 + st('top', 5)) return 'top';
+      return null;
+    }
+    if (h.ang > -80 && h.ang < 21 + st('top', 5) && h.up > 0.55) return 'top';
+    if (h.ang >= 24 - st('high', 4) && h.ang <= 64 + st('high', 5) && h.reach > 0.6 && h.up > 0.3) return 'high';
+    if (h.ang >= 70 - st('out', 5) && h.ang <= 115 && h.reach > 0.7) return 'out';
     return null;
   }
   function feed(t, lm, aspect, state) {
     // after a real swing, a few seconds' rest: a one-handed finish held up high is not a control
-    if (state !== lastState) { if (state === 'downswing' || state === 'follow' || state === 'cooldown') blockUntil = Math.max(blockUntil, t + 2.6); else if (!LIVE[state]) blockUntil = Math.max(blockUntil, t + 0.6); lastState = state; }
+    if (state !== lastState) { if (state === 'downswing' || state === 'follow' || state === 'cooldown') blockUntil = Math.max(blockUntil, t + 2.6); else if (!LIVE[state] && state !== 'address') blockUntil = Math.max(blockUntil, t + 0.6); lastState = state; }
     let z = null;
-    if (enabled && lm && LIVE[state] && t >= blockUntil) {
+    // "address" counts too for a hand held well above the shoulder: with one hand lost off the top of the picture,
+    // the other one hanging still can look like an address, but nobody addresses the ball with an arm over their head
+    const semi = state === 'address';
+    if (enabled && lm && (LIVE[state] || semi) && t >= blockUntil) {
       const w = where(lm, aspect);
       if (w) {
         w.L.u = w.R.u = 1; const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / w.u;
         const tog = dist(w.L, w.R) < 0.6;
         if (!tog) {
-          const zl = zoneOf({ ...w.L, u: w.u }, { ...w.R, u: w.u }), zr = zoneOf({ ...w.R, u: w.u }, { ...w.L, u: w.u });
+          const base = c => c && c !== 'top' ? c.slice(0, -1) : c;
+          const curL = cur && (cur === 'top' || cur.endsWith('L')) ? base(cur) : null, curR = cur && (cur === 'top' || cur.endsWith('R')) ? base(cur) : null;
+          const high = (zn, h) => !semi || (zn === 'top' && (h.v < 0.6 || h.up > 0.6)) || (zn === 'high' && h.up > 0.6) ? zn : null;
+          const zl = high(zoneOf({ ...w.L, u: w.u }, { ...w.R, u: w.u }, curL), w.L), zr = high(zoneOf({ ...w.R, u: w.u }, { ...w.L, u: w.u }, curR), w.R);
           const name = (zn, side) => zn === 'top' ? 'top' : zn ? zn + side : null;
           const a = name(zl, 'L'), b = name(zr, 'R');
           z = a && b ? null : a || b;
@@ -60,7 +84,7 @@ export function createZoneReader(opts = {}) {
     else if (!z && cur && t - lastIn > GRACE) { cur = null; fired = false; }
     let k = 0;
     if (cur) {
-      const held = t - since;
+      const held = lastIn - since;   // only time with the hand in the spot counts (a moment lost pauses it, doesn't restart it)
       if (!fired && held >= HOLD) { fired = true; lastFire = t; onFire && onFire(cur); }
       else if (fired && (cur === 'outL' || cur === 'outR') && t - lastFire >= REPEAT) { lastFire = t; onFire && onFire(cur, true); }
       k = fired ? 1 : Math.min(1, held / HOLD);
@@ -83,6 +107,8 @@ export function zoneMarks(lm, aspect) {
   const P = i => ({ x: lm[i].x * aspect, y: lm[i].y });
   const ls = P(11), rs = P(12), lh = P(23), rh = P(24);
   const mx = (ls.x + rs.x) / 2, my = (ls.y + rs.y) / 2, u = Math.max(0.05, (lh.y + rh.y) / 2 - my), L = Math.sign(ls.x - rs.x) || 1;
-  const at = (ox, up) => ({ x: (mx + ox * u * L) / aspect, y: my - up * u, r: 0.32 * u });
-  return { top: at(0, 1.55), highL: at(0.85, 1.05), highR: at(-0.85, 1.05), outL: at(1.25, 0.15), outR: at(-1.25, 0.15) };
+  // drawn where a hand really goes (an arm is about 1.2 torso lengths long): straight up over the head, up and out
+  // at 45 degrees, and straight out at shoulder height
+  const at = (ox, up, r = 0.32) => ({ x: (mx + ox * u * L) / aspect, y: my - up * u, r: r * u });
+  return { top: at(0, 1.2, 0.42), highL: at(1.15, 0.8), highR: at(-1.15, 0.8), outL: at(1.45, 0.05), outR: at(-1.45, 0.05) };
 }

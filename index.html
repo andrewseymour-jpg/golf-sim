@@ -4,31 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1225.2136">
+<meta name="build" content="1225.2350">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Home Links</title>
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1225.2136">
+<link rel="stylesheet" href="style.css?v=1225.2350">
 </head>
 <body>
 <canvas id="view"></canvas>
 
 <!-- what this device is -->
-<section id="scr-device" class="screen">
-  <div class="panel wide">
-    <div class="logo"><span class="word">Home <span class="l">Links</span></span><span class="flag"></span></div>
-    <p class="lead">Swing in front of a camera, play on the big screen.</p>
-    <h2>What is this device doing?</h2>
-    <div class="choices">
-      <button class="choice" data-device="solo"><b>Camera and game</b><span>A laptop with a webcam, or a phone plugged into the projector. One device does everything.</span></button>
-      <button class="choice" data-device="screen"><b>Big screen only</b><span>The projector's browser or a TV. A phone beside you is the camera.</span></button>
-      <button class="choice" data-device="camera"><b>Phone camera</b><span>This phone watches your swing and sends it to the big screen.</span></button>
-      <button class="choice" data-device="keyboard"><b>Keyboard only</b><span>No camera. Swing with a three-press meter on the keyboard, or by tapping the screen.</span></button>
-    </div>
-    <p class="small">You can change this later in Settings.</p>
-  </div>
-</section>
-
 <!-- main menu -->
 <section id="scr-menu" class="screen">
   <div class="panel wide">
@@ -38,15 +23,73 @@
     <div id="resume-box" class="resume hidden"></div>
     <div class="menu-grid">
       <button id="btn-play" class="big primary">Play a course</button>
-      <button id="btn-online" class="big">Play online</button>
       <button id="btn-range" class="big">Driving range</button>
-      <button id="btn-setup" class="big">Camera setup</button>
+      <button id="btn-online" class="big">Play online</button>
+      <button id="btn-players" class="big">Player setup</button>
       <button id="btn-settings" class="big">Settings</button>
-      <button id="btn-input" class="big">Controls: camera</button>
+      <button id="btn-be-camera" class="big">Use this phone as the camera</button>
+      <button id="btn-setup" class="big hidden">Camera setup</button>
+      <button id="btn-input" class="big hidden">Controls: camera</button>
     </div>
     <div id="build-no" class="build-no"></div>
     <div id="link-box" class="link-box hidden"></div>
     <p class="small" id="menu-note"></p>
+  </div>
+</section>
+
+<!-- how will you be playing? (after picking a course, a range game or teeing off in a match) -->
+<section id="scr-how" class="screen">
+  <div class="panel wide tall">
+    <div class="bar"><h2>How will you be playing?</h2><button class="back">Back</button></div>
+    <p id="how-what" class="lead small"></p>
+    <div id="how-who" class="how-who"></div>
+    <div id="how-cards" class="how-cards"></div>
+  </div>
+</section>
+
+<!-- phone as the camera: the big screen shows a QR code and the room code -->
+<section id="scr-pair" class="screen">
+  <div class="panel wide tall">
+    <div class="bar"><h2>Link your phone</h2><button class="back">Back</button></div>
+    <div class="pair-grid">
+      <div class="qr-box"><canvas id="pair-qr" width="360" height="360"></canvas><div class="pair-code-l">Room code</div><div id="pair-code" class="pair-code"></div></div>
+      <div class="pair-steps">
+        <ol>
+          <li>Point your phone's camera at the code, and tap the link that comes up.</li>
+          <li>Allow the camera when the phone asks.</li>
+          <li>Stand the phone 2 to 3 metres in front of you, where it sees you head to feet.</li>
+        </ol>
+        <p id="pair-status" class="pair-status">Waiting for your phone...</p>
+        <p class="small" id="pair-alt"></p>
+        <div class="row"><button id="pair-keys">Play with the keyboard instead</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- a quick look that the camera sees you, before the first shot -->
+<section id="scr-check" class="screen">
+  <div class="panel wide tall">
+    <div class="bar"><h2 id="check-title">Stand in your golf spot</h2><button class="back">Back</button></div>
+    <div class="check-grid">
+      <div class="cam-wrap" id="check-camwrap"><canvas id="check-cam"></canvas><div id="check-msg" class="cam-msg"></div></div>
+      <div class="check-side">
+        <div id="check-swing" class="check-swing"></div>
+        <ul id="check-list" class="checks"></ul>
+        <p id="check-go" class="check-go"></p>
+        <div class="row"><button id="check-start" class="primary">Start now</button><button id="check-calib" class="hidden">Calibrate first</button></div>
+        <p id="check-note" class="small"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- player setup: profiles -->
+<section id="scr-players" class="screen">
+  <div class="panel wide tall">
+    <div class="bar"><h2>Player setup</h2><button class="back">Done</button></div>
+    <div id="players-list" class="players-list"></div>
+    <div id="player-edit" class="player-edit hidden"></div>
   </div>
 </section>
 
@@ -146,6 +189,7 @@
     <div class="phone-top"><b id="phone-room">Not linked</b><span id="phone-link"></span></div>
     <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div><div id="phone-got" class="calib-got hidden"></div></div><div class="row"><button id="btn-phone-restart" onclick="this.textContent='Restarting...'">Restart camera</button><div id="phone-diag" class="cam-diag"></div></div>
     <div id="phone-info" class="phone-info"></div>
+    <ul id="phone-place" class="checks phone-place hidden"></ul>
     <div class="phone-pad">
       <button data-cmd="aimL">Aim left</button><button data-cmd="aimR">Aim right</button>
       <button data-cmd="clubDown">Club down</button><button data-cmd="clubUp">Club up</button>
@@ -154,7 +198,7 @@
       <button data-cmd="replay">Replay swing</button>
       <button data-cmd="bendL">Draw</button><button data-cmd="bendR">Fade</button><button data-cmd="spinCycle">Spin</button>
     </div>
-    <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button></div>
+    <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button><button id="phone-stop">Stop being the camera</button></div>
   </div>
 </section>
 
@@ -185,6 +229,7 @@
   <button id="hud-lookback" class="hud-lookback hidden">&#8617; Back to shot</button>
   <div id="hud-ask" class="hud-ask hidden"><div>I can see a ball. Are you swinging a real club at it?</div><div class="ask-row"><button id="ask-yes">Yes, real club (Y)</button><button id="ask-no">No, a stick (N)</button></div></div>
   <div id="hud-banner" class="hud-banner hidden"></div>
+  <div id="link-lost" class="link-lost hidden"><canvas id="lost-qr" width="160" height="160"></canvas><div><b>The phone camera dropped out</b><span>Your round is kept. Open the game on the phone again, or scan this code. Room <b id="lost-code"></b></span></div></div>
   <div id="hud-callout" class="hud-callout"></div>
   <div class="hud-br"><canvas id="hud-cam"></canvas></div>
   <div id="hud-replay-tag" class="hud-replay-tag hidden">REPLAY<small>tap or press a key to skip</small></div>
@@ -241,6 +286,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1225.2136"></script>
+<script type="module" src="js/main.js?v=1225.2350"></script>
 </body>
 </html>

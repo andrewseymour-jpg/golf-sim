@@ -21,7 +21,9 @@ export const DEFAULTS = {
   minRiseFull: 1.0, minRiseChip: 0.32, minRisePutt: 0.05,
   // slow, smooth swings count: a downswing up to 1.25 s and a tempo down to 0.75
   minBack: 0.28, maxBack: 2.6, minDown: 0.09, maxDown: 1.25, minTempo: 0.75,
-  minFollow: 0.55, followTime: 0.5, minFollowWait: 0.12, minVis: 0.55, putt: false, view: 'face-on'
+  minFollow: 0.55, followTime: 0.5, minFollowWait: 0.12, minVis: 0.55, putt: false, view: 'face-on',
+  // how much the hands may shake and still count as "still at address" (torso lengths); a player's own habits can raise it a little
+  stillSpread: 0.12
 };
 
 export function createSwingDetector(onEvent, opts = {}) {
@@ -29,14 +31,18 @@ export function createSwingDetector(onEvent, opts = {}) {
   let state = STATES.NOBODY;
   const hist = [];
   let addr = null, stillSince = null, swing = null, coolUntil = 0, lastSeen = -9, lastLow = null, lastAddrBody = null, why = '';
+  // habits for this address: when the player first settled, how many waggles, and how shaky the hands were
+  let addrSince = null, waggles = 0, addrSpread = null, idleSpread = [];
+  const habitsNow = t0 => ({ settle: addrSince != null ? Math.max(0, t0 - addrSince) : 0, waggles, addrSpread });
+  const clearHabits = () => { addrSince = null; waggles = 0; addrSpread = null; };
 
   function set(s) { if (s !== state) { state = s; if (s !== STATES.IDLE) why = ''; onEvent({ type: 'state', state }); } }
-  function reject(reason, t) { onEvent({ type: 'reject', reason }); swing = null; addr = null; lastLow = null; lastAddrBody = null; stillSince = null; coolUntil = t + 0.6; set(STATES.COOL); }
+  function reject(reason, t, m) { onEvent(Object.assign({ type: 'reject', reason }, m || {})); clearHabits(); swing = null; addr = null; lastLow = null; lastAddrBody = null; stillSince = null; coolUntil = t + 0.6; set(STATES.COOL); }
   const vis = (p) => p && (p.visibility === undefined || p.visibility > 0.4);
 
   function feed(f) {
     const L = f.lm;
-    if (!L) { if (f.t - lastSeen > 1.2 && state !== STATES.NOBODY) { swing = null; addr = null; set(STATES.NOBODY); } return; }
+    if (!L) { if (f.t - lastSeen > 1.2 && state !== STATES.NOBODY) { swing = null; addr = null; clearHabits(); set(STATES.NOBODY); } return; }
     const a = f.aspect || 16 / 9;
     const P = i => ({ x: L[i].x * a, y: L[i].y });
     const sh = mid(P(LS), P(RS)), hp = mid(P(LH), P(RH));
@@ -87,14 +93,19 @@ export function createSwingDetector(onEvent, opts = {}) {
       const isLow = q => q.sy > q.shY + 0.5 * q.s && Math.abs(q.sx - q.hipX) < 1.1 * q.s;
       // still at address: over the last moment the hands were mostly seen, low in front of the body, and held in
       // one spot (most frames close to where they sat), whatever the tracking shook in between
-      const win = hist.filter(q => fr.t - q.t <= o.stillTime);
+      // a player's own settle limits are for full swings; putts keep the standard ones (a putt starts from so little)
+      const stillTime = o.putt ? DEFAULTS.stillTime : o.stillTime, stillSpread = o.putt ? DEFAULTS.stillSpread : o.stillSpread;
+      const win = hist.filter(q => fr.t - q.t <= stillTime);
       const seenW = win.filter(q => q.handVis >= 0.7);
       let settled = false, spot = null;
-      if (win.length >= 3 && fr.t - win[0].t >= o.stillTime * 0.8 && seenW.length >= Math.max(3, win.length * 0.5)) {
+      if (win.length >= 3 && fr.t - win[0].t >= stillTime * 0.8 && seenW.length >= Math.max(3, win.length * 0.5)) {
         const mx = median(seenW.map(q => q.sx)), my = median(seenW.map(q => q.sy));
         const d = seenW.map(q => Math.hypot(q.sx - mx, q.sy - my) / q.s).sort((a, b) => a - b);
         const lowN = seenW.filter(isLow).length;
-        settled = d[Math.floor(d.length * 0.75)] < 0.12 && lowN >= seenW.length * 0.8;
+        const sp = d[Math.floor(d.length * 0.75)];
+        settled = sp < stillSpread && lowN >= seenW.length * 0.8;
+        if (lowN >= seenW.length * 0.8) { idleSpread.push({ t: f.t, sp }); while (idleSpread.length && f.t - idleSpread[0].t > 2.5) idleSpread.shift(); }
+        if (settled && state === STATES.IDLE) addrSpread = sp;
         spot = { x: mx, y: my };
       }
       const away = addr ? Math.hypot(fr.sx - addr.x, fr.sy - addr.y) / addr.s : 0;
@@ -112,7 +123,7 @@ export function createSwingDetector(onEvent, opts = {}) {
         set(STATES.BACK);
       } else if (settled) {
         lastLow = { spot, t: f.t };
-        if (state === STATES.IDLE) { takeAddr(); set(STATES.ADDRESS); }
+        if (state === STATES.IDLE) { takeAddr(); if (addrSince == null) addrSince = f.t; set(STATES.ADDRESS); }
         else {
           // settling in: the address spot follows a slow drift, a shuffle or a re-grip, without losing "ready"
           const k = Math.hypot(spot.x - addr.x, spot.y - addr.y) / addr.s > 0.04 ? 0.25 : 0.06;
@@ -127,11 +138,13 @@ export function createSwingDetector(onEvent, opts = {}) {
         const rise = (lastAddrBody.y - fr.sy) / lastAddrBody.s, moved = Math.hypot(fr.sx - lastAddrBody.x, fr.sy - lastAddrBody.y) / lastAddrBody.s;
         if (rise > 0.35 && moved > startMove && Math.abs(fr.shY - lastAddrBody.shY) < 0.25 * lastAddrBody.s) {
           addr = { ...lastAddrBody };
+          if (addrSince == null) addrSince = lastLow.t;
+          if (idleSpread.length) addrSpread = Math.min(...idleSpread.map(q => q.sp));
           let t0 = lastLow.t; for (let i = hist.length - 1; i >= 0; i--) { const q = hist[i]; if (q.t <= lastLow.t) break; if (Math.hypot(q.hx - addr.x, q.hy - addr.y) / addr.s < 0.1) { t0 = q.t; break; } }
           swing = { t0, addr: { ...addr }, top: { t: f.t, y: fr.hy, x: fr.hx }, frames: hist.filter(q => q.t >= t0) };
           set(STATES.BACK);
         }
-      } else if (state === STATES.ADDRESS && !isLow(fr) && fr.handVis >= 0.7 && away > 1.0) { addr = null; set(STATES.IDLE); }
+      } else if (state === STATES.ADDRESS && !isLow(fr) && fr.handVis >= 0.7 && away > 1.0) { addr = null; clearHabits(); set(STATES.IDLE); }
       if (state === STATES.IDLE) {
         // what "ready" is waiting for, in a word, for the status line
         const w = seenW.length < Math.max(2, win.length * 0.5) ? 'hands' : seenW.filter(isLow).length < seenW.length * 0.8 ? 'low' : 'still';
@@ -163,7 +176,7 @@ export function createSwingDetector(onEvent, opts = {}) {
       const away = Math.hypot(fr.hx - A.x, fr.hy - A.y) / A.s;
       const peak = Math.max(rise, side);
       const sAway = Math.hypot(fr.sx - A.x, fr.sy - A.y) / A.s;
-      if (!o.putt && rise < o.minRiseChip && (away < 0.1 || sAway < 0.12) && f.t - swing.t0 > 0.15) { swing = null; addr = A; set(STATES.ADDRESS); return; }
+      if (!o.putt && rise < o.minRiseChip && (away < 0.1 || sAway < 0.12) && f.t - swing.t0 > 0.15) { swing = null; addr = A; waggles++; set(STATES.ADDRESS); return; }
       // a re-grip or shuffle: the hands moved a little and settled again without going back: settle in afresh
       if (!o.putt && rise < o.minRiseChip && f.t - swing.t0 > 0.6 && sAway < 0.6) { swing = null; addr = null; set(STATES.IDLE); return; }
       if (f.t - swing.t0 > o.maxBack) { swing = null; addr = null; stillSince = null; set(STATES.IDLE); }
@@ -190,7 +203,7 @@ export function createSwingDetector(onEvent, opts = {}) {
         }
       }
       if (hit) { swing.tImp = tImp; swing.followUntil = tImp + o.followTime; set(STATES.FOLLOW); return; }
-      if (f.t - swing.top.t > o.maxDown + 0.4) reject('slow', f.t);
+      if (f.t - swing.top.t > o.maxDown + 0.4) reject('slow', f.t, { backswing: swing.top.t - swing.t0, downswing: f.t - swing.top.t, rise: swing.rise, slowDown: true });
       return;
     }
 
@@ -199,8 +212,8 @@ export function createSwingDetector(onEvent, opts = {}) {
       // followTime after it, so the ball leaves close to when you hit it
       if (f.t >= swing.followUntil || (!o.putt && f.t >= swing.tImp + o.minFollowWait && followOk(swing)) || (o.putt && f.t >= swing.tImp + 0.2)) {
         const r = summarize(swing);
-        if (r.reject) reject(r.reject, f.t);
-        else { onEvent(Object.assign({ type: 'swing' }, r)); swing = null; addr = null; lastLow = null; lastAddrBody = null; stillSince = null; coolUntil = f.t + 0.7; set(STATES.COOL); }
+        if (r.reject) reject(r.reject, f.t, r);
+        else { onEvent(Object.assign({ type: 'swing' }, r, habitsNow(swing.t0))); clearHabits(); swing = null; addr = null; lastLow = null; lastAddrBody = null; stillSince = null; coolUntil = f.t + 0.7; set(STATES.COOL); }
       }
     }
   }
@@ -211,6 +224,7 @@ export function createSwingDetector(onEvent, opts = {}) {
     if (!after.length) return false;
     const fwd = Math.max(...after.map(q => (q.hx - A.x) * targetSide)) / A.s, up = Math.max(...after.map(q => A.y - q.hy)) / A.s;
     const need = Math.min(o.minFollow, 0.25 + 0.3 * sw.rise);
+    sw.follow = Math.max(fwd, up - 0.5);
     return fwd >= need || up >= need + 0.5;
   }
   function summarize(sw) {
@@ -220,16 +234,20 @@ export function createSwingDetector(onEvent, opts = {}) {
     const down = fr.filter(q => q.t >= sw.top.t && q.t <= sw.tImp + 0.05);
     const after = fr.filter(q => q.t > sw.tImp);
     // ---- gates: is this a real swing? ----
+    const m = (reason) => ({ reject: reason, backswing: tBack, downswing: tDown, tempo: tBack / tDown, rise: sw.rise, follow: sw.follow });
     if (!o.putt) {
+      followOk(sw);
       if (tBack < o.minBack) return { reject: 'jerky' };
-      if (tBack > o.maxBack) return { reject: 'slow' };
+      if (tBack > o.maxBack) return m('slow');
+      // a part swing (a chip) never takes a long time to go back: that is waggling, or standing up from address
+      if (sw.rise < o.minRiseFull && tBack > 1.5) return { reject: 'slow' };
       if (tDown < o.minDown) return { reject: 'jerky' };
-      if (tDown > o.maxDown) return { reject: 'slow' };
-      if (tBack / tDown < o.minTempo) return { reject: 'not-a-swing' };
+      if (tDown > o.maxDown) return m('slow');
+      if (tBack / tDown < o.minTempo) return m('tempo');
       if (sw.rise >= 0.6 && sw.side < 0.12) return { reject: 'not-a-swing' };   // straight up and down: stretching, tee-ing up
       const fwd = after.length ? Math.max(...after.map(q => (q.hx - A.x) * targetSide)) / A.s : 0;
       const up = after.length ? Math.max(...after.map(q => A.y - q.hy)) / A.s : 0;
-      if (!followOk(sw)) return { reject: 'no-follow' };
+      if (!followOk(sw)) return m('no-follow');
     } else {
       if (tDown > 1.6 || tBack > 2.5) return { reject: 'slow' };
     }
@@ -290,7 +308,9 @@ export function createSwingDetector(onEvent, opts = {}) {
       backswing: tBack, downswing: tDown, tempo: tBack / tDown,
       rise: sw.rise, full: sw.rise >= o.minRiseFull, view, targetSide,
       handSpeed, leverScale, peakImg: peakImg * 0.5, meanImg: meanImg * 0.5, peakWorld: peakW, early, shWAddr: A.shW,
-      handDip, lift, headLift, sway, handLead, shOpen, hipOpen, pathDeg, seen,
+      handDip, lift, headLift, sway, handLead, shOpen, hipOpen, pathDeg, seen, follow: sw.follow,
+      // body proportions at address (they don't change with distance), to tell one player from another
+      shape: A.s > 0 ? A.shW / A.s : null, legs: A.ankY != null && A.s > 0 ? (A.ankY - A.shY) / A.s : null,
       putt: !!o.putt
     };
   }
@@ -302,6 +322,9 @@ export function createSwingDetector(onEvent, opts = {}) {
     get address() { return addr; },
     setPutt(v) { o.putt = !!v; },
     setView(v) { o.view = v; },
+    // a player's own limits (from their habits), within safe bounds set by the caller
+    setOptions(x) { for (const k of Object.keys(x || {})) if (k in DEFAULTS && typeof x[k] === 'number') o[k] = x[k]; },
+    get options() { return { ...o }; },
     reset() { state = STATES.NOBODY; hist.length = 0; addr = null; swing = null; stillSince = null; },
     get lastFrame() { return hist[hist.length - 1] || null; }
   };
@@ -324,6 +347,7 @@ export const REJECT_TEXT = {
   'jerky': 'That was too quick to be a swing',
   'slow': 'That was too slow to be a swing',
   'not-a-swing': 'That didn\'t look like a swing',
+  'tempo': 'That didn\'t look like a swing',
   'no-follow': 'No follow-through, so no shot',
   'blur': 'I lost sight of your hands. Check the camera can see all of you'
 };
