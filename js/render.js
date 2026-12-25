@@ -1,7 +1,8 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
 import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildMoose, buildDeer, buildSeal } from './props.js';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js';
 import { createThemeFx } from './themefx.js';
 import { MOOSE_SCALE } from './course.js';
 
@@ -1672,13 +1673,23 @@ export function createView(canvas) {
     const at = H.mooseAt(courseT);
     at.forEach((p, i) => {
       const m = mooseModels[i]; if (!m) return;
-      m.position.set(p.x, groundY(p.x, p.d) - 0.05, -p.d); m.rotation.y = -p.head;
-      const legs = m.userData.legs, neck = m.userData.neck, w = p.moving ? Math.sin(courseT * 3.2) * 0.35 : 0;
-      if (legs) { legs[0].rotation.x = w; legs[3].rotation.x = w; legs[1].rotation.x = -w; legs[2].rotation.x = -w; }
-      // grazing: the head goes down; just hit by a ball: it turns and looks
-      let down = p.graze ? 0.9 : 0, turn = 0;
-      if (mooseLook && courseT - mooseLook.t < 4 && i === mooseLook.i) { down = 0; const ang = Math.atan2(mooseLook.x - p.x, mooseLook.d - p.d); turn = Math.max(-1, Math.min(1, ((ang - p.head + Math.PI * 3) % (Math.PI * 2)) - Math.PI)); }
-      if (neck) { neck.rotation.x += (-down - neck.rotation.x) * Math.min(1, dt * 2); neck.rotation.y += (-turn - neck.rotation.y) * Math.min(1, dt * 3); }
+      const st = m.userData.walk || (m.userData.walk = { x: p.x, d: p.d, yaw: p.head });
+      // how far it really moved this frame drives its feet, so they stay planted on the ground
+      const moved = Math.hypot(p.x - st.x, p.d - st.d) / MOOSE_SCALE; st.x = p.x; st.d = p.d;
+      // it turns round on the spot at the end of each crossing, stepping as it goes
+      let dy = ((p.head - st.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; const turning = Math.abs(dy) > 0.05;
+      st.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 1.1);
+      m.position.set(p.x, groundY(p.x, p.d) - 0.02, -p.d); m.rotation.y = -st.yaw;
+      // each foot finds its own ground on a slope
+      const sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), g0 = groundY(p.x, p.d);
+      const ground = MOOSE_LEGS.map(L => { const f = -L.z * MOOSE_SCALE, sd = L.x * MOOSE_SCALE; return Math.max(-0.4, Math.min(0.4, (groundY(p.x + sy * f + cy * sd, p.d + cy * f - sy * sd) - g0) / MOOSE_SCALE)); });
+      // just hit by a ball: it turns its head to look, and huffs
+      let look = null, hit = false;
+      if (mooseLook && i === mooseLook.i && courseT - mooseLook.t < 5) {
+        const ang = Math.atan2(mooseLook.x - p.x, mooseLook.d - p.d); look = -(((ang - st.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (!mooseLook.seen) { mooseLook.seen = true; hit = true; }
+      }
+      animateMoose(m, dt, { moved: turning ? 0 : moved, moving: p.moving && !turning, turning, graze: p.graze && look == null, look, hit, ground });
     });
   }
   function update(dt, noDraw) {

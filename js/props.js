@@ -626,8 +626,6 @@ const BUILD = {
   }
 };
 
-// a bull moose, low-poly: long legs, a big dark body, a drooping nose and wide flat antlers. Local -z is forward.
-// userData: legs (to swing as it walks) and neck (to lower when it grazes, or turn to look at a ball)
 // a white-tailed deer: slim, tan, a white flag of a tail, big ears. Scenery only (it grazes at the edge of the woods)
 export function buildDeer() {
   const g = new THREE.Group(), coat = M('#a8784a'), dark = M('#6e4e32'), white = M('#f2ece2'), hoof = M('#2a1d16');
@@ -662,47 +660,7 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export function buildMoose() {
-  // a bull moose: one smooth body with the shoulder hump, long jointed legs, a heavy drooping muzzle, a dewlap,
-  // and wide palmate antlers with tines. Local -z is forward.
-  // userData: legs (to swing as it walks) and neck (to lower when it grazes, or turn to look at a ball)
-  const g = new THREE.Group(), tc = new THREE.Color();
-  const coat = (p, n) => tc.set('#4a3326').lerp(C('#2e2019'), Math.max(0, n.y) * 0.5 + vnoise(p.x * 3, p.y * 3, p.z * 3) * 0.25).lerp(C('#6b5544'), Math.max(0, -n.y - 0.3) * 0.6).clone();
-  const body = sweep([[0, 1.75, 1.35], [0, 1.85, 0.8], [0, 1.95, 0.0], [0, 2.15, -0.6], [0, 2.1, -1.05], [0, 1.95, -1.3]], radii([[0.32, 0.38], [0.58, 0.6], [0.62, 0.62], [0.6, 0.72], [0.48, 0.58], [0.3, 0.38]]), coat, { uniform: true, seg: 12, steps: 20, capLen: 0.5 });
-  const bm = new THREE.Mesh(body, paintMat('moose')); bm.castShadow = bm.receiveShadow = true; g.add(bm);
-  const tail = mesh(new THREE.ConeGeometry(0.07, 0.2, 5), M('#33241b'), 0, 1.75, 1.55); tail.rotation.x = -2.4; g.add(tail);
-  const legs = [], legCol = (p) => tc.set('#7a6450').lerp(C('#33241b'), Math.min(1, Math.max(0, (p.y - 0.9) * 1.6))).clone();   // dark coat on the thighs, pale grey-brown lower legs
-  for (const [x, z, fr] of [[-0.3, -0.85, 1], [0.3, -0.85, 1], [-0.28, 0.95, 0], [0.28, 0.95, 0]]) {
-    const pivot = new THREE.Group(); pivot.position.set(x, 1.55, z);
-    const lg = sweep(fr ? [[-x * 0.45, 0.45, 0], [-x * 0.1, -0.2, 0.02], [0, -0.85, 0.05], [0, -1.25, 0.0], [0, -1.5, -0.02]] : [[-x * 0.5, 0.5, -0.05], [-x * 0.12, -0.25, -0.1], [0, -0.75, 0.12], [0, -1.15, 0.05], [0, -1.5, 0.0]],
-      radii(fr ? [[0.13, 0.15], [0.12, 0.14], [0.09, 0.095], [0.07, 0.075], [0.078, 0.082]] : [[0.15, 0.18], [0.14, 0.17], [0.095, 0.105], [0.07, 0.075], [0.078, 0.082]]), (p) => legCol({ y: p.y + 1.55 }), { uniform: true, seg: 9, steps: 18, capLen: 0.3 });
-    const lm = new THREE.Mesh(lg, paintMat('moose')); lm.castShadow = true; pivot.add(lm);
-    pivot.add(mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.09, 6), M('#1f1611'), 0, -1.52, -0.02));
-    g.add(pivot); legs.push(pivot);
-  }
-  const neck = new THREE.Group(); neck.position.set(0, 2.0, -1.05); g.add(neck);
-  // the neck runs forward and down into a long head that ends in the heavy, overhanging moose nose
-  const nk = sweep([[0, -0.1, 0.15], [0, 0.0, -0.25], [0, 0.08, -0.55], [0, 0.02, -0.8], [0, -0.18, -1.05], [0, -0.38, -1.28], [0, -0.48, -1.42]],
-    radii([[0.4, 0.46], [0.32, 0.38], [0.22, 0.27], [0.19, 0.24], [0.17, 0.2], [0.19, 0.22], [0.15, 0.17]]), coat, { uniform: true, seg: 12, steps: 22, capLen: 0.5,
-      squash: (t, a) => 1 + (t > 0.62 ? 0.22 * Math.max(0, Math.cos(a)) * Math.min(1, (t - 0.62) * 4) : 0) });
-  const nm = new THREE.Mesh(nk, paintMat('moose')); nm.castShadow = true; neck.add(nm);
-  { const dw = mesh(new THREE.ConeGeometry(0.09, 0.34, 5), M('#33241b'), 0, -0.3, -0.62); dw.rotation.x = Math.PI; neck.add(dw); }   // the dewlap, hanging from the throat
-  const antM = M('#d9c9a0');
-  for (const sx of [-1, 1]) {
-    neck.add(mesh(new THREE.SphereGeometry(0.04, 6, 4), M('#0e0b09'), sx * 0.16, 0.08, -0.82));      // eye
-    neck.add(mesh(new THREE.SphereGeometry(0.035, 5, 4), M('#120d0a'), sx * 0.08, -0.46, -1.52));    // nostril
-    const ear = mesh(new THREE.ConeGeometry(0.07, 0.32, 4), M('#33241b'), sx * 0.2, 0.3, -0.5); ear.rotation.z = -sx * 1.0; neck.add(ear);
-    // the antler grows from the top of the skull: a short beam out to the side, then a wide cupped palm with tines on its edge
-    const base = [sx * 0.1, 0.24, -0.66], tip = [sx * 0.42, 0.36, -0.62];
-    neck.add(mesh(rod(base, tip, 0.06, 0.055, 6), antM));
-    const palm = new THREE.SphereGeometry(0.42, 10, 6); palm.scale(1.0, 0.16, 0.62);
-    const pm = mesh(palm, antM, sx * 0.78, 0.5, -0.6); pm.rotation.set(0, 0, sx * 0.5); neck.add(pm);
-    for (let i = 0; i < 6; i++) { const t = i / 5, ang = -0.4 + t * 2.4, ex = Math.cos(ang) * 0.42, ez = Math.sin(ang) * 0.62 * 0.6;
-      const tn = mesh(new THREE.ConeGeometry(0.035, 0.24, 4), antM, sx * (0.78 + ex * Math.cos(0.5)), 0.5 + ex * Math.sin(0.5) * 1 + 0.1, -0.6 - ez); tn.rotation.set(0, 0, -sx * (0.5 - ang * 0.2)); neck.add(tn); }
-  }
-  g.userData.legs = legs; g.userData.neck = neck;
-  return g;
-}
+export { buildMoose } from './moose.js';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {

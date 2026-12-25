@@ -1,0 +1,30 @@
+<!doctype html><html><body style="margin:0;background:#9fd0f5"><canvas id="c"></canvas>
+<script type="module">
+// moose viewer for testing: side, front, three-quarter and from behind; ?ph= walk phase (0..1), ?pose=walk|graze|look|huff
+import * as THREE from '../../vendor/three.module.min.js';
+import { U } from '../../js/look.js';
+import { buildMoose, animateMoose } from '../../js/moose.js';
+const q = new URLSearchParams(location.search), W = 1280, H = 720, pose = q.get('pose') || 'stand';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); r.setSize(W, H); r.shadowMap.enabled = true;
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#9fd0f5');
+const sun = new THREE.DirectionalLight('#fff4dc', 2.6); sun.position.set(-12, 22, 14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sc.add(sun, new THREE.HemisphereLight('#cfe8ff', '#4f7a3a', 1.1));
+if (U.uSunDir) U.uSunDir.value.copy(sun.position).normalize();
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#6fbf4a' })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; sc.add(ground);
+const m = buildMoose(); sc.add(m);
+const ph = +(q.get('ph') || 0) * 1.7;
+// settle into the pose: walk to the given phase, or stand and browse, look or huff
+for (let i = 0; i < 240; i++) animateMoose(m, 1 / 60, { moved: pose === 'walk' && i === 239 ? ph : 0, moving: pose === 'walk', turning: false, graze: pose === 'graze', look: pose === 'look' || pose === 'huff' ? 0.8 : null, hit: pose === 'huff' && i === 228, ground: [0, 0, 0, 0] });
+const views = [[Math.PI / 2, 0.08, 'side'], [Math.PI, 0.1, 'front'], [2.35, 0.22, 'three-quarter'], [0.5, 0.3, 'behind']];
+r.setScissorTest(true);
+let tris = 0; m.traverse(o => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+const one = q.get('one'); const vs = one ? views.filter(v => v[2] === one) : views;
+vs.forEach(([az, el], i) => {
+  const cam = new THREE.PerspectiveCamera(one ? 30 : 36, 1.7778, 0.05, 500), d = 7.2, cy = 1.25;
+  cam.position.set(Math.sin(az) * Math.cos(el) * d, cy + Math.sin(el) * d, -0.3 + Math.cos(az) * Math.cos(el) * d); cam.lookAt(0, cy, -0.3);
+  const x = (i % 2) * W / 2, y = (1 - Math.floor(i / 2)) * H / 2;
+  if (one) { r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); } else { r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); } r.render(sc, cam);
+});
+window.__done = { tris: Math.round(tris) };
+</script></body></html>

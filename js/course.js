@@ -8,9 +8,13 @@ export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1
 // Course looks
 // how each kind of tree is drawn, so the ball hits what you see: cone or round crown, width and height from its
 // size (r, h), where the trunk ends and where the foliage starts (fractions of its height)
-// the moose is drawn larger than life so it reads from the tee; MOOSE_SCALE is the model's scale, MOOSE_K how much the hit shape grows from the 1.12 it was measured at
-export const MOOSE_SCALE = 1.9;
-const MOOSE_K = MOOSE_SCALE / 1.12;
+// the moose is drawn larger than life so it reads from the tee; MOOSE_SCALE is the model's scale (js/moose.js is built in metres)
+export const MOOSE_SCALE = 2.2;
+// its hit shape in the model's metres, matched to js/moose.js: [forward along the body, height, radius, out to each side];
+// the head and antlers drop when it browses
+export const MOOSE_PARTS = [[-0.85, 1.5, 0.45], [0, 1.52, 0.55], [0.8, 1.62, 0.55], [1.25, 1.7, 0.36]];
+export const MOOSE_HEAD = { up: [[1.85, 1.48, 0.33], [2.2, 1.35, 0.25], [1.5, 2.05, 0.3], [0.85, 2.38, 0.33, 0.62], [1.3, 2.4, 0.36, 0.92]],
+  down: [[0.95, 0.5, 0.33], [1.1, 1.0, 0.32], [1.75, 1.2, 0.38, 0.72], [1.75, 1.75, 0.38, 0.7]] };
 export const TREE_SHAPE = {
   pine:   { cone: true,  wk: 2.1, hk: 1.05, trunk: 0.45, low: 0.16 },
   spruce: { cone: true,  wk: 1.45, hk: 1.08, trunk: 0.25, low: 0.08 },
@@ -291,7 +295,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // springy ground: the ball bounces high off it
     else if (z.t === 'bounce') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 8, rd: (z.r || 8) * (z.long || 1), rot: Math.atan2(p.hx, p.hd), bounce: true }); }
     // a moose that wanders across the fairway now and then: solid, slow and never hurt
-    else if (z.t === 'moose') { const p = at(z.at, 0); moose.push({ x: p.x, d: p.d, hx: p.hx, hd: p.hd, span: z.span || (fwW / 2 + 26), speed: z.speed || 1.1, rest: z.rest || 35, ph: z.ph || 0 }); }
+    else if (z.t === 'moose') { const p = at(z.at, 0); moose.push({ x: p.x, d: p.d, hx: p.hx, hd: p.hd, span: z.span || (fwW / 2 + 26), speed: z.speed || 1.5, rest: z.rest || 35, ph: z.ph || 0 }); }
     else if (z.t === 'quick') { const p = at(z.at, z.side || 0); ponds.push({ x: p.x, d: p.d, rx: z.r || 7, rd: (z.r || 7) * 0.8, rot: Math.atan2(p.hx, p.hd), quick: true }); }
     else if (z.t === 'island') { ponds.push({ x: green.x, d: green.d, rx: green.rx + (z.m || 14), rd: green.rd + (z.m || 14), rot: green.rot, island: true, beach: z.beach || 0 }); }
     else if (z.t === 'creek') { const p = at(z.at, 0); const a = (z.angle || 0) * Math.PI / 180; const nx = p.hd * Math.cos(a) - p.hx * Math.sin(a), nd = -p.hx * Math.cos(a) - p.hd * Math.sin(a); const len = z.len || 90; const A1 = z.wig != null ? z.wig : Math.min((z.w || 5) * 0.9, 4), A2 = Math.min(2.2, A1 * 0.6); const cl = []; for (let k = 0; k <= 12; k++) { const u = -1 + 2 * k / 12, m = A1 * Math.sin(u * 4.2 + z.at * 0.07) + A2 * Math.sin(u * 9.1 + 1.3); cl.push([p.x + nx * len * u + p.hx * m, p.d + nd * len * u + p.hd * m]); } creeks.push({ line: cl, w: z.w || 5, bridge: !!z.bridge }); }
@@ -574,12 +578,13 @@ export function buildHole(spec, styleName, holeNo, seed) {
   }
   // the moose as a few spheres: body, chest, neck and head (its legs are thin: a ball can run between them)
   function mooseHit(m, T, x, d, y) {
-    const p = mooseAt(m, T); if (Math.hypot(x - p.x, d - p.d) > 4.5 * MOOSE_K) return null;
+    const p = mooseAt(m, T); if (Math.hypot(x - p.x, d - p.d) > 3 * MOOSE_SCALE) return null;
     const gy = H.height(p.x, p.d), c = Math.sin(p.head), s2 = Math.cos(p.head);
-    const parts = [[-0.9, 1.75, 0.95], [0.6, 1.85, 1.05], [1.6, 2.25, 0.55], [2.2, p.graze ? 0.9 : 2.3, 0.45]];
-    for (let [f, h, r] of parts) {
-      f *= MOOSE_K; h *= MOOSE_K; r *= MOOSE_K;
-      const cx = p.x + c * f, cd = p.d + s2 * f, cy = gy + h;
+    const parts = [];
+    for (const q of MOOSE_PARTS.concat(p.graze ? MOOSE_HEAD.down : MOOSE_HEAD.up)) { if (q[3]) { parts.push([q[0], q[1], q[2], q[3]], [q[0], q[1], q[2], -q[3]]); } else parts.push(q); }
+    for (let [f, h, r, side = 0] of parts) {
+      f *= MOOSE_SCALE; h *= MOOSE_SCALE; r *= MOOSE_SCALE; side *= MOOSE_SCALE;
+      const cx = p.x + c * f + s2 * side, cd = p.d + s2 * f - c * side, cy = gy + h;
       const dx = x - cx, dd = d - cd, dy = y - cy, q = Math.hypot(dx, dd, dy);
       if (q < r) return { moose: true, nx: dx / (q || 1), ny: dy / (q || 1), nd: dd / (q || 1), q: q / r };
     }

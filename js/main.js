@@ -2372,7 +2372,7 @@ if (S.device !== 'camera') cloudPull();
 
 // test hooks (used by the automated browser tests)
 window.__golf = {
-  get G() { return G; }, get S() { return S; }, COURSES, generateCourse, RANGE,
+  get G() { return G; }, courseT: () => courseT, get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
