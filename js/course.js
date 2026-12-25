@@ -775,7 +775,11 @@ export function aimPoint(H, x, d, dist) {
   }
   // a forced carry (water right across the hole) or nothing clear worth a shot: aim at the full-distance point and
   // carry it, rather than dribbling a short shot up to the water's edge
-  if (!best || Math.hypot(best.t[0] - x, best.t[1] - d) < dist * 0.55) return [pick[0], pick[1]];
+  // (never across out of bounds: that is not a carry, it is a lost ball)
+  let crossesOb = false;
+  for (let k = 1; k <= 20 && !crossesOb; k++) { const u = k / 20; if (H.surface(x + (pick[0] - x) * u, d + (pick[1] - d) * u) === 'ob') crossesOb = true; }
+  if (!crossesOb && (!best || Math.hypot(best.t[0] - x, best.t[1] - d) < dist * 0.55)) return [pick[0], pick[1]];
+  if (!best) return [x + (pick[0] - x) * 0.4, d + (pick[1] - d) * 0.4];
   return best.t;
 }
 // does a straight shot from (x, d) to (tx, td) stay over the fairway's corridor (a few metres outside its edge at

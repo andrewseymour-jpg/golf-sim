@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1225.0635';
+import { rng } from './course.js?v=1225.0646';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 const GB = (pos, r) => ({ t: 'gbunker', pos, r });
@@ -75,7 +75,7 @@ export const COURSES = [
       { par: 5, yd: 614, name: 'Long', note: 'Stone wall out of bounds right. The Beardies left, Hell bunker in the middle on the way in.', hz: [{ t: 'ob', side: 'R', off: 24 }, B(250, -10, 3), B(260, -14, 3), B(270, -8, 3), B(240, -18, 3), B(520, -2, 11)] },
       { par: 4, yd: 455, name: 'Cartgate In', note: 'Sutherland bunker in the fairway. Humps in front of the green.', hz: [B(280, -4, 3.5), { t: 'mound', at: 425, side: 4, r: 10, h: 1.2 }] },
       { par: 4, yd: 418, name: 'Corner of the Dyke', note: 'Railway fence out of bounds right. Principal\'s Nose bunkers in the fairway.', hz: [{ t: 'ob', side: 'R', off: 20 }, B(260, 6, 3), B(268, 10, 3), B(262, 2, 3), GB('F', 4), GB('B', 4)] },
-      { par: 4, yd: 495, name: 'Road', legs: [[270, 18]], note: 'Drive over the hotel corner. Road Hole bunker front left, the road just behind the green.', green: { r: 12, shape: 0.6, rot: 0.6 }, hz: [{ t: 'ob', side: 'R', from: 0, to: 260, off: 18 }, { t: 'pot', at: 488, side: -12, r: 3.5 }, { t: 'path', from: 505, to: 520, side: 6, w: 5 }] },
+      { par: 4, yd: 495, name: 'Road', legs: [[260, 30]], note: 'Drive over the hotel corner. Road Hole bunker front left, the road just behind the green.', green: { r: 12, shape: 0.6, rot: 0.6 }, hz: [{ t: 'ob', side: 'R', from: 0, to: 225, off: 18 }, { t: 'pot', at: 488, side: -12, r: 3.5 }, { t: 'path', from: 505, to: 520, side: 6, w: 5 }] },
       { par: 4, yd: 356, name: 'Tom Morris', fw: 75, note: 'Over the Swilcan Bridge. Road and out of bounds right. The Valley of Sin waits in front of the green.', hz: [{ t: 'creek', at: 60, w: 5, bridge: true }, { t: 'ob', side: 'R', off: 40 }, { t: 'hollow', at: 340, side: -5, r: 12, depth: 1.6 }] }
     ]
   },
@@ -83,9 +83,9 @@ export const COURSES = [
     id: 'pebble', name: 'Pebble Beach Golf Links', where: 'Pebble Beach, California', style: 'coastal', backdrop: 'sea',
     how: 'Par and yards from published scorecards (back tees). The ocean holes (4 to 10, 17 and 18) are placed on the right side of the coast. Inland holes and green shapes are simplified.',
     holes: [
-      { par: 4, yd: 380, legs: [[240, 25]], hz: [B(245, -16, 6), GB('FR', 5)] },
+      { par: 4, yd: 380, legs: [[235, 40]], note: 'Dogleg right round a stand of cypress, bunkers left at the corner. Cut it if you can carry the trees.', hz: [{ t: 'corner', leg: 0, what: 'pines', kind: 'cypress', r: 18, h: 14 }, B(245, -20, 5), B(225, -16, 4), GB('FR', 5), GB('L', 4)] },
       { par: 5, yd: 511, note: 'A barranca crosses the fairway short of the green.', hz: [{ t: 'creek', at: 430, w: 7 }, GB('FL', 6), GB('R', 5)] },
-      { par: 4, yd: 404, legs: [[250, -30]], hz: [B(240, 18, 6), GB('FL', 5)] },
+      { par: 4, yd: 404, legs: [[235, -38]], note: 'Dogleg left over a barranca, trees on the left corner and three bunkers right through the fairway.', hz: [{ t: 'creek', at: 95, w: 6, angle: 6 }, { t: 'corner', leg: 0, what: 'pines', kind: 'cypress', r: 16, h: 14 }, B(250, 22, 4), B(262, 24, 4), B(274, 22, 4), GB('R', 5)] },
       { par: 4, yd: 331, note: 'First look at the ocean, all down the right.', hz: [{ t: 'ocean', side: 'R', off: 22 }, B(230, -14, 5), GB('L', 4), GB('FR', 4)] },
       { par: 3, yd: 195, note: 'Cliff and ocean right.', hz: [{ t: 'ocean', side: 'R', off: 22 }, GB('L', 5)] },
       { par: 5, yd: 523, legs: [[300, -10]], elev: 9, note: 'Second shot climbs a hill with the cliff all along the right.', hz: [{ t: 'ocean', side: 'R', off: 24 }, B(280, -15, 6), GB('L', 5)] },
@@ -96,9 +96,9 @@ export const COURSES = [
       { par: 4, yd: 390, elev: 5, hz: [B(240, 15, 5), GB('L', 4)] },
       { par: 3, yd: 202, hz: [GB('F', 6), GB('L', 4)] },
       { par: 4, yd: 445, hz: [B(250, -15, 7), GB('R', 5)] },
-      { par: 5, yd: 580, legs: [[440, 30]], note: 'Long dogleg right to a raised green.', hz: [{ t: 'ob', side: 'R', from: 0, to: 420, off: 24 }, GB('F', 5), GB('L', 4)] },
+      { par: 5, yd: 580, legs: [[300, 48]], note: 'A hard dogleg right, then uphill to a raised, two-tier green with a deep bunker in front. Out of bounds right off the tee; two big bunkers in the corner.', hz: [{ t: 'ob', side: 'R', from: 0, to: 215, off: 26 }, { t: 'corner', leg: 0, what: 'sand', r: 8, gap: 1 }, B(290, -22, 5), GB('F', 5), GB('B', 4)] },
       { par: 4, yd: 397, elev: -3, hz: [B(255, -15, 6), GB('FR', 5)] },
-      { par: 4, yd: 403, hz: [B(260, 14, 6), { t: 'creek', at: 300, w: 4, angle: 25 }, GB('FL', 5)] },
+      { par: 4, yd: 403, legs: [[245, 30]], note: 'Dogleg right with a lone cypress at the corner and bunkers on the right, then a sandy barranca to carry before a tilted green.', hz: [{ t: 'tree', at: 245, side: 22, h: 15, r: 6, kind: 'cypress' }, B(232, 20, 5), { t: 'creek', at: 300, w: 4, angle: 25 }, GB('FL', 5)] },
       { par: 3, yd: 208, note: 'Hourglass green with the ocean behind and left.', green: { r: 16, shape: 0.55, rot: 0.6 }, hz: [{ t: 'ocean', side: 'L', from: 160, off: 20 }, { t: 'ocean', side: 'R', from: 230, off: 0 }, GB('F', 7), GB('B', 4)] },
       { par: 5, yd: 543, legs: [[260, -15], [420, -10]], note: 'The ocean runs the whole way down the left. Tree in the right of the fairway.', hz: [{ t: 'ocean', side: 'L', off: 25 }, { t: 'tree', at: 250, side: 14, h: 15, r: 4.5 }, GB('L', 4), GB('R', 5)] }
     ]
