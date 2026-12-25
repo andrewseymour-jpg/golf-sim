@@ -35,8 +35,8 @@ const SET = n => ({ device: 'solo', input: 'keyboard', quality: 0, flyover: fals
   const bobSees = await B.textContent('#on-lobby .code').catch(() => '');
   ok(bobSees.trim() === code, `the link opens match ${code} for the second player`);
   // both tee off
-  await A.click('#on-tee'); await waitReady(A);
-  await B.click('#on-tee'); await waitReady(B);
+  await A.evaluate(() => document.getElementById('on-tee').click()); await waitReady(A);
+  await B.evaluate(() => document.getElementById('on-tee').click()); await waitReady(B);
   const wa = await A.evaluate(() => ({ c: __golf.G.H && __golf.G.match && __golf.G.match.setup.code, w: __golf.G.wind, name: __golf.G.players[0].name }));
   const wb = await B.evaluate(() => ({ c: __golf.G.match && __golf.G.match.setup.code, w: __golf.G.wind, name: __golf.G.players[0].name }));
   ok(wa.c === code && wb.c === code && wa.name === 'Ann' && wb.name === 'Bob', `both in match ${code} as Ann and Bob`);

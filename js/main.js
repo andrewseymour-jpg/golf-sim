@@ -1,18 +1,18 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.0840';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.0840';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.0840';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.0840';
-import { createView } from './render.js?v=1225.0840';
-import { createTracker, listCameras, errText } from './tracker.js?v=1225.0840';
-import { BUILD } from './build.js?v=1225.0840';
-import { openRoom, newCode, online } from './net.js?v=1225.0840';
-import * as SND from './sound.js?v=1225.0840';
-import * as CLOUD from './cloud.js?v=1225.0840';
-import * as BOARD from './board.js?v=1225.0840';
-import * as MATCH from './match.js?v=1225.0840';
-import { PAD_COL } from './props.js?v=1225.0840';
-import { THUMBS } from './thumbs.js?v=1225.0840';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.1623';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.1623';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.1623';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.1623';
+import { createView } from './render.js?v=1225.1623';
+import { createTracker, listCameras, errText } from './tracker.js?v=1225.1623';
+import { BUILD } from './build.js?v=1225.1623';
+import { openRoom, newCode, online } from './net.js?v=1225.1623';
+import * as SND from './sound.js?v=1225.1623';
+import * as CLOUD from './cloud.js?v=1225.1623';
+import * as BOARD from './board.js?v=1225.1623';
+import * as MATCH from './match.js?v=1225.1623';
+import { PAD_COL } from './props.js?v=1225.1623';
+import { THUMBS } from './thumbs.js?v=1225.1623';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -138,7 +138,8 @@ function onLink(ev, d, role) {
     else if (ev === 'swing') onSwing(d.s, d.reading, 'phone');
     else if (ev === 'reject') onReject(d.text, d.reason);
     else if (ev === 'track') onTrackState(d.state);
-    else if (ev === 'cmd') command(d.c);
+    else if (ev === 'cmd') { if (d.c === 'zone') zoneFire(d.id, d.rep); else command(d.c); }
+    else if (ev === 'zone') zoneShow(d.id, d.k);
     else if (ev === 'clip') { if (G && (G.phase === 'flight' || G.phase === 'result' || G.phase === 'ready')) showReplay(d.c); }
     else if (ev === 'ping') room.send('pong', {});
   } else {
@@ -345,6 +346,7 @@ function clubStill(id) { const t = clubTable().find(c => c.id === id); return t 
 function baseHeading() {
   const H = G.H, b = G.ball, g = goal();
   if (G.mode === 'range') return g ? Math.atan2(g.x - b.x, g.d - b.d) : 0;
+  if (G.clubId === 'P' && H.pin && handsFree()) return puttLine();
   if (G.clubId === 'P' || !H.pin) return Math.atan2(H.pin.x - b.x, H.pin.d - b.d);
   const reach = clubCarry(G.clubId) * 1.1;
   const D = distToPin();
@@ -354,6 +356,31 @@ function baseHeading() {
   return Math.atan2(tx - b.x, td - b.d);
 }
 function heading() { return baseHeading() + G.aim * Math.PI / 180; }
+// with the camera judging putts, the line starts out reading the break: the start line that, hit to finish a
+// little past the hole, curls in (or passes closest). Worked out once for each spot on the green.
+const puttCache = { key: '', h: 0 };
+function puttLine() {
+  const H = G.H, b = G.ball, pin = H.pin, direct = Math.atan2(pin.x - b.x, pin.d - b.d);
+  const key = [G.hole, b.x.toFixed(2), b.d.toFixed(2), S.greens].join(',');
+  if (puttCache.key === key) return puttCache.h;
+  const D = Math.hypot(pin.x - b.x, pin.d - b.d);
+  if (D < 1.2) { puttCache.key = key; puttCache.h = direct; return direct; }
+  const env = Object.assign({}, G.env, { flagIn: false }), start = { x: b.x, y: H.height(b.x, b.d), z: -b.d };
+  const speed = puttSpeed(D + Math.min(0.45, 0.3 + D * 0.02));
+  const miss = h => {
+    let r; try { r = rollPutt(speed, h, start, env); } catch (e) { return 99; }
+    if (r.result === 'holed') return 0;
+    let best = 99; for (const q of r.pts) best = Math.min(best, Math.hypot(q.x - pin.x, -q.z - pin.d));
+    return best;
+  };
+  let bestH = direct, bestM = miss(direct);
+  if (bestM > 0) {
+    for (let deg = -12; deg <= 12; deg += 1.5) { const h = direct + deg * Math.PI / 180, m = miss(h); if (m < bestM) { bestM = m; bestH = h; } }
+    for (let deg = -1; deg <= 1; deg += 0.25) { const h = bestH + deg * Math.PI / 180, m = miss(h); if (m < bestM) { bestM = m; bestH = h; } }
+  }
+  puttCache.key = key; puttCache.h = bestH;
+  return bestH;
+}
 // how far one press turns the aim: small enough that it moves the landing point about a metre at this club's
 // distance (half a ball's width on a putt), so you can pick either side of a tree; holding the key or button
 // down speeds it up, so a big turn is still quick
@@ -403,6 +430,7 @@ function ready() {
 
 // ---------------- swing handling ----------------
 function onTrackState(st) {
+  trackSt = st; $('hud-zones').classList.toggle('dim', st !== 'idle');
   if (!G || G.phase !== 'ready') return;
   if (st === 'backswing') view.golfer.backswing(G.clubId === 'P' ? 0.6 : 1, G.clubId === 'P' ? 0.6 : 0.85);
   else if (st === 'address' || st === 'idle' || st === 'nobody') { if (view.golfer.phase === 'held' || view.golfer.phase === 'back') view.golfer.address(); }
@@ -859,9 +887,12 @@ function showCard(final) {
   // on a narrow screen the card scrolls sideways: bring the hole just played into view
   { const sc = document.querySelector('#sc-body .sc-scroll'), th = sc && sc.querySelectorAll('tr:first-child th')[Math.min(G.hole, nH - 1) + 1];
     if (sc && th && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, th.offsetLeft - sc.clientWidth * 0.6); }
-  $('sc-next').textContent = final ? (G.match ? 'Back to the match' : 'Play again') : 'Next hole';
-  $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); if (final && G.match) { const m = G.match.setup; quit(); openLobby(m); } else if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
-  $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
+  const nextLabel = final ? (G.match ? 'Back to the match' : 'Play again') : 'Next hole';
+  $('sc-next').textContent = nextLabel; $('sc-next').dataset.base = nextLabel;
+  // with the camera judging swings, the card moves on to the next hole by itself (a hand out to the side holds it)
+  if (!final && handsFree()) startAuto(10, () => { if (!$('scorecard').classList.contains('hidden')) $('sc-next').click(); }, left => { $('sc-next').textContent = left ? `${nextLabel} in ${left}` : nextLabel; });
+  $('sc-next').onclick = () => { stopAuto(); $('scorecard').classList.add('hidden'); if (final && G.match) { const m = G.match.setup; quit(); openLobby(m); } else if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
+  $('sc-menu').onclick = () => { stopAuto(); $('scorecard').classList.add('hidden'); quit(); };
   if (final) bindBoardPost();
   $('scorecard').classList.remove('hidden');
   sendState();
@@ -887,6 +918,7 @@ function command(c) {
     G.clubId = ids[i]; G.autoClub = false; placeForShot(); hud();
   }
   if (c === 'autoClub') { G.autoClub = true; placeForShot(); hud(); }
+  if (c === 'spinCycle' && G.clubId !== 'P') { G.spin = G.spin === 1 ? -1 : (G.spin || 0) + 1; placeForShot(); hud(); }
   if ((c === 'spinUp' || c === 'spinDown') && G.clubId !== 'P') { G.spin = Math.max(-1, Math.min(1, (G.spin || 0) + (c === 'spinDown' ? 1 : -1))); placeForShot(); hud(); }
   if ((c === 'bendL' || c === 'bendR') && G.clubId !== 'P') { G.bend = Math.max(-2, Math.min(2, (G.bend || 0) + (c === 'bendL' ? 1 : -1))); placeForShot(); hud(); }
   if (c === 'practice') { G.practice = !G.practice; setStatus(G.practice ? 'Practice swing: this one won\'t count' : 'Address the ball', G.practice ? 'go' : ''); sendState(); }
@@ -1701,7 +1733,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, #hu
 function renderPauseQuick() { const el = $('p-quick'); const draw = () => { el.innerHTML = ['sound', 'music', 'ambience', 'windNoise', 'wind'].map(ctrlHtml).join(''); bindCtrls(el, draw); }; draw(); }
 $('p-resume').onclick = resumeGame;
 $('p-card').onclick = () => { $('pause').classList.add('hidden'); showCardPeek(); };
-function showCardPeek() { const ph = G.phase; showCard(false); $('sc-next').textContent = 'Back to the game'; $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); G.phase = ph; resumeGame(); }; }
+function showCardPeek() { const ph = G.phase; showCard(false); stopAuto(); $('sc-next').textContent = 'Back to the game'; $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); G.phase = ph; resumeGame(); }; }
 $('p-skip').onclick = () => { $('pause').classList.add('hidden'); G.paused = false; if (G.mode === 'range') { if (G.game.kind === 'bag') { resumeGame(); bagNextClub(true); return; } resumeGame(); return; } G.anim = null; holeSpecs[G.hole] && (G.strokes = Math.max(G.strokes, holeSpecs[G.hole].par + 2)); holeOut(true); };
 $('p-setup').onclick = () => { $('pause').classList.add('hidden'); openSetup(); };
 $('p-settings').onclick = () => { $('pause').classList.add('hidden'); openSettings(); };
@@ -1821,18 +1853,18 @@ function applyResume() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRound(); });
 window.addEventListener('pagehide', () => saveRound());
 
-function quit() { if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
+function quit() { stopAuto(); if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
 
 // ---------------- state to the phone ----------------
 function sendState() {
   if (!room || S.device !== 'screen') return;
-  if (current === 'scr-calib') { const on = CB.step === 's7' || CB.step === 'sD'; room.send('state', { armed: on, calib: true, putt: false, club: CB.step === 'sD' ? 'Driver' : '7 iron', mode: 'calib' }); return; }
+  if (current === 'scr-calib') { const on = CB.step === 's7' || CB.step === 'sD'; room.send('state', { armed: on, calib: true, putt: false, club: CB.step === 'sD' ? 'Driver' : '7 iron', mode: 'calib', zones: zoneLabels(), got: (CB.s7 || []).length + (CB.sD || []).length, gotText: CB.gotText || '' }); return; }
   if (!G) { room.send('state', { idle: true }); return; }
   const spec = holeSpecs[G.hole];
   room.send('state', {
     armed: G.phase === 'ready' && !G.paused, putt: G.clubId === 'P', club: clubById(G.clubId).name, mode: G.mode,
     hole: spec ? spec._no : 0, par: spec ? spec.par : 0, toPin: G.mode === 'range' ? null : (G.clubId === 'P' ? feet(distToPin()) : yds(distToPin()) + ' ' + U()),
-    player: curPlayer().name, strokes: G.strokes, practice: !!G.practice, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
+    zones: zoneLabels(), player: curPlayer().name, strokes: G.strokes, practice: !!G.practice, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
   });
 }
 
@@ -1886,9 +1918,78 @@ function bindPlayTracker() {
   tracker.setHandlers({
     onSwing: (s, r) => onSwing(s, r, 'local'),
     onState: st => onTrackState(st),
-    onReject: (t, reason) => onReject(t, reason)
+    onReject: (t, reason) => onReject(t, reason),
+    onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
+  });
+  tracker.setZoneLabels(zoneLabels);
+}
+
+// ---------------- hands free ----------------
+// With the camera judging swings, a round needs no touch and no key: the scorecard counts down to the next hole,
+// calibration moves on by itself, and one hand held up at a marked spot round the body (zones.js) aims, curves
+// the shot, sets spin, or moves on, holds and skips. The spots show on the camera picture and on the big screen.
+const phoneLinked = () => peerSeen > 0 && performance.now() - peerSeen < 15000;
+function handsFree() { return (S.device === 'solo' && S.input !== 'keyboard') || (S.device === 'screen' && phoneLinked()); }
+const zonesOn = () => S.zones !== false && handsFree();
+let autoNext = null;   // a countdown that moves on by itself: { end, go, show, held }
+function startAuto(sec, go, show) {
+  stopAuto(); if (S.autoNext === false) { show(null); return; }
+  autoNext = { end: performance.now() + sec * 1000, go, show, held: false }; tickAuto();
+}
+function stopAuto() { if (autoNext) { clearTimeout(autoNext.timer); const a = autoNext; autoNext = null; a.show(null); } }
+function tickAuto() {
+  const a = autoNext; if (!a || a.held) return;
+  const left = Math.ceil((a.end - performance.now()) / 1000);
+  if (left <= 0) { autoNext = null; a.show(null); a.go(); return; }
+  a.show(left); a.timer = setTimeout(tickAuto, 250);
+}
+function holdAuto() { if (!autoNext || autoNext.held) return false; autoNext.held = true; clearTimeout(autoNext.timer); autoNext.show(null); toast('Held. Raise a hand over your head to go on.', 3500); renderZones(); return true; }
+function goAuto() { if (!autoNext) return false; const a = autoNext; autoNext = null; clearTimeout(a.timer); a.show(null); a.go(); return true; }
+// what each spot does right now, with its label: { spot: [label, act] }
+function zoneActions() {
+  if (!zonesOn()) return null;
+  const hold = autoNext && !autoNext.held ? { outL: ['Hold', holdAuto], outR: ['Hold', holdAuto] } : {};
+  if (current === 'scr-calib') {
+    if (CB.step === 'askD') return { top: [autoNext ? 'Go now' : +CB.carryD ? 'Driver swings' : 'Finish', () => goAuto() || calibNext()], ...hold };
+    if (CB.step === 'done') return { top: ['Done', () => { stopAuto(); closeCalib(); }], ...hold };
+    return null;
+  }
+  if (!G || current !== null || G.paused) return null;
+  if (!$('scorecard').classList.contains('hidden')) return { top: [autoNext ? 'Go now' : $('sc-next').dataset.base || 'Next hole', () => { if (!goAuto()) $('sc-next').click(); }], ...hold };
+  if (G.phase === 'intro') return { top: ['Skip', () => view.skipFly()] };
+  if (G.phase === 'replay') return { top: ['Skip', () => { if (G.replay) G.replay.skip = true; }] };
+  if (G.phase === 'result' && G.mode !== 'range') return { top: ['Next shot', () => command('next')] };
+  if (G.phase !== 'ready') return null;
+  const a = { outL: ['Aim left', () => command('aimL')], outR: ['Aim right', () => command('aimR')] };
+  if (G.clubId !== 'P') {
+    const lefty = S.hand === 'left';
+    a.highL = [lefty ? 'Fade' : 'Draw', () => command('bendL')]; a.highR = [lefty ? 'Draw' : 'Fade', () => command('bendR')];
+    a.top = [!G.spin ? 'Spin: none' : G.spin > 0 ? 'Spin: back' : 'Spin: top', () => command('spinCycle')];
+  }
+  return a;
+}
+function zoneLabels() { const a = zoneActions(); if (!a) return null; const o = {}; for (const k in a) o[k] = a[k][0]; return o; }
+function zoneFire(id, rep) {
+  const a = zoneActions(), z = a && a[id]; if (!z) return;
+  if (rep && !(id === 'outL' || id === 'outR') || rep && z[0] === 'Hold') return;
+  z[1](); SND.blip(id !== 'outL' && id !== 'highL');
+  const el = document.querySelector(`#hud-zones [data-z="${id}"]`); if (el) { el.classList.remove('fired'); void el.offsetWidth; el.classList.add('fired'); }
+  renderZones(); sendState();
+}
+let zoneNow = { id: null, k: 0 }, trackSt = 'nobody';
+function zoneShow(id, k) { zoneNow = { id, k }; renderZones(); }
+function renderZones() {
+  const box = $('hud-zones'), labels = zoneLabels(), on = !!labels && current === null && !!G;
+  box.classList.toggle('hidden', !on);
+  if (!on) return;
+  box.querySelectorAll('.zp').forEach(el => {
+    const z = el.dataset.z, t = labels[z] || '';
+    el.classList.toggle('hidden', !t); el.querySelector('span').textContent = t;
+    const k = zoneNow.id === z ? zoneNow.k : 0; el.style.setProperty('--k', k); el.classList.toggle('on', k > 0);
   });
 }
+let zoneSent = '';
+setInterval(() => { if (!(G || current === 'scr-calib')) return; renderZones(); if (S.device === 'screen') { const k = JSON.stringify(zoneLabels()); if (k !== zoneSent) { zoneSent = k; sendState(); } } }, 500);
 
 // ---------------- swing calibration ----------------
 // 1. what you swing, your height and the carries you really hit; 2. five smooth full 7 iron swings;
@@ -1910,12 +2011,14 @@ async function openCalib() {
   tracker.setHandlers({
     onSwing: (s) => onSwing(s, null, 'local'),
     onState: st => { const t = { nobody: 'I can\'t see you yet', idle: 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && t !== '') $('calib-msg').textContent = t; },
-    onReject: (t) => { if (CB.step === 's7' || CB.step === 'sD') { $('calib-msg').textContent = t; } }
+    onReject: (t) => { if (CB.step === 's7' || CB.step === 'sD') { $('calib-msg').textContent = t; } },
+    onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
   });
+  tracker.setZoneLabels && tracker.setZoneLabels(zoneLabels);
   tracker.setArmed && tracker.setArmed(true);
 }
 function closeCalib() { if (S.device === 'solo' && tracker) { tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); show(G ? null : 'scr-menu'); if (G) resumeGame(); }
-$('calib-close').onclick = closeCalib;
+$('calib-close').onclick = () => { stopAuto(); closeCalib(); };
 $('btn-calib').onclick = () => { leaveSetup(); openCalib(); };
 function calibSwing(sw) {
   if (CB.step !== 's7' && CB.step !== 'sD') return;
@@ -1924,15 +2027,28 @@ function calibSwing(sw) {
   list.push(sw.handSpeed);
   SND.whoosh(1, CB.step === 's7' ? '7i' : 'D');
   const need = CB.step === 's7' ? 5 : 3;
+  // a big "got it" on the picture and two bright notes, so it reads from your spot a few metres away
+  CB.gotText = `Got it: ${Math.min(list.length, need)} of ${need}`; calibFlash(CB.gotText); setTimeout(() => SND.gotIt(), 250);
   if (list.length >= need) {
     const r = robust(list);
     // ask for a couple more if they were all over the place
-    if (r.spread > 0.09 && list.length < need + 3) { $('calib-msg').textContent = 'Those varied quite a bit. A couple more smooth ones, please.'; renderCalib(); return; }
+    if (r.spread > 0.09 && list.length < need + 3) { CB.gotText = 'Got it. A couple more smooth ones'; $('calib-msg').textContent = 'Those varied quite a bit. A couple more smooth ones, please.'; renderCalib(); return; }
     CB.step = CB.step === 's7' ? 'askD' : 'done';
-    if (CB.step === 'done') finishCalib();
+    if (CB.step === 'done') { finishCalib(); calibDoneAuto(); }
+    else startAuto(6, calibNext, left => { const b = $('cb-d'); if (b) b.textContent = (+CB.carryD > 50 ? 'Driver swings' : 'Finish') + (left ? ` in ${left}` : ''); });
   }
   renderCalib();
 }
+function calibFlash(t) { const el = $('calib-got'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(calibFlash.t); calibFlash.t = setTimeout(() => el.classList.add('hidden'), 1600); sendState(); }
+// after the 7 iron swings: on to the driver swings if there's a driver carry to work from, or finish
+function calibNext() {
+  stopAuto();
+  if (CB.step !== 'askD') return;
+  if (+CB.carryD > 50) { CB.step = 'sD'; CB.sD = []; $('calib-msg').textContent = 'Now three driver swings'; }
+  else { CB.step = 'done'; finishCalib(); calibDoneAuto(); }
+  renderCalib();
+}
+function calibDoneAuto() { startAuto(30, () => { if (current === 'scr-calib') closeCalib(); }, left => { const b = $('cb-close'); if (b) b.textContent = left ? `Done (${left})` : 'Done'; }); }
 function finishCalib() {
   const name = CB.player, prof = profile(name);
   const toM = v => S.units === 'yd' ? v * YD : v;
@@ -1966,13 +2082,13 @@ function renderCalib() {
   } else if (CB.step === 'askD') {
     el.innerHTML = `<h3>7 iron done</h3>${swingsLine(CB.s7, 5, '7 iron')}<p>Three driver swings make long clubs more accurate${+CB.carryD ? '' : ' (put in your driver carry first)'}.</p>
       ${+CB.carryD ? '' : `<label class="field">Driver carry (${u}) <input id="cb-cd2" type="number" inputmode="numeric"></label>`}
-      <div class="row"><button id="cb-d" class="primary">Driver swings</button><button id="cb-skip">Skip, finish</button></div>`;
+      <div class="row"><button id="cb-d" class="primary">Driver swings</button><button id="cb-skip">Skip, finish</button></div>${zonesOn() ? '<p class="small">It goes on by itself. Hold a hand up over your head to go now, or out to the side to wait.</p>' : ''}`;
     if ($('cb-cd2')) $('cb-cd2').oninput = () => { CB.carryD = $('cb-cd2').value; };
-    $('cb-d').onclick = () => { if (!(+CB.carryD > 50)) { toast('Put in how far your driver carries'); return; } CB.step = 'sD'; CB.sD = []; renderCalib(); };
-    $('cb-skip').onclick = () => { CB.step = 'done'; finishCalib(); renderCalib(); };
+    $('cb-d').onclick = () => { if (!(+CB.carryD > 50)) { if ($('cb-cd2')) { toast('Put in how far your driver carries'); return; } } calibNext(); };
+    $('cb-skip').onclick = () => { stopAuto(); CB.step = 'done'; finishCalib(); calibDoneAuto(); renderCalib(); };
   } else if (CB.step === 'sD') {
     el.innerHTML = `<h3>Driver: swing ${Math.min(CB.sD.length + 1, 3)}</h3>${swingsLine(CB.sD, 3, 'driver')}<div class="row"><button id="cb-skip">Skip, finish</button></div>`;
-    $('cb-skip').onclick = () => { CB.sD = []; CB.step = 'done'; finishCalib(); renderCalib(); };
+    $('cb-skip').onclick = () => { CB.sD = []; CB.step = 'done'; finishCalib(); calibDoneAuto(); renderCalib(); };
   } else if (CB.step === 'done' && CB.result) {
     const p = CB.result, c = p.cal[CB.impl];
     const tab = clubDistances(p);
@@ -1981,9 +2097,9 @@ function renderCalib() {
       <p>Your ${c.n} swings were steady to about <b>±${sp}%</b>, so a normal 7 iron will read within about <b>±${carryWobble} ${u}</b> of ${CB.carry7}. ${sp > 6 ? 'That is a wide spread: a steadier camera, more light or smoother swings will tighten it.' : 'That is a good, steady reading.'}</p>
       <table class="cal-bag"><tr><th>Club</th><th>Carry</th></tr>${tab.filter(t => ['D', '3W', '4H', '5i', '7i', '9i', 'PW', 'SW'].includes(t.id)).map(t => `<tr><td>${clubById(t.id).name}</td><td>${calibUnits(t.carry)} ${u}</td></tr>`).join('')}</table>
       <p class="small">What the camera measures: how fast and on what path your hands move, your tempo and your body at impact. What it estimates: club speed, from your hands and this calibration. Only your own swings on a real course or a launch monitor can confirm the numbers.</p>
-      <div class="row"><button id="cb-close" class="primary">Done</button><button id="cb-again">Calibrate again</button></div>`;
-    $('cb-close').onclick = closeCalib;
-    $('cb-again').onclick = () => { CB.step = 'intro'; renderCalib(); };
+      <div class="row"><button id="cb-close" class="primary">Done</button><button id="cb-again">Calibrate again</button></div>${zonesOn() ? '<p class="small">Hold a hand up over your head when you are done, or out to the side to keep reading.</p>' : ''}`;
+    $('cb-close').onclick = () => { stopAuto(); closeCalib(); };
+    $('cb-again').onclick = () => { stopAuto(); CB.step = 'intro'; renderCalib(); };
   }
 }
 
@@ -2135,6 +2251,8 @@ const SET = {
   model: ['Body tracking', [['full', 'Accurate'], ['lite', 'Fast']], 'Fast is for older laptops.', isCam],
   readBall: ['Read the wiffle ball', 'toggle', 'Uses the ball to measure launch and line.', isCam],
   replay: ['Swing replay', 'toggle', 'Slow motion after each swing. R plays it again.', isCam],
+  zones: ['Hand controls', 'toggle', 'Hold one hand up at a marked spot to aim, curve the shot, set spin or move on, with nothing to touch.', isCam],
+  autoNext: ['Move on by itself', 'toggle', 'With the camera, the scorecard and calibration go on to the next step after a few seconds.', isCam],
   wind: ['Wind', [['off', 'Off'], ['light', 'Light'], ['breezy', 'Breezy'], ['windy', 'Windy']], 'Each hole gets its own. Links and seaside courses blow a little harder.'],
   firm: ['Fairways', [['soft', 'Soft'], ['normal', 'Normal'], ['firm', 'Firm']], 'Firm fairways bounce and run.'],
   greens: ['Green speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']]],
@@ -2149,7 +2267,7 @@ const SET = {
 };
 const TABS = [
   ['play', 'Play', ['input', 'assist', 'hand', 'units', 'putting', 'gimme', 'holeReplay']],
-  ['swing', 'Camera', ['device', 'view', 'mirror', 'facing', 'model', 'readBall', 'replay']],
+  ['swing', 'Camera', ['device', 'view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
   ['course', 'Course', ['wind', 'firm', 'greens']],
   ['sound', 'Sound', ['sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
   ['display', 'Display', ['quality', 'flyover', 'jolt']],
@@ -2306,16 +2424,23 @@ function renderPhoneJoin() {
   $('phone-info').innerHTML = `<div class="row"><label>Room code on the big screen <input id="phone-code" type="text" maxlength="4" style="width:110px;text-transform:uppercase" value="${esc(S.room || '')}"></label><button id="phone-join" class="primary">Link</button></div>`;
   $('phone-join').onclick = () => { const v = $('phone-code').value.trim().toUpperCase(); if (v.length !== 4) { toast('The code has 4 letters'); return; } S.room = v; save(); openLink(v, 'camera'); $('phone-info').textContent = 'Linking...'; };
 }
+function phoneFlash(t) { const el = $('phone-got'); if (!el) return; el.textContent = t; el.classList.remove('hidden'); clearTimeout(phoneFlash.t); phoneFlash.t = setTimeout(() => el.classList.add('hidden'), 1600); }
 function bindPhoneTracker() {
   tracker.setPreview($('phone-cam'));
   tracker.setHandlers({
     onSwing: (s, r) => { if (current === 'scr-setup') { setupSwing(s, r); return; } if (!phoneArmed) { $('phone-msg').textContent = 'Swing seen, but the big screen isn\'t ready'; return; } room && room.send('swing', { s, reading: r }); $('phone-msg').textContent = 'Swing sent'; const cl = tracker.takeClip(); if (cl && S.replay !== false) room && room.send('clip', { c: skeletonClip(cl) }); },
     onState: st => { room && room.send('track', { state: st }); const t = { nobody: 'Step into view', idle: 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && current === 'scr-phone') $('phone-msg').textContent = t; },
-    onReject: (t, reason) => { room && room.send('reject', { text: t, reason }); if (current === 'scr-phone') $('phone-msg').textContent = t; }
+    onReject: (t, reason) => { room && room.send('reject', { text: t, reason }); if (current === 'scr-phone') $('phone-msg').textContent = t; },
+    onZone: (id, rep) => { room && room.send('cmd', { c: 'zone', id, rep: !!rep }); },
+    onZoneProgress: (id, k) => { const q = Math.round(k * 4) / 4; if (id !== phoneZone.id || q !== phoneZone.k) { phoneZone = { id, k: q }; room && room.send('zone', { id, k: q }); } }
   });
+  tracker.setZoneLabels(() => phoneZoneLabels);
 }
+let phoneZone = { id: null, k: 0 }, phoneZoneLabels = null, phoneGot = 0;
 function phoneState(d) {
   phoneArmed = !!d.armed;
+  phoneZoneLabels = d.zones || null;
+  if (d.calib && d.got > phoneGot) phoneFlash(d.gotText || 'Got it'); phoneGot = d.got || 0;
   if (tracker) { tracker.setPutt(!!d.putt); tracker.setArmed(!!d.armed); }
   if (d.idle) { $('phone-info').textContent = 'Linked. Pick a course on the big screen.'; return; }
   if (d.calib) { $('phone-info').innerHTML = `<b>Calibrating</b> · ${esc(d.club)}<br>${d.armed ? '<b style="color:var(--accent)">Swing when ready</b>' : 'Follow the big screen'}`; return; }
@@ -2710,7 +2835,7 @@ if (S.device !== 'camera') cloudPull();
 
 // test hooks (used by the automated browser tests)
 window.__golf = {
-  get G() { return G; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
+  get G() { return G; }, get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,

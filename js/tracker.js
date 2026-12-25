@@ -1,8 +1,9 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1225.0840';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1225.0840';
-import { BUILD } from './build.js?v=1225.0840';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1225.1623';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1225.1623';
+import { createZoneReader, zoneMarks } from './zones.js?v=1225.1623';
+import { BUILD } from './build.js?v=1225.1623';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -30,6 +31,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   let lastDetAt = 0, lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
   let lastLm = null, lastSeenAt = 0;
   const det = createSwingDetector(handle, { view: settings.view || 'face-on' });
+  // hand controls: one hand held up at a marked spot round the body (zones.js)
+  let onZone = null, onZoneProgress = null, zoneLabels = null;
+  const zones = createZoneReader({ onFire: (id, rep) => onZone && onZone(id, rep), onProgress: (id, k) => onZoneProgress && onZoneProgress(id, k) });
   // ball reading: small grey crops kept for the last couple of seconds
   const work = document.createElement('canvas');
   const wctx = work.getContext('2d', { willReadFrequently: true });
@@ -176,6 +180,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     fpsFrames++; if (now - fpsT > 1000) { fps = fpsFrames * 1000 / (now - fpsT); fpsFrames = 0; fpsT = now; if (landmarker) checkSpeed(now); }
     // the picture first, every frame, so it always moves; the body lines are added once tracking is ready
     placeVideo(preview);
+    if (window.__trackerTest && window.__trackerTest.hold) { drawn++; return; }   // a test is feeding made-up frames itself
     if (!landmarker) { draw(null); drawn++; return; }
     // on a phone, track at most 20 times a second so the page stays responsive
     if (PHONE && now - lastDetAt < 50) { draw(lastLm && lastT - lastSeenAt < 0.3 ? lastLm : null); drawn++; return; }
@@ -205,6 +210,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (lm) { lastLm = lm; lastSeenAt = t; }
     keepReplayFrame(t, lm);
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
+    zones.feed(t, lm || null, vw / vh, det.state);
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
     draw(lm); drawn++;
   }
@@ -257,11 +263,26 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
       g.fillStyle = '#ffde59';
       for (const i of [15, 16]) { const p = lm[i]; if (p.visibility > 0.4) { g.beginPath(); g.arc(p.x * cw, p.y * ch, Math.max(3, cw / 90), 0, 7); g.fill(); } }
     }
+    const labels = lm && zoneLabels && zoneLabels();
+    if (labels) {
+      const mk = zoneMarks(lm, vw / vh), cur = zones.zone, k = zones.progress;
+      for (const id in labels) { const m = mk[id]; if (!m || !labels[id]) continue;
+        const x = m.x * cw, y = m.y * ch, rr = Math.max(14, m.r * ch), on = id === cur;
+        g.lineWidth = Math.max(2, cw / 200); g.strokeStyle = on ? 'rgba(255,222,89,0.95)' : 'rgba(255,255,255,0.55)'; g.fillStyle = on ? 'rgba(255,222,89,0.22)' : 'rgba(10,30,20,0.25)';
+        g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); g.stroke();
+        if (on && k > 0) { g.lineWidth = Math.max(4, cw / 90); g.strokeStyle = '#ffde59'; g.beginPath(); g.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.stroke(); }
+      }
+    }
     if (ball) {
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.setLineDash([4, 3]); g.lineWidth = 2;
       g.beginPath(); g.arc(ball.x * cw, ball.y * ch, Math.max(5, ball.r * ch * 1.6), 0, 7); g.stroke(); g.setLineDash([]);
     }
     g.restore();
+    if (labels) {
+      const mk = zoneMarks(lm, vw / vh); g.font = `600 ${Math.max(11, Math.round(cw / 34))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const id in labels) { const m = mk[id]; if (!m || !labels[id]) continue; const x = (settings.mirror ? 1 - m.x : m.x) * cw, y = m.y * ch;
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeText(labels[id], x, y); g.fillStyle = '#fff'; g.fillText(labels[id], x, y); }
+    }
   }
 
   // ---- ball setup ----
@@ -325,11 +346,15 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     get ball() { return ball; }, set ball(b) { ball = b; },
     clearBall() { ball = null; },
     feedTest: (f) => det.feed(f),
+    // a test frame through everything a camera frame goes through (swing, hand controls, the swing hand-off)
+    feedFrameTest(f) { if (f.lm) { lastLm = f.lm; lastSeenAt = f.t; } det.feed(f); zones.feed(f.t, f.lm || null, f.aspect || 16 / 9, det.state); if (pendingSwing && f.t >= pendingSwing.at) finishSwing(); if (f.draw) draw(f.lm); },
+    zones,
+    setZoneLabels(fn) { zoneLabels = fn; },
     setPreview,
     get running() { return running; },
     // the replay of the last swing (pictures and body points), taken once
     takeClip() { const c = lastClip; lastClip = null; return c; },
-    setHandlers(h) { if (h.onSwing) onSwing = h.onSwing; if (h.onState) onState = h.onState; if (h.onReject) onReject = h.onReject; if (h.onStatus) onStatus = h.onStatus; }
+    setHandlers(h) { if (h.onSwing) onSwing = h.onSwing; if (h.onState) onState = h.onState; if (h.onReject) onReject = h.onReject; if (h.onStatus) onStatus = h.onStatus; if ('onZone' in h) onZone = h.onZone; if ('onZoneProgress' in h) onZoneProgress = h.onZoneProgress; }
   };
 }
 

@@ -48,6 +48,8 @@ export function createSwingDetector(onEvent, opts = {}) {
       const e = mid(P(LE), P(RE)); h = { x: e.x + (e.x - sh.x) * 0.9, y: e.y + (e.y - sh.y) * 0.9 }; handVis = 0.35;
     }
     if (!h) { if (f.t - lastSeen > 1.2) { swing = null; set(STATES.NOBODY); } return; }
+    // the hands well apart (one raised to work a hand control, or both arms hanging): not holding a club
+    const apart = vis(L[LW]) && vis(L[RW]) && L[LW].visibility > 0.6 && L[RW].visibility > 0.6 && dist(P(LW), P(RW)) > 0.55 * Math.max(0.04, dist(sh, hp));
     lastSeen = f.t;
     let ws = null;
     if (f.wl && handVis >= 0.7) { const W = f.wl; ws = { x: (W[LW].x + W[RW].x) / 2, y: (W[LW].y + W[RW].y) / 2, z: (W[LW].z + W[RW].z) / 2 }; }
@@ -74,6 +76,8 @@ export function createSwingDetector(onEvent, opts = {}) {
     if (state === STATES.NOBODY) set(STATES.IDLE);
     if (state === STATES.COOL) { if (f.t >= coolUntil) { set(STATES.IDLE); stillSince = null; } return; }
 
+    if (apart && (state === STATES.IDLE || state === STATES.ADDRESS)) { stillSince = null; addr = null; set(STATES.IDLE); return; }
+    if (state === STATES.BACK) { swing.apart = apart ? (swing.apart || 0) + 1 : 0; if (swing.apart >= 3) { swing = null; addr = null; stillSince = null; set(STATES.IDLE); return; } }
     if (state === STATES.IDLE || state === STATES.ADDRESS) {
       const low = fr.hy > fr.shY + 0.6 * s && Math.abs(fr.hx - fr.hipX) < 1.0 * s;
       const still = low && vSlow < o.stillSpeed && fr.handVis >= 0.7;

@@ -211,6 +211,18 @@ export function thwack(club = '7i') {
   burst(t, { dur: 0.05, type: 'bandpass', f: 1300, q: 1.1, gain: 0.5, wet: 0.35 });
   ping(t + 0.02, { f: 2637, dur: 0.35, gain: 0.05, type: 'triangle', wet: 0.7 });
 }
+// a hand control changed something: a short soft blip, higher for one way than the other
+export function blip(up = true) {
+  if (!ensure() || !enabled) return;
+  const t = ctx.currentTime;
+  ping(t, { f: up ? 880 : 660, dur: 0.12, gain: 0.12, type: 'triangle', wet: 0.3 });
+}
+// a swing was counted (calibration): two bright notes that carry across a room
+export function gotIt() {
+  if (!ensure() || !enabled) return;
+  const t = ctx.currentTime;
+  ping(t, { f: 784, dur: 0.25, gain: 0.2, type: 'triangle', wet: 0.4 }); ping(t + 0.12, { f: 1175, dur: 0.4, gain: 0.2, type: 'triangle', wet: 0.5 });
+}
 export function chime() {
   if (!ensure() || !enabled) return;
   const t = ctx.currentTime;

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1225.0840">
+<meta name="build" content="1225.1623">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Home Links</title>
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1225.0840">
+<link rel="stylesheet" href="style.css?v=1225.1623">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -134,7 +134,7 @@
   <div class="panel wide tall calib">
     <div class="bar"><h2>Calibrate my swing</h2><button id="calib-close" class="back-calib">Close</button></div>
     <div class="calib-grid">
-      <div class="cam-wrap"><canvas id="calib-cam"></canvas><div id="calib-msg" class="cam-msg"></div></div>
+      <div class="cam-wrap"><canvas id="calib-cam"></canvas><div id="calib-msg" class="cam-msg"></div><div id="calib-got" class="calib-got hidden"></div></div>
       <div id="calib-side" class="calib-side"></div>
     </div>
   </div>
@@ -144,7 +144,7 @@
 <section id="scr-phone" class="screen">
   <div class="phone">
     <div class="phone-top"><b id="phone-room">Not linked</b><span id="phone-link"></span></div>
-    <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div></div><div class="row"><button id="btn-phone-restart" onclick="this.textContent='Restarting...'">Restart camera</button><div id="phone-diag" class="cam-diag"></div></div>
+    <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div><div id="phone-got" class="calib-got hidden"></div></div><div class="row"><button id="btn-phone-restart" onclick="this.textContent='Restarting...'">Restart camera</button><div id="phone-diag" class="cam-diag"></div></div>
     <div id="phone-info" class="phone-info"></div>
     <div class="phone-pad">
       <button data-cmd="aimL">Aim left</button><button data-cmd="aimR">Aim right</button>
@@ -152,6 +152,7 @@
       <button data-cmd="practice">Practice swing</button><button data-cmd="mulligan">Mulligan</button>
       <button data-cmd="next">Next</button><button data-cmd="autoClub">Auto club</button>
       <button data-cmd="replay">Replay swing</button>
+      <button data-cmd="bendL">Draw</button><button data-cmd="bendR">Fade</button><button data-cmd="spinCycle">Spin</button>
     </div>
     <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button></div>
   </div>
@@ -216,9 +217,10 @@
   <div id="bd-body" class="bd-body"></div>
   <p class="help">Best round for each nickname and each way of playing. A round counts the easiest way used in it: keyboard, then stick, then a real club and ball. Rounds with a mulligan or a picked-up hole aren't posted.</p></div></div>
 <div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div id="p-quick" class="p-quick"></div><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
+<div id="hud-zones" class="hud-zones hidden"><div class="zp" data-z="top"><i></i><span></span></div><div class="zp" data-z="highL"><i></i><span></span></div><div class="zp" data-z="outL"><i></i><span></span></div><div class="zp" data-z="highR"><i></i><span></span></div><div class="zp" data-z="outR"><i></i><span></span></div></div>
 <div id="toast" class="toast hidden"></div>
 <video id="video" playsinline muted></video>
 
-<script type="module" src="js/main.js?v=1225.0840"></script>
+<script type="module" src="js/main.js?v=1225.1623"></script>
 </body>
 </html>
