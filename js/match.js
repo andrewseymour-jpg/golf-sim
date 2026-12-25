@@ -4,8 +4,8 @@
 //  - Live: shots and scores go to everyone over Supabase Realtime (a room of its own, apart from the phone camera's).
 //  - In your own time: each card is kept by the functions in supabase/golf-setup.sql, so the match shows whose score
 //    is in and the result once all are done. Until that script is run, live play still works and the rest says so.
-import { rpc, deviceId, cleanNick } from './board.js?v=1225.1623';
-import { openRoom, online } from './net.js?v=1225.1623';
+import { rpc, deviceId, cleanNick } from './board.js?v=1225.1625';
+import { openRoom, online } from './net.js?v=1225.1625';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const newMatchCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
