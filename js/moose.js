@@ -5,8 +5,8 @@
 // It walks with a four-beat walk whose feet stay planted (they are driven by how far it has really moved), bobs its
 // head, flicks its ears and tail, stops to browse and look round, and turns and huffs when a ball hits it.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1225.0457';
-import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1225.0457';
+import { toon } from './look.js?v=1225.0508';
+import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1225.0508';
 
 const mats = {};
 const solid = c => mats[c] || (mats[c] = toon(c, 0, {}));
@@ -135,7 +135,7 @@ export function buildMoose() {
   for (const sx of [-1, 1]) {
     const bg = new THREE.CylinderGeometry(0.05, 0.065, 0.24, 6); bg.rotateZ(Math.PI / 2);
     const bm = M(bg, antM, sx * 0.2, 0.22, 0.02); bm.rotation.z = -sx * 0.25; head.add(bm);
-    head.add(M(new THREE.IcosahedronGeometry(0.07, 0), solid('#a39780'), sx * 0.1, 0.19, 0.02));   // the burr where it grows
+    { const bg = new THREE.CylinderGeometry(0.075, 0.085, 0.07, 7); bg.rotateZ(Math.PI / 2); const bu = M(bg, solid('#8a7658'), sx * 0.13, 0.205, 0.02); bu.rotation.z = -sx * 0.25; head.add(bu); }   // the burr: a knobbly collar where the antler grows from the skull
     const pm = M(palm, antM, sx * 0.3, 0.26, 0.04); pm.scale.x = sx; pm.rotation.set(0.05, sx * 0.12, sx * 0.42); pm.receiveShadow = false; head.add(pm);
   }
   // the huff: a few puffs of breath at the nose, shown when a ball hits it

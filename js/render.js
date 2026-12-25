@@ -1,10 +1,10 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0457';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0457';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0457';
-import { createThemeFx } from './themefx.js?v=1225.0457';
-import { MOOSE_SCALE } from './course.js?v=1225.0457';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0508';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0508';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0508';
+import { createThemeFx } from './themefx.js?v=1225.0508';
+import { MOOSE_SCALE } from './course.js?v=1225.0508';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -215,7 +215,9 @@ export function createView(canvas) {
       const bed = s === 'water' && !oceanHole;   // the dark bed of a pond or lake: blended per corner too, and only well inside the shore
       if (bed) s = 'rough';                       // (the sea keeps its bed by triangle: its shore is a cliff or a beach)
       tmp.copy(cols[s] || cols.rough);
-      const kept = s === 'fairway' || s === 'first' || s === 'green' || s === 'fringe' || s === 'tee' || s === 'lava' || s === 'water';   // the bed of a pond shows at its edge: keep it one clean colour
+      // (a steep face inside the sea's outline is the wall of a cove or chasm: bare rock, not the colour of the sea bed)
+      const steepWet = s === 'water' && seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6;
+      const kept = s === 'fairway' || s === 'first' || s === 'green' || s === 'fringe' || s === 'tee' || s === 'lava' || (s === 'water' && !steepWet);   // the bed of a pond shows at its edge: keep it one clean colour
       // the steep face of a sea cliff shows bare rock, banded
       // (blended in by steepness, so a bank that is only partly steep doesn't come out in stripes)
       if (!kept) { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, w = Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - ny) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, 0, Math.sin(yy * 1.7) * 0.05), w); } }
@@ -319,11 +321,16 @@ export function createView(canvas) {
     }
     void overlayMat;
     // tee box
-    const teeMesh = new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 8), toon(C(st.tee).multiplyScalar(0.9), K.tee));
-    teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
+    // on a perched cliff-top tee it is a small, rough-edged patch of mown grass instead of a neat box
+    let teeMesh;
+    if (H.perch) { const tg = new THREE.CylinderGeometry(1, 1, 0.3, 9, 1); const tp = tg.attributes.position;
+      for (let i = 0; i < tp.count; i++) { const a = Math.atan2(tp.getZ(i), tp.getX(i)), k = 0.82 + 0.18 * Math.sin(a * 3 + 1.3) + 0.08 * Math.sin(a * 7); tp.setX(i, tp.getX(i) * k * 3.3); tp.setZ(i, tp.getZ(i) * k * 3.8); if (tp.getY(i) > 0) tp.setY(i, tp.getY(i) + 0.05 * Math.sin(a * 5)); }
+      tg.computeVertexNormals(); teeMesh = new THREE.Mesh(tg, toon(C(st.tee).multiplyScalar(0.84), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, 0.2); }
+    else { teeMesh = new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 8), toon(C(st.tee).multiplyScalar(0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); }
+    teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
     // tee markers: two simple painted blocks
     // tee markers: a pair of small painted balls either side, a stride ahead (a big box near the camera read as a glitch)
-    for (const sx of [-3.2, 3.2]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), toon('#2f7be0')); m.position.set(sx, hgt(sx, 1.4) + 0.07, -1.4); m.castShadow = quality >= 1; holeGroup.add(m); }
+    for (const sx of H.perch ? [-2.2, 2.2] : [-3.2, 3.2]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), toon('#2f7be0')); m.position.set(sx, hgt(sx, 1.4) + 0.07, -1.4); m.castShadow = quality >= 1; holeGroup.add(m); }
 
     // ---------- water ----------
     const waterMat = toon(st.water, K.water, { flat: false, mat: { transparent: true, opacity: 0.94, side: THREE.DoubleSide } });
@@ -643,6 +650,8 @@ export function createView(canvas) {
         if (hash(c.s * 0.13, 7.7) < CL.stacks * sStep / 30) { const w = o + 8 + 22 * hash(c.s, 3.1); stacks.push({ x: c.ex + c.nx * w, d: c.ed + c.nd * w, tx: -c.nd, td: c.nx, h: (c.top - bot) * (0.5 + 0.55 * hash(c.s, 5.3)), r: 2.6 + 3 * hash(c.s, 9.1), arch: hash(c.s, 2.9) < 0.3, seed: c.s, lv: c.lv }); } });
       foamRing(SO2, SI2, k => cols[k].lv + 0.08);
       // a hole can ask for a sea arch at a set place (Kettle Cove: below the green)
+      // and for sea stacks at set places, where they frame the view from the tee
+      if (z.stacks && cols.length) z.stacks.forEach((at, i) => { const c = cols.reduce((b2, q) => Math.abs(q.sh - at) < Math.abs(b2.sh - at) ? q : b2, cols[0]); const w = outAt(c, 1, 0) + 14 + 10 * hash(i, 4.4); stacks.push({ x: c.ex + c.nx * w, d: c.ed + c.nd * w, tx: -c.nd, td: c.nx, h: (c.top - bot) * (0.75 + 0.2 * hash(i, 6.1)), r: 3.4 + 1.6 * hash(i, 8.3), arch: false, seed: c.s + i * 7.1, lv: c.lv }); });
       if (z.arch != null && cols.length) { const c = cols.reduce((b2, q) => Math.abs(q.sh - z.arch) < Math.abs(b2.sh - z.arch) ? q : b2, cols[0]); const w = outAt(c, 1, 0) + 1.4 + 12; stacks.push({ x: c.ex + c.nx * w, d: c.ed + c.nd * w, tx: -c.nd, td: c.nx, h: (c.top - bot) * 0.85, r: 4.2, arch: true, seed: c.s + 0.5, lv: c.lv }); }
       // one eroded column of rock: narrower toward the top, lumpy all round, worn in at the waterline, leaning a little
       // (wl: the water's height above the column's foot; below it the rock flares out into the sea bed)
@@ -1619,13 +1628,15 @@ export function createView(canvas) {
   let camMode = 'aim', snap = true, fly = null;
   function aimCamera(ball, heading, putting, lookDist) {
     nearGrass(ball.x, -ball.z, heading);
-    const back = putting ? 2.8 : 4.8, up = putting ? 1.35 : 1.9, side = 0;
+    // on a perched cliff-top tee the camera stands a little higher and looks further down, over the drop to the sea
+    const perched = !putting && H.perch && Math.hypot(ball.x, ball.z) < 6;
+    const back = putting ? 2.8 : perched ? 5.6 : 4.8, up = putting ? 1.35 : perched ? 3.0 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const L = putting ? Math.min(lookDist || 6, 12) : 70;
     // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
     // the aim buttons on a laptop screen) and a little more of the fairway shows
-    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : -2.5), ball.z - Math.cos(heading) * L);
+    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : -2.5), ball.z - Math.cos(heading) * L);
     camMode = 'aim'; look = null;
   }
   // ---------- looking around before a shot: drag to move over the ground, pinch or scroll to zoom, twist to turn ----------
@@ -1784,7 +1795,7 @@ export function createView(canvas) {
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize); resize();
-  return { scene,
+  return { scene, get camera() { return camera; },
     debugBall: () => ({ x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, r: ballR, cx: camera.position.x, cy: camera.position.y, cz: camera.position.z }),
     look: { start: lookStart, pan: lookPan, zoom: lookZoom, turn: lookTurn, end: lookEnd, get on() { return !!look; } },
     setCourseTime(T) { courseT = T; }, director,
