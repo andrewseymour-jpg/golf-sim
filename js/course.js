@@ -332,6 +332,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const r = z.r || (z.what === 'water' ? 20 : z.what === 'sand' ? 10 : 24), sh = cornerAt(z.leg || 0, (z.gap != null ? z.gap : 3) + r * (z.what === 'pines' || !z.what ? 0.45 : 0.85), r); if (!sh) continue;
       if (z.what === 'water') ponds.push({ x: sh.x, d: sh.d, rx: r, rd: r * (z.long || 1.25), rot: sh.rot });
       else if (z.what === 'sand') bunkers.push({ x: sh.x, d: sh.d, r: Math.min(r, 11), deep: 0.45 });
+      else if (z.what === 'lava') lavas.push({ x: sh.x, d: sh.d, rx: r, rd: r * (z.long || 1.3), rot: sh.rot });
       else stands.push({ x: sh.x, d: sh.d, r, h: z.h || 20, kind: z.kind || tallKind(st), gap: z.spacing || 6.5 });
     }
     else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
@@ -771,7 +772,10 @@ export function aimPoint(H, x, d, dist) {
       if ((!best || s > best.s) && clearPath(H, x, d, tx, td)) best = { s, t: [tx, td] };
     }
   }
-  return best ? best.t : [pick[0], pick[1]];
+  // a forced carry (water right across the hole) or nothing clear worth a shot: aim at the full-distance point and
+  // carry it, rather than dribbling a short shot up to the water's edge
+  if (!best || Math.hypot(best.t[0] - x, best.t[1] - d) < dist * 0.55) return [pick[0], pick[1]];
+  return best.t;
 }
 // does a straight shot from (x, d) to (tx, td) stay over the fairway's corridor (a few metres outside its edge at
 // most) once it is clear of the start?
