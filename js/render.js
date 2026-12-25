@@ -1,10 +1,10 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0411';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0411';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0411';
-import { createThemeFx } from './themefx.js?v=1225.0411';
-import { MOOSE_SCALE } from './course.js?v=1225.0411';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.0457';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, buildSeal } from './props.js?v=1225.0457';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.0457';
+import { createThemeFx } from './themefx.js?v=1225.0457';
+import { MOOSE_SCALE } from './course.js?v=1225.0457';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -191,11 +191,29 @@ export function createView(canvas) {
     const tmp = new THREE.Color(), cc2 = new THREE.Color(), rockC = C(st.rock || '#8c7466');
     // bare banded rock only on real sea cliffs; a pond bank or a gentle slope just darkens a little
     const seaCliff = H.sides.some(z => z.kind === 'ocean' && z.cliff);
+    const dW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
+    const deepRatio = { r: cols.deep.r / Math.max(0.01, cols.rough.r), g: cols.deep.g / Math.max(0.01, cols.rough.g), b: cols.deep.b / Math.max(0.01, cols.rough.b) };
+    const deepW = q => {
+      if (dW[q] >= 0) return dW[q];
+      const x = vx[q], d = vd[q], sv = surf(x, d), l = Math.abs(H.project(x, d).l);
+      const u = Math.max(0, Math.min(1, (l - (H.corridor - 7)) / 5));
+      return (dW[q] = sv === 'lava' ? 0 : sv === 'ob' ? 1 : u * u * (3 - 2 * u));
+    };
+    const oceanHole = H.sides.some(z => z.kind === 'ocean');
+    const bW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
+    const bedW = q => {
+      if (bW[q] >= 0) return bW[q];
+      const x = vx[q], d = vd[q], R2 = cell * 1.2;
+      const wet = surf(x, d) === 'water' && surf(x + R2, d) === 'water' && surf(x - R2, d) === 'water' && surf(x, d + R2) === 'water' && surf(x, d - R2) === 'water';
+      return (bW[q] = wet ? 1 : 0);
+    };
     const tri = (a, c2, e) => {
       const cx = (vx[a] + vx[c2] + vx[e]) / 3, cd = (vd[a] + vd[c2] + vd[e]) / 3;
       let s = surf(cx, cd);
       const p = H.project(cx, cd);
-      if (s !== 'lava' && (s === 'ob' || Math.abs(p.l) > H.corridor - 4)) s = 'deep';
+      if (s === 'ob') s = 'rough';   // the deep rough at the edge of the corridor is blended per corner below
+      const bed = s === 'water' && !oceanHole;   // the dark bed of a pond or lake: blended per corner too, and only well inside the shore
+      if (bed) s = 'rough';                       // (the sea keeps its bed by triangle: its shore is a cliff or a beach)
       tmp.copy(cols[s] || cols.rough);
       const kept = s === 'fairway' || s === 'first' || s === 'green' || s === 'fringe' || s === 'tee' || s === 'lava' || s === 'water';   // the bed of a pond shows at its edge: keep it one clean colour
       // the steep face of a sea cliff shows bare rock, banded
@@ -213,7 +231,12 @@ export function createView(canvas) {
       if (st.bareRock && !kept && s !== 'sand') { const nz = Math.sin(cx * 0.09 + Math.sin(cd * 0.05) * 2) * Math.sin(cd * 0.08 + Math.cos(cx * 0.04) * 2) + 0.5 * hash(Math.floor(cx / 6), Math.floor(cd / 6)); if (nz > 1.1 - st.bareRock) tmp.lerp(rockC, Math.min(0.7, (nz - (1.1 - st.bareRock)) * 3)); }
       const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * (kept ? 0.02 : 0.07);
       tmp.offsetHSL(0, 0, v);
-      for (const q of [a, c2, e]) { pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); }
+      for (const q of [a, c2, e]) {
+        // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
+        if (bed) { const bw = bedW(q); pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r + (cols.water.r - tmp.r) * bw, tmp.g + (cols.water.g - tmp.g) * bw, tmp.b + (cols.water.b - tmp.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
+        const w = s === 'lava' ? 0 : deepW(q), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
+        pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r * fr, tmp.g * fg, tmp.b * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
+      }
     };
     for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
       const a = j * (nx + 1) + i, b1 = a + 1, c2 = a + nx + 1, d2 = c2 + 1;
@@ -226,7 +249,7 @@ export function createView(canvas) {
     // where the fairway, fringe, green, sand and paths are, painted into one mask over the hole
     const mask = buildMask(H, b, extras);
     const groundMesh = new THREE.Mesh(g, toon(0xffffff, K.course, { flat: false, mat: { vertexColors: true }, uniforms: {
-      uMask: { value: mask.tex }, uBox: { value: new THREE.Vector4(b.x0, b.d0, 1 / (b.x1 - b.x0), 1 / (b.d1 - b.d0)) },
+      uMask: { value: mask.tex }, uMask2: { value: mask.tex2 }, uBox: { value: new THREE.Vector4(b.x0, b.d0, 1 / (b.x1 - b.x0), 1 / (b.d1 - b.d0)) },
       uColRough: { value: rich(st.rough) }, uColFair: { value: st.snow ? rich(st.fairway) : C(st.fairway).lerp(C(st.rough), 0.3).offsetHSL(0, -0.04, -0.02) },
       uColFringe: { value: rich(st.fringe) }, uColGreen: { value: rich(st.green) }, uColSand: { value: C(st.sand) }, uColPath: { value: C('#c9b48c') }, uColFirst: { value: C(st.fairway).lerp(C(st.rough), st.snow ? 0.25 : 0.5).offsetHSL(0, 0, -0.03) }, uColNative: { value: st.nativeCol ? C(st.nativeCol) : C('#a4a658').lerp(C(st.rough), 0.45) }
     } }));
@@ -358,7 +381,7 @@ export function createView(canvas) {
         const P = [], idx = [], N = 72, R = 5, c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0);
         for (let k = 0; k < N; k++) for (let r = 0; r <= R; r++) {
           const a = k / N * Math.PI * 2, f = 0.9 + 0.17 * r / R, u = Math.cos(a) * w.rx * f, v = Math.sin(a) * w.rd * f, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
-          P.push(x, hgt(x, d) + 0.05, -d);
+          P.push(x, Math.max(hgt(x, d), groundY(x, d)) + 0.05, -d);   // on the ground as drawn, so no triangle pokes through
         }
         for (let k = 0; k < N; k++) for (let r = 0; r < R; r++) { const a = k * (R + 1) + r, b2 = ((k + 1) % N) * (R + 1) + r; idx.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
         const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx); gg.computeVertexNormals();
@@ -457,7 +480,7 @@ export function createView(canvas) {
           const x = x0 + i * cs, d = d0 + j * cs, pr = H.project(x, d), l = pr.l * z.side;
           if (pr.s < z.s0 - 4 || pr.s > z.s1 + 4) continue;
           const e = H.shore(z, Math.max(z.s0, Math.min(z.s1, pr.s)));
-          ok[j * (nx + 1) + i] = e && l > e.a - 3 && l < e.b + 3 ? 1 : 0;
+          ok[j * (nx + 1) + i] = e && l > e.a - 1 && l < e.b + 1 ? 1 : 0;
         }
         let lo = Infinity;
         for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
@@ -466,7 +489,8 @@ export function createView(canvas) {
           const ids = c.map(v => {
             if (vid[v] < 0) {
               const ii = v % (nx + 1), jj = Math.floor(v / (nx + 1)), x = x0 + ii * cs, d = d0 + jj * cs;
-              const lv = levelFor(H.project(x, d).s); const y = lv == null ? (lo < Infinity ? lo : hgt(x, d) - 1) : lv; lo = Math.min(lo, y);
+              const lv = levelFor(H.project(x, d).s); let y = lv == null ? (lo < Infinity ? lo : hgt(x, d) - 1) : lv; lo = Math.min(lo, y);
+              if (!ok[v]) y = Math.min(y - 0.8, groundY(x, d) - 0.4);   // a corner past the shore tips the water down under the bank, so it stops at the shore
               vid[v] = Q.length / 3; Q.push(x, y, -d);
             }
             return vid[v];
@@ -482,10 +506,37 @@ export function createView(canvas) {
           for (let k = 0; k < S2.length; k += 3) {
             const x = S2[k], d = -S2[k + 2], pr = H.project(x, d), l = pr.l * z.side, e = H.shore(z, Math.max(z.s0, Math.min(z.s1, pr.s)));
             const inside = e ? Math.min(l - e.a, e.b - l) - Math.max(0, z.s0 - pr.s, pr.s - z.s1) : -1;
-            S2[k + 1] += 0.03; Cs.push(1, 1, 1, 0.5 * Math.max(0, Math.min(1, 1 - inside / 9)) * (inside > -2 ? 1 : 0));
+            S2[k + 1] += 0.03; Cs.push(1, 1, 1, 0.5 * Math.max(0, Math.min(1, 1 - inside / 9)) * (inside > 0.5 ? 1 : Math.max(0, inside / 0.5)));
           }
           const gs = new THREE.BufferGeometry(); gs.setAttribute('position', new THREE.Float32BufferAttribute(S2, 3)); gs.setAttribute('color', new THREE.Float32BufferAttribute(Cs, 4)); gs.setIndex(qi.slice());
           const ms = new THREE.Mesh(gs, shallowMat); ms.renderOrder = 1; holeGroup.add(ms);
+        }
+        // a clean bank all the way round, along the same shore the ball splashes at, laid on the ground as drawn:
+        // the water meets the grass on a smooth curve instead of along the ground's triangles
+        {
+          const ring = [], st2 = 1.5, L0 = z.s0 + 0.05, L1 = z.s1 - 0.05;
+          const pt = (sv, l) => { const a = alongLine(H.line, sv); return [a.x + a.hd * z.side * l, a.d - a.hx * z.side * l]; };
+          for (let sv = L0; sv <= L1; sv += st2) { const e = H.shore(z, sv); if (e) ring.push([...pt(sv, e.a), H.sideLevel(z, sv)]); }
+          for (let sv = L1; sv >= L0; sv -= st2) { const e = H.shore(z, sv); if (e) ring.push([...pt(sv, e.b), H.sideLevel(z, sv)]); }
+          if (ring.length > 8) {
+            let area = 0; for (let k = 0; k < ring.length; k++) { const p1 = ring[k], p2 = ring[(k + 1) % ring.length]; area += p1[0] * p2[1] - p2[0] * p1[1]; }
+            const sg = area > 0 ? 1 : -1, P2 = [], ix = [], R = 4, IN = 2.2, OUT = 1.8, n = ring.length;
+            for (let k = 0; k < n; k++) {
+              const pa = ring[(k + n - 1) % n], pb = ring[(k + 1) % n]; let tx = pb[0] - pa[0], td = pb[1] - pa[1]; const tl = Math.hypot(tx, td) || 1; tx /= tl; td /= tl;
+              const ox = td * sg, od = -tx * sg;   // outward, onto the land
+              // the water's edge is exactly the shore: under water on the inside, just above it on the outside
+              const lv = ring[k][2];
+              for (let r = 0; r <= R; r++) {
+                const o = -IN + (IN + OUT) * r / R, x = ring[k][0] + ox * o, d = ring[k][1] + od * o; let y = Math.max(hgt(x, d), groundY(x, d)) + 0.05;
+                if (lv != null) y = o < 0 ? Math.min(y, lv + 0.15 * o) : Math.max(y, lv + 0.05 + 0.05 * o);
+                P2.push(x, y, -d);
+              }
+            }
+            for (let k = 0; k < n; k++) for (let r = 0; r < R; r++) { const a = k * (R + 1) + r, b2 = ((k + 1) % n) * (R + 1) + r; ix.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
+            const gb = new THREE.BufferGeometry(); gb.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); gb.setIndex(ix); gb.computeVertexNormals();
+            { const nm = gb.attributes.normal; let sy = 0; for (let k = 0; k < nm.count; k++) sy += nm.getY(k); if (sy < 0) { for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } gb.setIndex(ix); gb.computeVertexNormals(); } }
+            const bank = new THREE.Mesh(gb, toon(C(st.sand).lerp(C(st.rough), 0.35).getStyle(), K.sand, { flat: false, mat: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } })); bank.receiveShadow = true; holeGroup.add(bank);
+          }
         }
         continue;
       }
@@ -1756,36 +1807,70 @@ export function createView(canvas) {
 // the surface mask: R fairway (255 light stripe, 210 dark stripe) or first cut (120), G green (fringe at half),
 // B sand (255) or long native grass (100), A path. Coarse cells first; only cells on an edge are filled texel by texel.
 function buildMask(H, b, extras) {
+  // Two masks over the hole, each channel the share of the ground that is one kind of turf, measured from several
+  // points inside each texel. Shares (not codes) blend smoothly between texels, so the edge the shader draws is a
+  // clean curve that follows the same edge the ball plays off, instead of a staircase of texels.
+  //   A: r fairway (and tee), g green, b fringe, a sand      B: r light mowing stripe, g first cut, b native grass, a path
   const TEX = 0.35, tw = Math.min(4096, Math.ceil((b.x1 - b.x0) / TEX)), th = Math.min(4096, Math.ceil((b.d1 - b.d0) / TEX));
   const sx = (b.x1 - b.x0) / tw, sd = (b.d1 - b.d0) / th;
-  const data = new Uint8Array(tw * th * 4);
-  const CODE = { fairway: 1, tee: 1, first: 2, green: 3, fringe: 4, sand: 5, path: 6, native: 7 };
-  const put = (i, j, s2, x, d) => {
-    const k = (j * tw + i) * 4, c = CODE[s2] || 0;
-    let r = 0, g = 0, bl = 0, a = 0;
-    if (c === 1) { const p = H.project(x, d); r = (Math.floor(p.s / 11) % 2) ? 210 : 255; }
-    else if (c === 2) r = 120; else if (c === 3) g = 255; else if (c === 4) g = 128; else if (c === 5) bl = 255; else if (c === 6) a = 255; else if (c === 7) bl = 100;
-    data[k] = r; data[k + 1] = g; data[k + 2] = bl; data[k + 3] = a;
+  const A = new Uint8Array(tw * th * 4), B = new Uint8Array(tw * th * 4);
+  const STRIPE = 11, acc = new Float32Array(8);
+  const light = (x, d) => (Math.floor(H.project(x, d).s / STRIPE) % 2) ? 0 : 1;
+  const addKind = (s2, x, d, w) => {
+    if (s2 === 'fairway' || s2 === 'tee') { acc[0] += w; if (s2 === 'tee' || light(x, d)) acc[4] += w; }
+    else if (s2 === 'green') acc[1] += w; else if (s2 === 'fringe') acc[2] += w; else if (s2 === 'sand') acc[3] += w;
+    else if (s2 === 'first') acc[5] += w; else if (s2 === 'native') acc[6] += w; else if (s2 === 'path') acc[7] += w;
   };
+  const store = k => {
+    A[k] = acc[0] * 255 + 0.5; A[k + 1] = acc[1] * 255 + 0.5; A[k + 2] = acc[2] * 255 + 0.5; A[k + 3] = acc[3] * 255 + 0.5;
+    B[k] = acc[4] * 255 + 0.5; B[k + 1] = acc[5] * 255 + 0.5; B[k + 2] = acc[6] * 255 + 0.5; B[k + 3] = acc[7] * 255 + 0.5;
+  };
+  const N = 3, SUB = [];   // 3 x 3 points in each texel along an edge
+  for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) SUB.push([(u + 0.5) / N - 0.5, (v + 0.5) / N - 0.5]);
+  // first the kind of turf at the middle of every texel (blocks of 4 x 4 that are all one kind, with neighbours the
+  // same, are filled without asking), then a closer look only at texels whose middle differs from a neighbour's
   const C = 4, cw = Math.ceil(tw / C), ch = Math.ceil(th / C);
-  const coarse = new Array(cw * ch);
-  for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) coarse[cj * cw + ci] = H.surface(b.x0 + (ci + 0.5) * C * sx, b.d0 + (cj + 0.5) * C * sd);
+  const KIND = { fairway: 1, tee: 2, green: 3, fringe: 4, sand: 5, first: 6, native: 7, path: 8 }, NAME = ['rough', 'fairway', 'tee', 'green', 'fringe', 'sand', 'first', 'native', 'path'];
+  const kOf = s2 => KIND[s2] || 0;
+  const coarse = new Uint8Array(cw * ch), cen = new Uint8Array(tw * th), blockSame = new Uint8Array(cw * ch);
+  for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) coarse[cj * cw + ci] = kOf(H.surface(b.x0 + (ci + 0.5) * C * sx, b.d0 + (cj + 0.5) * C * sd));
   for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) {
     const me = coarse[cj * cw + ci];
-    let same = me !== 'fairway' && me !== 'tee';
+    let same = true;
     for (let dj = -1; dj <= 1 && same; dj++) for (let di = -1; di <= 1 && same; di++) {
       const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= cw || nj >= ch) continue;
       if (coarse[nj * cw + ni] !== me) same = false;
     }
-    for (let j = cj * C; j < Math.min(th, cj * C + C); j++) for (let i = ci * C; i < Math.min(tw, ci * C + C); i++) {
-      const x = b.x0 + (i + 0.5) * sx, d = b.d0 + (j + 0.5) * sd;
-      put(i, j, same ? me : H.surface(x, d), x, d);
+    blockSame[cj * cw + ci] = same ? 1 : 0;
+    for (let j = cj * C; j < Math.min(th, cj * C + C); j++) for (let i = ci * C; i < Math.min(tw, ci * C + C); i++)
+      cen[j * tw + i] = same ? me : kOf(H.surface(b.x0 + (i + 0.5) * sx, b.d0 + (j + 0.5) * sd));
+  }
+  for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+    const x = b.x0 + (i + 0.5) * sx, d = b.d0 + (j + 0.5) * sd, me = cen[j * tw + i];
+    acc.fill(0);
+    const edge = !blockSame[Math.floor(j / C) * cw + Math.floor(i / C)] && ((i > 0 && cen[j * tw + i - 1] !== me) || (i < tw - 1 && cen[j * tw + i + 1] !== me) || (j > 0 && cen[(j - 1) * tw + i] !== me) || (j < th - 1 && cen[(j + 1) * tw + i] !== me));
+    if (edge) for (const [u, v] of SUB) addKind(H.surface(x + u * sx, d + v * sd), x + u * sx, d + v * sd, 1 / SUB.length);
+    else if (me === 1 || me === 2) {
+      // inside the fairway: only the mowing stripe changes, so look closer only next to a stripe's edge
+      const ps = H.project(x, d).s, m = ((ps % STRIPE) + STRIPE) % STRIPE;
+      acc[0] = 1;
+      if (me === 2) acc[4] = 1;
+      else if (m > 0.5 && m < STRIPE - 0.5) acc[4] = (Math.floor(ps / STRIPE) % 2) ? 0 : 1;
+      else { let l = 0; for (const [u, v] of SUB) l += light(x + u * sx, d + v * sd); acc[4] = l / SUB.length; }
+    } else addKind(NAME[me], x, d, 1);
+    store((j * tw + i) * 4);
+  }
+  // practice-range targets: round greens with a fringe
+  if (extras.range) for (const t of extras.range) for (let j = 0; j < th; j++) {
+    const d = b.d0 + (j + 0.5) * sd; if (Math.abs(d - t.d) > t.r + 3) continue;
+    for (let i = 0; i < tw; i++) {
+      const x = b.x0 + (i + 0.5) * sx, q = Math.hypot(x - t.x, d - t.d); if (q > t.r + 3) continue;
+      const k = (j * tw + i) * 4, g = Math.max(0, Math.min(1, (t.r - q) / sx + 0.5)), f = Math.max(0, Math.min(1, (t.r + 1.6 - q) / sx + 0.5));
+      A[k + 1] = Math.max(A[k + 1], g * 255); A[k + 2] = Math.max(A[k + 2], (f - g) * 255); A[k] = A[k] * (1 - f); B[k] = B[k] * (1 - f);
     }
   }
-  if (extras.range) for (const t of extras.range) for (let j = 0; j < th; j++) { const d = b.d0 + (j + 0.5) * sd; if (Math.abs(d - t.d) > t.r + 1) continue; for (let i = 0; i < tw; i++) { const x = b.x0 + (i + 0.5) * sx; const q = Math.hypot(x - t.x, d - t.d); if (q < t.r) { const k = (j * tw + i) * 4; data[k] = 0; data[k + 1] = 255; data[k + 2] = 0; } else if (q < t.r + 1.6) { const k = (j * tw + i) * 4; data[k + 1] = Math.max(data[k + 1], 128); data[k] = 0; } } }
-  const tex = new THREE.DataTexture(data, tw, th, THREE.RGBAFormat);
-  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
-  return { tex };
+  const tex = d2 => { const t = new THREE.DataTexture(d2, tw, th, THREE.RGBAFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+  return { tex: tex(A), tex2: tex(B) };
 }
 
 // height of the ground exactly as the mesh draws it (its triangles), so the ball and flags sit on it

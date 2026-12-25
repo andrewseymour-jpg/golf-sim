@@ -81,7 +81,7 @@ vec3 patFringe(vec3 c, float mid, float fine) { return c * (0.94 + 0.1 * mid) * 
 vec3 patSand(vec3 c, vec2 p, float big, float mid) { c *= 0.9 + 0.12 * lvn(p * 4.0) + 0.06 * mid; return mix(c, c * vec3(0.92, 0.88, 0.8), smoothstep(0.6, 0.9, big)); }
 vec3 patPath(vec3 c, vec2 p, float mid) { return c * (0.9 + 0.12 * lvn(p * 3.0) + 0.05 * mid); }
 #if LOOK_KIND == 15
-uniform sampler2D uMask; uniform vec4 uBox;
+uniform sampler2D uMask; uniform sampler2D uMask2; uniform vec4 uBox;
 uniform vec3 uColRough; uniform vec3 uColFair; uniform vec3 uColFringe; uniform vec3 uColGreen; uniform vec3 uColSand; uniform vec3 uColPath; uniform vec3 uColFirst; uniform vec3 uColNative;
 #endif
 vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
@@ -92,13 +92,14 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
 #elif LOOK_KIND == 15
   // the course painted onto one ground: fairway, fringe, green, sand and paths come from a mask
   vec2 muv = vec2((wp.x - uBox.x) * uBox.z, (-wp.z - uBox.y) * uBox.w);
-  vec4 mk = texture2D(uMask, muv);
+  vec4 mk = texture2D(uMask, muv), mk2 = texture2D(uMask2, muv);
   float shade = dot(c / max(uColRough, vec3(0.02)), vec3(0.3333));
   vec3 base = patRough(c, p, big, mid, fine);
-  float fwW = smoothstep(0.62, 0.76, mk.r), stripe = smoothstep(0.88, 0.94, mk.r);
-  float fcW = smoothstep(0.3, 0.44, mk.r) * (1.0 - fwW);
-  float grW = smoothstep(0.66, 0.86, mk.g), frW = smoothstep(0.2, 0.42, mk.g) * (1.0 - grW);
-  float sdW = smoothstep(0.62, 0.85, mk.b), naW = smoothstep(0.24, 0.36, mk.b) * (1.0 - sdW), ptW = smoothstep(0.3, 0.7, mk.a);
+  // each channel is a share of turf: full at a half share, so two kinds that meet leave no gap of rough between them
+  float fwW = smoothstep(0.3, 0.5, mk.r), stripe = smoothstep(0.3, 0.7, mk2.r / max(mk.r, 0.02));
+  float fcW = smoothstep(0.3, 0.5, mk2.g) * (1.0 - fwW);
+  float grW = smoothstep(0.3, 0.5, mk.g), frW = smoothstep(0.3, 0.5, mk.b) * (1.0 - grW);
+  float sdW = smoothstep(0.3, 0.5, mk.a), naW = smoothstep(0.3, 0.5, mk2.b) * (1.0 - sdW), ptW = smoothstep(0.3, 0.5, mk2.a);
   // long native grass: golden, patchy
   base = mix(base, uColNative * shade * (0.82 + 0.3 * mid) * (0.9 + 0.15 * fine), naW);
   // first cut: a slightly longer, darker band hugging the fairway
