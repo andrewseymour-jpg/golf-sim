@@ -11,7 +11,11 @@ const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 
 export function createTracker({ video, preview: preview0, onSwing, onState, onReject, onStatus, settings }) {
   let preview = preview0;
   let landmarker = null, stream = null, running = false, lastT = -1, fps = 0, fpsFrames = 0, fpsT = 0;
-  let modelName = settings.model || 'full';
+  // phones start on the light model: the full one can take seconds per frame at first on an iPhone and look frozen
+  const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  let modelName = settings.model === 'lite' || PHONE ? 'lite' : (settings.model || 'full');
+  // what the camera is doing, for the line on the setup screen and the messages there
+  let lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
   let lastLm = null, lastSeenAt = 0;
   const det = createSwingDetector(handle, { view: settings.view || 'face-on' });
   // ball reading: small grey crops kept for the last couple of seconds
@@ -70,8 +74,10 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
       runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5
     });
     const old = landmarker;
-    if (delegate === 'GPU') { try { landmarker = await make('GPU'); } catch (err) { console.warn('GPU tracking failed, using CPU', err); delegate = 'CPU'; landmarker = await make('CPU'); } }
-    else landmarker = await make('CPU');
+    let made;
+    if (delegate === 'GPU') { try { made = await make('GPU'); } catch (err) { console.warn('GPU tracking failed, using CPU', err); lastError = 'GPU tracking failed: ' + (err && err.message || err); delegate = 'CPU'; made = await make('CPU'); } }
+    else made = await make('CPU');
+    landmarker = made; detFails = 0;
     if (old && old !== landmarker) try { old.close(); } catch (e) { }
     modelName = name;
     onStatus && onStatus('');
@@ -79,6 +85,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
 
   async function start(deviceId) {
     stop();
+    const my = ++gen; lastDevice = deviceId || null; lastError = '';
     const cons = { audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60, min: 24 } } };
     if (deviceId) cons.video.deviceId = { exact: deviceId };
     else if (settings.facing) cons.video.facingMode = settings.facing;
@@ -88,37 +95,75 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { deviceId: { exact: deviceId } } : (settings.facing ? { facingMode: settings.facing } : true) }); }
       catch (e2) { throw e2; }
     }
+    if (my !== gen) { stream.getTracks().forEach(t => t.stop()); return {}; }   // started again meanwhile
     video.srcObject = stream;
-    video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
-    await video.play().catch(() => {});
-    if (!landmarker) await loadModel(modelName);
-    running = true;
-    loop();
+    video.muted = true; video.playsInline = true; video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
     const tr = stream.getVideoTracks()[0];
+    // the camera can be taken away (another app, the phone locked): say so and try to get it back
+    if (tr) {
+      tr.addEventListener('ended', () => { if (my !== gen || !running) return; lastError = 'The camera stopped'; onStatus && onStatus('The camera stopped. Getting it back...'); setTimeout(() => { if (my === gen && running) start(lastDevice).catch(err => { lastError = errText(err); onStatus && onStatus(errText(err)); }); }, 600); });
+      tr.addEventListener('mute', () => { if (my === gen) onStatus && onStatus('The camera is paused by the phone. It comes back when you return here.'); });
+      tr.addEventListener('unmute', () => { if (my === gen) onStatus && onStatus(''); });
+    }
+    await playVideo();
+    running = true;
+    loop(my);
+    // body tracking loads behind the moving picture
+    if (!landmarker && !loading) { onStatus && onStatus('Getting body tracking ready...'); loading = loadModel(modelName).catch(err => { console.error(err); lastError = 'Body tracking could not load: ' + (err && err.message || err); onStatus && onStatus('Body tracking could not load. Tap Restart camera to try again.'); }).finally(() => { loading = null; }); }
     return tr && tr.getSettings ? tr.getSettings() : {};
   }
+  // Safari can refuse to play until the page is touched: then ask for a tap on the picture
+  async function playVideo() {
+    try { await video.play(); }
+    catch (err) {
+      lastError = 'The picture could not start: ' + (err && err.name || err);
+      onStatus && onStatus('Tap the picture to start the camera');
+      const go = () => { video.play().then(() => { onStatus && onStatus(''); lastError = ''; }).catch(e => { lastError = 'The picture could not start: ' + (e && e.name || e); }); };
+      (preview || document).addEventListener('click', go, { once: true });
+    }
+  }
   function stop() {
-    running = false;
+    running = false; gen++;
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   }
+  // back from another app or a locked phone: get the camera going again
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !running) return;
+    const tr = stream && stream.getVideoTracks()[0];
+    if (!tr || tr.readyState === 'ended') start(lastDevice).catch(err => { lastError = errText(err); onStatus && onStatus(errText(err)); });
+    else if (video.paused) playVideo();
+  });
 
-  function loop() {
+  // The frame loop. Frames come from the video's frame callback where there is one, timed by our own clock: an
+  // iPhone's camera can report the same frame time every frame, which used to stop everything after the first
+  // picture. If frame callbacks stop coming for a moment it falls back to the screen's refresh.
+  function loop(my) {
     if (!running) return;
+    let useRvfc = !!video.requestVideoFrameCallback && !/[?&]norvfc=1/.test(location.search), lastCb = performance.now(), lastVt = -1;
+    loopMode = useRvfc ? 'frame callback' : 'screen refresh';
     const go = (now, meta) => {
-      if (!running) return;
-      try { step(meta && meta.mediaTime != null ? meta.mediaTime : video.currentTime, now); } catch (err) { console.error(err); }
+      if (!running || my !== gen) return;
+      lastCb = performance.now();
+      // without frame callbacks, skip refreshes where the camera hasn't given a new picture
+      const vt = video.currentTime, fresh = useRvfc || vt !== lastVt; lastVt = vt;
+      if (fresh) { try { step(performance.now() / 1000, performance.now()); } catch (err) { console.error(err); lastError = String(err && err.message || err); } }
       schedule();
     };
-    const schedule = () => { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go); else requestAnimationFrame(t => go(t, null)); };
+    const schedule = () => { if (useRvfc) video.requestVideoFrameCallback(go); else requestAnimationFrame(t => go(t, null)); };
     schedule();
+    const dog = setInterval(() => {
+      if (!running || my !== gen) { clearInterval(dog); return; }
+      if (useRvfc && performance.now() - lastCb > 900 && document.visibilityState === 'visible') { useRvfc = false; loopMode = 'screen refresh'; schedule(); }
+    }, 500);
   }
 
-  function step(mediaTime, now) {
-    if (!landmarker || video.readyState < 2) return;
-    const t = mediaTime;
+  function step(t, now) {
+    if (video.readyState < 2 || !video.videoWidth) return;
     if (t <= lastT) return;
-    lastT = t;
-    fpsFrames++; if (now - fpsT > 1000) { fps = fpsFrames * 1000 / (now - fpsT); fpsFrames = 0; fpsT = now; checkSpeed(now); }
+    lastT = t; lastFrameAt = now;
+    fpsFrames++; if (now - fpsT > 1000) { fps = fpsFrames * 1000 / (now - fpsT); fpsFrames = 0; fpsT = now; if (landmarker) checkSpeed(now); }
+    // the picture first, every frame, so it always moves; the body lines are added once tracking is ready
+    if (!landmarker) { draw(null); drawn++; return; }
     const vw = video.videoWidth, vh = video.videoHeight;
     // grey frame for the ball reader
     const H = Math.round(W * vh / vw);
@@ -130,19 +175,30 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     frames.push({ w: W, h: H, data: grey, t });
     while (frames.length && t - frames[0].t > 2.5) frames.shift();
     // body
-    const res = landmarker.detectForVideo(video, Math.round(t * 1000) + 1);
-    const lm = res.landmarks && res.landmarks[0], wl = res.worldLandmarks && res.worldLandmarks[0];
+    // tracking times must always go up, also across a restart of the camera
+    const ts = Math.max(lastTs + 1, Math.round(t * 1000)); lastTs = ts;
+    let res = null; const d0 = performance.now();
+    try { res = (window.__trackerTest && window.__trackerTest.detect) ? window.__trackerTest.detect(landmarker, video, ts) : landmarker.detectForVideo(video, ts); detFails = 0; }
+    catch (err) {
+      // a tracking failure never stops the picture: note it, and after a few in a row try the other engine
+      detFails++; lastError = 'Tracking: ' + (err && err.message || err);
+      if (detFails === 5 && !switching) { switching = true; let next = modelName; if (delegate === 'GPU') delegate = 'CPU'; else if (modelName === 'full') next = 'lite'; onStatus && onStatus('Body tracking hit a problem. Restarting it...'); loadModel(next).catch(e => { lastError = 'Body tracking could not restart: ' + (e && e.message || e); }).finally(() => { switching = false; }); }
+    }
+    detMs = detMs * 0.8 + (performance.now() - d0) * 0.2;
+    const lm = res && res.landmarks && res.landmarks[0], wl = res && res.worldLandmarks && res.worldLandmarks[0];
     if (lm) { lastLm = lm; lastSeenAt = t; }
     keepReplayFrame(t, lm);
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
-    draw(lm);
+    draw(lm); drawn++;
   }
 
   // if tracking can't keep up, try the other engine, then the lighter model
   function checkSpeed(now) {
     if (switching) return;
-    if (fps >= 14) { slowSince = 0; return; }
+    // very slow tracking (a phone on the full model) switches straight away rather than after five seconds
+    if (fps >= 14 && detMs < 90) { slowSince = 0; return; }
+    if (detMs > 250 && modelName === 'full') { slowSince = 0; switching = true; loadModel('lite').finally(() => { switching = false; }); return; }
     if (!slowSince) { slowSince = now; return; }
     if (now - slowSince < 5000) return;
     slowSince = 0; switching = true;
@@ -239,6 +295,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
 
   return {
     start, stop, loadModel,
+    // one line for the setup screen: frames a second, engine, model, and the last problem
+    diag() { return { fps: Math.round(fps), engine: landmarker ? delegate : 'loading', model: modelName, loop: loopMode, detMs: Math.round(detMs), size: video.videoWidth ? video.videoWidth + 'x' + video.videoHeight : '-', stale: running && lastFrameAt ? Math.round(performance.now() - lastFrameAt) : null, drawn, error: lastError, running }; },
+    get lastError() { return lastError; },
     get fps() { return fps; },
     get model() { return modelName; },
     get engine() { return delegate; },
@@ -260,4 +319,13 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
 
 export async function listCameras() {
   try { const d = await navigator.mediaDevices.enumerateDevices(); return d.filter(x => x.kind === 'videoinput'); } catch (e) { return []; }
+}
+
+// a plain message for each way the camera can fail to start
+export function errText(err) {
+  const n = err && err.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'Camera access was blocked. Allow the camera for this site (on iPhone: Settings > Safari > Camera, or the "aA" menu > Website Settings), then tap Restart camera.';
+  if (n === 'NotReadableError' || n === 'AbortError') return 'The camera is being used by another app or tab. Close it, then tap Restart camera.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No camera was found. Check one is connected, then tap Restart camera.';
+  return 'The camera could not start (' + (n || err) + '). Tap Restart camera to try again.';
 }

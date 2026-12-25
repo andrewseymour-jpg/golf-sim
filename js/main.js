@@ -4,7 +4,7 @@ import { COURSES, generateCourse, RANGE } from './courses.js';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed } from './physics.js';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js';
 import { createView } from './render.js';
-import { createTracker, listCameras } from './tracker.js';
+import { createTracker, listCameras, errText } from './tracker.js';
 import { openRoom, newCode, online } from './net.js';
 import * as SND from './sound.js';
 import * as CLOUD from './cloud.js';
@@ -86,20 +86,32 @@ function ensureTracker() {
   if (S.ball) tracker.ball = S.ball;
   return tracker;
 }
+// start the camera again from scratch (the Restart camera button)
+async function restartCamera(previewCanvas, msgEl) {
+  ensureTracker(); trackerStarted = false; tracker.stop();
+  if (msgEl) msgEl.textContent = 'Starting camera...';
+  return startCamera(previewCanvas, msgEl);
+}
+// the small line under the picture: frames a second, engine, model and the last problem, to read out if it goes wrong
+function camDiag(el) {
+  if (!el || !tracker) return;
+  const d = tracker.diag();
+  el.textContent = d.running ? `${d.fps} fps · ${d.engine} · ${d.model} · ${d.size} · ${d.loop}${d.detMs ? ' · ' + d.detMs + ' ms' : ''}${d.stale > 1500 ? ' · no new picture for ' + (d.stale / 1000).toFixed(0) + ' s' : ''}${d.error ? ' · ' + d.error : ''}` : (d.error ? 'Camera off · ' + d.error : 'Camera off');
+}
 async function startCamera(previewCanvas, msgEl) {
   ensureTracker();
   tracker.setPreview(previewCanvas);
-  if (trackerStarted) return true;
+  if (trackerStarted && tracker.running) return true;
   try {
-    tracker.setHandlers({ onStatus: t => { if (msgEl && t) msgEl.textContent = t; } });
+    tracker.setHandlers({ onStatus: t => { if (msgEl) msgEl.textContent = t || ''; } });
     const st = await tracker.start(S.cameraId || null);
     trackerStarted = true;
-    if (msgEl) msgEl.textContent = '';
+    if (msgEl) msgEl.textContent = tracker.diag().engine === 'loading' ? 'Getting body tracking ready...' : '';
     if (st && st.frameRate && st.frameRate < 24) toast('This camera runs at ' + Math.round(st.frameRate) + ' fps. Brighter light helps it go faster.');
     return true;
   } catch (err) {
-    console.error(err);
-    const m = err && err.name === 'NotAllowedError' ? 'Camera access was blocked. Allow the camera for this page in the browser\'s address bar, then reload.' : err && err.name === 'NotFoundError' ? 'No camera found on this device.' : 'The camera could not start: ' + (err && err.message || err);
+    console.error(err); trackerStarted = false;
+    const m = errText(err);
     if (msgEl) msgEl.textContent = m; else toast(m, 6000);
     return false;
   }
@@ -1939,7 +1951,8 @@ async function openSetup() {
   backTo = G ? null : 'scr-menu';
   show('scr-setup');
   const ok = await startCamera($('setup-cam'), $('setup-msg'));
-  if (!ok) return;
+  camDiag($('setup-diag'));
+  if (!ok) { clearInterval(checkTimer); checkTimer = setInterval(() => camDiag($('setup-diag')), 700); return; }
   tracker.setPreview($('setup-cam'));
   tracker.setHandlers({
     onSwing: (s, r) => setupSwing(s, r),
@@ -1949,8 +1962,11 @@ async function openSetup() {
   const cams = await listCameras();
   $('sel-camera').innerHTML = '<option value="">Default camera</option>' + cams.map((c, i) => `<option value="${esc(c.deviceId)}" ${c.deviceId === S.cameraId ? 'selected' : ''}>${esc(c.label || 'Camera ' + (i + 1))}</option>`).join('');
   clearInterval(checkTimer);
-  checkTimer = setInterval(renderChecks, 500);
+  checkTimer = setInterval(() => { renderChecks(); camDiag($('setup-diag')); }, 500);
 }
+$('btn-cam-restart').onclick = async () => { const ok = await restartCamera($('setup-cam'), $('setup-msg')); if (ok && current === 'scr-setup') openSetup(); };
+$('btn-phone-restart').onclick = async () => { const ok = await restartCamera($('phone-cam'), $('phone-msg')); if (ok) bindPhoneTracker(); };
+setInterval(() => { if (current === 'scr-phone') camDiag($('phone-diag')); }, 700);
 function leaveSetup() { clearInterval(checkTimer); if (S.device === 'solo') { tracker && tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); }
 $('sel-camera').onchange = async () => { S.cameraId = $('sel-camera').value; save(); trackerStarted = false; await startCamera($('setup-cam'), $('setup-msg')); };
 $('setup-cam').addEventListener('click', e => {

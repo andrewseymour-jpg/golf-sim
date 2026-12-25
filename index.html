@@ -81,7 +81,7 @@
   <div class="panel wide tall setup">
     <div class="bar"><h2>Camera setup</h2><button class="back">Done</button></div>
     <div class="setup-grid">
-      <div class="cam-wrap"><canvas id="setup-cam"></canvas><div id="setup-msg" class="cam-msg">Starting camera...</div></div>
+      <div><div class="cam-wrap"><canvas id="setup-cam"></canvas><div id="setup-msg" class="cam-msg">Starting camera...</div></div><div class="row"><button id="btn-cam-restart">Restart camera</button><div id="setup-diag" class="cam-diag"></div></div></div>
       <div class="setup-side">
         <svg viewBox="0 0 260 150" class="diagram" aria-label="Where to put the camera">
           <rect x="0" y="0" width="260" height="150" rx="10" fill="#1d4d36"/>
@@ -128,7 +128,7 @@
 <section id="scr-phone" class="screen">
   <div class="phone">
     <div class="phone-top"><b id="phone-room">Not linked</b><span id="phone-link"></span></div>
-    <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div></div>
+    <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div></div><div class="row"><button id="btn-phone-restart">Restart camera</button><div id="phone-diag" class="cam-diag"></div></div>
     <div id="phone-info" class="phone-info"></div>
     <div class="phone-pad">
       <button data-cmd="aimL">Aim left</button><button data-cmd="aimR">Aim right</button>
