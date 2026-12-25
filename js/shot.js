@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1225.1950';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1225.2053';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -140,14 +140,12 @@ export function makeShot(swing, club, player, lie, ball) {
   const measured = swing.handSpeed * swingFactor(player) * lever(player, club);   // club head m/s
   const expected = expectedClubSpeed(player, club);
   let clubSpeed;
-  if (swing.full) {
-    // full swings: pull toward this player's normal speed, so distances feel consistent
-    clubSpeed = expected + (measured - expected) * A.speedKeep;
-    // a really weak full swing is still weak (half-hearted or mistimed)
-    if (measured < expected * 0.6) clubSpeed = measured * 1.05;
-  } else {
-    clubSpeed = measured;                                                 // partial swings: what you swing is what you get
-  }
+  // how hard you swing is how hard it goes, smoothly from a soft chip to full. Only a swing close to your normal one
+  // is evened out a little toward it (within about 6% fully, fading out by 28%), so small wobbles in a full swing
+  // don't change the club's distance, while a deliberately soft or hard swing comes through as it was
+  const ratio = measured / Math.max(1, expected);
+  const near = clamp(1 - (Math.abs(ratio - 1) - 0.06) / 0.22, 0, 1);
+  clubSpeed = expected + (measured - expected) * (1 - (1 - A.speedKeep) * near);
   clubSpeed = clamp(clubSpeed, 4, 62);
   let smash = club.smash, launch = club.launch, spin = club.spin * Math.pow(clamp(clubSpeed / Math.max(10, expected), 0.25, 1.4), 0.85);   // a part swing spins it less
   // ---- your normal swing ----
@@ -230,7 +228,7 @@ export function makeShot(swing, club, player, lie, ball) {
   return {
     club: club.id, clubSpeed, ballSpeed: clubSpeed * smash, launch: clamp(launch, 1, 62),
     dir: startDir * handed, back: spin, side: sideSpin * handed,
-    strike, label, notes, measuredSpeed: measured, expectedSpeed: expected, tempo: swing.tempo,
+    strike, label, notes, measuredSpeed: measured, expectedSpeed: expected, tempo: swing.tempo, power: clubSpeed / Math.max(1, expected),
     launchMeasured: !!(ball && ball.launch != null && ball.conf >= 0.6), dirMeasured: !!(ball && ball.dir != null && ball.conf >= 0.6)
   };
 }

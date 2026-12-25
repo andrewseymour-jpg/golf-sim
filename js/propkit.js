@@ -1,7 +1,7 @@
 // Building blocks for the themed props: swept bodies (a dinosaur's neck, a tentacle, a tail), a planked hull,
 // rods for rigging, and vertex-painted colour so a whole creature is one mesh and one draw call.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1225.1950';
+import { toon } from './look.js?v=1225.2053';
 
 const mats = {};
 // one shared painted material per look (vertex colours carry the actual colours)

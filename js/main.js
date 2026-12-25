@@ -1,18 +1,18 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.1950';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.1950';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.1950';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.1950';
-import { createView } from './render.js?v=1225.1950';
-import { createTracker, listCameras, errText } from './tracker.js?v=1225.1950';
-import { BUILD } from './build.js?v=1225.1950';
-import { openRoom, newCode, online } from './net.js?v=1225.1950';
-import * as SND from './sound.js?v=1225.1950';
-import * as CLOUD from './cloud.js?v=1225.1950';
-import * as BOARD from './board.js?v=1225.1950';
-import * as MATCH from './match.js?v=1225.1950';
-import { PAD_COL } from './props.js?v=1225.1950';
-import { THUMBS } from './thumbs.js?v=1225.1950';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.2053';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.2053';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.2053';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.2053';
+import { createView } from './render.js?v=1225.2053';
+import { createTracker, listCameras, errText } from './tracker.js?v=1225.2053';
+import { BUILD } from './build.js?v=1225.2053';
+import { openRoom, newCode, online } from './net.js?v=1225.2053';
+import * as SND from './sound.js?v=1225.2053';
+import * as CLOUD from './cloud.js?v=1225.2053';
+import * as BOARD from './board.js?v=1225.2053';
+import * as MATCH from './match.js?v=1225.2053';
+import { PAD_COL } from './props.js?v=1225.2053';
+import { THUMBS } from './thumbs.js?v=1225.2053';
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -137,7 +137,7 @@ function onLink(ev, d, role) {
     if (ev === 'hello') { room.send('welcome', {}); toast('Phone camera linked'); sendState(); renderLink(); }
     else if (ev === 'swing') onSwing(d.s, d.reading, 'phone');
     else if (ev === 'reject') onReject(d.text, d.reason);
-    else if (ev === 'track') onTrackState(d.state);
+    else if (ev === 'track') onTrackState(d.state, d.why);
     else if (ev === 'cmd') { if (d.c === 'zone') zoneFire(d.id, d.rep); else command(d.c); }
     else if (ev === 'zone') zoneShow(d.id, d.k);
     else if (ev === 'clip') { if (G && (G.phase === 'flight' || G.phase === 'result' || G.phase === 'ready')) showReplay(d.c); }
@@ -429,19 +429,20 @@ function ready() {
 }
 
 // ---------------- swing handling ----------------
-function onTrackState(st) {
+function onTrackState(st, why) {
   trackSt = st; $('hud-zones').classList.toggle('dim', st !== 'idle');
   if (!G || G.phase !== 'ready') return;
   if (st === 'backswing') view.golfer.backswing(G.clubId === 'P' ? 0.6 : 1, G.clubId === 'P' ? 0.6 : 0.85);
   else if (st === 'address' || st === 'idle' || st === 'nobody') { if (view.golfer.phase === 'held' || view.golfer.phase === 'back') view.golfer.address(); }
-  const text = { nobody: 'Step into view of the camera', idle: 'Address the ball', address: 'Ready: swing when you like', backswing: 'Backswing...', downswing: '...', follow: '...', cooldown: '' }[st];
+  const idleText = { hands: 'Address the ball: I can\'t see your hands', low: 'Address the ball: hands down in front of you', still: 'Address the ball, then hold still a moment', apart: 'Hands together on the club to swing' }[why] || 'Address the ball';
+  const text = { nobody: 'Step into view of the camera', idle: idleText, address: 'Ready: swing when you like', backswing: 'Backswing...', downswing: '...', follow: '...', cooldown: '' }[st];
   if (text) setStatus(text, st === 'address' ? 'go' : '');
 }
 const EVENTS = [];
 function onReject(text, reason) {
   EVENTS.push({ t: Date.now(), reject: reason });
   if (current === 'scr-setup') { $('swing-test').textContent = text; return; }
-  if (reason === 'practice' && G && tracker && S.device === 'solo') showReplay(tracker.takeClip());
+  if (reason === 'practice' && G && tracker && S.device === 'solo') tracker.takeClip(c => showReplay(c));
   if (G && G.phase === 'ready') { setStatus(text, 'warn'); setTimeout(() => G && G.phase === 'ready' && setStatus('Address the ball', ''), 2200); }
   if (S.device === 'camera') $('phone-msg').textContent = text;
 }
@@ -457,7 +458,7 @@ function onSwing(sw, reading, src) {
   if (src === 'phone' && reading && reading.hit && G.clubBall == null) setTimeout(askClubBall, 2500);
   if (G.practice) {
     G.practice = false;
-    if (src === 'local' && tracker) showReplay(tracker.takeClip(), sw);
+    if (src === 'local' && tracker) tracker.takeClip(c => showReplay(c, sw));
     if (view.golfer.root.visible) { view.golfer.strike(() => SND.whoosh(1, G.clubId), { fast: true }); setTimeout(() => G && G.phase === 'ready' && view.golfer.address(), 1600); }
     const prof = profile(curPlayer().name), club = clubById(G.clubId === 'P' ? '7i' : G.clubId);
     setStatus(`Practice swing: tempo ${sw.tempo.toFixed(1)} to 1, about ${Math.round(sw.handSpeed * swingFactor(prof) * lever(prof, club) * MPH)} mph`, 'go');
@@ -465,9 +466,8 @@ function onSwing(sw, reading, src) {
     sendState();
     return;
   }
-  const clip = src === 'local' && tracker && !sw.keyboard ? tracker.takeClip() : null;
   swingThenShoot(() => takeShot(sw, reading), true);
-  if (clip) showReplay(clip, sw);
+  if (src === 'local' && tracker && !sw.keyboard) tracker.takeClip(c => showReplay(c, sw));   // the slow-motion replay, once the follow-through is in
 }
 // the on-screen golfer swings down, and the ball leaves at impact
 function swingThenShoot(go, fast) {
@@ -1609,7 +1609,7 @@ function showResult(shot, msg, holed) {
         <div><b>${Math.round(shot.ballSpeed * MPH)}</b><span>ball mph</span></div>
         <div><b>${Math.round(shot.launch)}°</b><span>launch${shot.launchMeasured ? ' (seen)' : ''}</span></div>
         <div><b>${Math.abs(off) < 1 ? 'Online' : yds(Math.abs(off)) + (off > 0 ? ' R' : ' L')}</b><span>offline</span></div>
-        <div><b>${shot.tempo ? shot.tempo.toFixed(1) + ':1' : '-'}</b><span>tempo</span></div>
+        <div><b>${shot.power ? Math.round(shot.power * 100) + '%' : '-'}</b><span>power</span></div>
       </div>
       ${msg || shot.windNote || shot.notes && shot.notes.length ? `<div class="note">${esc([msg].concat(shot.notes || [], [shot.windNote]).filter(Boolean).join('. '))}</div>` : ''}`;
   }
@@ -1896,7 +1896,14 @@ function frame(now) {
   { const lk = !!(view.look.on && G && G.phase === 'ready'); if (lk !== frame.lk) { frame.lk = lk; lookUi(); } }
   if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
   watchSpeed(now); watchBall(now);
-  view.update(dt, NORENDER || S.device === 'camera');
+  // the camera and the game on one computer: while a swing is awaited the picture is drawn at most 30 times a
+  // second (it barely moves), so body tracking gets the time it needs to read the swing; between shots tracking
+  // eases off instead (tracker setRelaxed)
+  const sharing = S.device === 'solo' && S.input !== 'keyboard' && trackerStarted && tracker && tracker.running;
+  if (tracker && tracker.setRelaxed) tracker.setRelaxed(sharing && !!G && current === null && G.phase !== 'ready');
+  const thin = sharing && G && G.phase === 'ready' && !G.paused && !view.look.on && now - (frame.drawn || 0) < 32;
+  if (!thin) frame.drawn = now;
+  view.update(dt, NORENDER || S.device === 'camera' || thin);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -1917,7 +1924,7 @@ function bindPlayTracker() {
   if (!tracker) return;
   tracker.setHandlers({
     onSwing: (s, r) => onSwing(s, r, 'local'),
-    onState: st => onTrackState(st),
+    onState: (st, why) => onTrackState(st, why),
     onReject: (t, reason) => onReject(t, reason),
     onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
   });
@@ -2010,7 +2017,7 @@ async function openCalib() {
   tracker.setPutt(false);
   tracker.setHandlers({
     onSwing: (s) => onSwing(s, null, 'local'),
-    onState: st => { const t = { nobody: 'I can\'t see you yet', idle: 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && t !== '') $('calib-msg').textContent = t; },
+    onState: (st, why) => { const t = { nobody: 'I can\'t see you yet', idle: { hands: 'I can\'t see your hands', low: 'Hands down in front of you, as at address', still: 'Hold still at address a moment', apart: 'Hands together on the club' }[why] || 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && t !== '') $('calib-msg').textContent = t; },
     onReject: (t) => { if (CB.step === 's7' || CB.step === 'sD') { $('calib-msg').textContent = t; } },
     onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
   });
@@ -2428,8 +2435,8 @@ function phoneFlash(t) { const el = $('phone-got'); if (!el) return; el.textCont
 function bindPhoneTracker() {
   tracker.setPreview($('phone-cam'));
   tracker.setHandlers({
-    onSwing: (s, r) => { if (current === 'scr-setup') { setupSwing(s, r); return; } if (!phoneArmed) { $('phone-msg').textContent = 'Swing seen, but the big screen isn\'t ready'; return; } room && room.send('swing', { s, reading: r }); $('phone-msg').textContent = 'Swing sent'; const cl = tracker.takeClip(); if (cl && S.replay !== false) room && room.send('clip', { c: skeletonClip(cl) }); },
-    onState: st => { room && room.send('track', { state: st }); const t = { nobody: 'Step into view', idle: 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && current === 'scr-phone') $('phone-msg').textContent = t; },
+    onSwing: (s, r) => { if (current === 'scr-setup') { setupSwing(s, r); return; } if (!phoneArmed) { $('phone-msg').textContent = 'Swing seen, but the big screen isn\'t ready'; return; } room && room.send('swing', { s, reading: r }); $('phone-msg').textContent = 'Swing sent'; tracker.takeClip(cl => { if (cl && S.replay !== false) room && room.send('clip', { c: skeletonClip(cl) }); }); },
+    onState: (st, why) => { room && room.send('track', { state: st, why }); const t = { nobody: 'Step into view', idle: { hands: 'I can\'t see your hands', low: 'Hands down in front of you', still: 'Hold still at address', apart: 'Hands together on the club' }[why] || 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && current === 'scr-phone') $('phone-msg').textContent = t; },
     onReject: (t, reason) => { room && room.send('reject', { text: t, reason }); if (current === 'scr-phone') $('phone-msg').textContent = t; },
     onZone: (id, rep) => { room && room.send('cmd', { c: 'zone', id, rep: !!rep }); },
     onZoneProgress: (id, k) => { const q = Math.round(k * 4) / 4; if (id !== phoneZone.id || q !== phoneZone.k) { phoneZone = { id, k: q }; room && room.send('zone', { id, k: q }); } }

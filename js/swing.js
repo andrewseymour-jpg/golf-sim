@@ -19,18 +19,19 @@ export const STATES = { NOBODY: 'nobody', IDLE: 'idle', ADDRESS: 'address', BACK
 export const DEFAULTS = {
   stillTime: 0.4, stillSpeed: 0.85, startMove: 0.2,
   minRiseFull: 1.0, minRiseChip: 0.32, minRisePutt: 0.05,
-  minBack: 0.28, maxBack: 2.6, minDown: 0.09, maxDown: 0.7, minTempo: 1.25,
-  minFollow: 0.6, followTime: 0.5, minVis: 0.55, putt: false, view: 'face-on'
+  // slow, smooth swings count: a downswing up to 1.25 s and a tempo down to 0.75
+  minBack: 0.28, maxBack: 2.6, minDown: 0.09, maxDown: 1.25, minTempo: 0.75,
+  minFollow: 0.55, followTime: 0.5, minFollowWait: 0.12, minVis: 0.55, putt: false, view: 'face-on'
 };
 
 export function createSwingDetector(onEvent, opts = {}) {
   const o = Object.assign({}, DEFAULTS, opts);
   let state = STATES.NOBODY;
   const hist = [];
-  let addr = null, stillSince = null, swing = null, coolUntil = 0, lastSeen = -9;
+  let addr = null, stillSince = null, swing = null, coolUntil = 0, lastSeen = -9, lastLow = null, lastAddrBody = null, why = '';
 
-  function set(s) { if (s !== state) { state = s; onEvent({ type: 'state', state }); } }
-  function reject(reason, t) { onEvent({ type: 'reject', reason }); swing = null; addr = null; stillSince = null; coolUntil = t + 0.6; set(STATES.COOL); }
+  function set(s) { if (s !== state) { state = s; if (s !== STATES.IDLE) why = ''; onEvent({ type: 'state', state }); } }
+  function reject(reason, t) { onEvent({ type: 'reject', reason }); swing = null; addr = null; lastLow = null; lastAddrBody = null; stillSince = null; coolUntil = t + 0.6; set(STATES.COOL); }
   const vis = (p) => p && (p.visibility === undefined || p.visibility > 0.4);
 
   function feed(f) {
@@ -76,30 +77,69 @@ export function createSwingDetector(onEvent, opts = {}) {
     if (state === STATES.NOBODY) set(STATES.IDLE);
     if (state === STATES.COOL) { if (f.t >= coolUntil) { set(STATES.IDLE); stillSince = null; } return; }
 
-    if (apart && (state === STATES.IDLE || state === STATES.ADDRESS)) { stillSince = null; addr = null; set(STATES.IDLE); return; }
+    if (apart && (state === STATES.IDLE || state === STATES.ADDRESS)) { stillSince = null; addr = null; set(STATES.IDLE); if (why !== 'apart') { why = 'apart'; onEvent({ type: 'why', why }); } return; }
     if (state === STATES.BACK) { swing.apart = apart ? (swing.apart || 0) + 1 : 0; if (swing.apart >= 3) { swing = null; addr = null; stillSince = null; set(STATES.IDLE); return; } }
+    // the hands, steadied: the middle of the last few frames where they were seen, so one shaky or lost frame
+    // doesn't read as a move
+    { const rec = []; for (let i = hist.length - 1; i >= 0 && rec.length < 4 && fr.t - hist[i].t < 0.3; i--) if (hist[i].handVis >= 0.7) rec.push(hist[i]);
+      fr.sx = rec.length ? median(rec.map(q => q.hx)) : fr.hx; fr.sy = rec.length ? median(rec.map(q => q.hy)) : fr.hy; }
     if (state === STATES.IDLE || state === STATES.ADDRESS) {
-      const low = fr.hy > fr.shY + 0.6 * s && Math.abs(fr.hx - fr.hipX) < 1.0 * s;
-      const still = low && vSlow < o.stillSpeed && fr.handVis >= 0.7;
-      const away = addr ? Math.hypot(fr.hx - addr.x, fr.hy - addr.y) / addr.s : 0;
+      const isLow = q => q.sy > q.shY + 0.5 * q.s && Math.abs(q.sx - q.hipX) < 1.1 * q.s;
+      // still at address: over the last moment the hands were mostly seen, low in front of the body, and held in
+      // one spot (most frames close to where they sat), whatever the tracking shook in between
+      const win = hist.filter(q => fr.t - q.t <= o.stillTime);
+      const seenW = win.filter(q => q.handVis >= 0.7);
+      let settled = false, spot = null;
+      if (win.length >= 3 && fr.t - win[0].t >= o.stillTime * 0.8 && seenW.length >= Math.max(3, win.length * 0.5)) {
+        const mx = median(seenW.map(q => q.sx)), my = median(seenW.map(q => q.sy));
+        const d = seenW.map(q => Math.hypot(q.sx - mx, q.sy - my) / q.s).sort((a, b) => a - b);
+        const lowN = seenW.filter(isLow).length;
+        settled = d[Math.floor(d.length * 0.75)] < 0.12 && lowN >= seenW.length * 0.8;
+        spot = { x: mx, y: my };
+      }
+      const away = addr ? Math.hypot(fr.sx - addr.x, fr.sy - addr.y) / addr.s : 0;
       const startMove = o.putt ? 0.12 : o.startMove;
-      if (state === STATES.ADDRESS && addr && away > startMove) {
-        // the address spot stays fixed once set: any move away from it starts the backswing
+      const takeAddr = () => {
+        const st = seenW.length ? seenW : win;
+        addr = { x: spot.x, y: spot.y, s: avg(st, 's'), t: f.t, shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr') };
+        const ak = st.filter(q => q.ankY != null); addr.ankY = ak.length >= st.length * 0.5 ? avg(ak, 'ankY') : null;
+      };
+      if (state === STATES.ADDRESS && addr && away > startMove && fr.handVis >= 0.7) {
+        // a move away from the address spot starts the backswing (a waggle or re-grip that comes back is let go below)
         let t0 = f.t;
-        for (let i = hist.length - 1; i >= 0; i--) { const q = hist[i]; if (Math.hypot(q.hx - addr.x, q.hy - addr.y) / addr.s < 0.05) { t0 = q.t; break; } }
+        for (let i = hist.length - 1; i >= 0; i--) { const q = hist[i]; if (Math.hypot(q.hx - addr.x, q.hy - addr.y) / addr.s < 0.1) { t0 = q.t; break; } }
         swing = { t0, addr: { ...addr }, top: { t: f.t, y: fr.hy, x: fr.hx }, frames: hist.filter(q => q.t >= t0) };
         set(STATES.BACK);
-      } else if (still) {
-        if (stillSince === null) stillSince = f.t;
-        if (state === STATES.IDLE && f.t - stillSince >= o.stillTime) {
-          const st = hist.filter(q => q.t >= stillSince);
-          addr = { x: avg(st, 'hx'), y: avg(st, 'hy'), s: avg(st, 's'), t: f.t, shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr') };
-          { const ak = st.filter(q => q.ankY != null); addr.ankY = ak.length >= st.length * 0.5 ? avg(ak, 'ankY') : null; }
-          set(STATES.ADDRESS);
+      } else if (settled) {
+        lastLow = { spot, t: f.t };
+        if (state === STATES.IDLE) { takeAddr(); set(STATES.ADDRESS); }
+        else {
+          // settling in: the address spot follows a slow drift, a shuffle or a re-grip, without losing "ready"
+          const k = Math.hypot(spot.x - addr.x, spot.y - addr.y) / addr.s > 0.04 ? 0.25 : 0.06;
+          const keep = { ...addr }; takeAddr();
+          for (const key of ['x', 'y', 's', 'shY', 'shX', 'hipX', 'noseY', 'shW', 'hipW', 'shWr', 'hipWr']) addr[key] = keep[key] + (addr[key] - keep[key]) * k;
+          if (addr.ankY == null) addr.ankY = keep.ankY;
+          addr.t = f.t;
         }
-        if (state === STATES.ADDRESS && f.t - addr.t > 30) { set(STATES.IDLE); stillSince = null; addr = null; }
-      } else if (state === STATES.IDLE) { stillSince = null; }
-      else if (!low) { stillSince = null; addr = null; set(STATES.IDLE); }
+      } else if (state === STATES.IDLE && !o.putt && lastLow && fr.t - lastLow.t < 2.5 && fr.handVis >= 0.7 && lastAddrBody) {
+        // a swing that starts before "ready" showed: the hands were last low and still a moment ago, and now they
+        // are going up and back together. Take the address from that moment and read the swing from there.
+        const rise = (lastAddrBody.y - fr.sy) / lastAddrBody.s, moved = Math.hypot(fr.sx - lastAddrBody.x, fr.sy - lastAddrBody.y) / lastAddrBody.s;
+        if (rise > 0.35 && moved > startMove && Math.abs(fr.shY - lastAddrBody.shY) < 0.25 * lastAddrBody.s) {
+          addr = { ...lastAddrBody };
+          let t0 = lastLow.t; for (let i = hist.length - 1; i >= 0; i--) { const q = hist[i]; if (q.t <= lastLow.t) break; if (Math.hypot(q.hx - addr.x, q.hy - addr.y) / addr.s < 0.1) { t0 = q.t; break; } }
+          swing = { t0, addr: { ...addr }, top: { t: f.t, y: fr.hy, x: fr.hx }, frames: hist.filter(q => q.t >= t0) };
+          set(STATES.BACK);
+        }
+      } else if (state === STATES.ADDRESS && !isLow(fr) && fr.handVis >= 0.7 && away > 1.0) { addr = null; set(STATES.IDLE); }
+      if (state === STATES.IDLE) {
+        // what "ready" is waiting for, in a word, for the status line
+        const w = seenW.length < Math.max(2, win.length * 0.5) ? 'hands' : seenW.filter(isLow).length < seenW.length * 0.8 ? 'low' : 'still';
+        if (w !== why) { why = w; onEvent({ type: 'why', why }); }
+      }
+      if (state === STATES.ADDRESS && addr && f.t - addr.t > 30) { set(STATES.IDLE); addr = null; }
+      if (state === STATES.ADDRESS && addr) lastAddrBody = { ...addr };
+      if (state === STATES.IDLE && settledBody(win, seenW, isLow)) { const st = seenW; lastAddrBody = { x: median(st.map(q => q.sx)), y: median(st.map(q => q.sy)), s: avg(st, 's'), shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr'), ankY: null, t: f.t }; }
       if (state !== STATES.BACK) return;
     }
 
@@ -122,7 +162,10 @@ export function createSwingDetector(onEvent, opts = {}) {
       // a waggle: the hands go a little way back and return without a real backswing
       const away = Math.hypot(fr.hx - A.x, fr.hy - A.y) / A.s;
       const peak = Math.max(rise, side);
-      if (!o.putt && rise < o.minRiseChip && away < 0.1 && f.t - swing.t0 > 0.15) { swing = null; set(STATES.ADDRESS); return; }
+      const sAway = Math.hypot(fr.sx - A.x, fr.sy - A.y) / A.s;
+      if (!o.putt && rise < o.minRiseChip && (away < 0.1 || sAway < 0.12) && f.t - swing.t0 > 0.15) { swing = null; addr = A; set(STATES.ADDRESS); return; }
+      // a re-grip or shuffle: the hands moved a little and settled again without going back: settle in afresh
+      if (!o.putt && rise < o.minRiseChip && f.t - swing.t0 > 0.6 && sAway < 0.6) { swing = null; addr = null; set(STATES.IDLE); return; }
       if (f.t - swing.t0 > o.maxBack) { swing = null; addr = null; stillSince = null; set(STATES.IDLE); }
       return;
     }
@@ -152,14 +195,24 @@ export function createSwingDetector(onEvent, opts = {}) {
     }
 
     if (state === STATES.FOLLOW) {
-      if (f.t >= swing.followUntil) {
+      // the shot goes as soon as the follow-through is clearly there (a moment after impact), and at the latest
+      // followTime after it, so the ball leaves close to when you hit it
+      if (f.t >= swing.followUntil || (!o.putt && f.t >= swing.tImp + o.minFollowWait && followOk(swing)) || (o.putt && f.t >= swing.tImp + 0.2)) {
         const r = summarize(swing);
         if (r.reject) reject(r.reject, f.t);
-        else { onEvent(Object.assign({ type: 'swing' }, r)); swing = null; addr = null; stillSince = null; coolUntil = f.t + 0.7; set(STATES.COOL); }
+        else { onEvent(Object.assign({ type: 'swing' }, r)); swing = null; addr = null; lastLow = null; lastAddrBody = null; stillSince = null; coolUntil = f.t + 0.7; set(STATES.COOL); }
       }
     }
   }
 
+  // a follow-through: after impact the hands carry on toward the target, or up
+  function followOk(sw) {
+    const A = sw.addr, targetSide = Math.sign(A.x - sw.top.x) || 1, after = sw.frames.filter(q => q.t > sw.tImp);
+    if (!after.length) return false;
+    const fwd = Math.max(...after.map(q => (q.hx - A.x) * targetSide)) / A.s, up = Math.max(...after.map(q => A.y - q.hy)) / A.s;
+    const need = Math.min(o.minFollow, 0.25 + 0.3 * sw.rise);
+    return fwd >= need || up >= need + 0.5;
+  }
   function summarize(sw) {
     const fr = sw.frames, A = sw.addr;
     const tBack = Math.max(0.05, sw.top.t - sw.t0), tDown = Math.max(0.03, sw.tImp - sw.top.t);
@@ -176,8 +229,7 @@ export function createSwingDetector(onEvent, opts = {}) {
       if (sw.rise >= 0.6 && sw.side < 0.12) return { reject: 'not-a-swing' };   // straight up and down: stretching, tee-ing up
       const fwd = after.length ? Math.max(...after.map(q => (q.hx - A.x) * targetSide)) / A.s : 0;
       const up = after.length ? Math.max(...after.map(q => A.y - q.hy)) / A.s : 0;
-      const need = Math.min(o.minFollow, 0.3 + 0.3 * sw.rise);
-      if (fwd < need && up < need + 0.5) return { reject: 'no-follow' };
+      if (!followOk(sw)) return { reject: 'no-follow' };
     } else {
       if (tDown > 1.6 || tBack > 2.5) return { reject: 'slow' };
     }
@@ -246,6 +298,7 @@ export function createSwingDetector(onEvent, opts = {}) {
   return {
     feed,
     get state() { return state; },
+    get why() { return why; },
     get address() { return addr; },
     setPutt(v) { o.putt = !!v; },
     setView(v) { o.view = v; },
@@ -256,6 +309,12 @@ export function createSwingDetector(onEvent, opts = {}) {
 
 function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function settledBody(win, seen, isLow) {
+  if (seen.length < 3) return false;
+  const mx = median(seen.map(q => q.sx)), my = median(seen.map(q => q.sy));
+  const d = seen.map(q => Math.hypot(q.sx - mx, q.sy - my) / q.s).sort((a, b) => a - b);
+  return d[Math.floor(d.length * 0.75)] < 0.25 && seen.filter(isLow).length >= seen.length * 0.8;
+}
 function avg(arr, k) { return arr.length ? arr.reduce((m, q) => m + q[k], 0) / arr.length : 0; }
 function lerpT(a, b, k) { k = Math.max(0, Math.min(1, k)); return a.t + (b.t - a.t) * k; }
 function median(a) { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; }

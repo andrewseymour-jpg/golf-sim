@@ -1,9 +1,9 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1225.1950';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1225.1950';
-import { createZoneReader, zoneMarks } from './zones.js?v=1225.1950';
-import { BUILD } from './build.js?v=1225.1950';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1225.2053';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1225.2053';
+import { createZoneReader, zoneMarks } from './zones.js?v=1225.2053';
+import { BUILD } from './build.js?v=1225.2053';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -28,7 +28,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   let modelName = settings.model === 'lite' || PHONE ? 'lite' : (settings.model || 'full');
   // what the camera is doing, for the line on the setup screen and the messages there
-  let lastDetAt = 0, lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
+  let relaxed = false, lastDetAt = 0, lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
   let lastLm = null, lastSeenAt = 0;
   const det = createSwingDetector(handle, { view: settings.view || 'face-on' });
   // hand controls: one hand held up at a marked spot round the body (zones.js)
@@ -71,11 +71,13 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (e.type === 'state') {
       if (e.state === STATES.ADDRESS) refFrame = frames.length ? frames[frames.length - 1] : null;
       onState && onState(e.state);
+    } else if (e.type === 'why') { onState && onState(det.state, e.why);
     } else if (e.type === 'reject') onReject && onReject(REJECT_TEXT[e.reason] || 'That didn\'t count', e.reason);
     else if (e.type === 'swing') {
       if (!armed) return;
       // wait a moment so the frames after impact (and the empty tee) are in
-      pendingSwing = { s: e, at: e.tImpact + 0.42 };
+      // the ball reading needs the frames just after impact; without it the shot goes at once
+      pendingSwing = { s: e, at: e.tImpact + (ball && settings.readBall !== false && refFrame ? 0.42 : 0) };
     }
   }
 
@@ -183,7 +185,11 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (window.__trackerTest && window.__trackerTest.hold) { drawn++; return; }   // a test is feeding made-up frames itself
     if (!landmarker) { draw(null); drawn++; return; }
     // on a phone, track at most 20 times a second so the page stays responsive
-    if (PHONE && now - lastDetAt < 50) { draw(lastLm && lastT - lastSeenAt < 0.3 ? lastLm : null); drawn++; return; }
+    // on a phone, track at most 20 times a second; and while no swing can be taken (the ball is in the air, a replay,
+    // the scorecard), about 11 times a second, which is plenty for the hand controls and leaves the graphics card
+    // to the game when the game and the camera share one computer
+    const gap = Math.max(PHONE ? 50 : 0, relaxed ? 90 : 0);
+    if (gap && now - lastDetAt < gap) { draw(lastLm && lastT - lastSeenAt < 0.3 ? lastLm : null); drawn++; return; }
     lastDetAt = now;
     const vw = video.videoWidth, vh = video.videoHeight;
     // grey frame for the ball reader
@@ -212,6 +218,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
     zones.feed(t, lm || null, vw / vh, det.state);
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
+    clipStep(t);
     draw(lm); drawn++;
   }
 
@@ -224,17 +231,26 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (!slowSince) { slowSince = now; return; }
     if (now - slowSince < 5000) return;
     slowSince = 0; switching = true;
+    // first the lighter model on the same engine (switching a computer's graphics card off for tracking usually makes
+    // it slower), then the other engine
     let next = null;
-    if (delegate === 'GPU') { delegate = 'CPU'; next = modelName; }
-    else if (modelName === 'full') next = 'lite';
+    if (modelName === 'full') next = 'lite';
+    else if (delegate === 'GPU') { delegate = 'CPU'; next = modelName; }
     if (!next) { switching = false; return; }
     console.warn('Tracking slow (' + fps.toFixed(1) + ' fps): switching to', delegate, next);
     loadModel(next).finally(() => { switching = false; onStatus && onStatus(''); });
   }
 
+  // the slow-motion clip of the last swing: cut 0.6 s after impact, then handed to whoever asked for it
+  let clipFor = null, clipWant = [];
+  function clipStep(t) {
+    if (!clipFor || t < clipFor.tImpact + 0.62) return;
+    lastClip = cutClip(clipFor); clipFor = null;
+    const w = clipWant; clipWant = []; for (const cb of w) { const c = lastClip; lastClip = null; cb(c); }
+  }
   function finishSwing() {
     const e = pendingSwing.s; pendingSwing = null;
-    lastClip = cutClip(e);
+    lastClip = null; clipFor = e;   // the replay clip is cut once the follow-through frames are in (clipStep)
     let reading = null;
     if (ball && settings.readBall !== false && refFrame) {
       const f0 = frames[0];
@@ -342,18 +358,19 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     setPutt: v => det.setPutt(v),
     setView: v => det.setView(v),
     setArmed: v => { armed = v; },
+    setRelaxed: v => { relaxed = !!v; },
     setBallAt, autoFindBall, ballStatus, framing,
     get ball() { return ball; }, set ball(b) { ball = b; },
     clearBall() { ball = null; },
     feedTest: (f) => det.feed(f),
     // a test frame through everything a camera frame goes through (swing, hand controls, the swing hand-off)
-    feedFrameTest(f) { if (f.lm) { lastLm = f.lm; lastSeenAt = f.t; } det.feed(f); zones.feed(f.t, f.lm || null, f.aspect || 16 / 9, det.state); if (pendingSwing && f.t >= pendingSwing.at) finishSwing(); if (f.draw) draw(f.lm); },
+    feedFrameTest(f) { if (f.lm) { lastLm = f.lm; lastSeenAt = f.t; } det.feed(f); zones.feed(f.t, f.lm || null, f.aspect || 16 / 9, det.state); if (pendingSwing && f.t >= pendingSwing.at) finishSwing(); clipStep(f.t); if (f.draw) draw(f.lm); },
     zones,
     setZoneLabels(fn) { zoneLabels = fn; },
     setPreview,
     get running() { return running; },
     // the replay of the last swing (pictures and body points), taken once
-    takeClip() { const c = lastClip; lastClip = null; return c; },
+    takeClip(cb) { if (cb) { if (clipFor) clipWant.push(cb); else { const c = lastClip; lastClip = null; cb(c); } return null; } const c = lastClip; lastClip = null; return c; },
     setHandlers(h) { if (h.onSwing) onSwing = h.onSwing; if (h.onState) onState = h.onState; if (h.onReject) onReject = h.onReject; if (h.onStatus) onStatus = h.onStatus; if ('onZone' in h) onZone = h.onZone; if ('onZoneProgress' in h) onZoneProgress = h.onZoneProgress; }
   };
 }

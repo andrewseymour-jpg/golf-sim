@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1225.1950';
+import { rng } from './course.js?v=1225.2053';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 const GB = (pos, r) => ({ t: 'gbunker', pos, r });
