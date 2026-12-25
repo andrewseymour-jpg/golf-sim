@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1225.0508';
+import { rng } from './course.js?v=1225.0532';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 const GB = (pos, r) => ({ t: 'gbunker', pos, r });
@@ -283,110 +283,136 @@ export function generateCourse(seed, nHoles = 9) {
   const name = NAMES[seed % NAMES.length];
   // the look follows the name: links and dunes, shore and harbour, woods and pines
   const style = /Links|Dunes/.test(name) ? 'links' : /Shore|Harbour|Cape|View/.test(name) ? 'coastal' : (seed % 2 ? 'autumn' : 'parkland');
-  // par patterns that add up nicely
+  const holes = routeCourse(R, style, nHoles);
+  const sigs = holes.map((h, i) => h.sig ? `${i + 1} (${h.sig})` : null).filter(Boolean);
+  return { id: 'gen' + seed, name, where: 'Generated course #' + seed, style, generated: true, seed, backdrop: style === 'coastal' || style === 'links' ? 'sea' : null,
+    how: 'Made up by the course generator, routed like a designer would (docs/hole-design.md). Every number gives a different course.' + (sigs.length ? ` Holes to remember: ${sigs.join(', ')}.` : ''), holes };
+}
+
+// Routing a round (docs/hole-design.md): par 3s, 4s and 5s in a pattern that adds up, each hole a type, no type twice
+// in a row, doglegs turning both ways, a gentle start, and the boldest holes late in each nine.
+function routeCourse(R, style, nHoles) {
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const p9 = [[4, 4, 3, 5, 4, 3, 4, 5, 4], [4, 5, 3, 4, 4, 3, 5, 4, 4], [5, 4, 3, 4, 4, 5, 3, 4, 4], [4, 3, 4, 5, 4, 4, 3, 4, 5]];
   let pars = p9[Math.floor(R() * p9.length)].slice();
   if (nHoles === 18) pars = pars.concat(p9[Math.floor(R() * p9.length)]);
-  const holes = pars.map((par, i) => genHole(par, R, style, i));
-  signatureHoles(holes, R, style);
-  const SIG = { tree: 'a lone tree', cape: 'round a lake', creek: 'over a creek', carry: 'over water' };
-  const sigs = holes.map((h, i) => h.sig ? `${i + 1} (${SIG[h.sig]})` : null).filter(Boolean);
-  return { id: 'gen' + seed, name, where: 'Generated course #' + seed, style, generated: true, seed, backdrop: style === 'coastal' || style === 'links' ? 'sea' : null,
-    how: 'Made up by the course generator. Every number gives a different course.' + (sigs.length ? ` Signature holes: ${sigs.join(', ')}.` : ''), holes };
+  const n4 = pars.filter(p => p === 4).length, n5 = pars.filter(p => p === 5).length, n3 = pars.filter(p => p === 3).length;
+  // one or two straight holes a nine, the rest each a different question
+  const pick4 = nHoles === 18 ? ['straight', 'straight', 'corner', 'corner', 'cape', 'cape', 'split', 'pinch', 'drivable', 'creek', 'pinch', 'split'] : ['straight', 'corner', 'cape', 'split', 'pinch', 'drivable'];
+  const t4 = shuffle(pick4.slice(0, Math.max(n4, 1)).concat([])); while (t4.length < n4) t4.push('pinch');
+  const t5 = shuffle(['sbend', 'reach', 'cape5', 'long']).concat(shuffle(['sbend', 'reach', 'cape5', 'long'])).slice(0, n5);
+  const t3 = shuffle(['carry', 'long3', 'short', 'down']).concat(shuffle(['carry', 'long3', 'short', 'down'])).slice(0, n3);
+  // a gentle first hole: put a straight or pinch hole first if hole 1 is a par 4
+  if (pars[0] === 4) { const k = t4.findIndex(t => t === 'straight' || t === 'pinch'); if (k > 0) [t4[0], t4[k]] = [t4[k], t4[0]]; }
+  let i4 = 0, i5 = 0, i3 = 0;
+  const types = pars.map(p => p === 4 ? t4[i4++] : p === 5 ? t5[i5++] : t3[i3++]);
+  // no type twice in a row: swap with a later hole of the same par
+  for (let i = 1; i < types.length; i++) if (types[i] === types[i - 1]) {
+    for (let j = i + 1; j < types.length; j++) if (pars[j] === pars[i] && types[j] !== types[i] && types[j] !== types[i - 1]) { [types[i], types[j]] = [types[j], types[i]]; break; }
+  }
+  let dir = R() < 0.5 ? -1 : 1;
+  return pars.map((par, i) => { const h = makeHole(types[i], par, R, style, dir); if (h.legs && Math.abs(h.legs[0][1]) >= 10) dir = -dir; return h; });
 }
 
-function genHole(par, R, style, i) {
-  const pick = (a, b) => a + R() * (b - a);
-  const yd = Math.round(par === 3 ? pick(125, 215) : par === 4 ? pick(320, 450) : pick(480, 580));
-  const h = { par, yd, hz: [] };
-  if (par > 3 && R() < 0.65) {
-    const turnAt = par === 4 ? pick(210, 260) : pick(240, 300);
-    const turn = (R() < 0.5 ? -1 : 1) * pick(10, 32);
-    h.legs = [[turnAt, turn]];
-    if (par === 5 && R() < 0.5) h.legs.push([turnAt + pick(150, 200), -turn * pick(0.4, 1.2)]);
+// One hole of a type. dir: which way a dogleg turns (-1 left, 1 right).
+function makeHole(type, par, R, style, dir) {
+  const pick = (a, b) => a + R() * (b - a), ri = (a, b) => Math.round(pick(a, b));
+  const L = dir < 0 ? 'left' : 'right', O = dir < 0 ? 'right' : 'left';
+  const green = (r0 = 11, r1 = 16) => ({ r: ri(r0, r1), shape: pick(0.8, 1.3), tilt: [pick(-0.014, 0.014), pick(-0.016, 0.006)] });
+  const gbs = (n) => { const pos = ['FL', 'FR', 'L', 'R', 'B']; const out = []; for (let k = 0; k < n; k++) out.push(GB(pos.splice(Math.floor(R() * pos.length), 1)[0], ri(4, 7))); return out; };
+  const fw = ri(30, 36);
+  const h = { par, fw, green: green(), hz: [] };
+  const pine = style === 'links' ? 'pine' : undefined;
+  switch (type) {
+    case 'corner': {
+      // the corner close enough that a full carry over the pines runs well down the second leg, and woods through the
+      // corner, so the safe drive is a measured one to the corner
+      const at = ri(196, 206), turn = dir * pick(50, 62);
+      Object.assign(h, { yd: ri(385, 420), legs: [[at, turn]], sig: 'tall pines in the corner', note: `Sharp dogleg ${L} round a stand of tall pines. Carry them to cut the corner and leave a wedge, or lay up to the corner and come in from 180.` });
+      h.hz.push({ t: 'corner', leg: 0, what: 'pines', r: ri(26, 30), kind: pine }, { t: 'trees', side: dir < 0 ? 'R' : 'L', from: at - 25, to: at + 60, off: fw / 2 + 4 }, B(at + 18, -dir * (fw / 2 + 2), 6), ...gbs(2));
+      break;
+    }
+    case 'cape': {
+      const at = ri(194, 204), turn = dir * pick(46, 56);
+      Object.assign(h, { yd: ri(385, 420), legs: [[at, turn]], sig: 'round the water', note: `Dogleg ${L} round water. Bite off as much of it as you dare for a short iron in, or play out to the corner and the ${O} side.` });
+      h.hz.push({ t: 'corner', leg: 0, what: 'water', r: ri(28, 32), long: 1.5, gap: 1 }, { t: 'trees', side: dir < 0 ? 'R' : 'L', from: at - 20, to: at + 50, off: fw / 2 + 5 }, B(at + 20, -dir * (fw / 2 + 2), 6), ...gbs(1));
+      break;
+    }
+    case 'split': {
+      const at = ri(228, 242);
+      Object.assign(h, { yd: ri(375, 410), fw: ri(70, 74), legs: [[ri(250, 270), dir * pick(12, 18)]], sig: 'a split fairway', note: `An island of tall pines splits the fairway. The ${L} side is shorter but narrow and guarded by sand; the ${O} side is wide open and longer.` });
+      h.hz.push({ t: 'stand', at, side: dir * 16, r: 11, isle: true, kind: pine }, B(at + 18, dir * (h.fw / 2 + 1), 5), ...gbs(2));
+      break;
+    }
+    case 'pinch': {
+      const at = ri(222, 238);
+      Object.assign(h, { yd: ri(360, 410), legs: [[ri(240, 260), dir * pick(16, 24)]], note: `A tall pine leans over the ${L} side of the landing area. Shape it round the tree, carry it, or lay back short of it.` });
+      h.hz.push({ t: 'tree', at, side: dir * (fw * 0.3), h: 21, r: 6, kind: pine || 'pine' }, B(at + 6, -dir * (fw / 2 + 2), 6), ...gbs(2));
+      break;
+    }
+    case 'drivable': {
+      Object.assign(h, { yd: ri(292, 318), legs: [[ri(150, 170), dir * pick(16, 24)]], green: green(10, 13), sig: 'a drivable four', note: `Short enough to drive, but water guards the front ${L} of the green. Go for it, or lay up and pitch on.` });
+      h.hz.push({ t: 'pond', at: h.yd - 22, side: dir * 14, rx: 16, rd: 14 }, GB(dir < 0 ? 'R' : 'L', 5), GB('B', 4));
+      break;
+    }
+    case 'creek': {
+      Object.assign(h, { yd: ri(390, 430), legs: R() < 0.5 ? [[ri(230, 250), dir * pick(12, 20)]] : undefined, note: 'A creek crosses the fairway in the landing area. Lay up short of it, or carry it for a short iron in.' });
+      h.hz.push({ t: 'creek', at: ri(228, 240), w: ri(6, 8), angle: pick(-12, 12), bridge: true }, ...gbs(2));
+      break;
+    }
+    case 'straight': {
+      Object.assign(h, { yd: ri(395, 445), note: 'Straight away. Bunkers pinch the landing area; the green does the rest.' });
+      const land = ri(225, 245); h.hz.push(B(land, -(fw / 2 + 2), 6), B(land + 22, fw / 2 + 2, 6), ...gbs(2));
+      break;
+    }
+    case 'sbend': {
+      const a1 = ri(196, 206), a2 = a1 + ri(165, 180);
+      Object.assign(h, { yd: ri(525, 555), legs: [[a1, dir * pick(46, 54)], [a2, -dir * pick(42, 50)]], sig: 'a double dogleg', note: `A double dogleg: ${L} round tall pines, then back ${O} round water. Cut both corners to get home in two.` });
+      h.hz.push({ t: 'corner', leg: 0, what: 'pines', r: ri(24, 28), kind: pine }, { t: 'corner', leg: 1, what: 'water', r: ri(18, 22), long: 1.4 }, ...gbs(1));
+      break;
+    }
+    case 'reach': {
+      const yd = ri(482, 505);
+      Object.assign(h, { yd, legs: [[ri(240, 260), dir * pick(14, 22)]], green: green(12, 15), sig: 'a par 5 to go for', note: 'Reachable in two with a big drive, but a creek runs right across the front of the green. Go for it, or lay up and pitch over.' });
+      h.hz.push({ t: 'creek', at: yd - 26, w: 6, angle: pick(-8, 8), bridge: true }, B(ri(250, 262), -dir * (fw / 2 + 2), 6), GB('B', 5));
+      break;
+    }
+    case 'cape5': {
+      const at = ri(196, 206);
+      Object.assign(h, { yd: ri(515, 545), legs: [[at, dir * pick(46, 54)]], sig: 'round the water', note: `Dogleg ${L} round a lake. The more you carry off the tee, the shorter the hole, and the second shot can get home.` });
+      h.hz.push({ t: 'corner', leg: 0, what: 'water', r: ri(24, 28), long: 1.6 }, { t: 'trees', side: dir < 0 ? 'R' : 'L', from: at - 20, to: at + 50, off: fw / 2 + 5 }, B(ri(390, 410), dir * (fw / 2 + 2), 6), ...gbs(2));
+      break;
+    }
+    case 'long': {
+      Object.assign(h, { yd: ri(545, 585), legs: [[ri(280, 310), dir * pick(10, 16)]], note: 'A long one. Cross bunkers in the second landing area ask how far you can carry your second shot.' });
+      h.hz.push(B(ri(230, 245), -dir * (fw / 2 + 2), 6), B(ri(400, 415), -4, 7), B(ri(400, 415), 10, 5), ...gbs(2));
+      break;
+    }
+    case 'carry': {
+      const yd = ri(150, 185), side = R() < 0.5 ? -1 : 1;
+      Object.assign(h, { yd, sig: 'all carry over water', note: `All carry over water to the green. Bail out to the ${side > 0 ? 'left' : 'right'} if you need to.` });
+      h.hz.push({ t: 'pond', at: Math.round(yd * 0.62), side: side * 7, rx: ri(24, 30), rd: Math.round(yd * 0.17), rot: 0 }, GB('B', 5));
+      break;
+    }
+    case 'short': {
+      Object.assign(h, { yd: ri(128, 148), green: green(9, 11), note: 'Short, to a small green ringed with sand. Only a precise wedge will do.' });
+      h.hz.push(GB('FL', 4), GB('FR', 4), GB('B', 4));
+      break;
+    }
+    case 'down': {
+      Object.assign(h, { yd: ri(170, 200), elev: -ri(8, 12), note: 'Downhill: take one club less and let it drop onto the green.' });
+      h.hz.push(...gbs(2));
+      break;
+    }
+    default: {   // 'long3': a long par 3
+      Object.assign(h, { yd: ri(200, 222), green: green(15, 18), note: 'A long par 3 to a big green. Bunkers either side of the front.' });
+      h.hz.push(GB('FL', 5), GB('FR', 5));
+    }
   }
-  if (R() < 0.35) h.elev = Math.round(pick(-8, 8));
-  h.green = { r: Math.round(pick(11, 17)), shape: pick(0.75, 1.35), tilt: [pick(-0.015, 0.015), pick(-0.018, 0.006)] };
-  h.fw = Math.round(pick(24, 38));
-  // fairway bunkers near the landing area
-  const land = par === 3 ? 0 : pick(215, 265);
-  if (par > 3) {
-    const nb = Math.floor(pick(0, 3.2));
-    for (let k = 0; k < nb; k++) h.hz.push(B(Math.round(land + pick(-20, 30)), (R() < 0.5 ? -1 : 1) * pick(h.fw / 2 + 2, h.fw / 2 + 9), Math.round(pick(4, 8))));
-  }
-  const gpos = ['FL', 'FR', 'L', 'R', 'B', 'F'];
-  const ng = Math.floor(pick(1, 3.6));
-  for (let k = 0; k < ng; k++) h.hz.push(GB(gpos.splice(Math.floor(R() * gpos.length), 1)[0], Math.round(pick(4, 7))));
-  // water
-  const wr = R();
-  if (par === 3 && wr < 0.2) h.hz.push({ t: 'pond', at: Math.round(yd * pick(0.45, 0.7)), side: pick(-8, 8), rx: pick(20, 34), rd: pick(18, 30) });
-  else if (par > 3 && wr < 0.12) h.hz.push({ t: 'water', side: R() < 0.5 ? 'L' : 'R', from: Math.round(pick(150, 250)), off: Math.round(h.fw / 2 + pick(5, 14)) });
-  else if (par > 3 && wr < 0.2) h.hz.push({ t: 'creek', at: Math.round(par === 4 ? yd - pick(70, 120) : pick(300, 380)), w: Math.round(pick(4, 7)), angle: pick(-20, 20) });
-  else if (par > 3 && wr < 0.3) h.hz.push({ t: 'pond', at: Math.round(land + pick(10, 50)), side: (R() < 0.5 ? -1 : 1) * pick(h.fw / 2 + 12, h.fw / 2 + 20), rx: pick(12, 20), rd: pick(16, 28) });
-  if (style === 'coastal' && par > 3 && R() < 0.4) h.hz.push({ t: 'ocean', side: R() < 0.5 ? 'L' : 'R', from: Math.round(pick(0, 120)), off: Math.round(h.fw / 2 + pick(8, 16)) });
-  if (R() < 0.15) h.hz.push({ t: 'ob', side: R() < 0.5 ? 'L' : 'R', off: Math.round(h.fw / 2 + pick(14, 24)) });
+  if (par === 3) { delete h.fw; delete h.legs; }
+  // the coast and the dunes bring their own sea and out of bounds now and then, on holes with no water of their own
+  if ((style === 'coastal' || style === 'links') && par > 3 && type === 'straight') h.hz.push({ t: 'ocean', side: dir < 0 ? 'L' : 'R', from: ri(0, 80), off: Math.round(h.fw / 2 + pick(10, 16)) });
   return h;
-}
-
-// A few signature holes per round, the way good architects place them: spread out, each a different question,
-// quiet holes between, and always a fair way round for a shorter hitter.
-//   tree:  a lone broad tree in the landing area, to play round, over or short of
-//   cape:  a dogleg round the corner of a lake; carry as much of it as you dare
-//   creek: a creek across the fairway that asks long hitters to lay up (with a footbridge)
-//   carry: a par 3 over water with room to bail out to one side
-function signatureHoles(holes, R, style) {
-  const pick = (a, b) => a + R() * (b - a);
-  // about one hole in three gets a feature (Andrew, Dec 24: something every 2 or 3 holes, not overdone)
-  const n = Math.round(holes.length / 3), kinds = ['carry', 'cape', 'creek', 'tree'].filter(k => !(k === 'tree' && style === 'links'));
-  for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-  const used = new Set(), chosen = [];
-  const size = Math.floor(holes.length / n);
-  for (let k = 0; k < n; k++) {
-    // a hole in this stretch of the round that suits the kind, not next to another signature hole; if no hole
-    // there suits it, the next kind in the list that does
-    let kind = null, cand = [];
-    for (let j = 0; j < kinds.length && !cand.length; j++) {
-      kind = kinds[(k + j) % kinds.length]; cand = [];
-      for (let i = Math.max(1, k * size); i < Math.min(holes.length, (k + 1) * size); i++) {
-        const h = holes[i];
-        if (used.has(i - 1) || used.has(i + 1) || used.has(i)) continue;
-        if (kind === 'carry' ? h.par === 3 : h.par > 3) cand.push(i);
-      }
-    }
-    if (!cand.length) continue;
-    const i = cand[Math.floor(R() * cand.length)], h = holes[i];
-    used.add(i); chosen.push(kind);
-    // clear the random water off a signature hole so the one idea stands out
-    h.hz = h.hz.filter(z => !['pond', 'water', 'creek', 'ob'].includes(z.t));
-    h.sig = kind;
-    if (kind === 'tree') {
-      const at = h.par === 4 ? Math.round(pick(205, 235)) : Math.round(pick(225, 255));
-      h.legs = null;
-      h.hz = h.hz.filter(z => !(z.t === 'bunker' && Math.abs(z.at - at) < 40));
-      h.hz.push({ t: 'tree', at, side: (R() < 0.5 ? -1 : 1) * pick(h.fw * 0.12, h.fw * 0.24), h: Math.round(pick(18, 22)), r: pick(7.6, 9), kind: style === 'parkland' || style === 'autumn' ? 'leaf' : 'pine' });
-      h.note = 'A lone tree guards the landing area: go round it, over it, or lay up short.';
-    } else if (kind === 'cape') {
-      const turnAt = h.par === 4 ? Math.round(pick(220, 245)) : Math.round(pick(250, 280)), dir = R() < 0.5 ? -1 : 1, turn = dir * pick(22, 30);
-      h.legs = [[turnAt, turn]];
-      h.hz = h.hz.filter(z => z.t !== 'bunker');
-      h.hz.push({ t: 'water', side: dir < 0 ? 'L' : 'R', from: turnAt - 80, to: turnAt + 75, off: Math.round(h.fw / 2 + 3), w: 52 });
-      h.hz.push({ t: 'bunker', at: turnAt + 20, side: -dir * (h.fw / 2 + 4), r: 6 });
-      h.note = `Dogleg ${dir < 0 ? 'left' : 'right'} round a lake. Carry the corner to shorten it, or play out to the ${dir < 0 ? 'right' : 'left'}.`;
-    } else if (kind === 'creek') {
-      if (h.par === 4) h.yd = Math.max(h.yd, 380);
-      const at = h.par === 4 ? h.yd - Math.round(pick(100, 120)) : Math.round(pick(320, 350));
-      h.legs = h.legs && h.legs[0] && Math.abs(h.legs[0][0] - at) < 60 ? null : h.legs;
-      h.hz.push({ t: 'creek', at, w: Math.round(pick(6, 8)), angle: pick(-10, 10), bridge: true });
-      h.note = h.par === 4 ? 'A creek crosses the fairway. Lay up short of it off the tee, or carry it if you can.' : 'A creek crosses the fairway in reach of the second shot: lay up or go for it.';
-    } else if (kind === 'carry') {
-      h.yd = Math.round(Math.min(Math.max(h.yd, 150), 190));
-      const side = (R() < 0.5 ? -1 : 1);
-      h.hz.push({ t: 'pond', at: Math.round(h.yd * 0.62), side: side * 7, rx: Math.round(pick(24, 30)), rd: Math.round(h.yd * 0.17), rot: 0 });
-      h.hz = h.hz.filter(z => !(z.t === 'gbunker' && z.pos === 'F'));
-      h.note = `All carry over water to the green. Bail out to the ${side > 0 ? 'left' : 'right'} if you need to.`;
-    }
-  }
-  return chosen;
 }
 
 export const RANGE = {

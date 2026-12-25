@@ -38,6 +38,8 @@ function treeKind(st, R) {
   if (st.kinds) { let u = R(); for (const [k, w] of st.kinds) { if ((u -= w) <= 0) return k; } return st.kinds[0][0]; }
   return R() < (st.pineShare || (st.fall ? 0.45 : 0.65)) ? 'pine' : 'leaf';
 }
+// the tallest tree a style grows, for a stand of trees that guards a corner or splits a fairway
+function tallKind(st) { const ks = (st.kinds || []).map(k => k[0]); for (const k of ['whitepine', 'spruce', 'pine', 'cypress', 'palm', 'jungle', 'canopy']) if (ks.includes(k)) return k; return 'pine'; }
 const TREE_SIZE = { spruce: [0.75, 0.8], birch: [0.8, 0.85], palm: [0.85, 1.15], canopy: [1.4, 0.75], fern: [0.6, 0.45], maple: [1.0, 0.95], oak: [1.2, 0.85], whitepine: [0.95, 1.3], cypress: [1.25, 0.75], jungle: [1.05, 1.1] };
 export const STYLES = {
   // Nova Scotia parkland: maples, red oaks, white pines and a few spruce-like pines, with deer at the edge of the woods
@@ -120,22 +122,32 @@ export const PROPS = {
   windsock: { br: 0.6, sph: [0.5, 1.5, 2.5, 3.5, 4.5].map(y => [0, y, 0, 0.15]) }
 };
 
-// Turn a hole description into a centreline in map units
+// Turn a hole description into a centreline in map units.
+// legs: [[yards along the hole, turn in degrees (+ right)], ...]. A gentle turn is a kink in the line. A sharp one
+// (38 degrees or more) bends round an arc instead, centred on its yardage, so a real dogleg flows round its corner the
+// way a mown fairway does. Yardages count along the line, arcs included, so hazards placed "at" a yardage stay put.
+const SHARP = 38, BEND_R = 42;
 function centreline(spec) {
   const total = spec.yd * YD;
   const pts = [[0, 0]];
   let h = 0, x = 0, d = 0, done = 0;
+  const go = L => { x += Math.sin(h) * L; d += Math.cos(h) * L; done += L; pts.push([x, d]); };
   for (const [atYd, turn] of (spec.legs || [])) {
     const at = Math.min(atYd * YD, total - 20);
-    const L = at - done;
-    if (L <= 0) continue;
-    x += Math.sin(h) * L; d += Math.cos(h) * L; done = at;
-    pts.push([x, d]);
-    h += turn * Math.PI / 180;
+    const th = turn * Math.PI / 180;
+    if (Math.abs(turn) < SHARP) {
+      const L = at - done; if (L <= 0) continue;
+      go(L); h += th; continue;
+    }
+    // a sharp dogleg: an arc whose middle sits at the yardage given
+    const arc = BEND_R * Math.abs(th), a0 = at - arc / 2;
+    if (a0 - done < 10) continue;
+    go(a0 - done);
+    const n = Math.max(4, Math.ceil(Math.abs(turn) / 8)), step = arc / n;
+    for (let k = 0; k < n; k++) { h += th / n / 2; go(step); h += th / n / 2; }
   }
   const L = total - done;
-  x += Math.sin(h) * L; d += Math.cos(h) * L;
-  pts.push([x, d]);
+  if (L > 0) go(L);
   return pts;
 }
 
@@ -252,7 +264,17 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
   const at = (a, side) => { const p = along(line, a * YD); return { x: p.x + p.hd * side, d: p.d - p.hx * side, hx: p.hx, hd: p.hd }; };
   // themed obstacles (snowmen, candy canes, presents...): solid, the ball bounces off them like a rock
-  const props = [], twisters = [], pads = [], moose = [], lavas = [];
+  const props = [], twisters = [], pads = [], moose = [], lavas = [], stands = [];
+  // the inside of a dogleg's corner: the centre of a hazard of radius r whose edge is `out` metres (centre) from the
+  // fairway on both legs, on the line that halves the corner
+  function cornerAt(k, out, r) {
+    const legs = spec.legs || []; if (!legs[k]) return null;
+    const [atYd, turn] = legs[k], s0 = Math.min(atYd * YD, total - 20);
+    const a = along(line, Math.max(0, s0 - 30)), b = along(line, Math.min(total, s0 + 30)), m = along(line, s0);
+    let ix = b.hx - a.hx, id = b.hd - a.hd; const L = Math.hypot(ix, id); if (L < 1e-3) return null; ix /= L; id /= L;
+    const half = Math.abs(turn) * Math.PI / 360, D = (fwW / 2 + out) / Math.max(0.35, Math.cos(half)) + (Math.abs(turn) >= SHARP ? -BEND_R * (1 / Math.cos(half) - 1) * 0.6 : 0);
+    return { x: m.x + ix * Math.max(fwW / 2 + r * 0.6, D), d: m.d + id * Math.max(fwW / 2 + r * 0.6, D), rot: Math.atan2(m.hx, m.hd) };
+  }
   const GPOS = { L: -Math.PI / 2, R: Math.PI / 2, F: Math.PI, B: 0, FL: -2.4, FR: 2.4, BL: -0.8, BR: 0.8 };
   function putProp(kind, x, d, rot, sc, z = {}) {
     if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
@@ -302,6 +324,16 @@ export function buildHole(spec, styleName, holeNo, seed) {
     else if (z.t === 'water' || z.t === 'ocean' || z.t === 'ob' || z.t === 'trees' || (z.t === 'lava' && z.side && z.at == null)) sides.push({ kind: z.t, side: z.side === 'L' ? -1 : 1, s0: (z.from || 0) * YD, s1: (z.to != null ? z.to : spec.yd + (z.t === 'ocean' ? 70 : 30)) * YD, off: z.off != null ? z.off : fwW / 2 + 6, w: z.w, cliff: z.cliff || 0, beach: z.beach || 0, drop: z.drop || 0, shape: z.shape != null ? z.shape : 1, arch: z.arch != null ? z.arch * YD : null, stacks: z.stacks ? z.stacks.map(v => v * YD) : null, offTee: z.offTee != null ? z.offTee : null });
     // black lava rock (Hawaii): a field of it at a spot, or (above) a band of it along one side. A ball that lands in it is lost: one stroke and a drop
     else if (z.t === 'lava') { const p = at(z.at, z.side || 0); lavas.push({ x: p.x, d: p.d, rx: z.rx || 18, rd: z.rd || 14, rot: (z.rot || 0) + Math.atan2(p.hx, p.hd) }); }
+    // a stand of tall pines (Eagle Crest 18): a clump that a shot can go over, round or not at all
+    else if (z.t === 'stand') { const p = at(z.at, z.side || 0); stands.push({ x: p.x, d: p.d, r: z.r || 12, h: z.h || 22, kind: z.kind || tallKind(st), gap: z.gap || 6.5, isle: !!z.isle }); }
+    // a hazard tucked into the inside of a dogleg's corner (legs[leg]), the thing a bold line carries:
+    // what 'pines' (a stand), 'water' (a pond), 'sand' (a big bunker) or 'trees' + 'water' both
+    else if (z.t === 'corner') {
+      const r = z.r || (z.what === 'water' ? 20 : z.what === 'sand' ? 10 : 24), sh = cornerAt(z.leg || 0, (z.gap != null ? z.gap : 3) + r * (z.what === 'pines' || !z.what ? 0.45 : 0.85), r); if (!sh) continue;
+      if (z.what === 'water') ponds.push({ x: sh.x, d: sh.d, rx: r, rd: r * (z.long || 1.25), rot: sh.rot });
+      else if (z.what === 'sand') bunkers.push({ x: sh.x, d: sh.d, r: Math.min(r, 11), deep: 0.45 });
+      else stands.push({ x: sh.x, d: sh.d, r, h: z.h || 20, kind: z.kind || tallKind(st), gap: z.spacing || 6.5 });
+    }
     else if (z.t === 'tree') { const p = at(z.at, z.side || 0); trees.push({ x: p.x, d: p.d, h: z.h || 16, r: z.r || 4, kind: z.kind || 'pine', special: true, tint: 0.5 }); }
     else if (z.t === 'hollow' || z.t === 'mound') { const p = z.green ? { x: green.x + (z.side || 0), d: green.d + (z.dd || 0) } : at(z.at, z.side || 0); hollows.push({ x: p.x, d: p.d, r: z.r || 8, h: z.t === 'hollow' ? -(z.depth || 1.2) : (z.h || 1.5) }); }
     else if (z.t === 'path') { const p0 = at(z.from, z.side), p1 = at(z.to, z.side); paths.push({ line: [[p0.x, p0.d], [p1.x, p1.d]], w: z.w || 4 }); }
@@ -388,6 +420,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (isleBeach > 0 && gk < 1 + (isleBeach + 0.6) / gMin) return 'sand';
     if (spec.perch ? Math.abs(x) < 3.2 && d > -4 && d < 3.5 : Math.abs(x) < 6 && d > -8 && d < 6) return 'tee';
     // fairway, then a first cut a couple of metres wide, then rough, then long native grass at the edges
+    // an island of trees in the middle of the fairway, splitting it into two routes
+    for (const q of stands) if (q.isle && Math.hypot(x - q.x, d - q.d) < q.r + 3 + 1.5 * Math.sin(Math.atan2(x - q.x, d - q.d) * 3 + q.x)) return 'rough';
     const inn = fwInside(p);
     if (inn > 0) return 'fairway';
     if (inn > -2.3 || gk < 1 + 5.5 / Math.min(green.rx, green.rd)) return 'first';
@@ -506,6 +540,20 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // keep the line of play a little open on links courses
     if (st.gorse && Math.abs(p.l) < corridor && R() < 0.5) continue;
     { const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1]; trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : (8 + R() * 10) * (st.treeH || 1) * ts[1], r: st.gorse ? 1.5 + R() * 1.5 : (2.4 + R() * 2.4) * ts[0], kind, tint: R() }); }
+  }
+  // stands of tall pines, packed close: each a solid clump, kept off the fairway, the tee and the green
+  for (const st2 of stands) {
+    const n = Math.max(3, Math.round(Math.PI * st2.r * st2.r / (st2.gap * st2.gap)));
+    for (let k = 0, tries2 = 0; k < n && tries2 < n * 8; tries2++) {
+      const a = R() * Math.PI * 2, rr = st2.r * Math.sqrt(R()), x = st2.x + Math.cos(a) * rr, d = st2.d + Math.sin(a) * rr;
+      const sf = H.surface(x, d), p = project(line, x, d);
+      if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'fringe' || sf === 'fairway' || sf === 'tee' || sf === 'path') continue;
+      if (!st2.isle && fwInside(p) > -3) continue;
+      if (p.s < 15 && Math.abs(p.l) < 20) continue;
+      if (trees.some(t => Math.hypot(t.x - x, t.d - d) < st2.gap * 0.7)) continue;
+      const tall = st2.h * (0.82 + 0.3 * R());
+      trees.push({ x, d, h: tall, r: Math.max(3, tall * 0.2), kind: st2.kind, special: true, tint: R() * 0.6 }); k++;
+    }
   }
   // the bands the hole notes call trees (or gorse on a links) are planted thickly
   for (const z of sides) {
@@ -695,15 +743,42 @@ export function worldEnv(H) {
   };
 }
 
-// Point on the line of play about `dist` metres ahead of the ball, for auto-aim
+// Point on the line of play about `dist` metres ahead of the ball, for auto-aim. It plays the safe line: on a sharp
+// dogleg it stops short of a point whose straight path would cut across the corner (over the trees or water that
+// guard it), and leaves the bold line over the corner to the player.
 export function aimPoint(H, x, d, dist) {
   const p = project(H.playLine, x, d);
   const tot = H.total;
+  let pick = null, safe = null;
   for (let s = Math.max(0, p.s); s <= tot; s += 2) {
-    const q = along(H.playLine, s);
-    if (Math.hypot(q.x - x, q.d - d) >= dist) return [q.x, q.d];
+    const q = along(H.playLine, s), far = Math.hypot(q.x - x, q.d - d);
+    if (far < 8) continue;
+    if (clearPath(H, x, d, q.x, q.d)) safe = [q.x, q.d];
+    if (far >= dist) { pick = [q.x, q.d]; break; }
   }
-  return [H.pin.x, H.pin.d];
+  if (!pick) return [H.pin.x, H.pin.d];
+  // a straight line to the point at full distance that stays in the corridor of play is fine; otherwise the farthest
+  // point that does (on a gentle hole the two are the same)
+  if (clearPath(H, x, d, pick[0], pick[1]) || !safe) return pick;
+  return safe;
+}
+// does a straight shot from (x, d) to (tx, td) stay over the fairway's corridor (a few metres outside its edge at
+// most) once it is clear of the start?
+function clearPath(H, x, d, tx, td) {
+  const L = Math.hypot(tx - x, td - d), n = Math.ceil(L / 6);
+  for (let k = 1; k <= n; k++) {
+    const u = k / n; if (u * L < 25) continue;
+    const px = x + (tx - x) * u, pd = d + (td - d) * u, pr = H.project(px, pd), off = Math.abs(pr.l) - H.fwHalf(Math.max(0, Math.min(H.total, pr.s)));
+    // a stand of pines or a set tree in the way (an island splitting the fairway too)
+    if (H.trees.some(t => t.special && Math.hypot(t.x - px, t.d - pd) < t.r + 1.5)) return false;
+    if (off > 6) {
+      // off to the side of the fairway: only a problem if that ground is guarded, or well wide
+      const sf = H.surface(px, pd);
+      if (sf === 'water' || sf === 'ob' || sf === 'lava') return false;
+      if (off > 16) return false;
+    }
+  }
+  return true;
 }
 
 export function courseYards(course) { return course.holes.reduce((a, h) => a + h.yd, 0); }
