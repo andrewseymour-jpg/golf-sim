@@ -1,5 +1,5 @@
 // The camera test page: three layers, each with its own counters, to tell in one try where a camera problem is.
-import { BUILD } from './js/build.js?v=1226.0823';
+import { BUILD } from './js/build.js?v=1226.0847';
 const $ = id => document.getElementById(id);
 $('build').textContent = BUILD; $('ua').textContent = (navigator.userAgent.match(/(iPhone|iPad|Android|Mac OS X|Windows)[^;)]*/) || ['?'])[0];
 const v = $('v'), c = $('c'), g = c.getContext('2d', { willReadFrequently: true }), c3 = $('c3'), g3 = c3.getContext('2d');
