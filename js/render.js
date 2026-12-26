@@ -778,7 +778,7 @@ export function createView(canvas) {
       // the cove's walls wear thick jungle all the way up
       if (st.walls) {
         const w = st.walls, nW = quality >= 2 ? 2200 : quality >= 1 ? 1200 : 300, out = w.at + w.w + 60;
-        const jm = new THREE.InstancedMesh(MODELS.farJungle, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nW); let n = 0;
+        const jm = new THREE.InstancedMesh(MODELS.farJungle, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false, under: quality >= 1 }), nW); let n = 0;
         const cols = ['#2a6a30', '#2f7a2e', '#235a28', '#3a8a34', '#4a9038', '#2c6e44'], co2 = new THREE.Color();
         for (let i = 0; i < nW * 8 && n < nW; i++) {
           const x = b.x0 - out + hash(i, 41) * (b.x1 - b.x0 + out * 2), d = b.d0 - out + hash(43, i) * (b.d1 - b.d0 + out * 2);
@@ -817,6 +817,7 @@ export function createView(canvas) {
     const jungles = H.trees.filter(t => t.kind === 'jungle'), maples = H.trees.filter(t => t.kind === 'maple'), oaks = H.trees.filter(t => t.kind === 'oak'), wpines = H.trees.filter(t => t.kind === 'whitepine'), cypresses = H.trees.filter(t => t.kind === 'cypress');
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), cc = new THREE.Color();
     const treeMat = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.016, flat: false });
+    const treeMatU = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.016, flat: false, under: true });
     const cardMat = leafCardMaterial(0.016);
     const fallC = ['#c8642c', '#d9a23a', '#a8401f', '#7a8f35'];
     const leanQ = new THREE.Quaternion(), LEAN_AX = new THREE.Vector3(0, 0, 1), shearM = new THREE.Matrix4(), zero3 = new THREE.Vector3();
@@ -825,7 +826,7 @@ export function createView(canvas) {
       list.forEach((t, i) => groups[Math.floor(hash(t.x * 0.7, t.d * 0.3) * models.length) % models.length].push(t));
       groups.forEach((ts, mi) => {
         if (!ts.length) return;
-        const im = new THREE.InstancedMesh(models[mi], treeMat, ts.length);
+        const im = new THREE.InstancedMesh(models[mi], models[mi].userData.cards && quality >= 1 ? treeMatU : treeMat, ts.length);
         ts.forEach((t, i) => {
           const [sx, sy] = size(t);
           ps.set(t.x, hgt(t.x, t.d) - 0.15, -t.d); sc.set(sx, sy, sx * (0.9 + 0.2 * hash(t.d, t.x))); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(t.x, t.d) * 6.28);
@@ -850,7 +851,7 @@ export function createView(canvas) {
     plant(leafs, MODELS.leaf, t => [t.r * 1.9, Math.min(t.h, t.r * 3.2)], (t, c) => c.set(st.leaf || (st.fall ? fallC[Math.floor((t.tint || 0) * 4) % 4] : '#5a9a3a')).offsetHSL(((t.tint || 0) - 0.5) * 0.04, 0.03, (t.tint || 0) * 0.1 - 0.05));
     plant(gorse, MODELS.gorse, t => [t.r * 1.5, t.h * 0.9], (t, c) => c.set((t.tint || 0) > 0.75 ? '#8f9a3a' : '#5a7032'));
     // sizes here match TREE_SHAPE in course.js, which is what the ball hits
-    plant(spruces, MODELS.spruce, t => [t.r * 1.45, t.h * 1.08], (t, c) => c.set(st.spruce || '#23463a').offsetHSL((t.tint || 0) * 0.03 - 0.015, 0, (t.tint || 0) * 0.08 - 0.04));
+    plant(spruces, MODELS.spruce, t => [t.r * 1.45, t.h * 1.08], (t, c) => c.set(st.spruce || '#2a5242').offsetHSL((t.tint || 0) * 0.03 - 0.015, 0, (t.tint || 0) * 0.08 - 0.04));
     plant(birches, MODELS.birch, t => [t.r * 1.6, Math.min(t.h, t.r * 3.8)], (t, c) => c.setRGB(1, 1, 1).multiplyScalar(0.9 + 0.18 * (t.tint || 0)));
     // tropical: palms, monkeypods and tree ferns carry their own colours
     plant(palms, MODELS.palm, t => [t.r * 2.0, Math.min(t.h, t.r * 6)], (t, c) => c.setRGB(1, 1, 1).multiplyScalar(0.92 + 0.16 * (t.tint || 0)));
@@ -989,7 +990,7 @@ export function createView(canvas) {
       // on a phone, thin a dense wood's bushes to a few hundred so the frame rate holds
       if (quality < 1 && bushes.length > 260) { const k = bushes.length / 260; for (let i = bushes.length - 1; i >= 0; i--) if (hash(i * 0.37, 91) * k > 1) bushes.splice(i, 1); }
       if (bushes.length) {
-        const im = new THREE.InstancedMesh(st.shrub === 'rose' ? MODELS.rose[0] : st.shrub === 'hibiscus' ? MODELS.hibiscus[0] : st.shrub === 'jungle' ? MODELS.leafbush[0] : MODELS.gorse[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.03, flat: false }), bushes.length);
+        const im = new THREE.InstancedMesh(st.shrub === 'rose' ? MODELS.rose[0] : st.shrub === 'hibiscus' ? MODELS.hibiscus[0] : st.shrub === 'jungle' ? MODELS.leafbush[0] : MODELS.gorse[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.03, flat: false, under: quality >= 1 && !!(st.shrub === 'rose' ? MODELS.rose[0] : st.shrub === 'hibiscus' ? MODELS.hibiscus[0] : st.shrub === 'jungle' ? MODELS.leafbush[0] : MODELS.gorse[0]).userData.cards }), bushes.length);
         bushes.forEach((bu, i) => {
           ps.set(bu.x, hgt(bu.x, bu.d) - 0.05, -bu.d); sc.set(bu.s * 1.4, bu.s, bu.s * 1.3); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bu.tint * 6.28);
           m4.compose(ps, q, sc); im.setMatrixAt(i, m4);

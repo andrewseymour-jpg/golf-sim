@@ -164,7 +164,7 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
 export function paint(mat, kind = 0, opts = {}) {
   const sway = opts.sway || 0;
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, { uSway: { value: sway }, uWhite: { value: 0 } }, opts.uniforms || {});
+    Object.assign(sh.uniforms, U, { uSway: { value: sway }, uWhite: { value: 0 }, uUnder: { value: opts.under ? 1 : 0 } }, opts.uniforms || {});
     sh.defines = Object.assign(sh.defines || {}, { LOOK_KIND: kind });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -221,7 +221,7 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind; uniform float uBre
 }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vLookW; varying vec3 vRawCol;
+varying vec3 vLookW; varying vec3 vRawCol; uniform float uUnder;
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind; uniform float uWaterRefl; uniform float uWhite;
 ${NOISE}
 ${PATTERN}`)
@@ -229,7 +229,8 @@ ${PATTERN}`)
 #if LOOK_KIND == 11
   // bark is bark: a trunk keeps its own warm brown instead of taking the leaves' tint
   float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vRawCol * vec3(1.05, 0.98, 0.92), trunkK);
+  // bark: a soft grey-brown, its own colour rather than the leaves' tint
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vRawCol, vec3(dot(vRawCol, vec3(0.333))), 0.45) * vec3(1.0, 0.97, 0.94), trunkK);
 #endif
 #if LOOK_KIND > 0
   diffuseColor.rgb = lookPattern(diffuseColor.rgb, vLookW, vec3(0.0, 1.0, 0.0));
@@ -256,7 +257,7 @@ ${PATTERN}`)
     vec3 wp = vLookW;
     float dab = lvn3(wp * 1.35) * 0.6 + lvn3(wp * 3.1 + 3.7) * 0.4;
     float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g);
-    vec3 bark = outgoingLight * (0.82 + 0.36 * lvn3(vec3(wp.x * 9.0, wp.y * 0.7, wp.z * 9.0))) * mix(vec3(0.85, 0.9, 1.08), vec3(1.15, 1.04, 0.86), lit);
+    vec3 bark = outgoingLight * (0.82 + 0.36 * lvn3(vec3(wp.x * 9.0, wp.y * 0.7, wp.z * 9.0))) * mix(vec3(0.9, 0.93, 1.04), vec3(1.06, 1.02, 0.95), lit);
     vec3 c = outgoingLight;
     float L = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(c * vec3(0.8, 0.96, 1.24), c * vec3(1.18, 1.1, 0.74), lit);
@@ -280,7 +281,12 @@ ${PATTERN}`)
     c *= 1.0 - 0.26 * smoothstep(0.3, 0.95, edge) * (0.55 + 0.45 * dab);
     // watercolour is laid over white paper: the whole crown sits a little lighter and clearer than plain paint
     c = c * 1.12 + vec3(0.016, 0.018, 0.012);
-    c = mix(c, bark, trunkK);
+    // natural greens, and where brush strokes cover the crown, its solid shape is the shade behind the leaves
+    float Lb = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(Lb), c, 0.68) * vec3(1.02, 1.0, 0.96);
+    c = mix(c, c * vec3(0.8, 0.86, 0.92), uUnder);
+    c *= clamp(0.07 / max(dot(c, vec3(0.299, 0.587, 0.114)), 0.01), 1.0, 1.6);   // the darkest pines stay dark green, not black
+    c = mix(c, bark * vec3(0.95, 0.97, 1.0), trunkK);
     outgoingLight = c;
   }
 #endif
@@ -321,7 +327,7 @@ ${PATTERN}`)
   gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, clamp(f, 0.0, 0.97));
 }`);
   };
-  mat.customProgramCacheKey = () => 'look' + kind + (sway ? 's' : '') + mat.type + (mat.vertexColors ? 'v' : '') + (mat.flatShading ? 'f' : '') + (mat.transparent ? 't' : '');
+  mat.customProgramCacheKey = () => 'look' + (opts.under ? 'u' : '') + kind + (sway ? 's' : '') + mat.type + (mat.vertexColors ? 'v' : '') + (mat.flatShading ? 'f' : '') + (mat.transparent ? 't' : '');
   return mat;
 }
 
@@ -477,8 +483,11 @@ function leafCards(parts) {
       if (L.top && ny < -0.2) continue;
       const out = L.out * (0.6 + 0.8 * hc(k, 2.3));
       const sz = L.size * CARD_BIG * (0.75 + 0.5 * hc(k, 5.9));
-      const droop = L.droop ? -sz * 0.45 : 0, br = L.bright || 1;
-      add(p.pos[i * 3] + nx * out, p.pos[i * 3 + 1] + ny * out + droop, p.pos[i * 3 + 2] + nz * out, nx, ny, nz, p.col[i * 3] * br, p.col[i * 3 + 1] * br, p.col[i * 3 + 2] * br, sz, L.aspect, L.variant != null ? L.variant : Math.floor(hc(k, 9.1) * 3));
+      const droop = L.droop ? -sz * 0.3 : 0, br = (L.bright || 1);
+      // strokes take the lit side of the part's own colour (its darkest underside tones made some spruces read black)
+      const lift = Math.min(1.3, Math.max(1, 0.5 / Math.max(0.05, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2])));
+      if (L.minY != null && p.pos[i * 3 + 1] < L.minY) continue;
+      add(p.pos[i * 3] + nx * out, p.pos[i * 3 + 1] + ny * out + droop, p.pos[i * 3 + 2] + nz * out, nx, ny, nz, p.col[i * 3] * br * lift, p.col[i * 3 + 1] * br * lift, p.col[i * 3 + 2] * br * lift, sz, L.aspect, L.variant != null ? L.variant : Math.floor(hc(k, 9.1) * 3));
       // now and then a loose dab a little beyond the mass
       if (L.stray && hc(k, 13.3) < L.stray) add(p.pos[i * 3] + nx * out * 3.2, p.pos[i * 3 + 1] + ny * out * 3.2 + droop, p.pos[i * 3 + 2] + nz * out * 3.2, nx, ny, nz, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2], sz * 0.55, L.aspect, L.variant != null ? L.variant : 2);
     }
@@ -513,20 +522,17 @@ function dabTexture() {
         const a = r() * 6.28, d = (0.08 + 0.26 * r()) * S, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.9;
         const rx = (0.13 + 0.1 * r()) * S, ry = rx * (0.55 + 0.35 * r()), rot = a + (r() - 0.5);
         g.save(); g.translate(x, y); g.rotate(rot);
-        if (pass === 0) { g.fillStyle = 'rgba(150,150,150,1)'; g.beginPath(); g.ellipse(0, 0, rx * 1.08, ry * 1.08, 0, 0, 6.28); g.fill(); }
-        else { const gr = g.createRadialGradient(-rx * 0.2, -ry * 0.3, 1, 0, 0, rx); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(215,215,215,1)'); gr.addColorStop(1, 'rgba(175,175,175,1)'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, rx * 0.9, ry * 0.9, 0, 0, 6.28); g.fill(); }
+        // first a slightly darker edge for every leaf shape, then its lighter wash inside, softly graded
+        if (pass === 0) { g.fillStyle = 'rgba(170,170,170,1)'; g.beginPath(); g.ellipse(0, 0, rx * 1.06, ry * 1.06, 0, 0, 6.28); g.fill(); }
+        else { const gr = g.createRadialGradient(-rx * 0.15, -ry * 0.2, 1, 0, 0, rx); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(232,232,232,1)'); gr.addColorStop(1, 'rgba(178,178,178,1)'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, rx * 0.92, ry * 0.92, 0, 0, 6.28); g.fill(); }
         g.restore();
       }
-      // ragged bites out of the edge
-      g.globalCompositeOperation = 'destination-out';
-      for (let k = 0; k < 14; k++) { const a = r() * 6.28, d = (0.36 + 0.1 * r()) * S; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, (0.04 + 0.05 * r()) * S, 0, 6.28); g.fill(); }
-      g.globalCompositeOperation = 'source-over';
     } else {
       // a feathery bough: soft strokes fanning out and hanging down from a line
-      for (let k = 0; k < 26; k++) {
-        const t = k / 25, x0 = ox + S * (0.12 + 0.76 * t), y0 = oy + S * (0.36 + 0.06 * Math.sin(t * 3.1));
-        const len = S * (0.22 + 0.22 * Math.sin(t * Math.PI)) * (0.7 + 0.5 * r()), ang = Math.PI / 2 + (r() - 0.5) * 0.9 + (t - 0.5) * 0.6;
-        const w = S * (0.03 + 0.02 * r()), sh = 170 + Math.floor(85 * (1 - t * 0.3) * r());
+      for (let k = 0; k < 36; k++) {
+        const t = k / 35, x0 = ox + S * (0.1 + 0.8 * t), y0 = oy + S * (0.34 + 0.06 * Math.sin(t * 3.1));
+        const len = S * (0.18 + 0.2 * Math.sin(t * Math.PI)) * (0.7 + 0.5 * r()), ang = Math.PI / 2 + (r() - 0.5) * 0.7 + (t - 0.5) * 0.9;
+        const w = S * (0.05 + 0.03 * r()), sh = 180 + Math.floor(75 * (1 - t * 0.3) * r());
         g.strokeStyle = `rgba(${sh},${sh},${sh},1)`; g.lineWidth = w; g.lineCap = 'round';
         g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + Math.cos(ang) * len * 0.5, y0 + Math.sin(ang) * len * 0.4, x0 + Math.cos(ang) * len, y0 + Math.sin(ang) * len); g.stroke();
       }
@@ -573,7 +579,9 @@ void main() {
   float sc = (length(im3[0]) + length(im3[2])) * 0.5;
   float a = cinfo.z; vec2 cr = vec2(corner.x * cinfo.y, corner.y);
   cr = mat2(cos(a), sin(a), -sin(a), cos(a)) * cr;
-  mv.xy += cr * cinfo.x * sc * fade;
+  // smaller strokes on trees close by, so a near tree reads as many leaves, not a few big shapes
+  float near = mix(0.85, 1.0, smoothstep(8.0, 55.0, dist));
+  mv.xy += cr * cinfo.x * sc * fade * near;
   gl_Position = projectionMatrix * mv;
   vCol = color;
 #ifdef USE_INSTANCING_COLOR
@@ -596,14 +604,19 @@ void main() {
   vec3 n = normalize(vN);
   float ndl = dot(n, uSunDir);
   // three clear steps of light, softly joined: cool shade, middle, warm sunlit top
-  float step1 = smoothstep(-0.3, -0.08, ndl), step2 = smoothstep(0.28, 0.48, ndl);
+  float step1 = smoothstep(-0.38, 0.0, ndl), step2 = smoothstep(0.2, 0.58, ndl);
   float light = 0.62 + 0.18 * step1 + 0.26 * step2;
   vec3 base = vCol * (1.0 + (vSeed - 0.5) * vec3(0.16, 0.1, -0.12));         // each stroke mixed a little differently
   vec3 sky = mix(uGndLight, uSkyLight, n.y * 0.5 + 0.5);
   vec3 c = base * (uSunLight * light + sky) / 3.14159;
   c = mix(c * vec3(0.78, 0.92, 1.22), c, step1);                             // the shade side washed cool and blue
   c = mix(c, c * vec3(1.16, 1.1, 0.76), step2);                               // the sun's side warm and yellow
-  c *= 0.72 + 0.4 * tx.r;                                                     // the stroke's own paint: light middle, dried rim
+  c *= 0.66 + 0.44 * tx.r;                                                     // the stroke's own paint: light middle, dried rim
+  // natural greens: sage, olive and blue-green rather than bright emerald or lime
+  float Lc = dot(c, vec3(0.299, 0.587, 0.114));
+  c = mix(vec3(Lc), c, 0.66) * vec3(1.02, 1.0, 0.96);
+  c *= clamp(0.075 / max(Lc, 0.01), 1.0, 1.7);                              // no stroke near black: the darkest pines stay dark green
+  c = mix(c, c * vec3(1.02, 0.92, 0.9), smoothstep(0.05, 0.2, c.g - c.b - 0.25 * c.r));
   // cloud shadows drifting over the land, as on the crowns
   float cs = smoothstep(0.5, 0.72, lfbm(vW.xz * 0.0032 + uWind * uTime * 0.004 + vec2(uTime * 0.0035, uTime * 0.0012)));
   c *= 1.0 - 0.26 * cs;
@@ -637,7 +650,7 @@ function clump(cx, cy, cz, r, sy, seed, detail, tint, top) {
     v.set(cx + v.x * r, cy + v.y * r, cz + v.z * r);
   });
   pt.nrm = nrm; pt.softK = 0.72;
-  pt.leaf = { size: r * (sy < 0.6 ? 0.36 : 0.46), aspect: sy < 0.6 ? 1.8 : 1, out: r * 0.08, count: Math.max(5, Math.min(26, Math.round(r * r * 300))), stray: 0.07 };
+  pt.leaf = { size: r * (sy < 0.6 ? 0.34 : 0.42), aspect: sy < 0.6 ? 1.8 : 1, out: r * 0.08, count: Math.max(5, Math.min(30, Math.round(r * r * 380))), stray: 0.06 };
   return pt;
 }
 // a tapered limb from a to b, with a flared root when it is the trunk
@@ -682,7 +695,7 @@ function tier(y0, h, w, seed, n) {
     const ny = under ? -0.9 : 0.85, nx = x / rr * (under ? 0.5 : 0.75), nz = z / rr * (under ? 0.5 : 0.75), L = Math.hypot(nx, ny, nz);
     N.push(nx / L, ny / L, nz / L);
   }
-  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7, leaf: { size: w * 0.52, aspect: 1.55, out: w * 0.05, count: n * 2 + 2, top: true, droop: true, variant: 3, stray: 0.04, bright: 1.3 } };
+  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7, leaf: { size: w * 0.33, aspect: 1.3, out: w * 0.03, count: n * 3, top: true, droop: true, variant: 3, stray: 0.03, bright: 1.15, minY: 0.13 } };
 }
 export function treeModels() {
   // the brush strokes now carry the crowns' outline, so the leaf clumps underneath stay as light as they were
@@ -949,7 +962,7 @@ export function treeModels() {
       parts.push(strip(P, C, 3, 2));
     }
     models.farPalm = joinParts(parts);
-    CLUMP_FINE = 0; CARDS_ON = true; CARD_FEW = 0.4; CARD_BIG = 1.5;
+    CLUMP_FINE = 0; CARDS_ON = true; CARD_FEW = 0.65; CARD_BIG = 1.4;
     models.farJungle = joinParts([limb(0, -0.05, 0, 0, 0.55, 0, 0.06, 0.03, false, 1), clump(0, 0.72, 0, 0.42, 0.55, 11, 1, 1, true), clump(0.2, 0.66, 0.1, 0.24, 0.55, 13, 0, 0.9, true)]);
   }
   // light versions for the woods far off: one crown, a few tiers
