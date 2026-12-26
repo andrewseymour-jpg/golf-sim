@@ -1,19 +1,20 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2131';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2131';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2131';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2131';
-import { createView } from './render.js?v=1226.2131';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.2131';
-import { BUILD } from './build.js?v=1226.2131';
-import { openRoom, newCode, online } from './net.js?v=1226.2131';
-import * as SND from './sound.js?v=1226.2131';
-import * as CLOUD from './cloud.js?v=1226.2131';
-import * as BOARD from './board.js?v=1226.2131';
-import * as MATCH from './match.js?v=1226.2131';
-import { PAD_COL } from './props.js?v=1226.2131';
-import { THUMBS } from './thumbs.js?v=1226.2131';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2131';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2157';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2157';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2157';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2157';
+import { createView } from './render.js?v=1226.2157';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.2157';
+import { BUILD } from './build.js?v=1226.2157';
+import { openRoom, newCode, online } from './net.js?v=1226.2157';
+import * as SND from './sound.js?v=1226.2157';
+import * as CLOUD from './cloud.js?v=1226.2157';
+import * as BOARD from './board.js?v=1226.2157';
+import * as MATCH from './match.js?v=1226.2157';
+import * as CH from './challenge.js?v=1226.2157';
+import { PAD_COL } from './props.js?v=1226.2157';
+import { THUMBS } from './thumbs.js?v=1226.2157';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2157';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -224,6 +225,14 @@ function startRound(c, which, game, startHole = 0) {
       MATCH.rememberMatch(set);
     }
     matchStart = null;
+  }
+  if (!c.range && !G.match && (challengeStart || (resuming && resuming.challenge))) {
+    // the monthly challenge: its own board, stroke play, and every setting that changes a score locked (CH.LOCK)
+    const ch = challengeStart || resuming.challenge;
+    G.challenge = ch; G.boardKey = ch.key; G.format = 'stroke';
+    setConditions({ firm: CH.LOCK.firm, greens: CH.LOCK.greens });
+    challengeStart = null;
+    if (!resuming) setTimeout(() => toast(CH.LOCK_LINE, 7000), 900);
   }
   if (!c.range) {
     if (resuming) {
@@ -461,7 +470,7 @@ function ready() {
   if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
   saveRound();
   const kb = S.input === 'keyboard';
-  setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && S.putting === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
+  setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && setting('putting') === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
   sendState();
   showPreview();
@@ -574,7 +583,7 @@ function findHoleOut(shot, start, h, env, base) {
 const INPUTS = ['keys', 'stick', 'club'];
 const INPUT_NAME = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
 function noteInput(sw, reading, club) {
-  const kind = sw.keyboard || S.putting === 'auto' && club.id === 'P' ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
+  const kind = sw.keyboard || setting('putting') === 'auto' && club.id === 'P' ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
   const P = curPlayer(); P.used = P.used || {}; P.used[kind] = true;
 }
 function roundInput(P) { const u = (P && P.used) || {}; return INPUTS.find(k => u[k]) || null; }
@@ -600,7 +609,7 @@ function watchBall(now) {
 let courseT = 0, movingT = 0; window.__setCourseT = v => { courseT = v; };
 function takeShot(sw, reading) {
   view.setPreview(null); G.preview = null;
-  const P = curPlayer(), prof = sw.keyboard ? kbProf(profile(P.name)) : profile(P.name);
+  const P = curPlayer(), prof = lockProf(sw.keyboard ? kbProf(profile(P.name)) : profile(P.name));
   const H = G.H, env = G.env;
   env.t0 = courseT;
   const b = G.ball, start = { x: b.x, y: H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
@@ -613,7 +622,7 @@ function takeShot(sw, reading) {
     const D = distToPin();
     let slopeAlong = 0;
     const sl = env.slope(start.x, start.z); slopeAlong = -(sl.gx * Math.sin(h) - sl.gz * Math.cos(h));
-    if (S.putting === 'auto') {
+    if (setting('putting') === 'auto') {
       // auto putting: a fair number of putts for the distance
       const n = D < 0.9 ? 1 : D < 3 ? 1 + (D > 2.2 ? 1 : 0) : D < 14 ? 2 : 3;
       G.strokes += n;
@@ -676,7 +685,7 @@ function takeShot(sw, reading) {
   if (r.result === 'stop' && H.pin && G.mode === 'course') {
     const left = Math.hypot(r.end.x - H.pin.x, -r.end.z - H.pin.d);
     if (left <= ROLL_IN) { r = rollIn(r, H); shot.rolledIn = true; }
-    else if (left < S.gimme) { shot.gimme = true; shot.gimmeFt = left; }
+    else if (left < setting('gimme')) { shot.gimme = true; shot.gimmeFt = left; }
   }
   SND.strike(club.id, shot.strike || 'pure', lie(), club.id === 'P' ? Math.min(1, (shot.ballSpeed || 2) / 4) : Math.min(1.1, (shot.ballSpeed || 40) / (expectedClubSpeed(prof, club) * club.smash || 1)));
   if (club.id !== 'P') {
@@ -960,7 +969,7 @@ function showCard(final) {
   $('sc-next').textContent = nextLabel; $('sc-next').dataset.base = nextLabel;
   // with the camera judging swings, the card moves on to the next hole by itself (a hand out to the side holds it)
   if (!final && handsFree()) startAuto(10, () => { if (!$('scorecard').classList.contains('hidden')) $('sc-next').click(); }, left => { $('sc-next').textContent = left ? `${nextLabel} in ${left}` : nextLabel; });
-  $('sc-next').onclick = () => { stopAuto(); $('scorecard').classList.add('hidden'); if (final && G.match) { const m = G.match.setup; quit(); openLobby(m); } else if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
+  $('sc-next').onclick = () => { stopAuto(); $('scorecard').classList.add('hidden'); if (final && G.match) { const m = G.match.setup; quit(); openLobby(m); } else if (final && G.challenge) { const ch = CH.challenge(0); quit(); if (ch) startChallenge(ch); else { show('scr-menu'); renderMenu(); } } else if (final) startRound(course, 'all'); else loadHole(G.hole + 1); };
   $('sc-menu').onclick = () => { stopAuto(); $('scorecard').classList.add('hidden'); quit(); };
   if (final) bindBoardPost();
   $('scorecard').classList.remove('hidden');
@@ -991,6 +1000,7 @@ function command(c) {
   if ((c === 'spinUp' || c === 'spinDown') && G.clubId !== 'P') { G.spin = Math.max(-1, Math.min(1, (G.spin || 0) + (c === 'spinDown' ? 1 : -1))); placeForShot(); hud(); }
   if ((c === 'bendL' || c === 'bendR') && G.clubId !== 'P') { G.bend = Math.max(-2, Math.min(2, (G.bend || 0) + (c === 'bendL' ? 1 : -1))); placeForShot(); hud(); }
   if (c === 'practice') { G.practice = !G.practice; setStatus(G.practice ? 'Practice swing: this one won\'t count' : 'Address the ball', G.practice ? 'go' : ''); sendState(); }
+  if (c === 'mulligan' && G.challenge) { toast('No mulligans in the monthly challenge'); return; }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
     { const n = curPlayer().name, p = profile(n); learnMulligan(p, performance.now() / 1000); S.profiles[n] = p; applyLimits(); }
     curPlayer().mull = true; G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
@@ -1308,11 +1318,17 @@ function keyboardSwing(p, e = 0, grade = null) {
 
 // ---------------- wind ----------------
 const WIND_LEVELS = { off: null, light: [0.6, 3.1], breezy: [3.1, 6.3], windy: [6.3, 9.8] };
+// the conditions everyone shares: an online match's, or the monthly challenge's
+function lockedSetup() { return G ? (G.match ? G.match.setup : G.challenge ? G.challenge.setup : null) : null; }
+// a setting as it counts for this round: the challenge locks the ones that change a score
+const setting = k => G && G.challenge && k in CH.LOCK ? CH.LOCK[k] : S[k];
+const lockProf = p => G && G.challenge ? { ...p, assist: CH.LOCK.assist, gimme: CH.LOCK.gimme } : p;
 function makeWind() {
-  if (G && G.match) {
-    // everyone in a match gets the same wind on each hole
-    const lvl = WIND_LEVELS[G.match.setup.wind]; if (!lvl) return { speed: 0, dir: 0, base: 0, baseDir: 0 };
-    const R = MATCH.rng(G.match.setup.seed * 7919 + (holeSpecs[G.hole] ? holeSpecs[G.hole]._no : 0)), k = course && (course.style === 'links' || course.style === 'coastal') ? 1.2 : 1;
+  const ms = lockedSetup();
+  if (ms) {
+    // everyone in a match, or in this month's challenge, gets the same wind on each hole
+    const lvl = WIND_LEVELS[ms.wind]; if (!lvl) return { speed: 0, dir: 0, base: 0, baseDir: 0 };
+    const R = MATCH.rng(ms.seed * 7919 + (holeSpecs[G.hole] ? holeSpecs[G.hole]._no : 0)), k = course && (course.style === 'links' || course.style === 'coastal') ? 1.2 : 1;
     const sp = (lvl[0] + R() * (lvl[1] - lvl[0])) * k, dir = R() * Math.PI * 2;
     return { speed: sp, dir, base: sp, baseDir: dir };
   }
@@ -1324,7 +1340,7 @@ function makeWind() {
   return { speed: sp, dir, base: sp, baseDir: dir };
 }
 // a little gust from shot to shot
-function gust() { const w = G && G.wind; if (!w || !w.base) return; const R = G.match ? MATCH.rng(G.match.setup.seed * 31 + G.hole * 1009 + G.strokes * 7 + 3) : Math.random; w.speed = w.base * (0.85 + R() * 0.3); w.dir = w.baseDir + (R() - 0.5) * 0.25; applyWind(); }
+function gust() { const w = G && G.wind; if (!w || !w.base) return; const ms = lockedSetup(), R = ms ? MATCH.rng(ms.seed * 31 + G.hole * 1009 + G.strokes * 7 + 3) : Math.random; w.speed = w.base * (0.85 + R() * 0.3); w.dir = w.baseDir + (R() - 0.5) * 0.25; applyWind(); }
 function applyWind() {
   const w = G.wind || { speed: 0, dir: 0 };
   G.env.wind = w.speed > 0.05 ? { x: w.speed * Math.sin(w.dir), z: -w.speed * Math.cos(w.dir) } : null;
@@ -1928,7 +1944,8 @@ function saveRound() {
       ball: st.ball, prev: G.prev, strokes: st.strokes, pending: st.pending, picked: st.picked,
       clubId: G.clubId, autoClub: G.autoClub, aim: G.aim || 0, bend: G.bend || 0, spin: G.spin || 0,
       format: G.format, wind: G.wind, boardKey: G.boardKey, startedAt: G.startedAt, clubBall: G.clubBall == null ? null : G.clubBall,
-      match: G.match ? { setup: G.match.setup, nick: G.match.nick } : null
+      match: G.match ? { setup: G.match.setup, nick: G.match.nick } : null,
+      challenge: G.challenge ? G.challenge.key : null
     }));
   } catch (e) { }
 }
@@ -1948,7 +1965,11 @@ function loadSaved() {
     // the course's holes have changed since the round was saved (a hole redesigned): keep the scores so far and
     // start the saved hole again from its tee, rather than drop the round or leave the ball where the hole has moved
     // a round saved on an older layout of a redesigned course (its holes reordered and rebuilt) can't be carried on fairly
-    if (d.boardKey && d.boardKey !== BOARD.boardKey(c, d.which)) return bad();
+    if (d.challenge) {
+      // a challenge round carries on only within its month, on the same course
+      const ch = CH.challenge(0); if (!ch || ch.key !== d.challenge || ch.course.id !== c.id) return bad();
+      d.challenge = ch;
+    } else if (d.boardKey && d.boardKey !== BOARD.boardKey(c, d.which)) return bad();
     if (holeSig(specs) !== d.sig) {
       if (String(d.sig || '').split(',').length !== specs.length) return bad();
       d.sig = holeSig(specs); d.ball = { x: 0, d: 0 }; d.prev = null; d.pending = null; d.picked = false; d.turn = 0;
@@ -2348,14 +2369,45 @@ function renderMenu() {
     if (got) {
       const d = got.d, who = d.players[d.turn] && d.players[d.turn].name, multi = d.players.length > 1;
       const where = d.pending ? `finished hole ${got.spec._no}` : `hole ${got.spec._no}, shot ${Math.round(d.strokes) + 1}`;
-      rb.innerHTML = `<div class="what"><b>Pick up your round</b><span>${esc(got.c.name)} · ${where}${multi && !d.pending ? ' · ' + esc(String(who || '')) + ' to play' : ''}</span></div><div class="acts"><button id="btn-resume" class="primary">Resume</button><button id="btn-resume-drop">Start fresh</button></div>`;
+      rb.innerHTML = `<div class="what"><b>Pick up your round</b><span>${esc(got.d.challenge ? chBoardName(got.d.challenge) : got.c.name)} · ${where}${multi && !d.pending ? ' · ' + esc(String(who || '')) + ' to play' : ''}</span></div><div class="acts"><button id="btn-resume" class="primary">Resume</button><button id="btn-resume-drop">Start fresh</button></div>`;
       rb.classList.remove('hidden');
       $('btn-resume').onclick = () => resumeRound();
       $('btn-resume-drop').onclick = () => { clearSaved(); renderMenu(); };
     } else { rb.classList.add('hidden'); rb.innerHTML = ''; }
   }
+  renderChallenge();
   $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line (a putt is just the first two). Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
   renderLink();
+}
+// ---- the monthly challenge on the main menu: the course, the days left, the leaders, last month's winners ----
+function startChallenge(ch) {
+  playVia(async () => { await camForPlay(); challengeStart = ch; startRound(ch.course, ch.which); }, 'Monthly challenge · ' + ch.name);
+}
+const chBoardName = ch => `${ch.month} challenge: ${ch.name}`;
+function renderChallenge() {
+  const box = $('mc-box'), ch = CH.challenge(0); if (!box) return;
+  if (!ch) { box.classList.add('hidden'); return; }
+  const last = CH.challenge(-1);
+  box.innerHTML = `<div class="mc-top"><div class="mc-what"><span class="mc-tag">${esc(ch.month)} challenge</span><b>${esc(ch.name)}</b>`
+    + `<span class="mc-left">${ch.daysLeft === 1 ? 'Last day' : ch.daysLeft + ' days left'} · your best round counts</span></div>`
+    + `<div class="acts"><button id="mc-play" class="primary">Play the challenge</button><button id="mc-board">Leaderboard</button></div></div>`
+    + `<div class="mc-leads" id="mc-leads">${online() ? 'Loading the leaders…' : ''}</div>`
+    + (last ? `<div class="mc-last" id="mc-last"></div>` : '');
+  box.classList.remove('hidden');
+  $('mc-play').onclick = () => startChallenge(ch);
+  $('mc-board').onclick = () => openBoard(ch.course, ch.key, ch.holes, chBoardName(ch));
+  if (!online()) return;
+  const lead = async (c, el, label) => {
+    let failed = false;
+    const rows = await Promise.all(INPUTS.map(inp => BOARD.topRounds(c.key, c.holes, inp, 1).then(r => r[0] ? { inp, r: r[0] } : null).catch(() => { failed = true; return null; })));
+    const got = rows.filter(Boolean);
+    if (!el) return;
+    if (failed && !got.length) { el.innerHTML = ''; return; }
+    el.innerHTML = got.length ? `<span class="small">${label}</span>` + got.map(x => `<span class="mc-lead"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span> ${esc(x.r.nickname)} ${BOARD.toPar(x.r.to_par)}</span>`).join('')
+      : (label.startsWith('Leaders') ? '<span class="small">No rounds yet this month. Set the first score.</span>' : '');
+  };
+  lead(ch, $('mc-leads'), 'Leaders:');
+  if (last) lead(last, $('mc-last'), `${last.month} winners:`);
 }
 $('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
 $('btn-range').onclick = () => { backTo = 'scr-menu'; show('scr-range'); };
@@ -2518,7 +2570,7 @@ function applySetting(k) {
   if (k === 'facing') trackerStarted = false;
   if (k === 'view' && tracker) tracker.setView(S.view);
   if (k === 'wind' && G) { G.wind = makeWind(); applyWind(); if (G.phase === 'ready') showPreview(); hud(); }
-  if ((k === 'firm' || k === 'greens') && G) { setConditions({ firm: S.firm, greens: S.greens }); if (G.phase === 'ready') showPreview(); hud(); }
+  if ((k === 'firm' || k === 'greens') && G && !lockedSetup()) { setConditions({ firm: S.firm, greens: S.greens }); if (G.phase === 'ready') showPreview(); hud(); }
   if ((k === 'input' || k === 'units' || k === 'hand') && G) { if (G.phase === 'ready') showPreview(); hud(); }
 }
 function bindCtrls(root, redraw) {
@@ -2617,7 +2669,7 @@ function togglePop(id) {
   draw();
   el.classList.remove('hidden');
 }
-function applySettings() { setConditions({ firm: S.firm, greens: S.greens }); if (G) { if (S.wind === 'off') G.wind = makeWind(); applyWind(); if (G.phase === 'ready') placeForShot(); hud(); } }
+function applySettings() { if (!lockedSetup()) setConditions({ firm: S.firm, greens: S.greens }); if (G) { if (S.wind === 'off' && !lockedSetup()) G.wind = makeWind(); applyWind(); if (G.phase === 'ready') placeForShot(); hud(); } }
 
 // ---------------- device modes ----------------
 function setDevice(d) {
@@ -3094,7 +3146,7 @@ function boardPostHtml() {
   return `<div class="post-box"><h3>Global leaderboard</h3>${rows}<div class="post-row"><button id="sc-board">See the leaderboard</button></div></div>`;
 }
 function bindBoardPost() {
-  const sb = $('sc-board'); if (sb) sb.onclick = () => openBoard(course, G.boardKey, holeSpecs.length);
+  const sb = $('sc-board'); if (sb) sb.onclick = () => openBoard(course, G.boardKey, holeSpecs.length, G.challenge ? chBoardName(G.challenge) : null);
   document.querySelectorAll('[data-post]').forEach(row => {
     const P = G.players[+row.dataset.post], inp = row.querySelector('input'), btn = row.querySelector('button'), msg = row.querySelector('.msg');
     inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') btn.click(); };
@@ -3104,9 +3156,9 @@ function bindBoardPost() {
       if (nick.length < 2) { msg.textContent = 'Nicknames are 2 to 16 letters or numbers.'; inp.focus(); return; }
       inp.value = nick; btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
-        const place = await BOARD.postRound({ course: G.boardKey, courseName: course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''), nickname: nick, input: roundInput(P), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000 });
+        const place = await BOARD.postRound({ course: G.boardKey, courseName: G.challenge ? chBoardName(G.challenge) : course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''), nickname: nick, input: roundInput(P), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000 });
         S.nicks = S.nicks || {}; S.nicks[P.name] = nick; save();
-        P.posted = `Posted as ${nick}: ${BOARD.ordinal(place)} on this course.`;
+        P.posted = `Posted as ${nick}: ${BOARD.ordinal(place)} ${G.challenge ? 'in the ' + G.challenge.month + ' challenge' : 'on this course'}.`;
         msg.className = 'msg good'; msg.textContent = P.posted; inp.disabled = true; btn.remove();
       } catch (err) { btn.disabled = false; msg.className = 'msg'; msg.textContent = err.message.replace(/\.?$/, '.'); }
     };
@@ -3124,6 +3176,8 @@ function courseRecords(list) {
 }
 function boardChoices() {
   const out = [];
+  // this month's challenge and last month's first, then every course
+  for (const ch of [CH.challenge(0), CH.challenge(-1)]) if (ch) out.push({ key: ch.key, holes: ch.holes, name: chBoardName(ch) });
   const list = boardList.length ? boardList : COURSES;
   for (const c of list) {
     out.push({ key: BOARD.boardKey(c, 'all'), holes: c.holes.length, name: `${c.name} (${c.holes.length} holes)` });
@@ -3131,9 +3185,9 @@ function boardChoices() {
   }
   return out;
 }
-function openBoard(c, key, holes) {
+function openBoard(c, key, holes, name) {
   const ch = boardChoices();
-  if (key && !ch.some(x => x.key === key)) ch.unshift({ key, holes, name: c ? c.name : key });
+  if (key && !ch.some(x => x.key === key)) ch.unshift({ key, holes, name: name || (c ? c.name : key) });
   boardAt = ch.find(x => x.key === key) || boardAt || ch[0];
   $('bd-course').innerHTML = ch.map((x, i) => `<option value="${i}"${x.key === boardAt.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   $('bd-course').onchange = () => { boardAt = ch[+$('bd-course').value]; drawBoard(); };
@@ -3146,9 +3200,18 @@ async function drawBoard() {
   const at = boardAt, body = $('bd-body'); if (!at) return;
   body.innerHTML = '<p class="empty">Loading...</p>';
   try {
+    const mine = new Set(Object.values(S.nicks || {}).map(n => n.toLowerCase()));
+    if (/^mc-/.test(at.key) && !boardIn) {
+      // a monthly challenge: each way of playing has its own standings, hardest first
+      const parts = await Promise.all(['club', 'stick', 'keys'].map(inp => BOARD.topRounds(at.key, at.holes, inp, 10).then(rows => ({ inp, rows }))));
+      if (at !== boardAt) return;
+      const any = parts.some(x => x.rows.length);
+      body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}</td><td class="n">${r.strokes}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
+        : '<p class="empty">No rounds posted this month yet. Finish the challenge round and post it from the final scorecard.</p>';
+      return;
+    }
     const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
     if (at !== boardAt) return;
-    const mine = new Set(Object.values(S.nicks || {}).map(n => n.toLowerCase()));
     body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span></td><td class="n">${r.strokes}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
       : `<p class="empty">No rounds posted here yet${boardIn ? ' with ' + BOARD.BADGE[boardIn].toLowerCase() : ''}. Finish a round and post it from the final scorecard.</p>`;
   } catch (e) { if (at === boardAt) body.innerHTML = `<p class="empty">${esc(e.message)}. The game works the same without it.</p>`; }
@@ -3169,7 +3232,7 @@ $('btn-board').onclick = () => openBoard(null, null, null);
 // A match is one course, its holes, wind and conditions, shared by code or link. Everyone plays their own round on
 // their own device under a nickname. Live: shots and scores go to the others as they happen (match.js). In your
 // own time: each card is kept on the server, so the match shows whose score is in and the result once all are done.
-let matchPick = null, matchStart = null, lobby = null;
+let matchPick = null, matchStart = null, lobby = null, challengeStart = null;
 const meNick = () => BOARD.cleanNick(S.nick || playersList()[0] || '');
 const matchInput = P => roundInput(P) || (S.input === 'keyboard' ? 'keys' : 'stick');
 function courseFor(m) { return m.gen ? generateCourse(m.gen.seed, m.gen.n) : COURSES.find(c => c.id === m.id) || null; }
@@ -3386,6 +3449,7 @@ if (S.device !== 'camera') cloudPull();
 
 // test hooks (used by the automated browser tests)
 window.__golf = {
+  startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
   get G() { return G; }, get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
