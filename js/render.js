@@ -235,8 +235,10 @@ export function createView(canvas) {
         if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, -0.03, Math.sin(yy * 1.3) * 0.06 - 0.04), w); }
       }
       // a rugged coast: bare rock showing through the thin grass in patches
-      if (st.bareRock && !kept && s !== 'sand') { const nz = Math.sin(cx * 0.09 + Math.sin(cd * 0.05) * 2) * Math.sin(cd * 0.08 + Math.cos(cx * 0.04) * 2) + 0.5 * hash(Math.floor(cx / 6), Math.floor(cd / 6)); if (nz > 1.1 - st.bareRock) tmp.lerp(rockC, Math.min(0.7, (nz - (1.1 - st.bareRock)) * 3)); }
-      const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * (kept ? 0.02 : 0.07);
+      let rocky = false;
+      if (st.bareRock && !kept && s !== 'sand') { const nz = Math.sin(cx * 0.09 + Math.sin(cd * 0.05) * 2) * Math.sin(cd * 0.08 + Math.cos(cx * 0.04) * 2) + 0.5 * hash(Math.floor(cx / 6), Math.floor(cd / 6)); if (nz > 1.1 - st.bareRock) { tmp.lerp(rockC, Math.min(0.7, (nz - (1.1 - st.bareRock)) * 3)); rocky = true; } }
+      // the turf is shaded smoothly (the painted trees and a faceted ground clashed); only bare rock keeps its broken facets
+      const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * (rocky ? 0.07 : 0);
       tmp.offsetHSL(0, 0, v);
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
@@ -738,18 +740,19 @@ export function createView(canvas) {
       }
       const idx = [];
       for (let j = 0; j < nD; j++) for (let i = 0; i < nX; i++) { const a = j * (nX + 1) + i, b2 = a + 1, c3 = a + nX + 1, d3 = c3 + 1; if ((i + j) % 2) idx.push(a, b2, c3, b2, d3, c3); else idx.push(a, d3, c3, a, b2, d3); }
-      let gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx); gg = gg.toNonIndexed(); gg.computeVertexNormals();
+      let gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx);
+      gg.computeVertexNormals();
       {
-        // the same faceted look as the course: each triangle a touch lighter or darker
+        // the land around the course: shaded smoothly, its colour drifting gently over the hills
         const pa = gg.attributes.position, ca = new Float32Array(pa.count * 3), base = rich(st.gorse ? st.rough : st.deep), tc = new THREE.Color();
-        for (let t = 0; t < pa.count; t += 3) {
-          const cx2 = (pa.getX(t) + pa.getX(t + 1) + pa.getX(t + 2)) / 3, cz2 = (pa.getZ(t) + pa.getZ(t + 1) + pa.getZ(t + 2)) / 3;
-          tc.copy(base).offsetHSL(0, 0, (hash(cx2 * 0.37, cz2 * 0.53) - 0.5) * 0.09);
-          for (let k = 0; k < 3; k++) { ca[(t + k) * 3] = tc.r; ca[(t + k) * 3 + 1] = tc.g; ca[(t + k) * 3 + 2] = tc.b; }
+        for (let t = 0; t < pa.count; t++) {
+          const x2 = pa.getX(t), z2 = pa.getZ(t);
+          tc.copy(base).offsetHSL(0, 0, (Math.sin(x2 * 0.013 + 1.1) * Math.cos(z2 * 0.011 - 0.4)) * 0.04);
+          ca[t * 3] = tc.r; ca[t * 3 + 1] = tc.g; ca[t * 3 + 2] = tc.b;
         }
         gg.setAttribute('color', new THREE.BufferAttribute(ca, 3));
       }
-      const skirt = new THREE.Mesh(gg, toon(0xffffff, K.rough, { mat: { vertexColors: true } }));
+      const skirt = new THREE.Mesh(gg, toon(0xffffff, K.rough, { mat: { vertexColors: true }, flat: false }));
       skirt.receiveShadow = true; skirt.frustumCulled = false; holeGroup.add(skirt);
       // woods on the hills
       const nF = st.trees === 0 ? 0 : quality >= 2 ? 2600 : quality >= 1 ? 1300 : 400;
