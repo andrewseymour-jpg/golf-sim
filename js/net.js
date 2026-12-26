@@ -1,7 +1,7 @@
 // Links the phone (camera) and the projector (game) with a short room code.
 // Uses Supabase Realtime broadcast (the same project and pattern as Shop Defense co-op).
 // With no server settings it falls back to BroadcastChannel, which links two tabs of one browser (handy for testing).
-import { CONFIG } from './config.js?v=1226.0751';
+import { CONFIG } from './config.js?v=1226.0823';
 
 export function online() { return !!(CONFIG.supabaseUrl && CONFIG.supabaseKey) && !/[?&]local=1/.test(location.search); }
 
