@@ -235,10 +235,10 @@ export function createView(canvas) {
         if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, -0.03, Math.sin(yy * 1.3) * 0.06 - 0.04), w); }
       }
       // a rugged coast: bare rock showing through the thin grass in patches
-      let rocky = false;
-      if (st.bareRock && !kept && s !== 'sand') { const nz = Math.sin(cx * 0.09 + Math.sin(cd * 0.05) * 2) * Math.sin(cd * 0.08 + Math.cos(cx * 0.04) * 2) + 0.5 * hash(Math.floor(cx / 6), Math.floor(cd / 6)); if (nz > 1.1 - st.bareRock) { tmp.lerp(rockC, Math.min(0.7, (nz - (1.1 - st.bareRock)) * 3)); rocky = true; } }
+      let rocky = 0;
+      if (st.bareRock && !kept && s !== 'sand') { const nz = Math.sin(cx * 0.09 + Math.sin(cd * 0.05) * 2) * Math.sin(cd * 0.08 + Math.cos(cx * 0.04) * 2) + 0.5 * hash(Math.floor(cx / 6), Math.floor(cd / 6)); if (nz > 1.1 - st.bareRock) { rocky = Math.min(0.7, (nz - (1.1 - st.bareRock)) * 1.6); tmp.lerp(rockC, rocky); } }
       // the turf is shaded smoothly (the painted trees and a faceted ground clashed); only bare rock keeps its broken facets
-      const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * (rocky ? 0.07 : 0);
+      const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * 0.1 * rocky;
       tmp.offsetHSL(0, 0, v);
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
@@ -745,6 +745,7 @@ export function createView(canvas) {
       {
         // the land around the course: shaded smoothly, its colour drifting gently over the hills
         const pa = gg.attributes.position, ca = new Float32Array(pa.count * 3), base = rich(st.gorse ? st.rough : st.deep), tc = new THREE.Color();
+        if (st.walls) base.offsetHSL(0, -0.18, 0.01);   // the cove's steep green walls: a calmer green behind the trees
         for (let t = 0; t < pa.count; t++) {
           const x2 = pa.getX(t), z2 = pa.getZ(t);
           tc.copy(base).offsetHSL(0, 0, (Math.sin(x2 * 0.013 + 1.1) * Math.cos(z2 * 0.011 - 0.4)) * 0.04);
@@ -778,6 +779,8 @@ export function createView(canvas) {
       im1.count = n1; im2.count = n2c; im1.frustumCulled = im2.frustumCulled = false;
       im1.castShadow = im2.castShadow = quality >= 2;
       holeGroup.add(im1, im2);
+      // far woods painted with strokes too where their model has them (the jungle crowns on a tropical hillside)
+      for (const im of [im1, im2]) { const cg = im.geometry.userData.cards; if (cg && quality >= 1 && im.count) { const cm = new THREE.InstancedMesh(cg, leafCardMaterial(0), im.count); cm.instanceMatrix.copy(im.instanceMatrix); cm.instanceColor = im.instanceColor; cm.count = im.count; cm.frustumCulled = false; holeGroup.add(cm); } }
       // the cove's walls wear thick jungle all the way up
       if (st.walls) {
         const w = st.walls, nW = quality >= 2 ? 2200 : quality >= 1 ? 1200 : 300, out = w.at + w.w + 60;

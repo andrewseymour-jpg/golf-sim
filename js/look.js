@@ -227,10 +227,13 @@ ${NOISE}
 ${PATTERN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 #if LOOK_KIND == 11
+  float uUnder_ = uUnder;
   // bark is bark: a trunk keeps its own warm brown instead of taking the leaves' tint
-  float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g);
+  float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g) * step(max(vRawCol.r, max(vRawCol.g, vRawCol.b)), 1.15);   // (a flower, brighter than any bark, is not bark)
   // bark: a soft grey-brown, its own colour rather than the leaves' tint
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vRawCol, vec3(dot(vRawCol, vec3(0.333))), 0.45) * vec3(1.0, 0.97, 0.94), trunkK);
+  // a flower painted on the solid crown (gorse, roses) is covered by its own small stroke: underneath, leaf shade
+  if (uUnder > 0.5) { float bl = smoothstep(1.2, 1.5, max(vRawCol.r, max(vRawCol.g, vRawCol.b))); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / max(vRawCol, vec3(0.05)) * 0.7, bl); }
 #endif
 #if LOOK_KIND > 0
   diffuseColor.rgb = lookPattern(diffuseColor.rgb, vLookW, vec3(0.0, 1.0, 0.0));
@@ -256,7 +259,7 @@ ${PATTERN}`)
     float ndl = dot(nW, uSunDir), lit = smoothstep(-0.45, 0.7, ndl);
     vec3 wp = vLookW;
     float dab = lvn3(wp * 1.35) * 0.6 + lvn3(wp * 3.1 + 3.7) * 0.4;
-    float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g);
+    float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g) * step(max(vRawCol.r, max(vRawCol.g, vRawCol.b)), 1.15);   // (a flower, brighter than any bark, is not bark)
     vec3 bark = outgoingLight * (0.82 + 0.36 * lvn3(vec3(wp.x * 9.0, wp.y * 0.7, wp.z * 9.0))) * mix(vec3(0.9, 0.93, 1.04), vec3(1.06, 1.02, 0.95), lit);
     vec3 c = outgoingLight;
     float L = dot(c, vec3(0.299, 0.587, 0.114));
@@ -481,15 +484,17 @@ function leafCards(parts) {
       const i = Math.min(nv - 1, Math.floor(k * step + hc(k, nv) * step));
       const nx = p.nrm[i * 3], ny = p.nrm[i * 3 + 1], nz = p.nrm[i * 3 + 2];
       if (L.top && ny < -0.2) continue;
+      // a blossom (a gorse flower, a rose) is a small dab of its colour, not a big pale stroke
+      const blossom = Math.max(p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2]) > 1.3;
       const out = L.out * (0.6 + 0.8 * hc(k, 2.3));
-      const sz = L.size * CARD_BIG * (0.75 + 0.5 * hc(k, 5.9));
+      const sz = L.size * CARD_BIG * (0.75 + 0.5 * hc(k, 5.9)) * (blossom ? 0.3 : 1);
       const droop = L.droop ? -sz * 0.3 : 0, br = (L.bright || 1);
       // strokes take the lit side of the part's own colour (its darkest underside tones made some spruces read black)
-      const lift = Math.min(1.3, Math.max(1, 0.5 / Math.max(0.05, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2])));
+      const lift = blossom ? 1 : Math.min(1.3, Math.max(1, 0.5 / Math.max(0.05, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2])));
       if (L.minY != null && p.pos[i * 3 + 1] < L.minY) continue;
       add(p.pos[i * 3] + nx * out, p.pos[i * 3 + 1] + ny * out + droop, p.pos[i * 3 + 2] + nz * out, nx, ny, nz, p.col[i * 3] * br * lift, p.col[i * 3 + 1] * br * lift, p.col[i * 3 + 2] * br * lift, sz, L.aspect, L.variant != null ? L.variant : Math.floor(hc(k, 9.1) * 3));
       // now and then a loose dab a little beyond the mass
-      if (L.stray && hc(k, 13.3) < L.stray) add(p.pos[i * 3] + nx * out * 3.2, p.pos[i * 3 + 1] + ny * out * 3.2 + droop, p.pos[i * 3 + 2] + nz * out * 3.2, nx, ny, nz, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2], sz * 0.55, L.aspect, L.variant != null ? L.variant : 2);
+      if (!blossom && L.stray && hc(k, 13.3) < L.stray) add(p.pos[i * 3] + nx * out * 3.2, p.pos[i * 3 + 1] + ny * out * 3.2 + droop, p.pos[i * 3 + 2] + nz * out * 3.2, nx, ny, nz, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2], sz * 0.55, L.aspect, L.variant != null ? L.variant : 2);
     }
   }
   if (!P.length) return null;
@@ -614,7 +619,9 @@ void main() {
   c *= 0.66 + 0.44 * tx.r;                                                     // the stroke's own paint: light middle, dried rim
   // natural greens: sage, olive and blue-green rather than bright emerald or lime
   float Lc = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(Lc), c, 0.66) * vec3(1.02, 1.0, 0.96);
+  // a flower keeps its own colour (a small yellow or pink dab); leaves are muted to natural greens
+  float flower = step(1.2, max(vCol.r, max(vCol.g, vCol.b)));
+  c = mix(mix(vec3(Lc), c, 0.66) * vec3(1.02, 1.0, 0.96), c * 0.6, flower);
   c *= clamp(0.075 / max(Lc, 0.01), 1.0, 1.7);                              // no stroke near black: the darkest pines stay dark green
   c = mix(c, c * vec3(1.02, 0.92, 0.9), smoothstep(0.05, 0.2, c.g - c.b - 0.25 * c.r));
   // cloud shadows drifting over the land, as on the crowns
@@ -695,7 +702,7 @@ function tier(y0, h, w, seed, n) {
     const ny = under ? -0.9 : 0.85, nx = x / rr * (under ? 0.5 : 0.75), nz = z / rr * (under ? 0.5 : 0.75), L = Math.hypot(nx, ny, nz);
     N.push(nx / L, ny / L, nz / L);
   }
-  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7, leaf: { size: w * 0.33, aspect: 1.3, out: w * 0.03, count: n * 3, top: true, droop: true, variant: 3, stray: 0.03, bright: 1.15, minY: 0.13 } };
+  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7, leaf: { size: Math.min(w * 0.33, 0.075), aspect: 1.3, out: w * 0.03, count: Math.round(n * 3 * Math.max(1, w / 0.22)), top: true, droop: true, variant: 3, stray: 0.03, bright: 1.15, minY: 0.16 } };
 }
 export function treeModels() {
   // the brush strokes now carry the crowns' outline, so the leaf clumps underneath stay as light as they were
