@@ -479,7 +479,8 @@ function leafCards(parts) {
     if (!p.leaf || !p.nrm) continue;
     const L = p.leaf, nv = p.pos.length / 3;
     // which of the part's points get a stroke: an even spread, as many as the part's size calls for
-    const want = Math.max(3, Math.min(nv, Math.round(L.count * CARD_FEW))), step = nv / want;
+    // a wide bough has more strokes than it has points: the extra ones are spread around their point
+    const want = Math.max(3, Math.min(nv * (L.variant === 3 ? 4 : 1), Math.round(L.count * CARD_FEW))), step = nv / want;
     for (let k = 0; k < want; k++) {
       const i = Math.min(nv - 1, Math.floor(k * step + hc(k, nv) * step));
       const nx = p.nrm[i * 3], ny = p.nrm[i * 3 + 1], nz = p.nrm[i * 3 + 2];
@@ -492,7 +493,8 @@ function leafCards(parts) {
       // strokes take the lit side of the part's own colour (its darkest underside tones made some spruces read black)
       const lift = blossom ? 1 : Math.min(1.3, Math.max(1, 0.5 / Math.max(0.05, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2])));
       if (L.minY != null && p.pos[i * 3 + 1] < L.minY) continue;
-      add(p.pos[i * 3] + nx * out, p.pos[i * 3 + 1] + ny * out + droop, p.pos[i * 3 + 2] + nz * out, nx, ny, nz, p.col[i * 3] * br * lift, p.col[i * 3 + 1] * br * lift, p.col[i * 3 + 2] * br * lift, sz, L.aspect, L.variant != null ? L.variant : Math.floor(hc(k, 9.1) * 3));
+      const sp = step < 1 ? sz * 1.4 : 0, ox = (hc(k, 17.1) - 0.5) * sp, oz = (hc(k, 19.3) - 0.5) * sp;
+      add(p.pos[i * 3] + nx * out + ox, p.pos[i * 3 + 1] + ny * out + droop, p.pos[i * 3 + 2] + nz * out + oz, nx, ny, nz, p.col[i * 3] * br * lift, p.col[i * 3 + 1] * br * lift, p.col[i * 3 + 2] * br * lift, sz, L.aspect, L.variant != null ? L.variant : Math.floor(hc(k, 9.1) * 3));
       // now and then a loose dab a little beyond the mass
       if (!blossom && L.stray && hc(k, 13.3) < L.stray) add(p.pos[i * 3] + nx * out * 3.2, p.pos[i * 3 + 1] + ny * out * 3.2 + droop, p.pos[i * 3 + 2] + nz * out * 3.2, nx, ny, nz, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2], sz * 0.55, L.aspect, L.variant != null ? L.variant : 2);
     }
@@ -702,7 +704,7 @@ function tier(y0, h, w, seed, n) {
     const ny = under ? -0.9 : 0.85, nx = x / rr * (under ? 0.5 : 0.75), nz = z / rr * (under ? 0.5 : 0.75), L = Math.hypot(nx, ny, nz);
     N.push(nx / L, ny / L, nz / L);
   }
-  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7, leaf: { size: Math.min(w * 0.33, 0.075), aspect: 1.3, out: w * 0.03, count: Math.round(n * 3 * Math.max(1, w / 0.22)), top: true, droop: true, variant: 3, stray: 0.03, bright: 1.15, minY: 0.16 } };
+  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7, leaf: { size: Math.min(w * 0.36, 0.085), aspect: 1.3, out: w * 0.03, count: Math.round(n * 3.5 * Math.max(1, w / 0.2)), top: true, droop: true, variant: 3, stray: 0.03, bright: 1.15, minY: 0.06 } };
 }
 export function treeModels() {
   // the brush strokes now carry the crowns' outline, so the leaf clumps underneath stay as light as they were
@@ -755,7 +757,7 @@ export function treeModels() {
     const tiers = 7 + k;
     for (let i = 0; i < tiers; i++) {
       const u = i / tiers, w = (1 - u * 0.92) * 0.36 * (0.92 + 0.16 * r()), h = 0.17 - u * 0.05;
-      const tp = tier(0.05 + u * 0.86, h * 1.15, w, r() * 6, 8 + (i < 3 ? 1 : 0));
+      const tp = tier(0.1 + u * 0.81, h * 1.15, w, r() * 6, 8 + (i < 3 ? 1 : 0));   // a little trunk shows under the lowest boughs
       for (let j = 0; j < tp.col.length; j++) tp.col[j] *= 0.8 + 0.28 * u;
       parts.push(tp);
     }

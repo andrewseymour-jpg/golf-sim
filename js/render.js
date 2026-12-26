@@ -212,6 +212,16 @@ export function createView(canvas) {
       const wet = surf(x, d) === 'water' && surf(x + R2, d) === 'water' && surf(x - R2, d) === 'water' && surf(x, d + R2) === 'water' && surf(x, d - R2) === 'water';
       return (bW[q] = wet ? 1 : 0);
     };
+    // how much bare rock shows at a corner: smooth patches, fading in over a few metres
+    const rW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
+    const smooth2 = (x, d) => { const ix = Math.floor(x), id = Math.floor(d), fx = x - ix, fd = d - id, u = fx * fx * (3 - 2 * fx), w = fd * fd * (3 - 2 * fd); const h00 = hash(ix, id), h10 = hash(ix + 1, id), h01 = hash(ix, id + 1), h11 = hash(ix + 1, id + 1); return (h00 + (h10 - h00) * u) * (1 - w) + (h01 + (h11 - h01) * u) * w; };
+    const rockW = q => {
+      if (rW[q] >= 0) return rW[q];
+      const x = vx[q], d = vd[q];
+      const nz = Math.sin(x * 0.09 + Math.sin(d * 0.05) * 2) * Math.sin(d * 0.08 + Math.cos(x * 0.04) * 2) + 0.5 * smooth2(x / 6, d / 6);
+      const k = Math.max(0, Math.min(1, (nz - (1.1 - st.bareRock)) * 1.6));
+      return (rW[q] = Math.min(0.7, k * k * (3 - 2 * k) * 0.7 / 0.7));
+    };
     const tri = (a, c2, e) => {
       const cx = (vx[a] + vx[c2] + vx[e]) / 3, cd = (vd[a] + vd[c2] + vd[e]) / 3;
       let s = surf(cx, cd);
@@ -234,17 +244,16 @@ export function createView(canvas) {
         const w = u * u * (3 - 2 * u) * (0.75 + 0.25 * hash(Math.floor(cx / 3), Math.floor(cd / 3)));
         if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, -0.03, Math.sin(yy * 1.3) * 0.06 - 0.04), w); }
       }
-      // a rugged coast: bare rock showing through the thin grass in patches
-      let rocky = 0;
-      if (st.bareRock && !kept && s !== 'sand') { const nz = Math.sin(cx * 0.09 + Math.sin(cd * 0.05) * 2) * Math.sin(cd * 0.08 + Math.cos(cx * 0.04) * 2) + 0.5 * hash(Math.floor(cx / 6), Math.floor(cd / 6)); if (nz > 1.1 - st.bareRock) { rocky = Math.min(0.7, (nz - (1.1 - st.bareRock)) * 1.6); tmp.lerp(rockC, rocky); } }
-      // the turf is shaded smoothly (the painted trees and a faceted ground clashed); only bare rock keeps its broken facets
-      const v = (hash(cx * 0.37, cd * 0.53) - 0.5) * 0.1 * rocky;
-      tmp.offsetHSL(0, 0, v);
+      // a rugged coast: bare rock showing through the thin grass in patches (blended per corner below, so a patch has a
+      // soft painted edge, not a saw of triangles)
+      const rockable = st.bareRock && !kept && s !== 'sand';
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
         if (bed) { const bw = bedW(q); pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r + (cols.water.r - tmp.r) * bw, tmp.g + (cols.water.g - tmp.g) * bw, tmp.b + (cols.water.b - tmp.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
         const w = s === 'lava' ? 0 : deepW(q), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
-        pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r * fr, tmp.g * fg, tmp.b * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
+        let r0 = tmp.r, g0 = tmp.g, b0 = tmp.b;
+        if (rockable) { const rk = rockW(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
+        pos.push(vx[q], vy[q], -vd[q]); col.push(r0 * fr, g0 * fg, b0 * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
       }
     };
     for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
