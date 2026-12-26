@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1226.1208">
+<meta name="build" content="1226.1740">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Home Links</title>
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1226.1208">
+<link rel="stylesheet" href="style.css?v=1226.1740">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -196,7 +196,7 @@
       <button data-cmd="practice">Practice swing</button><button data-cmd="mulligan">Mulligan</button>
       <button data-cmd="next">Next</button><button data-cmd="autoClub">Auto club</button>
       <button data-cmd="replay">Replay swing</button>
-      <button data-cmd="bendL">Draw</button><button data-cmd="bendR">Fade</button><button data-cmd="spinCycle">Spin</button>
+      <button data-cmd="bendL" aria-label="Start it left and curve it back right"><svg class="bend-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="21" r="1.8" fill="currentColor"/><path d="M13 18.4 C5 14 5.5 6.5 14.2 3.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9.6 2.4 L15.2 3.6 L11.4 7.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-cmd="bendR" aria-label="Start it right and curve it back left"><svg class="bend-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="21" r="1.8" fill="currentColor"/><path d="M11 18.4 C19 14 18.5 6.5 9.8 3.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14.4 2.4 L8.8 3.6 L12.6 7.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-cmd="spinCycle">Spin</button>
     </div>
     <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button><button id="phone-stop">Stop being the camera</button></div>
   </div>
@@ -242,8 +242,8 @@
     <div class="tg tg-l">
       <button data-t="aimL" aria-label="Aim left">&#9664;</button>
       <button data-t="aimR" aria-label="Aim right">&#9654;</button>
-      <button data-t="bendL" class="t-bend" aria-label="Start it left and curve it back right">&#8630;</button>
-      <button data-t="bendR" class="t-bend" aria-label="Start it right and curve it back left">&#8631;</button>
+      <button data-t="bendL" class="t-bend" aria-label="Start it left and curve it back right"><svg class="bend-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="21" r="1.8" fill="currentColor"/><path d="M13 18.4 C5 14 5.5 6.5 14.2 3.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9.6 2.4 L15.2 3.6 L11.4 7.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button data-t="bendR" class="t-bend" aria-label="Start it right and curve it back left"><svg class="bend-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="21" r="1.8" fill="currentColor"/><path d="M11 18.4 C19 14 18.5 6.5 9.8 3.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14.4 2.4 L8.8 3.6 L12.6 7.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div class="tg tg-r">
       <button id="t-spin" class="t-spin" aria-label="Spin">Spin</button>
@@ -287,6 +287,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1226.1208"></script>
+<script type="module" src="js/main.js?v=1226.1740"></script>
 </body>
 </html>

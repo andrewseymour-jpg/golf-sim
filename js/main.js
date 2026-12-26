@@ -1,19 +1,19 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.1208';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.1208';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.1208';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.1208';
-import { createView } from './render.js?v=1226.1208';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.1208';
-import { BUILD } from './build.js?v=1226.1208';
-import { openRoom, newCode, online } from './net.js?v=1226.1208';
-import * as SND from './sound.js?v=1226.1208';
-import * as CLOUD from './cloud.js?v=1226.1208';
-import * as BOARD from './board.js?v=1226.1208';
-import * as MATCH from './match.js?v=1226.1208';
-import { PAD_COL } from './props.js?v=1226.1208';
-import { THUMBS } from './thumbs.js?v=1226.1208';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.1208';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.1740';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.1740';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.1740';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.1740';
+import { createView } from './render.js?v=1226.1740';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.1740';
+import { BUILD } from './build.js?v=1226.1740';
+import { openRoom, newCode, online } from './net.js?v=1226.1740';
+import * as SND from './sound.js?v=1226.1740';
+import * as CLOUD from './cloud.js?v=1226.1740';
+import * as BOARD from './board.js?v=1226.1740';
+import * as MATCH from './match.js?v=1226.1740';
+import { PAD_COL } from './props.js?v=1226.1740';
+import { THUMBS } from './thumbs.js?v=1226.1740';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.1740';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -2183,7 +2183,8 @@ function zoneActions() {
   const a = { outL: ['Aim left', () => command('aimL')], outR: ['Aim right', () => command('aimR')] };
   if (G.clubId !== 'P') {
     const lefty = handOf() === 'left';
-    a.highL = [lefty ? 'Fade' : 'Draw', () => command('bendL')]; a.highR = [lefty ? 'Draw' : 'Fade', () => command('bendR')];
+    // bendL starts the ball left and curves it back right: a fade for a right-hander, a draw for a left-hander
+    a.highL = [bendName(1, lefty), () => command('bendL')]; a.highR = [bendName(-1, lefty), () => command('bendR')];
     a.top = [!G.spin ? 'Spin: none' : G.spin > 0 ? 'Spin: back' : 'Spin: top', () => command('spinCycle')];
   }
   return a;

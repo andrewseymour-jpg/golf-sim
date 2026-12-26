@@ -608,3 +608,5 @@ body.phone.port .hud-quick { top: calc(6px + 15vh + 6px + env(safe-area-inset-to
 body.phone.port .hud-tr.big ~ .hud-quick { top: calc(6px + 34vh + 6px + env(safe-area-inset-top)); }
 body.phone.port .hud-tl { max-width: calc(81vw - 24px); }
 body.phone .hud-dist .big { padding: 0; min-height: 0; }
+.bend-ic { width: 1.25em; height: 1.25em; vertical-align: middle; display: inline-block; }
+.hud-touch .t-bend .bend-ic { width: 1.45em; height: 1.45em; }
