@@ -1,20 +1,21 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2157';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2157';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2157';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2157';
-import { createView } from './render.js?v=1226.2157';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.2157';
-import { BUILD } from './build.js?v=1226.2157';
-import { openRoom, newCode, online } from './net.js?v=1226.2157';
-import * as SND from './sound.js?v=1226.2157';
-import * as CLOUD from './cloud.js?v=1226.2157';
-import * as BOARD from './board.js?v=1226.2157';
-import * as MATCH from './match.js?v=1226.2157';
-import * as CH from './challenge.js?v=1226.2157';
-import { PAD_COL } from './props.js?v=1226.2157';
-import { THUMBS } from './thumbs.js?v=1226.2157';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2157';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2242';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2242';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2242';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2242';
+import { createView } from './render.js?v=1226.2242';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.2242';
+import { BUILD } from './build.js?v=1226.2242';
+import { openRoom, newCode, online } from './net.js?v=1226.2242';
+import * as SND from './sound.js?v=1226.2242';
+import * as CLOUD from './cloud.js?v=1226.2242';
+import * as BOARD from './board.js?v=1226.2242';
+import * as MATCH from './match.js?v=1226.2242';
+import * as CH from './challenge.js?v=1226.2242';
+import * as WX from './weather.js?v=1226.2242';
+import { PAD_COL } from './props.js?v=1226.2242';
+import { THUMBS } from './thumbs.js?v=1226.2242';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2242';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -22,7 +23,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, volSfx: 1, volAmb: 1, volMusic: 1 };
+const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1 };
 let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
@@ -232,8 +233,13 @@ function startRound(c, which, game, startHole = 0) {
     G.challenge = ch; G.boardKey = ch.key; G.format = 'stroke';
     setConditions({ firm: CH.LOCK.firm, greens: CH.LOCK.greens });
     challengeStart = null;
-    if (!resuming) setTimeout(() => toast(CH.LOCK_LINE, 7000), 900);
   }
+  // the round's light and sky: the challenge's own, the same for everyone in a match, or picked for this round
+  G.cond = G.challenge ? { ...G.challenge.cond } : c.range ? { time: 'midday', sky: 'clear' }
+    : G.match ? WX.pickConditions(c, (G.match.setup.seed || 1) * 13 + 7, 'changes')
+    : resuming && resuming.cond ? resuming.cond : WX.pickConditions(c, Math.floor(Math.random() * 1e9), S.weather);
+  view.setWeather(G.cond); applyConditions();
+
   if (!c.range) {
     if (resuming) {
       // a saved round: the same players, scores and format, and the round keeps its place on the leaderboard
@@ -286,7 +292,9 @@ function startTurn(intro) {
   placeForShot();
   if (G.mode === 'course' && intro && S.flyover) {
     G.phase = 'intro';
-    banner(`Hole ${spec._no}${spec.name ? ': ' + spec.name : ''}`, `Par ${spec.par} · ${S.units === 'yd' ? spec.yd + ' yards' : Math.round(spec.yd * YD) + ' metres'}${spec.note ? '<br>' + esc(spec.note) : ''}`);
+    // the round's light and sky go on the hole's card, and on a challenge's first hole, what is locked
+    const wx = WX.describe(G.cond), lockNote = G.challenge && G.hole === 0 ? '<br><span class="lock">' + esc(CH.LOCK_LINE) + '</span>' : '';
+    banner(`Hole ${spec._no}${spec.name ? ': ' + spec.name : ''}`, `Par ${spec.par} · ${S.units === 'yd' ? spec.yd + ' yards' : Math.round(spec.yd * YD) + ' metres'}${wx ? ' · ' + esc(wx) : ''}${spec.note ? '<br>' + esc(spec.note) : ''}${lockNote}`);
     view.flyover(H, () => { hideBanner(); ready(); });
   } else {
     if (G.mode === 'course' && G.players.length > 1) { banner(curPlayer().name + ' to play', `Hole ${spec._no} · Par ${spec.par}`); setTimeout(hideBanner, 2200); }
@@ -1318,6 +1326,12 @@ function keyboardSwing(p, e = 0, grade = null) {
 
 // ---------------- wind ----------------
 const WIND_LEVELS = { off: null, light: [0.6, 3.1], breezy: [3.1, 6.3], windy: [6.3, 9.8] };
+// the ground and green speed for this round: the player's settings (or the locked ones), one step softer and
+// slower in light rain
+function applyConditions() {
+  const ms = lockedSetup(), base = ms && ms.firm ? { firm: ms.firm, greens: ms.greens } : { firm: S.firm, greens: S.greens };
+  setConditions(G && WX.isWet(G.cond) ? WX.wetConditions(base.firm, base.greens) : base);
+}
 // the conditions everyone shares: an online match's, or the monthly challenge's
 function lockedSetup() { return G ? (G.match ? G.match.setup : G.challenge ? G.challenge.setup : null) : null; }
 // a setting as it counts for this round: the challenge locks the ones that change a score
@@ -1945,7 +1959,7 @@ function saveRound() {
       clubId: G.clubId, autoClub: G.autoClub, aim: G.aim || 0, bend: G.bend || 0, spin: G.spin || 0,
       format: G.format, wind: G.wind, boardKey: G.boardKey, startedAt: G.startedAt, clubBall: G.clubBall == null ? null : G.clubBall,
       match: G.match ? { setup: G.match.setup, nick: G.match.nick } : null,
-      challenge: G.challenge ? G.challenge.key : null
+      challenge: G.challenge ? G.challenge.key : null, cond: G.cond || null
     }));
   } catch (e) { }
 }
@@ -2530,6 +2544,7 @@ const SET = {
   replay: ['Swing replay', 'toggle', 'Slow motion after each swing. R plays it again.', isCam],
   zones: ['Hand controls', 'toggle', 'Hold one hand up at a marked spot to aim, curve the shot, set spin or move on, with nothing to touch.', isCam],
   autoNext: ['Move on by itself', 'toggle', 'With the camera, the scorecard and calibration go on to the next step after a few seconds.', isCam],
+  weather: ['Weather and light', [['changes', 'Changes each round'], ['clear', 'Always clear midday']], 'Morning, late afternoon or sunset light, and now and then haze, cloud, light rain or sea fog by the sea. Light rain makes fairways softer and greens slower.'],
   wind: ['Wind', [['off', 'Off'], ['light', 'Light'], ['breezy', 'Breezy'], ['windy', 'Windy']], 'Each hole gets its own. Links and seaside courses blow a little harder.'],
   firm: ['Fairways', [['soft', 'Soft'], ['normal', 'Normal'], ['firm', 'Firm']], 'Firm fairways bounce and run.'],
   greens: ['Green speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']]],
@@ -2545,7 +2560,7 @@ const SET = {
 const TABS = [
   ['play', 'Play', ['putting', 'gimme', 'holeReplay']],
   ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
-  ['course', 'Course', ['wind', 'firm', 'greens']],
+  ['course', 'Course', ['weather', 'wind', 'firm', 'greens']],
   ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
   ['display', 'Display', ['quality', 'flyover', 'jolt']]
 ];
@@ -2570,7 +2585,7 @@ function applySetting(k) {
   if (k === 'facing') trackerStarted = false;
   if (k === 'view' && tracker) tracker.setView(S.view);
   if (k === 'wind' && G) { G.wind = makeWind(); applyWind(); if (G.phase === 'ready') showPreview(); hud(); }
-  if ((k === 'firm' || k === 'greens') && G && !lockedSetup()) { setConditions({ firm: S.firm, greens: S.greens }); if (G.phase === 'ready') showPreview(); hud(); }
+  if ((k === 'firm' || k === 'greens') && G && !lockedSetup()) { applyConditions(); if (G.phase === 'ready') showPreview(); hud(); }
   if ((k === 'input' || k === 'units' || k === 'hand') && G) { if (G.phase === 'ready') showPreview(); hud(); }
 }
 function bindCtrls(root, redraw) {
@@ -2669,7 +2684,7 @@ function togglePop(id) {
   draw();
   el.classList.remove('hidden');
 }
-function applySettings() { if (!lockedSetup()) setConditions({ firm: S.firm, greens: S.greens }); if (G) { if (S.wind === 'off' && !lockedSetup()) G.wind = makeWind(); applyWind(); if (G.phase === 'ready') placeForShot(); hud(); } }
+function applySettings() { if (G && !lockedSetup()) applyConditions(); else if (!G) setConditions({ firm: S.firm, greens: S.greens }); if (G) { if (S.wind === 'off' && !lockedSetup()) G.wind = makeWind(); applyWind(); if (G.phase === 'ready') placeForShot(); hud(); } }
 
 // ---------------- device modes ----------------
 function setDevice(d) {
@@ -3131,6 +3146,7 @@ function boardEligible(P) {
   if (P.scores.filter(x => x != null).length !== holeSpecs.length) return 'not finished';
   if ((P.picked || []).some(Boolean)) return 'a hole was picked up';
   if (P.mull) return 'a mulligan was used';
+  if (G.challenge && !CH.sameMonth(G.challenge)) return `the ${G.challenge.month} challenge ended during the round`;
   if (!roundInput(P)) return 'no shots recorded';
   return '';
 }

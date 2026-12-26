@@ -624,3 +624,4 @@ body.phone .hud-dist .big { padding: 0; min-height: 0; }
 .mc-leads:empty, .mc-last:empty { display: none; }
 .mc-lead { white-space: nowrap; }
 .bd-group { margin: 14px 0 6px; font-size: 16px; }
+#hud-banner .lock { display: inline-block; margin-top: 6px; font-size: 0.9em; color: #ffe39a; }

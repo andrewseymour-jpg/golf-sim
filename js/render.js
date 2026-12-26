@@ -1,11 +1,12 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.2157';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.2157';
-import { DEER_LEGS } from './deer.js?v=1226.2157';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.2157';
-import { createThemeFx } from './themefx.js?v=1226.2157';
-import { MOOSE_SCALE } from './course.js?v=1226.2157';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.2242';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.2242';
+import { DEER_LEGS } from './deer.js?v=1226.2242';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.2242';
+import { createThemeFx } from './themefx.js?v=1226.2242';
+import { moodWith } from './weather.js?v=1226.2242';
+import { MOOSE_SCALE } from './course.js?v=1226.2242';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -37,6 +38,8 @@ export function createView(canvas) {
   // a rounded boulder: a squashed, lumpy sphere
   const ROCK = (() => { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const k = 0.82 + 0.3 * Math.abs(Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.3 - y)); p.setXYZ(i, x * k, Math.max(-0.35, y) * k, z * k); } g.computeVertexNormals(); return g; })();
   let usePost = true;
+  // the round's light and sky (weather.js); null is the course's own bright midday
+  let weatherNow = null;
   let holeGroup = null, H = null;
   // the course clock (seconds of play, stopped while paused) drives anything that moves on its own, like the moose
   let mooseModels = [], courseT = 0, mooseLook = null;
@@ -160,7 +163,7 @@ export function createView(canvas) {
     holeGroup = new THREE.Group(); cups.length = 0; if (window.__debugScene) window.__holeGroup = holeGroup;
     const seaView = course && course.backdrop === 'sea';
     // light and air for this course
-    const mood = moodFor(H.styleName || (course && course.style));
+    const mood = moodWith(moodFor(H.styleName || (course && course.style)), weatherNow);
     const el = mood.sunEl * Math.PI / 180, az = mood.sunAz * Math.PI / 180;
     U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
     U.uSunCol.value.set(mood.sun); U.uHazeCol.value.set(mood.haze); U.uWaterRefl.value = mood.waterRefl != null ? mood.waterRefl : 0.85; U.uHazeDen.value = 1 / (mood.hazeDist * (seaView ? 1.5 : 1));
@@ -980,7 +983,7 @@ export function createView(canvas) {
     }
     // the moose: drawn where the course says it is at the course clock (the ball hits it there too)
     mooseModels = (H.moose || []).map(() => { const m = buildMoose(); m.scale.setScalar(MOOSE_SCALE); if (quality < 1) m.traverse(o => { o.castShadow = false; }); holeGroup.add(m); return m; });
-    fx.build(H, st, hgt, quality);
+    fx.build(H, st, hgt, quality, { rain: !!(weatherNow && weatherNow.sky === 'rain') });
     for (const t of H.trees) if (t.deco === 'xmas') { const dg = decorateTree(t.h, t.r, t.x); dg.position.set(t.x, hgt(t.x, t.d) - 0.3, -t.d); holeGroup.add(dg); }
     // ---------- understory and course furniture ----------
     {
@@ -1912,6 +1915,7 @@ export function createView(canvas) {
   window.addEventListener('resize', resize); resize();
   return { scene, get camera() { return camera; },
     debugBall: () => ({ x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, r: ballR, cx: camera.position.x, cy: camera.position.y, cz: camera.position.z }),
+    setWeather(c) { weatherNow = c || null; },
     look: { start: lookStart, pan: lookPan, zoom: lookZoom, turn: lookTurn, end: lookEnd, get on() { return !!look; }, get state() { return look ? { x: look.x, d: look.d, yaw: look.yaw, dist: look.dist } : null; } },
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look

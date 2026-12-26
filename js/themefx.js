@@ -22,7 +22,7 @@ export function createThemeFx(scene) {
   }
   // H: the hole; hgt(x, d): ground height; quality: 0 low, 1, 2
   // clear() runs before the hole's props are placed (they adopt() their smoke, steam and sway); build() then adds the rest
-  function build(H, st, hgt, quality) {
+  function build(H, st, hgt, quality, opts = {}) {
     life = st.life || null;
     // whirlwinds: a grey funnel of puffs turning on itself, with bits of debris going round the bottom
     for (const w of H.twisters || []) {
@@ -51,7 +51,7 @@ export function createThemeFx(scene) {
         group.add(g); ghosts.push(g);
       }
     }
-    if (life === 'storm' && quality >= 1) {
+    if ((life === 'storm' || opts.rain) && quality >= 1) {
       // rain: short streaks falling around the camera
       const N = 900, pos = new Float32Array(N * 6);
       for (let i = 0; i < N; i++) { const x = (rnd() - 0.5) * 60, y = rnd() * 30, z = (rnd() - 0.5) * 60; pos.set([x, y, z, x - 0.15, y + 0.9, z], i * 6); }
