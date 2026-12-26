@@ -1,19 +1,19 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0601';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0601';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0601';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0601';
-import { createView } from './render.js?v=1226.0601';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.0601';
-import { BUILD } from './build.js?v=1226.0601';
-import { openRoom, newCode, online } from './net.js?v=1226.0601';
-import * as SND from './sound.js?v=1226.0601';
-import * as CLOUD from './cloud.js?v=1226.0601';
-import * as BOARD from './board.js?v=1226.0601';
-import * as MATCH from './match.js?v=1226.0601';
-import { PAD_COL } from './props.js?v=1226.0601';
-import { THUMBS } from './thumbs.js?v=1226.0601';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0601';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0706';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0706';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0706';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0706';
+import { createView } from './render.js?v=1226.0706';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.0706';
+import { BUILD } from './build.js?v=1226.0706';
+import { openRoom, newCode, online } from './net.js?v=1226.0706';
+import * as SND from './sound.js?v=1226.0706';
+import * as CLOUD from './cloud.js?v=1226.0706';
+import * as BOARD from './board.js?v=1226.0706';
+import * as MATCH from './match.js?v=1226.0706';
+import { PAD_COL } from './props.js?v=1226.0706';
+import { THUMBS } from './thumbs.js?v=1226.0706';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0706';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
