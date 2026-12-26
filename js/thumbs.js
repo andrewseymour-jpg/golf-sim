@@ -1,6 +1,6 @@
 // written by tests/thumbs.cjs: the picture on each course card, rendered from the game
 export const THUMBS = {
-  "corallagoon": 'thumbs/corallagoon.webp?v=acc0cad1',
+  "corallagoon": 'thumbs/corallagoon.webp?v=39a74ae6',
   "eaglecrest": 'thumbs/eaglecrest.webp?v=74328f51',
   "famous": 'thumbs/famous.webp?v=a3a5ae11',
   "fossil": 'thumbs/fossil.webp?v=33cc00ea',
@@ -9,12 +9,12 @@ export const THUMBS = {
   "gen-links": 'thumbs/gen-links.webp?v=cebed9be',
   "gen-parkland": 'thumbs/gen-parkland.webp?v=437866d2',
   "hiddencove": 'thumbs/hiddencove.webp?v=6bcf0b61',
-  "hollow": 'thumbs/hollow.webp?v=246b0318',
-  "holly": 'thumbs/holly.webp?v=caf1257d',
+  "hollow": 'thumbs/hollow.webp?v=34c18605',
+  "holly": 'thumbs/holly.webp?v=0be32431',
   "kenwo": 'thumbs/kenwo.webp?v=a298ac83',
   "lavapoint": 'thumbs/lavapoint.webp?v=f5048d41',
   "margaree": 'thumbs/margaree.webp?v=eb1eefe6',
-  "mars": 'thumbs/mars.webp?v=7c233fad',
+  "mars": 'thumbs/mars.webp?v=e9677fd4',
   "oldcourse": 'thumbs/oldcourse.webp?v=33031f8d',
   "pebble": 'thumbs/pebble.webp?v=8f494186',
   "skull": 'thumbs/skull.webp?v=7d246fc1',

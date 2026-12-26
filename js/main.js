@@ -1,19 +1,19 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.1740';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.1740';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.1740';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.1740';
-import { createView } from './render.js?v=1226.1740';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.1740';
-import { BUILD } from './build.js?v=1226.1740';
-import { openRoom, newCode, online } from './net.js?v=1226.1740';
-import * as SND from './sound.js?v=1226.1740';
-import * as CLOUD from './cloud.js?v=1226.1740';
-import * as BOARD from './board.js?v=1226.1740';
-import * as MATCH from './match.js?v=1226.1740';
-import { PAD_COL } from './props.js?v=1226.1740';
-import { THUMBS } from './thumbs.js?v=1226.1740';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.1740';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2131';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2131';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2131';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2131';
+import { createView } from './render.js?v=1226.2131';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.2131';
+import { BUILD } from './build.js?v=1226.2131';
+import { openRoom, newCode, online } from './net.js?v=1226.2131';
+import * as SND from './sound.js?v=1226.2131';
+import * as CLOUD from './cloud.js?v=1226.2131';
+import * as BOARD from './board.js?v=1226.2131';
+import * as MATCH from './match.js?v=1226.2131';
+import { PAD_COL } from './props.js?v=1226.2131';
+import { THUMBS } from './thumbs.js?v=1226.2131';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2131';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1947,6 +1947,8 @@ function loadSaved() {
     if (d.hole < 0 || d.hole >= specs.length || d.turn < 0 || d.turn >= d.players.length) return bad();
     // the course's holes have changed since the round was saved (a hole redesigned): keep the scores so far and
     // start the saved hole again from its tee, rather than drop the round or leave the ball where the hole has moved
+    // a round saved on an older layout of a redesigned course (its holes reordered and rebuilt) can't be carried on fairly
+    if (d.boardKey && d.boardKey !== BOARD.boardKey(c, d.which)) return bad();
     if (holeSig(specs) !== d.sig) {
       if (String(d.sig || '').split(',').length !== specs.length) return bad();
       d.sig = holeSig(specs); d.ball = { x: 0, d: 0 }; d.prev = null; d.pending = null; d.picked = false; d.turn = 0;

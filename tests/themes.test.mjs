@@ -15,7 +15,7 @@ const sm = H.props[0], head = Math.atan2(sm.x, sm.d);
 let hits = 0;
 for (let sp = 60; sp <= 72; sp += 0.5) { const f = flight({ speed: sp, launch: 11, back: 2600, dir: head * 180 / Math.PI, curve: 0 }, { x: 0, y: H.height(0, 0) + 0.02, z: 0 }, 0, env); if (f.rockT && f.rockT.length && -f.land.z < sm.d) hits++; }
 ok(hits > 0, `a drive straight at the snowman bounces back off it (${hits} of 25 speeds)`);
-H = buildHole(C.holes[1], C.style, 2); env = worldEnv(H);
+H = buildHole(C.holes.find(h => h.name === 'The Skating Pond'), C.style, 2); env = worldEnv(H);
 const f = flight({ speed: 36, launch: 24, back: 6500, dir: 0, curve: 0 }, { x: 0, y: H.height(0, 0) + 0.02, z: 0 }, 0, env);
 const r = bounceRoll(f, env), end = r.pts[r.pts.length - 1];
 ok(H.surface(f.land.x, -f.land.z) === 'ice' && (-end.z - -f.land.z) > 25, `a ball landing on the frozen pond skates on (${((-end.z + f.land.z) / YD).toFixed(0)} yd)`);
@@ -46,7 +46,7 @@ for (const id of ['fossil', 'skull', 'hollow', 'mars', 'twister']) {
     if (Math.hypot(a.land.x - b.land.x, a.land.z - b.land.z) > 8) moved++;
   }
   ok(lifted > 0 && moved > 0, `a drive through the twister gets thrown about (${lifted} lifted, ${moved} moved more than 8 m)`);
-  const H2 = buildHole(T.holes[1], T.style, 2), q = T.holes[1].hz.find(z => z.t === 'quick');
+  const TQ = T.holes.find(h => h.name === 'Quicksand'), H2 = buildHole(TQ, T.style, 2), q = TQ.hz.find(z => z.t === 'quick');
   let qx = null; for (let x = -40; x <= 40 && qx === null; x += 0.5) for (let d = 100; d <= 170; d += 0.5) if (H2.surface(x, d) === 'water') { qx = [x, d]; break; }
   ok(q && qx, 'quicksand counts as water (penalty)');
 }

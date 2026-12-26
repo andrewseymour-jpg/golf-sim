@@ -1,7 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
 // It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
-import { CONFIG } from './config.js?v=1226.1740';
+import { CONFIG } from './config.js?v=1226.2131';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
@@ -15,7 +15,9 @@ export function deviceId() {
 }
 // a board for each course and each part of it (front or back nine of an 18) and each generated layout
 export function boardKey(c, which) {
-  const id = c.generated ? `gen${c.seed}-${c.holes.length}` : String(c.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  // a course that has been redesigned gets a fresh board (its layout number), so old scores from the old holes
+  // stay on the server under the old board and are never compared with the new ones
+  const id = c.generated ? `gen${c.seed}-${c.holes.length}` : String(c.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '') + (c.layout > 1 ? '-v' + c.layout : '');
   return (id + (which && which !== 'all' && c.holes.length >= 18 ? ':' + which : '')).slice(0, 40);
 }
 // the same rules the server uses, so a nickname is fixed before it's sent

@@ -236,7 +236,17 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const green = { x: end.x, d: end.d, rx: g.r, rd: g.r * g.shape, rot: gHead + (g.rot || 0), tiltX: g.tilt[0], tiltD: g.tilt[1], hx: end.hx, hd: end.hd };
   // pin: a little off the centre unless given
   const pinOff = spec.pin || [(R() - 0.5) * green.rx * 0.9, (R() - 0.5) * green.rd * 0.9];
+  // keep the cup off the slope of a tier, the crest of a ridge and the falling front
+  if (!spec.pin) {
+    if (g.tier && Math.abs(pinOff[1] - g.tier[0]) < 2.6) pinOff[1] = g.tier[0] + (pinOff[1] >= g.tier[0] ? 2.8 : -2.8);
+    if (g.ridge) pinOff[0] = g.ridge[0] + (pinOff[0] >= g.ridge[0] ? 0.4 : -0.4);   // on the crest, so putts break away both ways
+    if (g.ff) pinOff[1] = Math.max(pinOff[1], -green.rd * 0.35);
+    pinOff[1] = Math.max(-green.rd * 0.8, Math.min(green.rd * 0.8, pinOff[1])); pinOff[0] = Math.max(-green.rx * 0.8, Math.min(green.rx * 0.8, pinOff[0]));
+  }
   const pin = { x: green.x + pinOff[0] * Math.cos(gHead) + pinOff[1] * Math.sin(gHead), d: green.d - pinOff[0] * Math.sin(gHead) + pinOff[1] * Math.cos(gHead) };
+  // and well inside the green's edge, where it blends into the collar
+  if (!spec.pin) for (let k = 0; k < 12 && ellipseK(pin.x, pin.d, green) > 0.62; k++) { pin.x = green.x + (pin.x - green.x) * 0.88; pin.d = green.d + (pin.d - green.d) * 0.88; }
+  if (!spec.pin && g.ridge) { const dx = pin.x - green.x, dd = pin.d - green.d, v = dx * Math.sin(gHead) + dd * Math.cos(gHead), u = g.ridge[0] + (dx * Math.cos(gHead) - dd * Math.sin(gHead) >= g.ridge[0] ? 0.3 : -0.3); pin.x = green.x + u * Math.cos(gHead) + v * Math.sin(gHead); pin.d = green.d - u * Math.sin(gHead) + v * Math.cos(gHead); }
   // fairways: wide and flowing, like the better courses (40 to 50 yards in the landing areas)
   const fw = spec.fw ? Math.max(30, spec.fw * 1.15) : (spec.par === 3 ? 0 : 40);
   const fwStartYd = spec.fwStart != null ? Math.min(spec.fwStart, 70) : (spec.par === 3 ? spec.yd - 30 : Math.min(55, spec.yd * 0.15));
@@ -458,7 +468,12 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const k = ellipseK(x, d, green);
     // tilt in the hole's own frame: tilt[0] > 0 falls to the right, tilt[1] < 0 falls toward the player (back to front)
     const gdx = x - green.x, gdd = d - green.d, gu = gdx * green.hd - gdd * green.hx, gv = gdx * green.hx + gdd * green.hd;
-    const gp = greenH - gu * green.tiltX - gv * green.tiltD;
+    let gp = greenH - gu * green.tiltX - gv * green.tiltD;
+    // shapes inside the green: a tier (a step up toward the back), a ridge (a spine running front to back that
+    // breaks putts either way) and a false front (the front edge falls away, so a weak approach rolls back off)
+    if (g.tier) gp += g.tier[1] * smooth(g.tier[0] - 2.2, g.tier[0] + 2.2, gv);
+    if (g.ridge) gp += g.ridge[1] * (1 - smooth(0, 5.2, Math.abs(gu - g.ridge[0])));
+    if (g.ff) gp -= g.ff * (1 - smooth(-green.rd * 0.95, -green.rd * 0.55, gv));
     const m = smooth(1.0, 1.9, k);
     h = h * m + gp * (1 - m);
     // a green on a mesa (up > 0) or down in a bowl (up < 0), with banks round it
