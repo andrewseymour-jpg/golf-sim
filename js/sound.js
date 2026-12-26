@@ -229,6 +229,44 @@ export function chime() {
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => ping(t + i * 0.09, { f, dur: 0.6, gain: 0.07, type: 'triangle', wet: 0.6 }));
 }
 
+// ---------- "ready for your swing" ----------
+// A soft, low two-note chime when the camera becomes ready for a swing, then a low, calm pulse (about one every
+// 1.4 seconds) for as long as it stays ready, so the golfer can keep their eyes on the ball. The pulse fades out
+// as the backswing starts, so the swing itself is quiet. It goes through the shot sounds' volume and mute.
+const RDY = { out: null, nodes: [], level: 0, on: false, chimes: 0 };
+export function readyChime() {
+  if (!ensure() || !enabled) return;
+  const t = ctx.currentTime; RDY.chimes++;
+  ping(t, { f: 392, dur: 0.9, gain: 0.16, type: 'sine', wet: 0.5 }); ping(t + 0.16, { f: 587.33, dur: 1.1, gain: 0.13, type: 'sine', wet: 0.6 });
+}
+export function readyPulse(on) {
+  if (on && (!ensure() || !enabled)) on = false;
+  if (on === RDY.on) return;
+  RDY.on = on;
+  const t = ctx ? ctx.currentTime : 0;
+  if (on) {
+    const out = ctx.createGain(); out.gain.value = 0; out.connect(sfx);
+    const g = ctx.createGain(); g.gain.value = 0.5; g.connect(out);
+    // two soft low notes, swelling and fading with a slow wave (never fully silent between, never sharp)
+    const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = 196; const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 293.66;
+    const g2 = ctx.createGain(); g2.gain.value = 0.35; o2.connect(g2).connect(g); o1.connect(g);
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.7; const lg = ctx.createGain(); lg.gain.value = 0.47; lfo.connect(lg).connect(g.gain);
+    for (const o of [o1, o2, lfo]) o.start(t);
+    RDY.out = out; RDY.nodes = [o1, o2, lfo]; RDY.level = -1;
+    readyLevel(1);
+  } else {
+    const { out, nodes } = RDY; RDY.out = null; RDY.nodes = []; RDY.level = 0;
+    if (out) { out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, 0.08); for (const o of nodes) try { o.stop(t + 0.6); } catch (e) { } }
+  }
+}
+// 1: sounding; 0: faded out while the swing goes (the pulse can come back if it was only a waggle)
+export function readyLevel(k) {
+  if (!RDY.out || k === RDY.level) return;
+  RDY.level = k;
+  const t = ctx.currentTime; RDY.out.gain.cancelScheduledValues(t); RDY.out.gain.setTargetAtTime(k * 0.11, t, k ? 0.25 : 0.06);
+}
+export function readyState() { return { pulsing: RDY.on, level: RDY.on ? RDY.level : 0, chimes: RDY.chimes, audio: ctx ? ctx.state : 'none' }; }
+
 // ---------- the living background ----------
 const scene = { on: false, style: 'parkland', wind: 2, water: 0, sea: false, timers: [], nodes: [] };
 export function startScene({ style = 'parkland', wind = 2, water = 0, sea = false } = {}) {

@@ -1,19 +1,19 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1225.2350';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1225.2350';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1225.2350';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1225.2350';
-import { createView } from './render.js?v=1225.2350';
-import { createTracker, listCameras, errText } from './tracker.js?v=1225.2350';
-import { BUILD } from './build.js?v=1225.2350';
-import { openRoom, newCode, online } from './net.js?v=1225.2350';
-import * as SND from './sound.js?v=1225.2350';
-import * as CLOUD from './cloud.js?v=1225.2350';
-import * as BOARD from './board.js?v=1225.2350';
-import * as MATCH from './match.js?v=1225.2350';
-import { PAD_COL } from './props.js?v=1225.2350';
-import { THUMBS } from './thumbs.js?v=1225.2350';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1225.2350';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0149';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0149';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0149';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0149';
+import { createView } from './render.js?v=1226.0149';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.0149';
+import { BUILD } from './build.js?v=1226.0149';
+import { openRoom, newCode, online } from './net.js?v=1226.0149';
+import * as SND from './sound.js?v=1226.0149';
+import * as CLOUD from './cloud.js?v=1226.0149';
+import * as BOARD from './board.js?v=1226.0149';
+import * as MATCH from './match.js?v=1226.0149';
+import { PAD_COL } from './props.js?v=1226.0149';
+import { THUMBS } from './thumbs.js?v=1226.0149';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0149';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -21,7 +21,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, volSfx: 1, volAmb: 1, volMusic: 1 };
+const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, volSfx: 1, volAmb: 1, volMusic: 1 };
 let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
@@ -303,11 +303,21 @@ function distToPin() { const g = goal(); return g ? Math.hypot(g.x - G.ball.x, g
 
 // carries for each club: the player's own measured numbers where they have them, adjusted for the wind
 let tabCache = { key: '', tab: null };
+// keyboard play is the same for everyone (Andrew, Dec 25): a full driver carries 225 yards on a calm day, the other
+// clubs in proportion, and then wind, spin, lie and roll do the rest. Camera play follows each player's own swing.
+let KB_MPH = 0;
+function kbMph() {
+  if (KB_MPH) return KB_MPH;
+  let lo = 70, hi = 130;
+  for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; const d = clubDistances({ ...defaultPlayer(), driverMph: mid, gamma: 1 }).find(c => c.id === 'D').carry / YD; if (d < 225) lo = mid; else hi = mid; }
+  return (KB_MPH = (lo + hi) / 2);
+}
+function kbProf(prof) { return Object.assign({}, prof, { driverMph: kbMph(), gamma: 1, bag: {} }); }
 function clubTable() {
-  const name = curPlayer().name, prof = profile(name);
+  const name = curPlayer().name, prof = S.input === 'keyboard' ? kbProf(profile(name)) : profile(name);
   const g = goal(), hd = g ? Math.atan2(g.x - G.ball.x, g.d - G.ball.d) : 0;
   const w = G.wind && G.wind.speed > 0.3 ? windRel(hd) : null;
-  const key = [course && course.id, name, prof.driverMph.toFixed(2), w ? w.tail.toFixed(1) + ',' + w.cross.toFixed(1) : '-', JSON.stringify(prof.bag || {})].join('|');
+  const key = [course && course.id, name, S.input, prof.driverMph.toFixed(2), prof.gamma || 1, w ? w.tail.toFixed(1) + ',' + w.cross.toFixed(1) : '-', JSON.stringify(prof.bag || {})].join('|');
   if (tabCache.key === key) return tabCache.tab;
   const air = course && course.air ? { g: 9.81 * course.air.g, rho: 1.2 * course.air.rho } : null;
   const base = clubDistances(prof), ww = w || air ? clubDistances(prof, w, air) : base;
@@ -426,8 +436,9 @@ function placeForShot() {
   view.setTrail([], 0);
   const h = heading();
   const putting = G.clubId === 'P';
-  const show = putting ? Math.min(distToPin() + 1, 30) : Math.min(clubCarry(G.clubId), goal() ? Math.max(10, distToPin()) : 400);
-  view.setAim({ x: b.x, y, z: -b.d }, h, Math.max(2, show), true, putting);
+  // a putt's line stops just short of the hole, so the line never covers the cup
+  const show = putting ? Math.max(0.5, Math.min(distToPin() - Math.max(0.45, distToPin() * 0.25), 30)) : Math.min(clubCarry(G.clubId), goal() ? Math.max(10, distToPin()) : 400);
+  view.setAim({ x: b.x, y, z: -b.d }, h, putting ? show : Math.max(2, show), true, putting);
   // while looking around, aim, club and shape changes update the lines in place and the camera stays put
   if (!view.look.on) view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
   showPreview();
@@ -453,7 +464,7 @@ function ready() {
 
 // ---------------- swing handling ----------------
 function onTrackState(st, why) {
-  trackSt = st; $('hud-zones').classList.toggle('dim', st !== 'idle');
+  trackSt = st; readyTick(); $('hud-zones').classList.toggle('dim', st !== 'idle');
   if (!G || G.phase !== 'ready') return;
   if (st === 'backswing') view.golfer.backswing(G.clubId === 'P' ? 0.6 : 1, G.clubId === 'P' ? 0.6 : 0.85);
   else if (st === 'address' || st === 'idle' || st === 'nobody') { if (view.golfer.phase === 'held' || view.golfer.phase === 'back') view.golfer.address(); }
@@ -461,6 +472,33 @@ function onTrackState(st, why) {
   const text = { nobody: 'Step into view of the camera', idle: idleText, address: 'Ready: swing when you like', backswing: 'Backswing...', downswing: '...', follow: '...', cooldown: '' }[st];
   if (text) setStatus(text, st === 'address' ? 'go' : '');
 }
+// ---- the ready sound: a chime when the camera is ready for a swing, then a calm pulse for as long as it stays ready.
+// It follows what the camera reads (address = ready), so silence means not ready. A waggle (back to address within a
+// moment) or a short wobble in the tracking doesn't stop it; a swing fades it out at once and ends it.
+const RS = { on: false, offAt: 0, backAt: 0 };
+function readyWanted() {
+  return !!(G && G.phase === 'ready' && !G.paused && !G.replay && current === null && S.input !== 'keyboard' && S.readySound !== 'off' &&
+    ((S.device === 'solo' && tracker && tracker.running) || (S.device === 'screen' && phoneLinked())) && !G.askingBall);
+}
+function readyStop() { if (RS.on) { RS.on = false; SND.readyPulse(false); } }
+function readyTick() {
+  const now = performance.now();
+  if (!readyWanted()) { readyStop(); return; }
+  const st = trackSt;
+  if (st === 'address') {
+    RS.offAt = 0; RS.backAt = 0;
+    if (!RS.on) { RS.on = true; SND.readyChime(); if (S.readySound === 'pulse') setTimeout(() => { if (RS.on && trackSt === 'address' && readyWanted()) SND.readyPulse(true); }, 900); }
+    else SND.readyLevel(1);
+    return;
+  }
+  if (!RS.on) return;
+  if (st === 'backswing') { SND.readyLevel(0); if (!RS.backAt) RS.backAt = now; if (now - RS.backAt > 3000) readyStop(); return; }
+  if (st === 'downswing' || st === 'follow') { readyStop(); return; }
+  // idle, nobody or the pause after a swing: a moment's grace for a shuffle or a wobble, then it stops
+  if (!RS.offAt) RS.offAt = now;
+  if (now - RS.offAt > 700) readyStop();
+}
+setInterval(readyTick, 100);
 const EVENTS = [];
 function onReject(text, reason, e) {
   EVENTS.push({ t: Date.now(), reject: reason });
@@ -556,7 +594,7 @@ function watchBall(now) {
 let courseT = 0, movingT = 0; window.__setCourseT = v => { courseT = v; };
 function takeShot(sw, reading) {
   view.setPreview(null); G.preview = null;
-  const P = curPlayer(), prof = profile(P.name);
+  const P = curPlayer(), prof = sw.keyboard ? kbProf(profile(P.name)) : profile(P.name);
   const H = G.H, env = G.env;
   env.t0 = courseT;
   const b = G.ball, start = { x: b.x, y: H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
@@ -587,7 +625,7 @@ function takeShot(sw, reading) {
     if (!sw.keyboard && G.clubBall !== true) reading = null;
     shot = makeShot(sw, club, prof, lie(), reading);
     env.flagIn = lie() !== 'green';        // and stays in for chips and approaches
-    S.profiles[P.name] = learnSwing(autoCalibrate(prof, sw, club), sw);
+    if (!sw.keyboard) S.profiles[P.name] = learnSwing(autoCalibrate(prof, sw, club), sw);   // keyboard swings teach nothing about the player
     save();
     // a perfect keyboard strike: extra distance when the pin is out of reach; in reach, a 1 in 10 chance it drops
     const inReach = sw.keyboard && G.mode === 'course' && H.pin && distToPin() < clubCarry(club.id) * 0.97;
@@ -953,7 +991,7 @@ function command(c) {
   }
 }
 
-// ---------------- keyboard swing: a forgiving three-press meter ----------------
+// ---------------- keyboard swing: a forgiving three-press meter (two presses for a putt) ----------------
 // Press Space (or tap Swing) to start, again to set the power as the bar fills, and again as the marker comes
 // back over the strike zone. The zones are measured in time, so they feel the same at any power:
 //   perfect: within PERFECT_MS of the centre. Dead straight, a little extra distance when the pin is out of
@@ -971,6 +1009,8 @@ function meterPress(t) {
   if (view.look.on && M.phase === 'off') { lookBack(); return; }
   const now = (t != null && t > 0 && Math.abs(performance.now() - t) < 1000 ? t : performance.now()) / 1000;
   if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'idle'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
+  // a putt is two presses (Andrew, Dec 25): start, then the power, and the ball rolls on that press
+  if (M.phase === 'power' && G.clubId === 'P') { M.power = meterPowerAt(now); finishPutt(); return; }
   if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; M.tCross = now + Math.max(0.12, (M.power - LINE) / RETURN_SPEED); return; }
   if (M.phase === 'acc') { finishMeter((now - M.tCross) * 1000); }
 }
@@ -1001,6 +1041,16 @@ function cancelMeter() {
   $('hud-meter').classList.remove('over', 'phase-power');
   toast('No swing: take it again when you\'re ready');
   idleMeter();
+}
+function finishPutt() {
+  M.phase = 'off'; M.perfect = false; M.grade = 'good';
+  $('hud-touch').classList.remove('meter-on');
+  const pw = Math.min(1.1, M.power), el = $('hud-meter');
+  el.classList.remove('over', 'phase-power'); el.classList.add('res-good');
+  $('meter-tip').textContent = `${Math.max(1, Math.round(pw * puttScale()))} ft`;
+  setTimeout(() => { el.classList.remove('res-perfect', 'res-good', 'res-miss'); el.classList.add('hidden'); idleMeter(); }, 900);
+  SND.whoosh(Math.min(0.4, pw * 0.4), 'P');
+  swingThenShoot(() => keyboardSwing(pw, 0, 'good'), false);
 }
 function finishMeter(ms) {
   M.phase = 'off';
@@ -1047,6 +1097,7 @@ function layoutMeter(pos, fillTo) {
   const z = el.querySelector('.zone'), p = el.querySelector('.perfect');
   z.style.left = `calc(${x(LINE)} - ${wpx(GOOD_MS)})`; z.style.width = `calc(2 * ${wpx(GOOD_MS)})`;
   p.style.left = `calc(${x(LINE)} - ${wpx(PERFECT_MS)})`; p.style.width = `calc(2 * ${wpx(PERFECT_MS)})`;
+  { const putting = G && G.clubId === 'P'; z.style.display = p.style.display = putting ? 'none' : ''; }   // a putt has no contact press
   el.querySelector('.full').style.left = x(1);
   const putter = G && G.clubId === 'P', key = putter ? 'P' + puttScale() : 'club';
   const tk = el.querySelector('.ticks');
@@ -1075,12 +1126,13 @@ function drawMeter() {
   const pos = M.phase === 'power' ? meterPowerAt(now) : meterAccAt(now);
   if (M.phase === 'acc' && (now - M.tCross) * 1000 > MISS_MS + 260) { cancelMeter(); return; }   // the last press never came
   if (M.phase === 'power' && meterSpent(now)) { cancelMeter(); return; }   // filled, fell all the way back, and the power was never set
+  if (M.phase === 'power' && G && G.clubId === 'P' && (now - M.t0) / PUTT_TIME > PUTT_TOP) { cancelMeter(); return; }   // a putt meter that reached the top: no stroke
   const el = $('hud-meter');
   el.classList.remove('idle');
   layoutMeter(pos, M.phase === 'power' ? pos : M.power);
   el.classList.toggle('over', M.phase === 'power' && pos > 1); el.classList.toggle('phase-power', M.phase === 'power');
   const how = TOUCH ? 'Tap Swing' : 'Press Space';
-  $('meter-tip').textContent = M.phase === 'power' ? `${how} to set the power` : `${how} as the marker crosses the green zone`;
+  $('meter-tip').textContent = M.phase === 'power' ? `${how} to set the power${G && G.clubId === 'P' ? ' and putt' : ''}` : `${how} as the marker crosses the green zone`;
   requestAnimationFrame(drawMeter);
 }
 window.addEventListener('keydown', e => {
@@ -1201,7 +1253,7 @@ function bendName(b, left) {
 }
 // where a clean keyboard swing would land with this club, power, aim and shape (wind included, trees not)
 function simKb(p, real = false) {
-  const prof = profile(curPlayer().name), club = clubById(G.clubId);
+  const prof = kbProf(profile(curPlayer().name)), club = clubById(G.clubId);
   const sw = { handSpeed: expectedClubSpeed(prof, club) * Math.min(p, 1.1) / (swingFactor(prof) * lever(prof, club)), full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: 0, lift: 0, headLift: 0, sway: 0.15, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: false, keyboard: true, kb: { face: 0, path: 0, bend: BEND[G.bend || 0] || 0, spin: G.spin || 0 } };
   const shot = makeShot(sw, club, prof, lie(), null);
   const b = G.ball, start = { x: b.x, y: G.H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
@@ -1225,7 +1277,7 @@ function showPreview() {
 // p: power (0 to 1.1 of a full swing), e: timing error (- early, + late, 0 perfect)
 function keyboardSwing(p, e = 0, grade = null) {
   if (!G || G.phase !== 'ready') return;
-  const prof = profile(curPlayer().name), club = clubById(G.clubId);
+  const prof = kbProf(profile(curPlayer().name)), club = clubById(G.clubId);
   // swinging past full power makes timing harder
   const over = Math.max(0, p - 1);
   e = e * (1 + over * 4) + (over > 0 ? (Math.random() - 0.5) * over * 0.6 : 0);
@@ -1277,14 +1329,33 @@ function renderWind() {
   const el = $('hud-wind'); if (!el || !G) return;
   const w = G.wind;
   el.classList.remove('hidden');
-  if (!w || w.speed < 0.3) { el.innerHTML = `<span class="arrow off">&#8593;</span> Wind <b>off</b> <span class="tap">change</span>`; return; }
-  const h = heading(), r = windRel(h);
-  const a = (w.dir - h) * 180 / Math.PI;
-  const t = Math.abs(r.tail), c = Math.abs(r.cross);
-  const parts = [];
-  if (t > c * 0.5) parts.push(r.tail > 0 ? 'helping' : 'into you');
-  if (c > t * 0.5) parts.push(r.cross > 0 ? 'left to right' : 'right to left');
-  el.innerHTML = `<span class="arrow" style="transform:rotate(${a.toFixed(0)}deg)">&#8593;</span> Wind <b>${windText(w)}</b> ${parts.join(', ')}`;
+  if (!w || w.speed < 0.3) { el.innerHTML = `<div class="cond"><span class="k">Wind</span><b>Off</b></div>`; return; }
+  const a = w.dir - heading();
+  el.innerHTML = `<div class="cond"><span class="k">Wind</span><b>${windText(w)}</b>${groundArrow(a, { cls: 'wind', len: Math.min(1, 0.55 + w.speed / 18) })}</div>`;
+}
+// an arrow lying on the ground, seen from behind the ball: 0 points straight away down the line (where you aim),
+// +90 degrees to the right. tilt raises its tail, so a slope shows which way the ground falls and how steeply.
+function groundArrow(ang, { tilt = 0, cls = '', len = 1 } = {}) {
+  const sx = Math.sin(ang), cz = Math.cos(ang), K = 0.42;
+  const P = (along, side) => { const x = along * sx + side * cz, z = along * cz - side * sx; return [x, -z * K + tilt * along * 1.6]; };
+  const L = 11 * len;
+  const shape = [[-L, -2.4], [L - 6.5, -2.4], [L - 6.5, -6], [L, 0], [L - 6.5, 6], [L - 6.5, 2.4], [-L, 2.4]];
+  const pts = (dy = 0) => shape.map(([a2, s2]) => { const [x, y] = P(a2, s2); return (x + 20).toFixed(1) + ',' + (y + 14 + dy).toFixed(1); }).join(' ');
+  return `<svg class="garrow ${cls}" viewBox="0 0 40 28" aria-hidden="true"><ellipse cx="20" cy="14" rx="17" ry="${(17 * K).toFixed(1)}" class="pad"/><polygon points="${pts(1.6)}" class="sh"/><polygon points="${pts()}" class="ar"/></svg>`;
+}
+const FLAG_ICON = '<svg class="flagi" viewBox="0 0 16 22" aria-hidden="true"><path d="M3 21V2" /><path d="M3 2l10 4-10 4z" class="f"/></svg>';
+// the green between the ball and the hole: which way it falls (relative to the line) and how steep, on average
+function greenSlope() {
+  if (!G || !G.H.pin) return null;
+  const h = heading(); let up = 0, across = 0, n = 0;
+  for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+    const x = G.ball.x + (G.H.pin.x - G.ball.x) * k, d = G.ball.d + (G.H.pin.d - G.ball.d) * k;
+    const sl = G.env.slope(x, -d); if (!sl) continue;
+    up += sl.gx * Math.sin(h) - sl.gz * Math.cos(h); across += sl.gx * Math.cos(h) + sl.gz * Math.sin(h); n++;
+  }
+  if (!n) return null; up /= n; across /= n;
+  // downhill: forward is -up, to the right is +across
+  return { pct: Math.hypot(up, across) * 100, ang: Math.atan2(across, -up), up, across };
 }
 
 // ---------------- range games ----------------
@@ -1558,23 +1629,34 @@ function hud() {
   }
   { const hm = $('hud-match'), h = G.mode === 'course' ? matchHudHtml() : ''; hm.innerHTML = h; hm.classList.toggle('hidden', !h); }
   const club = clubById(G.clubId);
-  $('hud-club').textContent = club.name + (G.autoClub || G.mode === 'range' ? '' : ' (you picked)');
+  // bottom left, little text (Andrew, Dec 25): the club and its full distance; the distance to the hole as one big
+  // number (feet when putting); then short lines with arrows laid back on the ground for the wind and the green
+  $('hud-club').innerHTML = `${esc(club.name)}${club.id === 'P' ? '' : ` <span class="cn">${yds(clubStill(G.clubId))}</span>`}`;
   const ls = lie();
-  const lieName = { tee: 'Tee', fairway: 'Fairway', first: 'First cut', rough: 'Rough', native: 'Long grass', sand: 'Bunker', green: 'Green', fringe: 'Fringe', path: 'Path', ice: 'Ice', bounce: 'Bounce pad' }[ls] || ls;
-  if (G.mode === 'range' && !goal()) $('hud-dist').innerHTML = `${clubTable().find(c => c.id === G.clubId)?.own ? 'Your carry' : 'Usual carry'} <b>${yds(clubCarry(G.clubId))} ${U()}</b>`;
-  else if (club.id === 'P') $('hud-dist').innerHTML = `To the hole <b>${feet(distToPin())}</b> · ${lieName}${greenSlopeText()}`;
-  else {
+  const lieName = { first: 'First cut', rough: 'Rough', native: 'Long grass', sand: 'Bunker', fringe: 'Fringe', path: 'Path', ice: 'Ice', bounce: 'Bounce pad' }[ls] || '';
+  const cond = [];
+  const row = (k, v, extra = '') => `<div class="cond"><span class="k">${k}</span><b>${v}</b>${extra}</div>`;
+  if (G.mode === 'range' && !goal()) $('hud-dist').innerHTML = '';
+  else if (club.id === 'P') {
+    const ft = Math.round(distToPin() * 3.281);
+    $('hud-dist').innerHTML = `${FLAG_ICON}<span class="big">${ft}</span><span class="u">ft</span>`;
+  } else {
     const D = distToPin(), carry = clubCarry(G.clubId);
-    const part = '';
     const plays = D * clubStill(G.clubId) / carry;
-    const pl = Math.abs(yds(plays) - yds(D)) >= 3 ? ` (plays ${yds(plays)})` : '';
-    $('hud-dist').innerHTML = `To the ${G.mode === 'range' && G.game.kind === 'target' ? 'target' : 'pin'} <b>${yds(D)} ${U()}</b>${pl} · ${G.mode === 'range' ? clubById(G.clubId).name : lieName}${part}${G.aim ? ` · aim ${G.aim > 0 ? 'R' : 'L'}${Math.abs(G.aim).toFixed(1)}°` : ''}`;
-    // keyboard: the shot shape and where a clean strike lands
-    const pr = G.preview;
-    if (pr && S.input === 'keyboard') {
-      $('hud-dist').innerHTML += `<br><span class="shape">${bendName(G.bend || 0, handOf() === 'left')}${G.spin ? (G.spin > 0 ? ' · backspin' : ' · topspin') : ''}</span> · full swing carries <b>${yds(pr.carry)} ${U()}</b>${pr.out ? ' <span class="warn">(ends out of bounds)</span>' : pr.result === 'water' ? ' <span class="warn">(ends in water)</span>' : ''}`;
-    }
+    $('hud-dist').innerHTML = `${FLAG_ICON}<span class="big">${yds(D)}</span><span class="u">${U()}</span>`;
+    if (Math.abs(yds(plays) - yds(D)) >= 3) cond.push(row('Plays', `${yds(plays)} ${U()}`));
   }
+  if (lieName && G.mode !== 'range') cond.push(row('Lie', lieName));
+  const gs = greenSlope();
+  if (gs && (club.id === 'P' || ls === 'green' || ls === 'fringe')) cond.push(row('Green', gs.pct < 0.4 ? 'Flat' : gs.pct.toFixed(1) + '%', gs.pct < 0.4 ? '' : groundArrow(gs.ang, { tilt: Math.min(1, gs.pct / 3), cls: 'green' })));
+  if (G.aim && club.id !== 'P') cond.push(row('Aim', `${G.aim > 0 ? 'R' : 'L'} ${Math.abs(G.aim).toFixed(1)}°`));
+  const pr = G.preview;
+  if (pr && S.input === 'keyboard' && club.id !== 'P') {
+    const sh = bendName(G.bend || 0, handOf() === 'left') + (G.spin ? (G.spin > 0 ? ' · back spin' : ' · top spin') : '');
+    if (G.bend || G.spin) cond.push(row('Shape', sh));
+    if (pr.out || pr.result === 'water') cond.push(row('Full swing', pr.out ? 'Out of bounds' : 'In the water').replace('class="cond"', 'class="cond warn"'));
+  }
+  $('hud-cond').innerHTML = cond.join('');
   renderWind();
   idleMeter();
   const showTouch = S.input === 'keyboard' || (TOUCH && S.device === 'solo');
@@ -1589,7 +1671,7 @@ function hud() {
   $('hud-cam').parentElement.style.bottom = $('hud-replay').style.bottom = showTouch ? 'calc(3vh + 104px)' : '';
   { const st = $('hud-status').style; if (showTouch) { st.bottom = 'calc(3vh + 104px)'; st.left = 'auto'; st.right = '2vw'; st.transform = 'none'; } else { st.bottom = st.left = st.right = st.transform = ''; } } $('hud-meter').style.bottom = showTouch ? 'calc(6vh + 110px)' : '';
   $('hud-cam').parentElement.classList.toggle('hidden', RP.playing || !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
-  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? 'Space: start, power, line · drag to look ahead · arrows aim · Shift+left/right draw or fade · Shift+up/down spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
+  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? (G && G.clubId === 'P' ? 'Space: start, power (a putt rolls on the second press)' : 'Space: start, power, line') + ' · drag to look ahead · arrows aim · Shift+left/right draw or fade · Shift+up/down spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
   drawMinimap();
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
@@ -1610,7 +1692,8 @@ function callout(text, tone = 'good', ms = 1200) {
 // how the strike felt, said at impact
 function impactCallout(shot, sw) {
   if (shot.putt) return;
-  const mis = ['Topped', 'Fat', 'Thin', 'Skied'].some(w => (shot.label || '').startsWith(w)) || shot.strike !== 'pure';
+  if (shot.strike === 'fat' || shot.strike === 'thin') return;   // no fat or thin notices (Andrew, Dec 25)
+  const mis = ['Topped', 'Skied'].some(w => (shot.label || '').startsWith(w)) || shot.strike !== 'pure';
   if (mis) { callout(shot.label, 'bad', 1000); return; }
   const bend = sw && sw.kb && sw.kb.bend;
   const clean = sw && sw.keyboard ? sw.kbPerfect : Math.abs(shot.dir) < 2.5;
@@ -1625,10 +1708,10 @@ function hideResult() { $('hud-result').classList.add('hidden'); }
 function showResult(shot, msg, holed) {
   const el = $('hud-result');
   if (shot.putt) {
-    el.innerHTML = `<div class="lbl">${holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}`;
+    el.innerHTML = `<div class="last">Last Shot:</div><div class="lbl">${holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}`;
   } else {
     const off = shot.offline || 0;
-    el.innerHTML = `${shot.gameLine ? `<div class="game">${esc(shot.gameLine)}</div>` : ''}<div class="lbl">${esc(holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : shot.label)}</div>
+    el.innerHTML = `${shot.gameLine ? `<div class="game">${esc(shot.gameLine)}</div>` : ''}<div class="last">Last Shot:</div><div class="lbl">${esc(holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : shot.label)}</div>
       <div class="nums">
         <div><b>${yds(shot.carry)}</b><span>carry ${U()}</span></div>
         <div><b>${yds(shot.total)}</b><span>total ${U()}</span></div>
@@ -2171,7 +2254,7 @@ function renderMenu() {
       $('btn-resume-drop').onclick = () => { clearSaved(); renderMenu(); };
     } else { rb.classList.add('hidden'); rb.innerHTML = ''; }
   }
-  $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line. Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
+  $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line (a putt is just the first two). Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
   renderLink();
 }
 $('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
@@ -2278,6 +2361,7 @@ function setupSwing(sw, reading) {
 // Each setting: key, label, choices (or 'toggle' / 'slider'), a short help line, and when it applies.
 const isCam = () => S.input !== 'keyboard';
 const SET = {
+  readySound: ['Ready sound', [['pulse', 'Chime, then a pulse'], ['chime', 'Chime only'], ['off', 'Off']], 'Tells you the camera is ready for your swing, so you can keep your eyes on the ball. The pulse plays for as long as it is ready, and stops while you swing.', isCam],
   input: ['How you swing', [['keyboard', 'Keyboard or touch'], ['camera', 'Camera reads my swing']]],
   assist: ['Shot help', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'How much small misses are smoothed. Big mistakes still happen.'],
   hand: ['Golfer', [['right', 'Right-handed'], ['left', 'Left-handed']]],
@@ -2310,7 +2394,7 @@ const TABS = [
   ['play', 'Play', ['putting', 'gimme', 'holeReplay']],
   ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
   ['course', 'Course', ['wind', 'firm', 'greens']],
-  ['sound', 'Sound', ['sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
+  ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
   ['display', 'Display', ['quality', 'flyover', 'jolt']]
 ];
 const ON = k => S[k] !== false;
@@ -2460,8 +2544,8 @@ const ON_PHONE = TOUCH && Math.min(screen.width || innerWidth, screen.height || 
 const HOWS = {
   webcam: { name: 'This computer\'s camera', line: 'Stand in front of the camera on this computer and swing.', pic: 'cam' },
   phone: { name: 'My phone as the camera', line: 'The game shows here, on this screen or a projector. Your phone watches you swing.', pic: 'phone' },
-  keys: { name: 'Keyboard', line: 'Press Space three times: to start, for the power, and on the line. No camera.', pic: 'keys' },
-  touch: { name: 'Tap to swing', line: 'Play right here on the phone: tap to start, for the power, and on the line.', pic: 'touch' },
+  keys: { name: 'Keyboard', line: 'Press Space to start, for the power, and on the line. A putt is just start and power. No camera.', pic: 'keys' },
+  touch: { name: 'Tap to swing', line: 'Play right here on the phone: tap to start, for the power, and on the line. A putt is just start and power.', pic: 'touch' },
   phonecam: { name: 'This phone\'s camera', line: 'Stand the phone up, step back until it sees you head to feet, and swing.', pic: 'stand' }
 };
 // small line pictures for the choices (drawn here, our own)
@@ -2692,7 +2776,7 @@ function renderPlayers() {
     ${row('What you swing', seg('implement', Object.entries(IMPLEMENTS).map(([k, v]) => [k, v.short]), p.implement || ''), 'A real club with a wiffle ball reads best. Any stick works too.')}
     ${row('Shot help', seg('assist', SET.assist[1], p.assist || 'medium'), SET.assist[2])}
     ${row('Distances in', seg('units', SET.units[1], p.units || S.units))}
-    ${row('Your 7 iron carries', `<input id="pe-c7" type="number" min="60" max="230" value="${c7}" style="width:90px"> ${U()}`, 'Type it if you know it. Calibrating measures it for you.')}
+    ${row('Your 7 iron carries', `<input id="pe-c7" type="number" min="60" max="230" value="${c7}" style="width:90px"> ${U()}`, `With the camera, your driver carries about ${Math.round(clubDistances(p).find(c => c.id === 'D').carry / (yd ? YD : 1))} ${U()}. Type your 7 iron if you know it; calibrating measures it. Keyboard play is the same for everyone: a full driver carries ${yd ? '225 yards' : Math.round(225 * YD) + ' metres'}.`)}
     <div class="set-block"><h3>Calibration</h3><p class="help">${cal ? 'Done: ' + esc(calInfo) + '. It is kept for every round you play.' : 'Not done yet. It takes about 2 minutes: five swings with a 7 iron, and three with a driver if you like. It is kept for every round you play.'}</p>
       <div class="row"><button id="pe-cal" class="${cal ? '' : 'primary'}">${cal ? 'Calibrate again' : 'Calibrate now'}</button></div></div>
     <div class="set-block"><h3>What I've learned about your swing</h3>${d.lines.map(x => `<p class="help">${esc(x)}</p>`).join('')}${d.changed.map(x => `<p class="help learned">${esc(x)}</p>`).join('')}${d.facts ? `<p class="small">${esc(d.facts)}</p>` : ''}
@@ -3208,7 +3292,7 @@ window.__golf = {
   tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   MATCH, openOnline, openLobby, newMatch, teeOff, matchHudHtml, myCard,
-  playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits,
+  playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),
   goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)

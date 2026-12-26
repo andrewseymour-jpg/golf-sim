@@ -25,7 +25,7 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
       await p.evaluate(pt => { const G = __golf.G; if (pt) { G.autoClub = false; G.clubId = 'P'; } G.aim = 0.03; G.bend = 1; }, putt);
       const kind = putt ? 'putt' : 'full shot';
       const wait2 = putt ? 9000 : 3800, wait3 = 3000;
-      for (const missed of ['second', 'third']) {
+      for (const missed of putt ? ['second'] : ['second', 'third']) {
         const before = await state();
         await press();
         if (missed === 'third') { await p.waitForTimeout(putt ? 900 : 500); await press(); }
@@ -35,6 +35,15 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
         ok(still, `${how}, ${kind}, missed ${missed} press: called off (meter ${after.meter}, ${after.strokes - before.strokes} strokes, ball moved ${Math.hypot(after.ball.x - before.ball.x, after.ball.d - before.ball.d).toFixed(2)} m, club ${after.club})`);
         // and the next swing works as normal from rest
         await p.waitForTimeout(400);
+      }
+      // a putt is two presses: start, then the power, and the ball rolls; no contact zone shows
+      if (putt) {
+        const before = await state();
+        await press(); await p.waitForTimeout(300);
+        const zones = await p.evaluate(() => getComputedStyle(document.querySelector('#hud-meter .zone')).display);
+        await p.waitForTimeout(500); await press(); await p.waitForTimeout(400);
+        const after = await state();
+        ok(zones === 'none' && (after.strokes === before.strokes + 1 || after.phase !== 'ready') && after.meter === 'off', `${how}: a putt rolls on the second press, with no contact zone (zone ${zones}, strokes ${before.strokes} to ${after.strokes}, ${after.phase})`);
       }
       // a full swing still goes after a called-off one
       if (!putt) {

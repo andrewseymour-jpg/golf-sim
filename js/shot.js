@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1225.2350';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1226.0149';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -174,8 +174,8 @@ export function makeShot(swing, club, player, lie, ball) {
     else if (fatScore > 1.1 * A.topNeed) strike = 'fat';
   }
   if (strike === 'topped') { smash *= 0.42; launch = 2.5; spin = 900; notes.push('Topped it'); }
-  else if (strike === 'thin') { smash *= 0.88; launch = Math.max(4, launch - 5); spin *= 0.55; notes.push('Caught it thin'); }
-  else if (strike === 'fat') { smash *= 0.62; launch += 3; spin *= 0.85; notes.push('Hit it fat'); }
+  else if (strike === 'thin') { smash *= 0.88; launch = Math.max(4, launch - 5); spin *= 0.55; }
+  else if (strike === 'fat') { smash *= 0.62; launch += 3; spin *= 0.85; }
   else if (strike === 'skied') { smash *= 0.55; launch = Math.min(60, club.launch + 28); spin *= 1.3; notes.push('Skied it'); }
   // casting: speed peaks long before impact
   if (swing.full && swing.early > 0.55) { smash *= 0.96; notes.push('Early release'); }
@@ -215,7 +215,8 @@ export function makeShot(swing, club, player, lie, ball) {
   else if (lie === 'tee' && club.id !== 'D' && club.id !== '3W') { /* irons off a tee: fine */ }
   else if (lie !== 'tee' && club.id === 'D') { smash *= 0.88; launch -= 2; notes.push('Driver off the deck'); }
   // ---- label ----
-  let label = strike === 'pure' ? '' : strike[0].toUpperCase() + strike.slice(1);
+  // a fat or thin strike flies as one, but isn't named (Andrew, Dec 25): it gets the shape's name like any other
+  let label = strike === 'pure' || strike === 'fat' || strike === 'thin' ? '' : strike[0].toUpperCase() + strike.slice(1);
   if (!label) {
     const sd = (startDir - shapeStart) * handed, cv = curve * handed;
     // curve is measured from the golfer's side: + bends away from them (fade, slice) for either hand
@@ -266,7 +267,7 @@ export function calibrate(player, swings, club, carryYards) {
 
 // Auto calibration: the first few full swings set the scale so this player's normal swing is the profile's normal swing
 export function autoCalibrate(player, swing, club) {
-  if (!player.autoCal || !swing.full || swing.putt) return player;
+  if (!player.autoCal || !swing.full || swing.putt || swing.keyboard) return player;
   const p = Object.assign({}, player);
   p.calSwings = (p.calSwings || []).concat([{ hs: swing.handSpeed }]).slice(-8);
   if (p.calSwings.length >= 2) {

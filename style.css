@@ -532,3 +532,29 @@ button.danger { background: rgba(255,138,112,0.25); border-color: var(--bad); }
 #hud:has(#link-lost:not(.hidden)) #hud-banner { display: none; }
 @media (max-width: 700px) { .link-lost { top: 34vh; width: 90vw; padding: 10px 12px; gap: 10px; } .link-lost canvas { width: 76px; height: 76px; } .link-lost b { font-size: 16px; } .link-lost span { font-size: 13px; } }
 @media (max-height: 460px) { .link-lost { top: 48vh; left: auto; right: 128px; transform: none; width: auto; max-width: calc(100vw - 365px); padding: 6px 10px; gap: 10px; border-radius: 14px; } .link-lost canvas { width: 54px; height: 54px; } .link-lost b { font-size: 14px; margin-bottom: 2px; } .link-lost span { font-size: 12px; line-height: 1.25; display: block; } }
+/* while the next shot waits, the top panel says "Last Shot:" and its numbers (Andrew, Dec 25) */
+.hud-result .last { display: none; }
+.hud-result.mini .last { display: inline-block; font-weight: 800; margin-right: 0.6em; font-size: 1.05em; }
+.hud-result.mini .lbl { display: none; }
+/* ---- bottom left: the club, the distance, the conditions (Andrew, Dec 25: little text) ---- */
+.hud-club .cn { color: var(--accent); font-weight: 900; margin-left: 0.35em; }
+.hud-dist { display: flex; align-items: baseline; gap: 0.15em; color: var(--ink); line-height: 1; margin: 0.15em 0 0.2em; }
+.hud-dist:empty { display: none; }
+.hud-dist .big { font-size: 2.6em; font-weight: 900; letter-spacing: -0.01em; }
+.hud-dist .u { font-size: 1.1em; font-weight: 800; color: var(--muted); margin-left: 0.15em; }
+.hud-dist .flagi { width: 0.95em; height: 1.4em; align-self: center; margin-right: 0.3em; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.hud-dist .flagi .f { fill: var(--accent2); stroke: none; }
+.cond { display: flex; align-items: center; gap: 0.45em; line-height: 1.25; }
+.cond .k { color: var(--muted); min-width: 3.4em; }
+.cond b { color: var(--ink); }
+.cond.warn b, .cond.warn .k { color: #ffb4a0; }
+.garrow { width: 3.4em; height: 2.38em; overflow: visible; }
+.garrow .pad { fill: rgba(255,255,255,0.08); stroke: rgba(255,255,255,0.28); stroke-width: 1; }
+.garrow .sh { fill: rgba(0,0,0,0.35); }
+.garrow .ar { fill: #9fd8ff; stroke: #0d2a36; stroke-width: 0.8; stroke-linejoin: round; }
+.garrow.green .ar { fill: #b6f08a; }
+.hud-wind { margin-top: 0; }
+body.phone .hud-dist .big { font-size: 2.1em; }
+body.phone .hud-dist { margin: 0.1em 0; }
+body.phone .garrow { width: 2.8em; height: 1.96em; }
+body.phone .cond { line-height: 1.15; }

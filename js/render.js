@@ -1,11 +1,11 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1225.2350';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1225.2350';
-import { DEER_LEGS } from './deer.js?v=1225.2350';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1225.2350';
-import { createThemeFx } from './themefx.js?v=1225.2350';
-import { MOOSE_SCALE } from './course.js?v=1225.2350';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0149';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0149';
+import { DEER_LEGS } from './deer.js?v=1226.0149';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0149';
+import { createThemeFx } from './themefx.js?v=1226.0149';
+import { MOOSE_SCALE } from './course.js?v=1226.0149';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1075,9 +1075,12 @@ export function createView(canvas) {
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); gl_FragDepth = 0.99999; }',
     depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false
   });
-  const cupWall = new THREE.MeshBasicMaterial({ color: 0x4a3b28, side: THREE.BackSide });
+  // a freshly cut cup (Andrew, Dec 25: easier to see when putting): a clean white rim and a dark inside
+  const cupWall = new THREE.MeshBasicMaterial({ color: 0x2b2216, side: THREE.BackSide });
+  const cupRim = new THREE.MeshBasicMaterial({ color: 0xfbfbf4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const cupLiner = new THREE.MeshBasicMaterial({ color: 0xf2f2ea, side: THREE.BackSide });
-  const cupBottom = new THREE.MeshBasicMaterial({ color: 0x2a2015 });
+  const cupBottom = new THREE.MeshBasicMaterial({ color: 0x140f09 });
+  const cupHalo = new THREE.MeshBasicMaterial({ color: 0x1f3d12, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   function makeFlag(x, d, y, color, withCup = true) {
     const gp = new THREE.Group();
     const stick = new THREE.Group();
@@ -1096,11 +1099,14 @@ export function createView(canvas) {
       const liner = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.022, 32, 1, true), cupLiner); liner.position.y = -0.011;
       const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24), cupBottom); bottom.rotation.x = -Math.PI / 2; bottom.position.y = -0.102;
       for (const m of [wall, liner, bottom]) { m.renderOrder = 3; inside.add(m); }
+      const rim = new THREE.Mesh(new THREE.RingGeometry(0.054, 0.066, 40), cupRim); rim.rotation.x = -Math.PI / 2; rim.position.y = 0.006; rim.renderOrder = 3;
+      // a soft darker ring of grass round the cup, as round a freshly cut hole: it reads from the far end of a long putt
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.3, 48), cupHalo); halo.rotation.x = -Math.PI / 2; halo.position.y = 0.005; halo.renderOrder = 1;
       // from far off the hole is too small to see, so a soft ring on the green marks it instead
       const far = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }));
       far.rotation.x = -Math.PI / 2; far.position.y = 0.03;
-      gp.add(punch, inside, far);
-      gp.userData.punch = punch; gp.userData.inside = inside; gp.userData.far = far;
+      gp.add(punch, inside, far, rim, halo);
+      gp.userData.punch = punch; gp.userData.inside = inside; gp.userData.far = far; gp.userData.rim = rim; gp.userData.halo = halo;
       cups.push(gp);
     }
     gp.position.set(x, y, -d);
@@ -1193,7 +1199,12 @@ export function createView(canvas) {
     // the hole: only drawn open when you are near enough to see into it
     for (const c of cups) {
       const cd = camera.position.distanceTo(c.position);
-      c.userData.punch.visible = c.userData.inside.visible = cd < 45;
+      c.userData.punch.visible = c.userData.inside.visible = c.userData.rim.visible = c.userData.halo.visible = cd < 45;
+      // on a long putt the hole shows bigger (12% more for each metre past 2.5 m, up to just over double at 12 m),
+      // easing back to its real size as the ball comes within 2.5 m, so the ball always drops where the hole looks to be
+      const bd = Math.hypot(ballGroup.position.x - c.position.x, ballGroup.position.z - c.position.z);
+      const k = 1 + 0.12 * Math.max(0, Math.min(10, bd - 2.5));
+      for (const m of [c.userData.punch, c.userData.inside, c.userData.rim]) m.scale.set(k, m === c.userData.inside ? 1 : k, k);
       if (c.userData.far) c.userData.far.material.opacity = Math.min(0.45, Math.max(0, (cd - 20) / 40));
     }
   }
@@ -1652,15 +1663,20 @@ export function createView(canvas) {
 
   // ---------- cameras ----------
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
-  let camMode = 'aim', snap = true, fly = null;
+  let camMode = 'aim', snap = true, fly = null, zoomWant = 1, zoomNow = 1, baseFov = BASE_FOV;
   function aimCamera(ball, heading, putting, lookDist) {
     nearGrass(ball.x, -ball.z, heading);
     // on a perched cliff-top tee the camera stands a little higher and looks further down, over the drop to the sea
     const perched = !putting && H.perch && Math.hypot(ball.x, ball.z) < 6;
-    const back = putting ? 2.8 : perched ? 5.6 : 4.8, up = putting ? 1.35 : perched ? 3.0 : 1.9, side = 0;
+    // a putt: close behind the ball, and a little higher on a long putt, so you see down into the hole rather than a sliver
+    const back = putting ? 2.5 : perched ? 5.6 : 4.8, up = putting ? 1.25 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.08 : perched ? 3.0 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
-    const L = putting ? Math.min(lookDist || 6, 12) : 70;
+    const pd = lookDist || 6;
+    // a putt: look between the ball and the hole, and on a longer putt narrow the view a little, so the hole is bigger
+    // on screen with the ball still in the picture
+    const L = putting ? Math.min(pd, 12) * (pd > 3 ? 0.6 : 1) : 70;
+    zoomWant = putting && pd > 3 ? Math.max(0.7, 1 - (Math.min(pd, 12) - 3) * 0.05) : 1;
     // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
     // the aim buttons on a laptop screen) and a little more of the fairway shows
     wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : -2.5), ball.z - Math.cos(heading) * L);
@@ -1785,6 +1801,8 @@ export function createView(canvas) {
   }
   function update(dt, noDraw) {
     stepMoose(dt);
+    // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
+    { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
     if (fly) {
       fly.t += dt; const k = Math.min(1, fly.t / fly.dur), e = k * k * (3 - 2 * k);
       camPos.lerpVectors(fly.from, wantPos, e); camLook.lerpVectors(fly.look0, wantLook, e);
@@ -1818,7 +1836,8 @@ export function createView(canvas) {
     // line widths are in CSS pixels, a touch wider on a small phone screen so they still read at arm's length
     FL.uRes.value.set(w, h).multiplyScalar(Math.min(w, h) < 500 ? 0.8 : 1);
     // keep the same view across on a tall phone screen instead of a narrow slot
-    camera.fov = camera.aspect < 1 ? Math.min(85, 2 * Math.atan(Math.tan(BASE_FOV * Math.PI / 360) * 1.25 / camera.aspect) * 180 / Math.PI * 0.82) : BASE_FOV;
+    baseFov = camera.aspect < 1 ? Math.min(85, 2 * Math.atan(Math.tan(BASE_FOV * Math.PI / 360) * 1.25 / camera.aspect) * 180 / Math.PI * 0.82) : BASE_FOV;
+    camera.fov = baseFov * zoomNow;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize); resize();
