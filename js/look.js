@@ -38,6 +38,21 @@ export function moodFor(name) { return MOODS[name] || MOODS.parkland; }
 
 // ---------- a soft toon ramp: shade, a gentle turn, then light ----------
 let rampTex = null;
+// leaves: three soft washes (shade, mid and light) that run into each other like wet paint
+let rampSoftTex = null;
+function rampSoft() {
+  if (rampSoftTex) return rampSoftTex;
+  const n = 256, d = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const x = i / (n - 1);
+    const s = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const v = 0.58 + 0.27 * s(0.3, 0.62, x) + 0.15 * s(0.6, 1.0, x);
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.round(v * 255); d[i * 4 + 3] = 255;
+  }
+  rampSoftTex = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat);
+  rampSoftTex.minFilter = rampSoftTex.magFilter = THREE.LinearFilter; rampSoftTex.generateMipmaps = false; rampSoftTex.needsUpdate = true;
+  return rampSoftTex;
+}
 function ramp() {
   if (rampTex) return rampTex;
   const n = 256, d = new Uint8Array(n * 4);
@@ -57,6 +72,8 @@ float lh21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 float lvn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(lh21(i), lh21(i + vec2(1.0, 0.0)), u.x), mix(lh21(i + vec2(0.0, 1.0)), lh21(i + vec2(1.0, 1.0)), u.x), u.y); }
 float lfbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * lvn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+// noise in three dimensions, from two slices of the flat noise (round blots on any side of a crown, no smears)
+float lvn3(vec3 p){ float k = floor(p.z), f = fract(p.z); f = f * f * (3.0 - 2.0 * f); return mix(lvn(p.xy + k * 37.13), lvn(p.xy + (k + 1.0) * 37.13), f); }
 `;
 
 // kinds of surface pattern
@@ -209,10 +226,49 @@ ${PATTERN}`)
 {
   vec3 vdir = normalize(vViewPosition);
   float rim = pow(1.0 - clamp(dot(normal, vdir), 0.0, 1.0), 3.0);
+#if LOOK_KIND == 11
+  outgoingLight += uSunCol * rim * uRim * 0.45 * (0.4 + 0.6 * clamp(dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz) + 0.5, 0.0, 1.0));
+#else
   outgoingLight += uSunCol * rim * uRim * (0.4 + 0.6 * clamp(dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz) + 0.5, 0.0, 1.0));
+#endif
   // cloud shadows drifting over the land
   float cs = smoothstep(0.5, 0.72, lfbm(vLookW.xz * 0.0032 + uWind * uTime * 0.004 + vec2(uTime * 0.0035, uTime * 0.0012)));
   outgoingLight *= 1.0 - 0.26 * cs;
+#if LOOK_KIND == 11
+  // Leaves painted in watercolour: the shaded side is a cool, bluer wash and the sunlit side a warm, yellower one;
+  // soft dabs of lighter and darker paint run across each crown, brushed a little downward like leaves; the pigment
+  // gathers along the edge of each wash, and the paper's light shows through the thinnest paint
+  {
+    vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+    float ndl = dot(nW, uSunDir), lit = smoothstep(-0.45, 0.7, ndl);
+    vec3 wp = vLookW;
+    float dab = lvn3(wp * 1.35) * 0.6 + lvn3(wp * 3.1 + 3.7) * 0.4;
+    vec3 c = outgoingLight;
+    float L = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(c * vec3(0.8, 0.96, 1.24), c * vec3(1.18, 1.1, 0.74), lit);
+    c = mix(vec3(L), c, 0.94);                                                     // softer, like pigment thinned with water
+    // dabs: lighter and darker patches of paint, each with the slightly darker rim a drying wash leaves
+    float d1 = smoothstep(0.44, 0.6, dab);
+    c *= 0.87 + 0.22 * d1;
+    // the colour wanders across the crown as it does in a wash: warmer yellow-green here, cooler blue-green there
+    float hue = lvn3(wp * 0.45 + 11.0), wash = hue;
+    c = mix(c, c * vec3(1.18, 1.1, 0.7), smoothstep(0.5, 0.75, hue) * 0.6);
+    c = mix(c, c * vec3(0.8, 0.96, 1.14), smoothstep(0.45, 0.22, hue) * 0.55);
+    // the sky's light lands on the tops of the crowns
+    c = mix(c, c * vec3(1.1, 1.1, 0.92) + vec3(0.02, 0.025, 0.0), smoothstep(0.3, 0.9, nW.y) * lit * 0.6);
+    float bloom = smoothstep(0.4, 0.46, dab) - smoothstep(0.47, 0.54, dab);
+    c *= 1.0 - 0.09 * bloom;
+    c = mix(c, c * vec3(1.14, 1.12, 0.8), smoothstep(0.6, 0.82, dab) * lit * 0.6);    // sunlit dabs catch the light
+    c = mix(c, c * vec3(0.88, 1.0, 1.14), (1.0 - lit) * smoothstep(0.5, 0.8, wash) * 0.55); // a blue wash pooled in the shade
+    // the paper's light shows through the thinnest paint
+    c = mix(c, c + vec3(0.05, 0.05, 0.04), smoothstep(0.7, 0.95, dab) * 0.6);
+    float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 1.5);
+    c *= 1.0 - 0.26 * smoothstep(0.3, 0.95, edge) * (0.55 + 0.45 * dab);
+    // watercolour is laid over white paper: the whole crown sits a little lighter and clearer than plain paint
+    c = c * 1.12 + vec3(0.016, 0.018, 0.012);
+    outgoingLight = c;
+  }
+#endif
 #if LOOK_KIND == 9
   vec3 wv = normalize(vLookW - cameraPosition);
   float fres = pow(1.0 - abs(wv.y), 5.0);
@@ -256,7 +312,7 @@ ${PATTERN}`)
 
 // a painted toon material
 export function toon(color, kind = 0, opts = {}) {
-  const m = new THREE.MeshToonMaterial(Object.assign({ color: color == null ? 0xffffff : color, gradientMap: ramp() }, opts.mat || {}));
+  const m = new THREE.MeshToonMaterial(Object.assign({ color: color == null ? 0xffffff : color, gradientMap: kind === K.foliage ? rampSoft() : ramp() }, opts.mat || {}));
   if (opts.flat !== false) m.flatShading = true;
   return paint(m, kind, opts);
 }
@@ -361,17 +417,30 @@ function part(g, fn) {
   return { pos, idx, col };
 }
 function joinParts(parts) {
-  const pos = [], col = [], idx = [];
-  for (const p of parts) { const o = pos.length / 3; pos.push(...p.pos); col.push(...p.col); for (const i of p.idx) idx.push(i + o); }
+  const pos = [], col = [], idx = [], soft = [];
+  for (const p of parts) { const o = pos.length / 3; pos.push(...p.pos); col.push(...p.col); for (const i of p.idx) idx.push(i + o); if (p.nrm) soft.push({ o, nrm: p.nrm, k: p.softK }); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
+  // leaves are lit as soft round masses (the way a painter washes in a crown), not facet by facet: their normals lean
+  // toward the clump's own roundness, keeping a little of the lumps
+  if (soft.length) {
+    const na = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
+    for (const { o, nrm, k } of soft) for (let i = 0; i < nrm.length / 3; i++) {
+      v.fromBufferAttribute(na, o + i); w.set(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]);
+      v.lerp(w, k).normalize(); na.setXYZ(o + i, v.x, v.y, v.z);
+    }
+    na.needsUpdate = true;
+  }
   return g;
 }
 // a lumpy clump of leaves: a sphere pushed in and out by noise, with a flatter, darker underside
+let CLUMP_FINE = 1;
 function clump(cx, cy, cz, r, sy, seed, detail, tint, top) {
-  return part(new THREE.IcosahedronGeometry(1, detail), (v, c) => {
+  const nrm = [];
+  const pt = part(new THREE.IcosahedronGeometry(1, detail + (detail === 0 ? CLUMP_FINE : 0)), (v, c) => {
+    { const nx = v.x, ny = v.y / Math.max(0.2, sy), nz = v.z, L = Math.hypot(nx, ny, nz) || 1; nrm.push(nx / L, ny / L, nz / L); }
     const n = vnoise(v.x * 2.2 + seed, v.y * 2.2 + seed * 0.7, v.z * 2.2 - seed) * 0.5 + vnoise(v.x * 4.5 - seed, v.y * 4.5, v.z * 4.5 + seed) * 0.25;
     let k = 0.82 + 0.4 * n;
     if (v.y < -0.25) k *= 1 - (-0.25 - v.y) * 0.45;
@@ -383,6 +452,8 @@ function clump(cx, cy, cz, r, sy, seed, detail, tint, top) {
     if (lit > 0.75 && top) c.lerp(new THREE.Color('#fff4b8'), (lit - 0.75) * 0.5);
     v.set(cx + v.x * r, cy + v.y * r, cz + v.z * r);
   });
+  pt.nrm = nrm; pt.softK = 0.72;
+  return pt;
 }
 // a tapered limb from a to b, with a flared root when it is the trunk
 function limb(ax, ay, az, bx, by, bz, r0, r1, flare, shade) {
@@ -419,9 +490,17 @@ function tier(y0, h, w, seed, n) {
     I.push(rim + k, rim + k1, und + k1, rim + k, und + k1, und + k);
     I.push(und + k, und + k1, core);
   }
-  return { pos: P, idx: I, col: Cc };
+  // soft normals: each tier is lit as one drooping skirt, upper side toward the sky, underside in shade
+  const N = [];
+  for (let i = 0; i < P.length / 3; i++) {
+    const x = P[i * 3], z = P[i * 3 + 2], rr = Math.hypot(x, z) || 1, under = i >= und && i < core + 1;
+    const ny = under ? -0.9 : 0.85, nx = x / rr * (under ? 0.5 : 0.75), nz = z / rr * (under ? 0.5 : 0.75), L = Math.hypot(nx, ny, nz);
+    N.push(nx / L, ny / L, nz / L);
+  }
+  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7 };
 }
 export function treeModels() {
+  CLUMP_FINE = 1;
   const models = { leaf: [], pine: [], gorse: [] };
   for (let k = 0; k < 3; k++) {
     const r = rnd(11 + k * 7), parts = [];
@@ -532,6 +611,7 @@ export function treeModels() {
   }
   // eastern white pine: a tall straight trunk with soft, flat tufts of needles held out sideways in uneven layers
   models.whitepine = [];
+  CLUMP_FINE = 0;   // the tall white pines keep their flat, layered boughs as they are
   for (let k = 0; k < 3; k++) {
     const r = rnd(361 + k * 17), parts = [limb(0, -0.05, 0, 0, 1.0, 0, 0.04, 0.01, true, 0.85)];
     const layers = 4 + (k % 2);
@@ -548,6 +628,7 @@ export function treeModels() {
     models.whitepine.push(joinParts(parts));
   }
   // Monterey cypress: a trunk bent by the sea wind and flat, layered pads of dark foliage swept to one side
+  CLUMP_FINE = 1;
   models.cypress = [];
   for (let k = 0; k < 2; k++) {
     const r = rnd(391 + k * 13), lean = 0.12 + 0.06 * r(), parts = [limb(0, -0.05, 0, lean, 0.45, 0, 0.08, 0.05, true, 0.8)];
@@ -684,9 +765,11 @@ export function treeModels() {
       parts.push(strip(P, C, 3, 2));
     }
     models.farPalm = joinParts(parts);
+    CLUMP_FINE = 0;
     models.farJungle = joinParts([limb(0, -0.05, 0, 0, 0.55, 0, 0.06, 0.03, false, 1), clump(0, 0.72, 0, 0.42, 0.55, 11, 1, 1, true), clump(0.2, 0.66, 0.1, 0.24, 0.55, 13, 0, 0.9, true)]);
   }
   // light versions for the woods far off: one crown, a few tiers
+  CLUMP_FINE = 0;
   models.farLeaf = joinParts([limb(0, -0.05, 0, 0, 0.5, 0, 0.08, 0.04, false, 1), clump(0, 0.64, 0, 0.4, 0.85, 7, 1, 1, true)]);
   {
     const parts = [limb(0, -0.05, 0, 0, 0.4, 0, 0.045, 0.02, false, 0.95)];

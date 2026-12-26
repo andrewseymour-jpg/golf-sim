@@ -1,11 +1,11 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0402';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0402';
-import { DEER_LEGS } from './deer.js?v=1226.0402';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0402';
-import { createThemeFx } from './themefx.js?v=1226.0402';
-import { MOOSE_SCALE } from './course.js?v=1226.0402';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0506';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0506';
+import { DEER_LEGS } from './deer.js?v=1226.0506';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0506';
+import { createThemeFx } from './themefx.js?v=1226.0506';
+import { MOOSE_SCALE } from './course.js?v=1226.0506';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -977,7 +977,7 @@ export function createView(canvas) {
       // on a phone, thin a dense wood's bushes to a few hundred so the frame rate holds
       if (quality < 1 && bushes.length > 260) { const k = bushes.length / 260; for (let i = bushes.length - 1; i >= 0; i--) if (hash(i * 0.37, 91) * k > 1) bushes.splice(i, 1); }
       if (bushes.length) {
-        const im = new THREE.InstancedMesh(st.shrub === 'rose' ? MODELS.rose[0] : st.shrub === 'hibiscus' ? MODELS.hibiscus[0] : st.shrub === 'jungle' ? MODELS.leafbush[0] : MODELS.gorse[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.03 }), bushes.length);
+        const im = new THREE.InstancedMesh(st.shrub === 'rose' ? MODELS.rose[0] : st.shrub === 'hibiscus' ? MODELS.hibiscus[0] : st.shrub === 'jungle' ? MODELS.leafbush[0] : MODELS.gorse[0], toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.03, flat: false }), bushes.length);
         bushes.forEach((bu, i) => {
           ps.set(bu.x, hgt(bu.x, bu.d) - 0.05, -bu.d); sc.set(bu.s * 1.4, bu.s, bu.s * 1.3); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bu.tint * 6.28);
           m4.compose(ps, q, sc); im.setMatrixAt(i, m4);
@@ -996,7 +996,7 @@ export function createView(canvas) {
           spots.push([x, d, 0.22 + 0.3 * hash(x, d)]);
         }
         if (spots.length) {
-          const hm = new THREE.InstancedMesh(MODELS.heather, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.02 }), spots.length);
+          const hm = new THREE.InstancedMesh(MODELS.heather, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.02, flat: false }), spots.length);
           spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - 0.04, -d); sc.set(r * 1.3, r * 0.8, r * 1.1); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(d, x) * 6.28); m4.compose(ps, q, sc); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(x, 7))); });
           hm.receiveShadow = true; holeGroup.add(hm);
         }
