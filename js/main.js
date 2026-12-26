@@ -1,19 +1,19 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0149';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0149';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0149';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0149';
-import { createView } from './render.js?v=1226.0149';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.0149';
-import { BUILD } from './build.js?v=1226.0149';
-import { openRoom, newCode, online } from './net.js?v=1226.0149';
-import * as SND from './sound.js?v=1226.0149';
-import * as CLOUD from './cloud.js?v=1226.0149';
-import * as BOARD from './board.js?v=1226.0149';
-import * as MATCH from './match.js?v=1226.0149';
-import { PAD_COL } from './props.js?v=1226.0149';
-import { THUMBS } from './thumbs.js?v=1226.0149';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0149';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0229';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0229';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0229';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0229';
+import { createView } from './render.js?v=1226.0229';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.0229';
+import { BUILD } from './build.js?v=1226.0229';
+import { openRoom, newCode, online } from './net.js?v=1226.0229';
+import * as SND from './sound.js?v=1226.0229';
+import * as CLOUD from './cloud.js?v=1226.0229';
+import * as BOARD from './board.js?v=1226.0229';
+import * as MATCH from './match.js?v=1226.0229';
+import { PAD_COL } from './props.js?v=1226.0229';
+import { THUMBS } from './thumbs.js?v=1226.0229';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0229';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -312,7 +312,13 @@ function kbMph() {
   for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; const d = clubDistances({ ...defaultPlayer(), driverMph: mid, gamma: 1 }).find(c => c.id === 'D').carry / YD; if (d < 225) lo = mid; else hi = mid; }
   return (KB_MPH = (lo + hi) / 2);
 }
-function kbProf(prof) { return Object.assign({}, prof, { driverMph: kbMph(), gamma: 1, bag: {} }); }
+// Keyboard play is the same for everyone: a clean default player, with only the player's own choices (left or right
+// handed, how much help, gimme length) kept. Nothing learned from camera swings (their usual swing, calibration,
+// height, what they swing) may reach a keyboard shot: a learned usual swing once read every keyboard swing as thin.
+function kbProf(prof) {
+  const d = defaultPlayer();
+  return { ...d, name: prof.name, hand: prof.hand || d.hand, assist: prof.assist || d.assist, gimme: prof.gimme != null ? prof.gimme : d.gimme, driverMph: kbMph(), gamma: 1, bag: {} };
+}
 function clubTable() {
   const name = curPlayer().name, prof = S.input === 'keyboard' ? kbProf(profile(name)) : profile(name);
   const g = goal(), hd = g ? Math.atan2(g.x - G.ball.x, g.d - G.ball.d) : 0;

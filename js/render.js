@@ -1,11 +1,11 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0149';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0149';
-import { DEER_LEGS } from './deer.js?v=1226.0149';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0149';
-import { createThemeFx } from './themefx.js?v=1226.0149';
-import { MOOSE_SCALE } from './course.js?v=1226.0149';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0229';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0229';
+import { DEER_LEGS } from './deer.js?v=1226.0229';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0229';
+import { createThemeFx } from './themefx.js?v=1226.0229';
+import { MOOSE_SCALE } from './course.js?v=1226.0229';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
