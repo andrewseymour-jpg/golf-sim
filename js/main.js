@@ -1,19 +1,19 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0229';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0229';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0229';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0229';
-import { createView } from './render.js?v=1226.0229';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.0229';
-import { BUILD } from './build.js?v=1226.0229';
-import { openRoom, newCode, online } from './net.js?v=1226.0229';
-import * as SND from './sound.js?v=1226.0229';
-import * as CLOUD from './cloud.js?v=1226.0229';
-import * as BOARD from './board.js?v=1226.0229';
-import * as MATCH from './match.js?v=1226.0229';
-import { PAD_COL } from './props.js?v=1226.0229';
-import { THUMBS } from './thumbs.js?v=1226.0229';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0229';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0402';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0402';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0402';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0402';
+import { createView } from './render.js?v=1226.0402';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.0402';
+import { BUILD } from './build.js?v=1226.0402';
+import { openRoom, newCode, online } from './net.js?v=1226.0402';
+import * as SND from './sound.js?v=1226.0402';
+import * as CLOUD from './cloud.js?v=1226.0402';
+import * as BOARD from './board.js?v=1226.0402';
+import * as MATCH from './match.js?v=1226.0402';
+import { PAD_COL } from './props.js?v=1226.0402';
+import { THUMBS } from './thumbs.js?v=1226.0402';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0402';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1341,13 +1341,37 @@ function renderWind() {
 }
 // an arrow lying on the ground, seen from behind the ball: 0 points straight away down the line (where you aim),
 // +90 degrees to the right. tilt raises its tail, so a slope shows which way the ground falls and how steeply.
+// A direction drawn as an arrow lying on a small round plate, seen from above and behind as you'd see the ground:
+// the far edge of the plate (marked with a notch) is the way you're aiming. The arrow has a little thickness, a soft
+// shadow and a light-to-bright face. For the green the arrow runs downhill with its tail lifted off the plate, more
+// for a steeper slope (tilt 0 to 1), and its shadow shows the gap. ang: 0 = straight ahead, + = to the right.
+let ARROW_N = 0;
 function groundArrow(ang, { tilt = 0, cls = '', len = 1 } = {}) {
-  const sx = Math.sin(ang), cz = Math.cos(ang), K = 0.42;
-  const P = (along, side) => { const x = along * sx + side * cz, z = along * cz - side * sx; return [x, -z * K + tilt * along * 1.6]; };
-  const L = 11 * len;
-  const shape = [[-L, -2.4], [L - 6.5, -2.4], [L - 6.5, -6], [L, 0], [L - 6.5, 6], [L - 6.5, 2.4], [-L, 2.4]];
-  const pts = (dy = 0) => shape.map(([a2, s2]) => { const [x, y] = P(a2, s2); return (x + 20).toFixed(1) + ',' + (y + 14 + dy).toFixed(1); }).join(' ');
-  return `<svg class="garrow ${cls}" viewBox="0 0 40 28" aria-hidden="true"><ellipse cx="20" cy="14" rx="17" ry="${(17 * K).toFixed(1)}" class="pad"/><polygon points="${pts(1.6)}" class="sh"/><polygon points="${pts()}" class="ar"/></svg>`;
+  const id = 'ga' + (++ARROW_N), sx = Math.sin(ang), cz = Math.cos(ang);
+  const sE = 0.47, cE = 0.88, CX = 24, CY = 16, R = 15;
+  const up = Math.min(1, Math.max(0, tilt)) * 5;                          // how high the tail stands
+  const pr = (x, z, y) => [CX + x, CY - z * sE - y * cE];
+  const plateY = () => 0;
+  const f = v => v.toFixed(2);
+  // the plate's rim and the aim notch at its far edge
+  const rim = []; for (let k = 0; k < 48; k++) { const t = k / 48 * Math.PI * 2, x = Math.sin(t) * R, z = Math.cos(t) * R; const [u, v] = pr(x, z, plateY(x, z)); rim.push(f(u) + ',' + f(v)); }
+  const [nx, ny] = pr(0, R - 0.5, plateY(0, R - 0.5)), [nx2, ny2] = pr(0, R - 3.2, plateY(0, R - 3.2));
+  // the arrow: a slim shaft, a broad head and a swallow tail, in its own along/side units
+  const L = 12 * len, T = -L * 0.92;
+  const shape = [[T, -2.4], [L - 7.4, -2.4], [L - 8, -6.6], [L, 0], [L - 8, 6.6], [L - 7.4, 2.4], [T, 2.4], [T + 2.2, 0]];
+  const hgt = a2 => up * (L - a2) / (L - T);                               // 0 at the tip, full at the tail
+  // lift: height above the plate; sh: the shadow, lying flat and pushed away from the light by the arrow's height
+  const pts = (lift, sh = false) => shape.map(([a2, s2]) => { const h = hgt(a2), x0 = a2 * sx + s2 * cz, z0 = a2 * cz - s2 * sx; const x = x0 + (sh ? 0.9 + h * 0.5 : 0), z = z0 - (sh ? 0.7 + h * 0.6 : 0); const [u, v] = pr(x, z, sh ? 0 : h + lift); return f(u) + ',' + f(v); }).join(' ');
+  const [ta, tb] = pr(T * sx, T * cz, 0), [ha, hb] = pr(L * sx, L * cz, 0);
+  return `<svg class="garrow ${cls}" viewBox="0 0 48 32" aria-hidden="true">
+<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(ta)}" y1="${f(tb)}" x2="${f(ha)}" y2="${f(hb)}"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient>
+<radialGradient id="${id}p" cx="0.5" cy="0.42" r="0.6"><stop offset="0" class="p0"/><stop offset="1" class="p1"/></radialGradient>
+<filter id="${id}b" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="0.9"/></filter></defs>
+<polygon class="pad" fill="url(#${id}p)" points="${rim.join(' ')}"/>
+<line class="notch" x1="${f(nx)}" y1="${f(ny)}" x2="${f(nx2)}" y2="${f(ny2)}"/>
+<polygon class="sh" filter="url(#${id}b)" points="${pts(0, true)}"/>
+<polygon class="side" points="${pts(0.5)}"/>
+<polygon class="ar" fill="url(#${id})" points="${pts(2.1)}"/></svg>`;
 }
 const FLAG_ICON = '<svg class="flagi" viewBox="0 0 16 22" aria-hidden="true"><path d="M3 21V2" /><path d="M3 2l10 4-10 4z" class="f"/></svg>';
 // the green between the ball and the hole: which way it falls (relative to the line) and how steep, on average
@@ -2002,6 +2026,11 @@ window.addEventListener('resize', layoutClass); window.addEventListener('orienta
 // ---------------- play loop ----------------
 let lastFrame = performance.now();
 const NORENDER = /[?&]norender=1/.test(location.search);
+// the screens where the camera reads you closely (tracking runs at full rate there)
+const TRACK_SCREENS = new Set(['scr-calib', 'scr-setup', 'scr-check', 'scr-phone']);
+let viewDt = 0, lastPoke = -1e9;
+// anything you do (a key, a tap, a click) draws smoothly for a moment, so aiming and the meter always feel instant
+for (const ev of ['keydown', 'pointerdown', 'wheel']) window.addEventListener(ev, () => { lastPoke = performance.now(); }, { passive: true, capture: true });
 function frame(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
   // the course clock: runs with the shot's own playback speed and stops while paused, so the moose is where
@@ -2016,30 +2045,87 @@ function frame(now) {
   if (view.look.on && !(G && G.phase === 'ready' && !G.paused)) { view.look.end(); lookUi(); }
   { const lk = !!(view.look.on && G && G.phase === 'ready'); if (lk !== frame.lk) { frame.lk = lk; lookUi(); } }
   if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
-  watchSpeed(now); watchBall(now);
-  // the camera and the game on one computer: while a swing is awaited the picture is drawn at most 30 times a
-  // second (it barely moves), so body tracking gets the time it needs to read the swing; between shots tracking
-  // eases off instead (tracker setRelaxed)
+  watchSpeed(); watchBall(now);
+  // the camera and the game on one computer: between shots body tracking eases off (tracker setRelaxed), and while a
+  // swing is awaited it gets the time it needs to read the swing
   const sharing = S.device === 'solo' && S.input !== 'keyboard' && trackerStarted && tracker && tracker.running;
-  if (tracker && tracker.setRelaxed) tracker.setRelaxed(sharing && !!G && current === null && G.phase !== 'ready');
-  const thin = sharing && G && G.phase === 'ready' && !G.paused && !view.look.on && now - (frame.drawn || 0) < 32;
-  if (!thin) frame.drawn = now;
-  view.update(dt, NORENDER || S.device === 'camera' || thin);
+  if (tracker && tracker.setRelaxed) tracker.setRelaxed(sharing && !(G && current === null && G.phase === 'ready' && !G.paused) && !TRACK_SCREENS.has(current));
+  // How often the picture is drawn: smoothly (up to 60 a second, also on faster screens) while anything moves fast,
+  // the ball, the camera, looking around, or just after you aim or change club; 30 a second while you line up or in
+  // a menu, which keeps grass, flags, water and animals moving smoothly; 15 when paused. The game itself, the meter
+  // and the controls still run every frame. Hard-working computers draw less (see PERF).
+  const fast = G && (G.anim || G.replay || view.look.on || view.flying || view.motion > 0.05 || now - lastPoke < 450);
+  const rate = Math.min(PERF.cap, !G ? 30 : G.paused ? 15 : fast ? 60 : PERF.still);
+  viewDt += dt;
+  const due = now - (frame.drawn || 0) >= 1000 / rate - 4;
+  if (NORENDER || S.device === 'camera') { if (due) { frame.drawn = now; view.update(Math.min(viewDt, 0.1), true); viewDt = 0; } }
+  else if (due) {
+    const t0 = performance.now(); frame.drawn = now;
+    perfBegin(); view.update(Math.min(viewDt, 0.1), false); perfEnd(); viewDt = 0;
+    PERF.wantRate = (PERF.wantRate || 0) + rate;
+    perfNote(now, performance.now() - t0, rate);
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // If the best graphics can't keep up on this computer, step down once and say so
-const SPD = { t0: 0, n: 0, done: false };
-function watchSpeed(now) {
-  if (SPD.done || NORENDER || !G || G.paused || S.quality < 2 || current !== null || /[?&]keepq=1/.test(location.search)) { SPD.t0 = 0; SPD.n = 0; return; }
-  if (!SPD.t0) { SPD.t0 = now; SPD.n = 0; return; }
-  SPD.n++;
-  if (now - SPD.t0 < 6000) return;
-  const fps = SPD.n * 1000 / (now - SPD.t0);
-  SPD.done = true;
-  if (fps < 27) { S.quality = 1; save(); view.setQuality(1); toast(`Graphics set to Normal so the game stays smooth (${Math.round(fps)} frames a second on Best). You can change it in Settings.`, 6000); }
+// Easing off when the computer is working hard. Each drawn frame's time on the graphics card is measured where the
+// browser allows it (otherwise how often frames arrive late); over each few seconds, if the card is busy most of
+// the time or frames can't keep up, the least visible extra goes first: the picture's sharpness steps down a little
+// at a time (never below 85%), then the lining-up redraw rate drops from 30 to 24 a second, and only then, on Best,
+// the graphics step down to Normal (said on screen, once). When there's plenty of room again it steps back up.
+const PERF = { cap: 60, still: 30, res: 1, win: 0, draws: 0, want: 0, gpu: 0, gpuN: 0, calm: 0, toNormal: false, q: null, ext: undefined, log: [] };
+const RES_STEPS = [1, 0.9, 0.8, 0.7], RES_FLOOR = 0.85;
+function perfGl() { try { return view.renderer.getContext(); } catch (e) { return null; } }
+function perfBegin() {
+  if (PERF.ext === undefined) { const gl = perfGl(); PERF.ext = gl && gl.getExtension && gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; }
+  if (!PERF.ext || PERF.q) return;
+  const gl = perfGl(); PERF.q = gl.createQuery(); gl.beginQuery(PERF.ext.TIME_ELAPSED_EXT, PERF.q); PERF.qOpen = true;
 }
+function perfEnd() {
+  const gl = perfGl(); if (!PERF.ext || !PERF.q || !gl) return;
+  if (PERF.qOpen) { gl.endQuery(PERF.ext.TIME_ELAPSED_EXT); PERF.qOpen = false; return; }
+}
+function perfPoll() {
+  const gl = perfGl(); if (!PERF.ext || !PERF.q || PERF.qOpen || !gl) return;
+  if (!gl.getQueryParameter(PERF.q, gl.QUERY_RESULT_AVAILABLE)) return;
+  const bad = gl.getParameter(PERF.ext.GPU_DISJOINT_EXT), ns = gl.getQueryParameter(PERF.q, gl.QUERY_RESULT);
+  gl.deleteQuery(PERF.q); PERF.q = null;
+  if (!bad) { PERF.gpu += ns / 1e6; PERF.gpuN++; }
+}
+function setRes(k) {
+  PERF.res = k; if (view.setResScale) view.setResScale(k);
+}
+function perfNote(now, cpuMs, rate) {
+  if (!PERF.win) { PERF.win = now; PERF.draws = 0; PERF.want = 0; PERF.gpu = 0; PERF.gpuN = 0; PERF.drawsTimed = 0; return; }
+  PERF.draws++; PERF.want += 0;
+  const span = now - PERF.win;
+  if (span < 3000) return;
+  // what the window asked for: the average rate it wanted, and how much of it the card was busy
+  const got = PERF.draws * 1000 / span, wanted = PERF.wantRate ? PERF.wantRate / PERF.draws : rate;
+  const busy = PERF.gpuN ? PERF.gpu / PERF.gpuN * got / 1000 : null;
+  PERF.win = now; PERF.draws = 0; PERF.wantRate = 0; PERF.gpu = 0; PERF.gpuN = 0;
+  if (NORENDER || /[?&]keepq=1/.test(location.search) || !G || G.paused || current !== null || document.visibilityState !== 'visible') return;
+  const strained = got < wanted * 0.85 || (busy != null && busy > 0.7);
+  const roomy = got >= wanted * 0.97 && (busy == null ? true : busy < 0.35);
+  PERF.log.push({ t: Math.round(now), got: +got.toFixed(1), wanted: +wanted.toFixed(1), busy: busy == null ? null : +busy.toFixed(2), res: PERF.res, still: PERF.still });
+  if (PERF.log.length > 40) PERF.log.shift();
+  if (strained) {
+    PERF.calm = 0;
+    const i = RES_STEPS.indexOf(PERF.res), next = RES_STEPS[i + 1];
+    if (next != null && next >= RES_FLOOR - 1e-6 || (next != null && view.resBase && view.resBase() * next >= 1)) { setRes(next); return; }
+    if (PERF.still > 24) { PERF.still = 24; return; }
+    if (S.quality >= 2 && !PERF.toNormal && got < 27) { PERF.toNormal = true; S.quality = 1; save(); view.setQuality(1); setRes(1); PERF.still = 30; toast(`Graphics set to Normal so the game stays smooth (${Math.round(got)} frames a second on Best). You can change it in Settings.`, 6000); }
+    return;
+  }
+  if (roomy && ++PERF.calm >= 7) {
+    PERF.calm = 0;
+    if (PERF.still < 30) { PERF.still = 30; return; }
+    const i = RES_STEPS.indexOf(PERF.res); if (i > 0) setRes(RES_STEPS[i - 1]);
+  }
+}
+function watchSpeed() { perfPoll(); }
 
 function bindPlayTracker() {
   if (!tracker) return;
@@ -3295,7 +3381,7 @@ window.__golf = {
   get G() { return G; }, get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
-  tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
+  groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   MATCH, openOnline, openLobby, newMatch, teeOff, matchHudHtml, myCard,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),

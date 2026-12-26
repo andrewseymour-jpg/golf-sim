@@ -22,7 +22,7 @@ const ODD = {
     const out = [];
     for (const id of (process.env.CLUBS || 'D,3W,5W,4H,5i,6i,7i,8i,9i,PW,GW,SW').split(',')) {
       const r = await p.evaluate(async id => {
-        const G = __golf.G; G.wind = { speed: 0, dir: 0 }; G.autoClub = false; G.clubId = id; G.aim = 0; G.bend = 0; G.spin = 0;
+        const G = __golf.G; G.strokes = 0; G.wind = { speed: 0, dir: 0 }; G.autoClub = false; G.clubId = id; G.aim = 0; G.bend = 0; G.spin = 0;
         // a flat, open spot: the ball on a tee in the middle of a flat area made by the test, so nothing is in the way
         const H = G.H, h0 = H.height, s0 = H.surface; H.height = () => 0; H.surface = () => (id === 'D' ? 'tee' : 'fairway'); G.env.tree = null;
         G.ball = { x: 0, d: 0 }; __golf.refreshPreview();

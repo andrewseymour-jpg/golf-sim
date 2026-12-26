@@ -143,5 +143,7 @@ export function createThemeFx(scene) {
     }
     return flash;
   }
-  return { build, adopt, step, clear };
+  // things that move and cast shadows (so the sun's shadows have to be redrawn while they're on the hole)
+  const movers = () => twisters.length + spinners.length + cannons.length + ghosts.length + swayers.length + socks.length + wags.length;
+  return { build, adopt, step, clear, movers };
 }

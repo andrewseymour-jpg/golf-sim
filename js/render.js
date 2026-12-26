@@ -1,11 +1,11 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0229';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0229';
-import { DEER_LEGS } from './deer.js?v=1226.0229';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0229';
-import { createThemeFx } from './themefx.js?v=1226.0229';
-import { MOOSE_SCALE } from './course.js?v=1226.0229';
+import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0402';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0402';
+import { DEER_LEGS } from './deer.js?v=1226.0402';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0402';
+import { createThemeFx } from './themefx.js?v=1226.0402';
+import { MOOSE_SCALE } from './course.js?v=1226.0402';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -25,6 +25,8 @@ export function createView(canvas) {
   sun.position.set(-120, 220, 80);
   scene.add(hemi, sun, sun.target);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // the sun's shadows are redrawn only when something that casts them moves (see update), not every frame
+  renderer.shadowMap.autoUpdate = false;
   sun.shadow.camera.left = -90; sun.shadow.camera.right = 90; sun.shadow.camera.top = 90; sun.shadow.camera.bottom = -90;
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 700; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   const sky = makeSky(); scene.add(sky);
@@ -149,6 +151,7 @@ export function createView(canvas) {
   }
 
   function build(hole, course, extras = {}) {
+    SHD.dirty = true;
     seaLevel = null; mooseModels = [];
     setMarks(null); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
     if (holeGroup) { scene.remove(holeGroup); holeGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
@@ -1113,7 +1116,7 @@ export function createView(canvas) {
     return gp;
   }
   // the flagstick comes out once the ball is on the green
-  function setFlagIn(on) { for (const c of cups) if (c.userData.stick) c.userData.stick.visible = on; }
+  function setFlagIn(on) { SHD.dirty = true; for (const c of cups) if (c.userData.stick) c.userData.stick.visible = on; }
   function makeLabel(text, color) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const g = c.getContext('2d');
@@ -1127,6 +1130,7 @@ export function createView(canvas) {
   // ---------- game marks: scoring rings, a pin for closest to the pin, the long drive grid ----------
   let marks = null;
   function setMarks(list) {
+    SHD.dirty = true;
     if (marks) { scene.remove(marks); marks.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); marks = null; }
     if (!list || !list.length || !H) return;
     marks = new THREE.Group();
@@ -1162,6 +1166,7 @@ export function createView(canvas) {
   let ballR = 0.055;
   function setBall(x, y, z, visible = true, spin = null, dt = 0) {
     const d = -z, gh = H ? H.height(x, d) : 0;
+    ballMoving = Math.abs(ballAt.x - x) + Math.abs(ballAt.z - z) + Math.abs((ballAt.y || 0) - y) > 1e-4 || ballGroup.visible !== visible; ballAt.y = y;
     ballAt.x = x; ballAt.z = z; ballAt.above = y - gh < -0.004 ? y - gh : Math.max(0, y - gh); ballAt.surfY = H ? groundY(x, d) : y;
     ballGroup.visible = visible;
     // turn the ball the way it spins: a rolling velocity S turns it about (up x S) at |S| / radius
@@ -1799,6 +1804,18 @@ export function createView(canvas) {
       animateMoose(m, dt, { moved: turning ? 0 : moved, moving: p.moving && !turning, turning, graze: p.graze && look == null, look, hit, ground });
     });
   }
+  const flagsOf = { g: null, list: null }, SHD = { look: new THREE.Vector3(1e9, 0, 0), pos: new THREE.Vector3(), at: 0, dirty: true, n: 0 }, MOV = { pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1), tmp: new THREE.Vector3(), speed: 0 };
+  let ballMoving = false, resScale = 1;
+  // an animal close enough to the view that its shadow falls inside the sun's shadow area (and it's showing)
+  function nearMover() {
+    const R2 = 95 * 95, near = o => o && o.visible !== false && (o.position.x - camLook.x) ** 2 + (o.position.z - camLook.z) ** 2 < R2;
+    for (const p of deer) if (near(p.g)) return true;
+    for (const p of seals) if (near(p.g)) return true;
+    for (const p of turtles) if (near(p.g)) return true;
+    for (const m of mooseModels) if (near(m)) return true;
+    return false;
+  }
+  function resBase() { return quality >= 2 ? Math.min(window.devicePixelRatio || 1, 2) : quality >= 1 ? Math.min(window.devicePixelRatio || 1, 1.5) : 0.75; }
   function update(dt, noDraw) {
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
@@ -1825,8 +1842,28 @@ export function createView(canvas) {
     sun.target.position.copy(camLook); sun.position.copy(camLook).addScaledVector(U.uSunDir.value, 300); sun.target.updateMatrixWorld();
     const wig = Math.sin(performance.now() / (windSpd > 5 ? 260 : 600)) * (windSpd > 0.5 ? 0.12 + Math.min(0.2, windSpd / 40) : 0.25);
     const fl = o => { if (o.userData.flag) o.userData.flag.rotation.y = (windSpd > 0.5 ? windAng : 0) + wig; };
-    if (holeGroup) holeGroup.traverse(fl);
+    // the flags, found once per hole (walking the whole hole every frame cost more than drawing them)
+    if (holeGroup && flagsOf.g !== holeGroup) { flagsOf.g = holeGroup; flagsOf.list = []; holeGroup.traverse(o => { if (o.userData.flag) flagsOf.list.push(o); }); }
+    if (flagsOf.list) for (const o of flagsOf.list) fl(o);
     if (marks) marks.traverse(fl);
+    // the sun's shadows: redrawn when the view moves, when something on the hole that casts a shadow moves, after a
+    // new hole or quality, and once a second anyway
+    {
+      // the shadow picture covers 90 m around where you look, so it stays right while the view drifts a little; it's
+      // redrawn once the view has moved well across it, at once for a new hole or a moving prop (the ball has its own soft shadow), and
+      // 15 times a second while only an animal nearby moves
+      const now = performance.now(), mv = camLook.distanceToSquared(SHD.look) > 15 * 15 || camPos.distanceToSquared(SHD.pos) > 15 * 15;
+      const busy = mv || SHD.dirty || fx.movers() || (now - SHD.at > 66 && nearMover());
+      if (!noDraw && (busy || now - SHD.at > 1000)) { renderer.shadowMap.needsUpdate = true; SHD.at = now; SHD.look.copy(camLook); SHD.pos.copy(camPos); SHD.dirty = false; SHD.n++; }
+      ballMoving = false;
+    }
+    // how fast the view is moving, for the frame rate (main.js draws less often while nothing moves)
+    // (as an angle a second: how far the view direction turns, plus how far the camera moves for the distance it looks)
+    {
+      const dir = MOV.tmp.subVectors(camLook, camPos), dist = Math.max(1, dir.length()); dir.divideScalar(dist);
+      const turn = Math.acos(Math.min(1, Math.max(-1, dir.dot(MOV.dir)))), slide = Math.sqrt(camPos.distanceToSquared(MOV.pos)) / dist;
+      MOV.speed = dt > 0 ? (turn + slide) / dt : 0; MOV.pos.copy(camPos); MOV.dir.copy(dir);
+    }
     if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o.x, o.y, o.z); camera.lookAt(o.tx, o.ty, o.tz); }   // test pictures only
     if (!noDraw) { if (usePost && quality >= 1) post.render(scene, camera); else renderer.render(scene, camera); }
   }
@@ -1849,11 +1886,19 @@ export function createView(canvas) {
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
     build, setBall, setFlagIn, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
+    // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included
+    get motion() { return fly || snap ? 99 : MOV.speed + Math.abs(zoomWant - zoomNow) * 2; },
+    get shadowPasses() { return SHD.n; },
+    shadowWhy: () => ({ deer: deer.length, seals: seals.length, turtles: turtles.length, moose: mooseModels.length, fx: fx.movers(), ball: ballMoving, dirty: SHD.dirty }),
+    shadowsDirty() { SHD.dirty = true; },
     skipFly() { if (fly) fly.t = fly.dur; },
     pose(p, l) { fly = null; wantPos.set(p.x, p.y, p.z); wantLook.set(l.x, l.y, l.z); snap = true; },
+    // the picture's sharpness, as a share of what the graphics setting asks for (eased off when the computer strains)
+    setResScale(k) { resScale = k; renderer.setPixelRatio(resBase() * resScale); resize(); },
+    resBase: () => resBase(),
     setQuality(qv) {
-      quality = qv;
-      renderer.setPixelRatio(qv >= 2 ? Math.min(window.devicePixelRatio || 1, 2) : qv >= 1 ? Math.min(window.devicePixelRatio || 1, 1.5) : 0.75);
+      quality = qv; SHD.dirty = true;
+      renderer.setPixelRatio(resBase() * resScale);
       renderer.toneMapping = qv >= 1 && usePost ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
       resize();
     },

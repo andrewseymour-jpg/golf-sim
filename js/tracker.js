@@ -1,9 +1,9 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1226.0229';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1226.0229';
-import { createZoneReader, zoneMarks } from './zones.js?v=1226.0229';
-import { BUILD } from './build.js?v=1226.0229';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1226.0402';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1226.0402';
+import { createZoneReader, zoneMarks } from './zones.js?v=1226.0402';
+import { BUILD } from './build.js?v=1226.0402';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -177,6 +177,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
 
   function step(t, now) {
     if (video.readyState < 2 || !video.videoWidth) return;
+    // nobody can see or use the game while its tab is hidden: no tracking until it's back
+    if (document.visibilityState === 'hidden' && !(window.__trackerTest && window.__trackerTest.hidden)) return;
     if (t <= lastT) return;
     lastT = t; lastFrameAt = now;
     fpsFrames++; if (now - fpsT > 1000) { fps = fpsFrames * 1000 / (now - fpsT); fpsFrames = 0; fpsT = now; if (landmarker) checkSpeed(now); }
@@ -265,7 +267,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   }
 
   function draw(lm) {
-    if (!preview) return;
+    // the camera picture is only drawn while it's on screen
+    if (!preview || !preview.offsetWidth) return;
     const c = preview, g = c.getContext('2d');
     const vw = video.videoWidth || 640, vh = video.videoHeight || 360;
     const cw = c.clientWidth || 320, ch = Math.round(cw * vh / vw);
