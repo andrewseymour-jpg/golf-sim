@@ -1,11 +1,11 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0847';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0847';
-import { DEER_LEGS } from './deer.js?v=1226.0847';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0847';
-import { createThemeFx } from './themefx.js?v=1226.0847';
-import { MOOSE_SCALE } from './course.js?v=1226.0847';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.1208';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.1208';
+import { DEER_LEGS } from './deer.js?v=1226.1208';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.1208';
+import { createThemeFx } from './themefx.js?v=1226.1208';
+import { MOOSE_SCALE } from './course.js?v=1226.1208';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1912,7 +1912,7 @@ export function createView(canvas) {
   window.addEventListener('resize', resize); resize();
   return { scene, get camera() { return camera; },
     debugBall: () => ({ x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, r: ballR, cx: camera.position.x, cy: camera.position.y, cz: camera.position.z }),
-    look: { start: lookStart, pan: lookPan, zoom: lookZoom, turn: lookTurn, end: lookEnd, get on() { return !!look; } },
+    look: { start: lookStart, pan: lookPan, zoom: lookZoom, turn: lookTurn, end: lookEnd, get on() { return !!look; }, get state() { return look ? { x: look.x, d: look.d, yaw: look.yaw, dist: look.dist } : null; } },
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },

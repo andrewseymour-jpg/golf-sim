@@ -565,3 +565,46 @@ body.phone .hud-dist { margin: 0.1em 0; }
 body.phone .cond { line-height: 1.15; }
 
 body.phone .garrow { width: 3.3em; height: 2.2em; }
+
+/* ---- phone: the top of the screen kept to one light line ----
+   hole, par and score on one slim line; the course name, length and shot number are left out (they're on the
+   scorecard); the hole map is small (a tap makes it bigger); sound and menu sit small on the same line; the shot
+   info is one slim strip in portrait; "Last Shot:" is one short line */
+body.phone .hud-tl { display: flex; align-items: baseline; gap: 0.55em; padding: 4px 10px; border-radius: 12px; background: rgba(13,42,54,0.42); border-width: 1px; }
+body.phone .hud-tl #hud-sub { display: none; }
+body.phone .hud-big { font-size: 1.05em; }
+body.phone .hud-player { font-size: 0.9em; margin: 0; }
+body.phone .hud-match { font-size: 0.8em; }
+body.phone .hud-tr { background: rgba(13,42,54,0.4); border-width: 1px; border-radius: 12px; }
+body.phone.port .hud-tr, body.phone.land .hud-tr { width: 19vw; height: 15vh; }
+body.phone.land .hud-tr { width: 13vw; height: 30vh; }
+body.phone .hud-tr.big { width: 46vw; height: 34vh; }
+body.phone.land .hud-tr.big { width: 26vw; height: 62vh; }
+body.phone .hud-quick { top: calc(6px + env(safe-area-inset-top)); right: calc(8px + 19vw + 6px + env(safe-area-inset-right)); bottom: auto; gap: 4px; }
+body.phone.land .hud-quick { right: calc(8px + 13vw + 6px + env(safe-area-inset-right)); }
+body.phone .hud-qb, body.phone .hud-menu { height: 36px; min-height: 36px; padding: 0 10px; font-size: 13px; background: rgba(13,42,54,0.42); }
+body.phone .hud-qb { width: 36px; padding: 0; }
+body.phone .hud-qb svg { width: 18px; height: 18px; }
+body.phone .hud-bl { background: rgba(13,42,54,0.42); border-width: 1px; padding: 5px 10px; }
+/* portrait: the shot info as one strip under the top line */
+body.phone.port .hud-bl { top: calc(44px + env(safe-area-inset-top)); max-width: calc(81vw - 30px); display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.8em; }
+body.phone.port .hud-bl .hud-club { font-size: 1em; }
+body.phone.port .hud-bl .hud-dist { margin: 0; display: flex; align-items: baseline; }
+body.phone.port .hud-bl .hud-dist .big { font-size: 1.45em; }
+body.phone.port .hud-bl .hud-cond, body.phone.port .hud-bl .hud-wind { display: flex; flex-wrap: wrap; gap: 0 0.8em; }
+body.phone.port .hud-bl .cond { font-size: 0.9em; }
+body.phone.port .hud-bl .garrow { width: 2.6em; height: 1.7em; }
+/* the last shot: one short line */
+body.phone .hud-result.mini { font-size: 0.6em; padding: 0.2em 0.7em; border-radius: 10px; background: rgba(13,42,54,0.5); border-width: 1px; }
+body.phone .hud-result.mini .nums b { font-size: 1.2em; }
+body.phone.port .hud-result.mini { top: auto; bottom: calc(190px + env(safe-area-inset-bottom)); }
+body.phone.port .hud-bl { width: max-content; }
+body.phone.port .hud-bl .hud-dist { gap: 0.2em; }
+body.phone.port .hud-bl .hud-dist .u { margin-left: 0; font-size: 0.95em; }
+body.phone.port .hud-bl .hud-dist .flagi { margin-right: 0.15em; }
+body.phone.port .hud-bl .cond .k { min-width: 0; }
+/* portrait: sound and menu under the small hole map, so the top line has the width it needs */
+body.phone.port .hud-quick { top: calc(6px + 15vh + 6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); flex-direction: column; align-items: flex-end; }
+body.phone.port .hud-tr.big ~ .hud-quick { top: calc(6px + 34vh + 6px + env(safe-area-inset-top)); }
+body.phone.port .hud-tl { max-width: calc(81vw - 24px); }
+body.phone .hud-dist .big { padding: 0; min-height: 0; }

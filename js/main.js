@@ -1,19 +1,19 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.0847';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.0847';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.0847';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.0847';
-import { createView } from './render.js?v=1226.0847';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.0847';
-import { BUILD } from './build.js?v=1226.0847';
-import { openRoom, newCode, online } from './net.js?v=1226.0847';
-import * as SND from './sound.js?v=1226.0847';
-import * as CLOUD from './cloud.js?v=1226.0847';
-import * as BOARD from './board.js?v=1226.0847';
-import * as MATCH from './match.js?v=1226.0847';
-import { PAD_COL } from './props.js?v=1226.0847';
-import { THUMBS } from './thumbs.js?v=1226.0847';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.0847';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.1208';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.1208';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.1208';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.1208';
+import { createView } from './render.js?v=1226.1208';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.1208';
+import { BUILD } from './build.js?v=1226.1208';
+import { openRoom, newCode, online } from './net.js?v=1226.1208';
+import * as SND from './sound.js?v=1226.1208';
+import * as CLOUD from './cloud.js?v=1226.1208';
+import * as BOARD from './board.js?v=1226.1208';
+import * as MATCH from './match.js?v=1226.1208';
+import { PAD_COL } from './props.js?v=1226.1208';
+import { THUMBS } from './thumbs.js?v=1226.1208';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.1208';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1177,6 +1177,9 @@ function lookBack() { if (!view.look.on) return; view.look.end(); if (G && G.pha
 function lookUi() { const on = view.look.on && G && G.phase === 'ready'; $('hud-lookback').classList.toggle('hidden', !on); document.body.classList.toggle('looking', !!on); }
 {
   const cv = $('view'), pts = new Map(); let last = null, moved = 0;
+  // a two-finger twist turns the view the same way as the fingers (TWIST sets the sense); da() is the change of angle
+  // between two moves, kept within half a turn so a twist past straight left never jumps the other way
+  const TWIST = window.__twist != null ? window.__twist : 1, da = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
   const two = () => { const [a, b] = [...pts.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) }; };
   cv.style.touchAction = 'none';
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -1195,7 +1198,7 @@ function lookUi() { const on = view.look.on && G && G.phase === 'ready'; $('hud-
       if (p.btn === 2 || p.shift) view.look.turn(-dx * 0.006, dy * 0.004); else view.look.pan(dx, dy);
     } else if (pts.size === 2) {
       const n = two();
-      if (last) { if (n.d > 10 && last.d > 10) view.look.zoom(last.d / n.d); view.look.turn(-(n.ang - last.ang)); view.look.pan(n.mx - last.mx, n.my - last.my); }
+      if (last) { if (n.d > 10 && last.d > 10) view.look.zoom(last.d / n.d); view.look.turn(TWIST * da(n.ang, last.ang)); view.look.pan(n.mx - last.mx, n.my - last.my); }
       last = n;
     }
     lookUi();
@@ -1228,6 +1231,8 @@ $('t-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPro
 // spin on a touch screen: none, then backspin, then topspin
 $('t-spin').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!G || G.phase !== 'ready' || G.clubId === 'P') return; G.spin = G.spin === 1 ? -1 : (G.spin || 0) + 1; placeForShot(); hud(); });
 $('hud-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleClubPick(); });
+// on a phone the hole map is small; a tap makes it bigger, another tap small again
+$('minimap').addEventListener('pointerdown', e => { if (!document.body.classList.contains('phone')) return; e.preventDefault(); e.stopPropagation(); $('minimap').classList.toggle('big'); miniCache = { key: '', can: null, view: null }; setTimeout(() => { drawMinimap(); layoutHud(); }, 30); });
 function closeClubPick() { $('club-pick').classList.add('hidden'); }
 const H_PIN = () => { try { return G && G.H && G.H.pin && G.mode === 'course' ? 'to the pin ' + $('hud-dist').textContent.match(/\d[\d,.]* ?(yd|m|ft)/)[0] : ''; } catch (e) { return ''; } };
 // tapping the dimmed screen closes a small panel (the real club question waits for its answer)
