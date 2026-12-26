@@ -1,7 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
 // It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
-import { CONFIG } from './config.js?v=1226.0706';
+import { CONFIG } from './config.js?v=1226.0751';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
