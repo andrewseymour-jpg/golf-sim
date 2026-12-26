@@ -1,11 +1,11 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0506';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0506';
-import { DEER_LEGS } from './deer.js?v=1226.0506';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0506';
-import { createThemeFx } from './themefx.js?v=1226.0506';
-import { MOOSE_SCALE } from './course.js?v=1226.0506';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.0601';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.0601';
+import { DEER_LEGS } from './deer.js?v=1226.0601';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.0601';
+import { createThemeFx } from './themefx.js?v=1226.0601';
+import { MOOSE_SCALE } from './course.js?v=1226.0601';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -779,16 +779,20 @@ export function createView(canvas) {
       if (st.walls) {
         const w = st.walls, nW = quality >= 2 ? 2200 : quality >= 1 ? 1200 : 300, out = w.at + w.w + 60;
         const jm = new THREE.InstancedMesh(MODELS.farJungle, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nW); let n = 0;
-        const cols = ['#2a6a30', '#2f7a2e', '#235a28', '#3a8a34'];
+        const cols = ['#2a6a30', '#2f7a2e', '#235a28', '#3a8a34', '#4a9038', '#2c6e44'], co2 = new THREE.Color();
         for (let i = 0; i < nW * 8 && n < nW; i++) {
           const x = b.x0 - out + hash(i, 41) * (b.x1 - b.x0 + out * 2), d = b.d0 - out + hash(43, i) * (b.d1 - b.d0 + out * 2);
           const r0 = skirtH(x, d); if (r0.e < w.at * 0.6 || r0.e > out || r0.sea || r0.h < 1) continue;
           if (oceans.length) { const q2 = H.project(x, d); if (oceans.some(z => Math.sign(q2.l) === z.side && Math.abs(q2.l) > z.off - 8)) continue; }
-          const hh = 10 + 9 * hash(i, 6);
-          pp.set(x, r0.h - 1.2, -d); ss.set(hh * 0.85, hh, hh * 0.85); qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i, 7) * 6.28); mm.compose(pp, qq, ss);
-          jm.setMatrixAt(n, mm); co.set(cols[Math.floor(hash(i, 8) * cols.length)]).multiplyScalar(0.9 + 0.2 * hash(i, 9)); jm.setColorAt(n++, co);
+          // each one different: taller or squatter, wider one way than the other, leaning out from the slope a little,
+          // and its own green, so the wall reads as an overlapping canopy, not rows of the same tree
+          const hh = 8 + 13 * hash(i, 6) * hash(i, 16), wide = 0.65 + 0.6 * hash(i, 17), sq = 0.75 + 0.5 * hash(i, 18);
+          pp.set(x, r0.h - 1.2, -d); ss.set(hh * wide, hh * (0.8 + 0.4 * hash(i, 19)), hh * wide * sq);
+          qq.setFromEuler(new THREE.Euler((hash(i, 21) - 0.5) * 0.35, hash(i, 7) * 6.28, (hash(i, 22) - 0.5) * 0.35)); mm.compose(pp, qq, ss);
+          jm.setMatrixAt(n, mm); co.set(cols[Math.floor(hash(i, 8) * cols.length)]).lerp(co2.set(hash(i, 23) < 0.5 ? '#6aa83c' : '#1f5a3a'), 0.25 * hash(i, 24)).multiplyScalar(0.82 + 0.36 * hash(i, 9)); jm.setColorAt(n++, co);
         }
         jm.count = n; jm.frustumCulled = false; holeGroup.add(jm);
+        if (MODELS.farJungle.userData.cards && quality >= 1) { const cm = new THREE.InstancedMesh(MODELS.farJungle.userData.cards, leafCardMaterial(0), n); cm.instanceMatrix.copy(jm.instanceMatrix); cm.instanceColor = jm.instanceColor; cm.count = n; cm.frustumCulled = false; holeGroup.add(cm); }
       }
       const R0 = Math.max(X1 - X0, D1 - D0) * 0.5;
       // no mountains standing in the sea: on a coast hole the ring sinks under the water on the sea side
@@ -813,6 +817,7 @@ export function createView(canvas) {
     const jungles = H.trees.filter(t => t.kind === 'jungle'), maples = H.trees.filter(t => t.kind === 'maple'), oaks = H.trees.filter(t => t.kind === 'oak'), wpines = H.trees.filter(t => t.kind === 'whitepine'), cypresses = H.trees.filter(t => t.kind === 'cypress');
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), cc = new THREE.Color();
     const treeMat = toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.016, flat: false });
+    const cardMat = leafCardMaterial(0.016);
     const fallC = ['#c8642c', '#d9a23a', '#a8401f', '#7a8f35'];
     const leanQ = new THREE.Quaternion(), LEAN_AX = new THREE.Vector3(0, 0, 1), shearM = new THREE.Matrix4(), zero3 = new THREE.Vector3();
     const plant = (list, models, size, color) => {
@@ -832,6 +837,13 @@ export function createView(canvas) {
         });
         im.castShadow = quality >= 1; im.receiveShadow = true;
         holeGroup.add(im);
+        // the painted brush strokes over its leaves (same places, same colours)
+        const cg = models[mi].userData.cards;
+        if (cg && quality >= 1) {
+          const cm = new THREE.InstancedMesh(cg, cardMat, ts.length);
+          cm.instanceMatrix.copy(im.instanceMatrix); if (im.instanceColor) cm.instanceColor = im.instanceColor;
+          cm.frustumCulled = false; holeGroup.add(cm);
+        }
       });
     };
     plant(pines, MODELS.pine, t => [t.r * 2.1, t.h * 1.05], (t, c) => c.set(st.pine || (st.fall ? '#2f5f3a' : '#2f6b3e')).offsetHSL((t.tint || 0) * 0.04 - 0.02, 0.02, (t.tint || 0) * 0.08 - 0.04));
@@ -984,6 +996,9 @@ export function createView(canvas) {
           im.setColorAt(i, cc.set((st.bush || (st.fall ? ['#7a8f35', '#a56b2c', '#5f7a35'] : ['#4f7f34', '#5d8a3a', '#46733a']))[Math.floor(bu.tint * 3)]));
         });
         im.castShadow = quality >= 1; im.receiveShadow = true; holeGroup.add(im);
+        // leafy brush strokes over the bushes too, so they're mounds of leaves rather than smooth cushions
+        const bg = im.geometry.userData.cards;
+        if (bg && quality >= 1) { const cm = new THREE.InstancedMesh(bg, leafCardMaterial(0.03), bushes.length); cm.instanceMatrix.copy(im.instanceMatrix); cm.instanceColor = im.instanceColor; cm.frustumCulled = false; holeGroup.add(cm); }
       }
       // heather on a Scottish links: low purple mounds in the rough and the long grass
       if (st.heather) {
@@ -1839,6 +1854,7 @@ export function createView(canvas) {
     golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall(); scalePreview();
     { const fl = fx.step(dt, U.uTime.value, camPos, H, windSpd > 0.5); hemi.intensity = hemiBase + fl * 2.2; }
     sky.position.copy(camPos);
+    U.uSunLight.value.copy(sun.color).multiplyScalar(sun.intensity); U.uSkyLight.value.copy(hemi.color).multiplyScalar(hemi.intensity); U.uGndLight.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity);
     sun.target.position.copy(camLook); sun.position.copy(camLook).addScaledVector(U.uSunDir.value, 300); sun.target.updateMatrixWorld();
     const wig = Math.sin(performance.now() / (windSpd > 5 ? 260 : 600)) * (windSpd > 0.5 ? 0.12 + Math.min(0.2, windSpd / 40) : 0.25);
     const fl = o => { if (o.userData.flag) o.userData.flag.rotation.y = (windSpd > 0.5 ? windAng : 0) + wig; };

@@ -14,7 +14,9 @@ export const U = {
   uWaterRefl: { value: 0.85 },
   uWind: { value: new THREE.Vector2(0.6, 0.2) },
   // a windswept course: the long grass moves more, and the clouds run lower and faster
-  uBreeze: { value: 0 }, uCloudSpd: { value: 1 }, uCloudLow: { value: 1 }
+  uBreeze: { value: 0 }, uCloudSpd: { value: 1 }, uCloudLow: { value: 1 },
+  // the sun's and the sky's light, as the scene's lights have them (for the painted leaf strokes)
+  uSunLight: { value: new THREE.Color(2, 2, 2) }, uSkyLight: { value: new THREE.Color(0.7, 0.75, 0.8) }, uGndLight: { value: new THREE.Color(0.3, 0.35, 0.2) }
 };
 
 // ---------- moods by course style ----------
@@ -166,7 +168,7 @@ export function paint(mat, kind = 0, opts = {}) {
     sh.defines = Object.assign(sh.defines || {}, { LOOK_KIND: kind });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-varying vec3 vLookW;
+varying vec3 vLookW; varying vec3 vRawCol;
 uniform float uTime; uniform float uSway; uniform vec2 uWind; uniform float uBreeze;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -211,14 +213,24 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind; uniform float uBre
   }
 #endif
   vLookW = lw.xyz;
+#ifdef USE_COLOR
+  vRawCol = color.rgb;
+#else
+  vRawCol = vec3(1.0);
+#endif
 }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vLookW;
+varying vec3 vLookW; varying vec3 vRawCol;
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind; uniform float uWaterRefl; uniform float uWhite;
 ${NOISE}
 ${PATTERN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+#if LOOK_KIND == 11
+  // bark is bark: a trunk keeps its own warm brown instead of taking the leaves' tint
+  float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vRawCol * vec3(1.05, 0.98, 0.92), trunkK);
+#endif
 #if LOOK_KIND > 0
   diffuseColor.rgb = lookPattern(diffuseColor.rgb, vLookW, vec3(0.0, 1.0, 0.0));
 #endif`)
@@ -243,6 +255,8 @@ ${PATTERN}`)
     float ndl = dot(nW, uSunDir), lit = smoothstep(-0.45, 0.7, ndl);
     vec3 wp = vLookW;
     float dab = lvn3(wp * 1.35) * 0.6 + lvn3(wp * 3.1 + 3.7) * 0.4;
+    float trunkK = smoothstep(0.03, 0.08, vRawCol.r - vRawCol.g);
+    vec3 bark = outgoingLight * (0.82 + 0.36 * lvn3(vec3(wp.x * 9.0, wp.y * 0.7, wp.z * 9.0))) * mix(vec3(0.85, 0.9, 1.08), vec3(1.15, 1.04, 0.86), lit);
     vec3 c = outgoingLight;
     float L = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(c * vec3(0.8, 0.96, 1.24), c * vec3(1.18, 1.1, 0.74), lit);
@@ -266,6 +280,7 @@ ${PATTERN}`)
     c *= 1.0 - 0.26 * smoothstep(0.3, 0.95, edge) * (0.55 + 0.45 * dab);
     // watercolour is laid over white paper: the whole crown sits a little lighter and clearer than plain paint
     c = c * 1.12 + vec3(0.016, 0.018, 0.012);
+    c = mix(c, bark, trunkK);
     outgoingLight = c;
   }
 #endif
@@ -419,6 +434,7 @@ function part(g, fn) {
 function joinParts(parts) {
   const pos = [], col = [], idx = [], soft = [];
   for (const p of parts) { const o = pos.length / 3; pos.push(...p.pos); col.push(...p.col); for (const i of p.idx) idx.push(i + o); if (p.nrm) soft.push({ o, nrm: p.nrm, k: p.softK }); }
+  const cards = CARDS_ON ? leafCards(parts) : null;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -433,7 +449,175 @@ function joinParts(parts) {
     }
     na.needsUpdate = true;
   }
+  if (cards) g.userData.cards = cards;
   return g;
+}
+// ---------- painted leaves: brush strokes ----------
+// Every crown and bough is covered in flat brush strokes that always face you: each one a dab of paint with a ragged
+// edge (four hand-made shapes, drawn here, three leafy and one feathery for conifer boughs). They break up the
+// outline of the crown, leave small gaps where the sky shows, and a few stray beyond it. Each stroke is lit by the
+// way its part of the crown faces the sun, in three clear steps (cool shade, middle, warm sunlit top).
+let CARDS_ON = true, CARD_FEW = 1, CARD_BIG = 1;
+const hc = (a, b) => { const v = Math.sin(a * 91.7 + b * 47.3) * 43758.5453; return v - Math.floor(v); };
+function leafCards(parts) {
+  const C = [], N = [], K = [], I = [], P = [];
+  let seed = 1;
+  const add = (x, y, z, nx, ny, nz, cr, cg, cb, size, aspect, variant) => {
+    const rot = (hc(seed, 3.1) - 0.5) * (variant === 3 ? 0.5 : 6.28), sd = hc(seed, 7.7); seed++;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, y, z); N.push(nx, ny, nz); C.push(cr, cg, cb); K.push(u, v); I.push(size, aspect, rot, variant + sd * 0.9); }
+  };
+  for (const p of parts) {
+    if (!p.leaf || !p.nrm) continue;
+    const L = p.leaf, nv = p.pos.length / 3;
+    // which of the part's points get a stroke: an even spread, as many as the part's size calls for
+    const want = Math.max(3, Math.min(nv, Math.round(L.count * CARD_FEW))), step = nv / want;
+    for (let k = 0; k < want; k++) {
+      const i = Math.min(nv - 1, Math.floor(k * step + hc(k, nv) * step));
+      const nx = p.nrm[i * 3], ny = p.nrm[i * 3 + 1], nz = p.nrm[i * 3 + 2];
+      if (L.top && ny < -0.2) continue;
+      const out = L.out * (0.6 + 0.8 * hc(k, 2.3));
+      const sz = L.size * CARD_BIG * (0.75 + 0.5 * hc(k, 5.9));
+      const droop = L.droop ? -sz * 0.45 : 0, br = L.bright || 1;
+      add(p.pos[i * 3] + nx * out, p.pos[i * 3 + 1] + ny * out + droop, p.pos[i * 3 + 2] + nz * out, nx, ny, nz, p.col[i * 3] * br, p.col[i * 3 + 1] * br, p.col[i * 3 + 2] * br, sz, L.aspect, L.variant != null ? L.variant : Math.floor(hc(k, 9.1) * 3));
+      // now and then a loose dab a little beyond the mass
+      if (L.stray && hc(k, 13.3) < L.stray) add(p.pos[i * 3] + nx * out * 3.2, p.pos[i * 3 + 1] + ny * out * 3.2 + droop, p.pos[i * 3 + 2] + nz * out * 3.2, nx, ny, nz, p.col[i * 3], p.col[i * 3 + 1], p.col[i * 3 + 2], sz * 0.55, L.aspect, L.variant != null ? L.variant : 2);
+    }
+  }
+  if (!P.length) return null;
+  const n = P.length / 12, idx = [];
+  for (let q = 0; q < n; q++) { const o = q * 4; idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('cnrm', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setAttribute('corner', new THREE.Float32BufferAttribute(K, 2));
+  g.setAttribute('cinfo', new THREE.Float32BufferAttribute(I, 4));
+  g.setIndex(idx);
+  g.computeBoundingSphere(); g.boundingSphere.radius += 0.4;
+  return g;
+}
+// the four brush shapes, painted once on a small canvas: alpha is the stroke's shape, grey its paint (lighter in the
+// middle, a darker rim where the pigment dried, a few hairline streaks from the brush)
+let DAB_TEX = null;
+function dabTexture() {
+  if (DAB_TEX) return DAB_TEX;
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S * 2; const g = cv.getContext('2d');
+  let sd = 7; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  for (let v = 0; v < 4; v++) {
+    const ox = (v % 2) * S, oy = Math.floor(v / 2) * S, cx = ox + S / 2, cy = oy + S / 2;
+    g.save(); g.beginPath(); g.rect(ox, oy, S, S); g.clip();
+    if (v < 3) {
+      // a leafy dab: a cluster of overlapping soft leaf shapes with a ragged outline
+      const n = 7 + v * 2;
+      for (let pass = 0; pass < 2; pass++) for (let k = 0; k < n; k++) {
+        const a = r() * 6.28, d = (0.08 + 0.26 * r()) * S, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.9;
+        const rx = (0.13 + 0.1 * r()) * S, ry = rx * (0.55 + 0.35 * r()), rot = a + (r() - 0.5);
+        g.save(); g.translate(x, y); g.rotate(rot);
+        if (pass === 0) { g.fillStyle = 'rgba(150,150,150,1)'; g.beginPath(); g.ellipse(0, 0, rx * 1.08, ry * 1.08, 0, 0, 6.28); g.fill(); }
+        else { const gr = g.createRadialGradient(-rx * 0.2, -ry * 0.3, 1, 0, 0, rx); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(215,215,215,1)'); gr.addColorStop(1, 'rgba(175,175,175,1)'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, rx * 0.9, ry * 0.9, 0, 0, 6.28); g.fill(); }
+        g.restore();
+      }
+      // ragged bites out of the edge
+      g.globalCompositeOperation = 'destination-out';
+      for (let k = 0; k < 14; k++) { const a = r() * 6.28, d = (0.36 + 0.1 * r()) * S; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, (0.04 + 0.05 * r()) * S, 0, 6.28); g.fill(); }
+      g.globalCompositeOperation = 'source-over';
+    } else {
+      // a feathery bough: soft strokes fanning out and hanging down from a line
+      for (let k = 0; k < 26; k++) {
+        const t = k / 25, x0 = ox + S * (0.12 + 0.76 * t), y0 = oy + S * (0.36 + 0.06 * Math.sin(t * 3.1));
+        const len = S * (0.22 + 0.22 * Math.sin(t * Math.PI)) * (0.7 + 0.5 * r()), ang = Math.PI / 2 + (r() - 0.5) * 0.9 + (t - 0.5) * 0.6;
+        const w = S * (0.03 + 0.02 * r()), sh = 170 + Math.floor(85 * (1 - t * 0.3) * r());
+        g.strokeStyle = `rgba(${sh},${sh},${sh},1)`; g.lineWidth = w; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + Math.cos(ang) * len * 0.5, y0 + Math.sin(ang) * len * 0.4, x0 + Math.cos(ang) * len, y0 + Math.sin(ang) * len); g.stroke();
+      }
+      g.fillStyle = 'rgba(235,235,235,1)'; g.beginPath(); g.ellipse(cx, oy + S * 0.36, S * 0.4, S * 0.07, 0, 0, 6.28); g.fill();
+    }
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(cv); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 2;
+  DAB_TEX = t; return t;
+}
+// the material for the strokes (one for all trees; sway as the trees' own)
+export function leafCardMaterial(sway = 0.016) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: Object.assign({}, U, { uDab: { value: dabTexture() }, uSway: { value: sway } }),
+    vertexColors: true,
+    vertexShader: /* glsl */`
+attribute vec3 cnrm; attribute vec2 corner; attribute vec4 cinfo;
+uniform float uTime; uniform float uSway; uniform vec2 uWind;
+varying vec3 vCol; varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying float vSeed; varying float vVar;
+void main() {
+  mat4 im = mat4(1.0);
+#ifdef USE_INSTANCING
+  im = instanceMatrix;
+#endif
+  vec3 transformed = position;
+  mat3 im3 = mat3(im);
+  vec3 org = (modelMatrix * im * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  vec4 lw = modelMatrix * im * vec4(transformed, 1.0);
+  // the tree's own sway (the same as its crown's), so the strokes move with it
+  if (uSway > 0.0) {
+    float tall = length(im3[1]);
+    float ph = org.x * 0.071 + org.z * 0.053;
+    float hy = clamp(transformed.y, 0.0, 1.2), b = hy * hy;
+    vec2 wd = normalize(uWind + vec2(0.25, 0.1));
+    float gust = sin(dot(org.xz, wd) * 0.045 - uTime * 0.85) * 0.5 + 0.5;
+    float sw = sin(uTime * 0.72 + ph) * 0.65 + sin(uTime * 1.27 + ph * 1.9) * 0.22;
+    vec2 lean = (uWind * 0.5 + wd * 0.22) * (0.4 + 0.6 * gust * gust) * (0.55 + 0.45 * sw);
+    lw.xyz += vec3(lean.x, 0.0, lean.y) * uSway * b * tall;
+  }
+  vec4 mv = viewMatrix * lw;
+  float dist = -mv.z;
+  // far away the strokes shrink away gently: the crown's own paint carries it there
+  float fade = 1.0 - smoothstep(190.0, 290.0, dist);
+  float sc = (length(im3[0]) + length(im3[2])) * 0.5;
+  float a = cinfo.z; vec2 cr = vec2(corner.x * cinfo.y, corner.y);
+  cr = mat2(cos(a), sin(a), -sin(a), cos(a)) * cr;
+  mv.xy += cr * cinfo.x * sc * fade;
+  gl_Position = projectionMatrix * mv;
+  vCol = color;
+#ifdef USE_INSTANCING_COLOR
+  vCol *= instanceColor;
+#endif
+  vN = normalize(mat3(modelMatrix) * (im3 * cnrm));
+  float v = floor(cinfo.w); vVar = v; vSeed = fract(cinfo.w) / 0.9;
+  vUv = (corner * 0.5 + 0.5) * 0.5 + vec2(mod(v, 2.0), floor(v / 2.0)) * 0.5;
+  vUv.y = 1.0 - vUv.y;
+  vW = lw.xyz;
+}`,
+    fragmentShader: /* glsl */`
+uniform sampler2D uDab; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uTime; uniform vec2 uWind;
+uniform vec3 uSunLight; uniform vec3 uSkyLight; uniform vec3 uGndLight;
+varying vec3 vCol; varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying float vSeed; varying float vVar;
+${NOISE}
+void main() {
+  vec4 tx = texture2D(uDab, vUv);
+  if (tx.a < 0.5) discard;
+  vec3 n = normalize(vN);
+  float ndl = dot(n, uSunDir);
+  // three clear steps of light, softly joined: cool shade, middle, warm sunlit top
+  float step1 = smoothstep(-0.3, -0.08, ndl), step2 = smoothstep(0.28, 0.48, ndl);
+  float light = 0.62 + 0.18 * step1 + 0.26 * step2;
+  vec3 base = vCol * (1.0 + (vSeed - 0.5) * vec3(0.16, 0.1, -0.12));         // each stroke mixed a little differently
+  vec3 sky = mix(uGndLight, uSkyLight, n.y * 0.5 + 0.5);
+  vec3 c = base * (uSunLight * light + sky) / 3.14159;
+  c = mix(c * vec3(0.78, 0.92, 1.22), c, step1);                             // the shade side washed cool and blue
+  c = mix(c, c * vec3(1.16, 1.1, 0.76), step2);                               // the sun's side warm and yellow
+  c *= 0.72 + 0.4 * tx.r;                                                     // the stroke's own paint: light middle, dried rim
+  // cloud shadows drifting over the land, as on the crowns
+  float cs = smoothstep(0.5, 0.72, lfbm(vW.xz * 0.0032 + uWind * uTime * 0.004 + vec2(uTime * 0.0035, uTime * 0.0012)));
+  c *= 1.0 - 0.26 * cs;
+  vec3 V = vW - cameraPosition; float dist = length(V); vec3 dir = V / max(dist, 0.001);
+  float sunAmt = pow(max(dot(dir, uSunDir), 0.0), 6.0);
+  vec3 haze = mix(uHazeCol, uSunCol * 1.05, sunAmt * 0.45);
+  float f = 1.0 - exp(-pow(dist * uHazeDen, 2.1));
+  f *= mix(1.0, 0.7, clamp((vW.y - 40.0) / 600.0, 0.0, 1.0));
+  gl_FragColor = vec4(mix(c, haze, clamp(f, 0.0, 0.97)), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+  });
+  return m;
 }
 // a lumpy clump of leaves: a sphere pushed in and out by noise, with a flatter, darker underside
 let CLUMP_FINE = 1;
@@ -453,6 +637,7 @@ function clump(cx, cy, cz, r, sy, seed, detail, tint, top) {
     v.set(cx + v.x * r, cy + v.y * r, cz + v.z * r);
   });
   pt.nrm = nrm; pt.softK = 0.72;
+  pt.leaf = { size: r * (sy < 0.6 ? 0.36 : 0.46), aspect: sy < 0.6 ? 1.8 : 1, out: r * 0.08, count: Math.max(5, Math.min(26, Math.round(r * r * 300))), stray: 0.07 };
   return pt;
 }
 // a tapered limb from a to b, with a flared root when it is the trunk
@@ -497,10 +682,11 @@ function tier(y0, h, w, seed, n) {
     const ny = under ? -0.9 : 0.85, nx = x / rr * (under ? 0.5 : 0.75), nz = z / rr * (under ? 0.5 : 0.75), L = Math.hypot(nx, ny, nz);
     N.push(nx / L, ny / L, nz / L);
   }
-  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7 };
+  return { pos: P, idx: I, col: Cc, nrm: N, softK: 0.7, leaf: { size: w * 0.52, aspect: 1.55, out: w * 0.05, count: n * 2 + 2, top: true, droop: true, variant: 3, stray: 0.04, bright: 1.3 } };
 }
 export function treeModels() {
-  CLUMP_FINE = 1;
+  // the brush strokes now carry the crowns' outline, so the leaf clumps underneath stay as light as they were
+  CLUMP_FINE = 0; CARDS_ON = true; CARD_FEW = 1; CARD_BIG = 1;
   const models = { leaf: [], pine: [], gorse: [] };
   for (let k = 0; k < 3; k++) {
     const r = rnd(11 + k * 7), parts = [];
@@ -611,7 +797,6 @@ export function treeModels() {
   }
   // eastern white pine: a tall straight trunk with soft, flat tufts of needles held out sideways in uneven layers
   models.whitepine = [];
-  CLUMP_FINE = 0;   // the tall white pines keep their flat, layered boughs as they are
   for (let k = 0; k < 3; k++) {
     const r = rnd(361 + k * 17), parts = [limb(0, -0.05, 0, 0, 1.0, 0, 0.04, 0.01, true, 0.85)];
     const layers = 4 + (k % 2);
@@ -628,7 +813,6 @@ export function treeModels() {
     models.whitepine.push(joinParts(parts));
   }
   // Monterey cypress: a trunk bent by the sea wind and flat, layered pads of dark foliage swept to one side
-  CLUMP_FINE = 1;
   models.cypress = [];
   for (let k = 0; k < 2; k++) {
     const r = rnd(391 + k * 13), lean = 0.12 + 0.06 * r(), parts = [limb(0, -0.05, 0, lean, 0.45, 0, 0.08, 0.05, true, 0.8)];
@@ -765,11 +949,11 @@ export function treeModels() {
       parts.push(strip(P, C, 3, 2));
     }
     models.farPalm = joinParts(parts);
-    CLUMP_FINE = 0;
+    CLUMP_FINE = 0; CARDS_ON = true; CARD_FEW = 0.4; CARD_BIG = 1.5;
     models.farJungle = joinParts([limb(0, -0.05, 0, 0, 0.55, 0, 0.06, 0.03, false, 1), clump(0, 0.72, 0, 0.42, 0.55, 11, 1, 1, true), clump(0.2, 0.66, 0.1, 0.24, 0.55, 13, 0, 0.9, true)]);
   }
   // light versions for the woods far off: one crown, a few tiers
-  CLUMP_FINE = 0;
+  CLUMP_FINE = 0; CARDS_ON = false; CARD_FEW = 1; CARD_BIG = 1;
   models.farLeaf = joinParts([limb(0, -0.05, 0, 0, 0.5, 0, 0.08, 0.04, false, 1), clump(0, 0.64, 0, 0.4, 0.85, 7, 1, 1, true)]);
   {
     const parts = [limb(0, -0.05, 0, 0, 0.4, 0, 0.045, 0.02, false, 0.95)];
