@@ -1,21 +1,21 @@
 // Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2242';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2242';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2242';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2242';
-import { createView } from './render.js?v=1226.2242';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.2242';
-import { BUILD } from './build.js?v=1226.2242';
-import { openRoom, newCode, online } from './net.js?v=1226.2242';
-import * as SND from './sound.js?v=1226.2242';
-import * as CLOUD from './cloud.js?v=1226.2242';
-import * as BOARD from './board.js?v=1226.2242';
-import * as MATCH from './match.js?v=1226.2242';
-import * as CH from './challenge.js?v=1226.2242';
-import * as WX from './weather.js?v=1226.2242';
-import { PAD_COL } from './props.js?v=1226.2242';
-import { THUMBS } from './thumbs.js?v=1226.2242';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2242';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2326';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2326';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2326';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2326';
+import { createView } from './render.js?v=1226.2326';
+import { createTracker, listCameras, errText } from './tracker.js?v=1226.2326';
+import { BUILD } from './build.js?v=1226.2326';
+import { openRoom, newCode, online } from './net.js?v=1226.2326';
+import * as SND from './sound.js?v=1226.2326';
+import * as CLOUD from './cloud.js?v=1226.2326';
+import * as BOARD from './board.js?v=1226.2326';
+import * as MATCH from './match.js?v=1226.2326';
+import * as CH from './challenge.js?v=1226.2326';
+import * as WX from './weather.js?v=1226.2326';
+import { PAD_COL } from './props.js?v=1226.2326';
+import { THUMBS } from './thumbs.js?v=1226.2326';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2326';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -805,6 +805,8 @@ function stepAnim(dt) {
   if (A.evs) for (const e of A.evs) if (!e.done && A.t >= e.at) {
     e.done = true;
     const pan = Math.max(-1, Math.min(1, (x - A.start.x) / 40));
+    // wildlife near where the ball comes down takes notice
+    if ((e.kind === 'bounce' && e.speed > 3) || e.kind === 'splash' || e.kind === 'tree' || e.kind === 'rock') view.startle && view.startle(x, -z);
     if (e.kind === 'tree') SND.tree(pan);
     else if (e.kind === 'rock') SND.land('path', Math.max(6, e.speed || 8), pan);
     else if (e.kind === 'splash') { SND.splash(1, pan); view.burst && view.burst('splash', { x, y, z }); }

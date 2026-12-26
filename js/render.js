@@ -1,12 +1,12 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost } from './look.js?v=1226.2242';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.2242';
-import { DEER_LEGS } from './deer.js?v=1226.2242';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.2242';
-import { createThemeFx } from './themefx.js?v=1226.2242';
-import { moodWith } from './weather.js?v=1226.2242';
-import { MOOSE_SCALE } from './course.js?v=1226.2242';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1226.2326';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1226.2326';
+import { DEER_LEGS } from './deer.js?v=1226.2326';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1226.2326';
+import { createThemeFx } from './themefx.js?v=1226.2326';
+import { moodWith } from './weather.js?v=1226.2326';
+import { MOOSE_SCALE } from './course.js?v=1226.2326';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1364,7 +1364,28 @@ export function createView(canvas) {
     }
     partMesh.instanceColor.needsUpdate = true;
   }
+  // a ball came down at (x, d): deer near it bolt, gulls near it lift off and fly away
+  function startle(x, d) {
+    for (const p of deer) {
+      const dx = p.x - x, dd = p.d - d, dist = Math.hypot(dx, dd);
+      if (dist < 34 && p.mode !== 'flee') { const k = 16 / Math.max(1, dist); p.mode = 'flee'; p.left = 5; p.tx = p.x + dx * k; p.td = p.d + dd * k; }
+    }
+    for (const q of gulls) {
+      if (q.mode !== 'sit') continue;
+      const dx = q.x - x, dd = q.d - d, dist = Math.hypot(dx, dd);
+      if (dist < 28) { const a = Math.atan2(dx, dd) + (hash(q.x, q.d) - 0.5) * 1.2, sp = 5 + hash(q.d, q.x) * 2; q.mode = 'fly'; q.t = 0; q.vx = Math.sin(a) * sp; q.vd = Math.cos(a) * sp; q.vy = 3.2; q.wait = hash(q.x * 3, q.d) * 0.45; }
+    }
+  }
+  function ripple(at) {
+    // rings spreading on the water where the ball went in
+    for (let k = 0; k < 3; k++) {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(at.x, at.y + 0.06, at.z); m.renderOrder = 6; m.visible = false; scene.add(m);
+      ripples.push({ m, t: -k * 0.38, life: 2.4 + k * 0.3, max: 3.2 - k * 0.6 });
+    }
+  }
   function burst(kind, at, heading = 0) {
+    if (kind === 'splash' || kind === 'skip') ripple(at);
     const st = H ? H.style : { rough: '#5f8f3e', sand: '#e9d9a6', fairway: '#7fbf4d' };
     if (kind === 'divot') {
       emit(26, at, { heading, spread: 0.7, speed: [2, 6], up: [2, 5], life: [0.8, 1.5], size: [0.02, 0.045], colors: [st.fairway, st.rough, '#6b4a2b', '#7a5a35'], drag: 0.9 });
@@ -1410,13 +1431,16 @@ export function createView(canvas) {
   // ---------- birds, butterflies, leaves and motes ----------
   const life = new THREE.Group(); scene.add(life);
   let birds = [], flutter = [], leaves = null, motes = null, whales = [], dolphins = [], turtles = [], deer = [], seals = [], seaLevel = null;
+  // gulls standing about by the fairway on seaside holes, and the rings on the water where a ball goes in
+  let gulls = [], ripples = [];
   function wingGeo(span, chord) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -chord * 0.5, span, 0, 0, 0, 0, chord * 0.5], 3));
     g.computeVertexNormals(); return g;
   }
   function makeLife(st, styleName, course) {
-    life.clear(); birds = []; flutter = []; whales = []; dolphins = []; turtles = []; deer = []; seals = [];
+    life.clear(); birds = []; flutter = []; whales = []; dolphins = []; turtles = []; deer = []; seals = []; gulls = [];
+    for (const r of ripples) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); } ripples = [];
     const fauna = st.fauna;
     const sea = styleName === 'links' || styleName === 'coastal' || st.life === 'pirate';
     // pterosaurs over dinosaur valley, bats over the haunted course, nothing flies on Mars
@@ -1508,6 +1532,69 @@ export function createView(canvas) {
       }
     }
     if (window.__debugScene) window.__deer = deer;   // test pictures find them here
+    // gulls on a seaside hole: a few standing at the edge of the fairway where drives come down. They lift off and
+    // fly away when a ball lands near them, and don't come back on that hole
+    if (styleName === 'links' || styleName === 'coastal' || styleName === 'capebreton' || st.life === 'pirate') {
+      const groups = H.total > 250 ? 2 : 1, per = quality >= 1 ? 4 : 2;
+      const body = toon('#f6f6f2'), wingM = toon('#b9c0c6', 0, { mat: { side: THREE.DoubleSide } }), beakM = toon('#e8a23a'), tipM = toon('#2c2c30');
+      const gullMat = toon(0xffffff, 0, { mat: { vertexColors: true, side: THREE.DoubleSide } });
+      // the painted materials keep their colour in the shader, so the baked bird takes it from here
+      const CM = new Map([[body, '#f6f6f2'], [wingM, '#b9c0c6'], [beakM, '#e8a23a'], [tipM, '#2c2c30']]);
+      for (let gI = 0; gI < groups; gI++) {
+        let spot = null;
+        for (let tries = 0; tries < 30 && !spot; tries++) {
+          const s0 = Math.min(H.total - 40, (gI ? 0.62 : 0.42) * H.total + (hash(gI, tries) - 0.5) * 50), a = alongLine(H.line, Math.max(40, s0));
+          const side = hash(tries, gI + 5) < 0.5 ? -1 : 1, off = (H.fw || 30) / 2 + 3 + hash(gI, tries + 9) * 7;
+          const x = a.x + a.hd * off * side, d = a.d - a.hx * off * side, sf = H.surface(x, d);
+          if ((sf === 'rough' || sf === 'native' || sf === 'fairway') && !H.trees.some(u => Math.hypot(u.x - x, u.d - d) < u.r + 2)) spot = { x, d };
+        }
+        if (!spot) continue;
+        for (let i = 0; i < per; i++) {
+          // a herring gull: white head and body, a grey back with black wingtips, a yellow bill, pink legs
+          const g = new THREE.Group();
+          const bd = new THREE.Mesh(new THREE.SphereGeometry(0.1, 9, 6), body); bd.scale.set(1, 0.82, 2.1); bd.position.set(0, 0.2, 0); bd.rotation.x = 0.12; g.add(bd);
+          const hd = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 6), body); hd.position.set(0, 0.29, 0.17); g.add(hd);
+          const neck = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 5), body); neck.scale.set(0.9, 1.1, 1); neck.position.set(0, 0.25, 0.12); g.add(neck);
+          const bk = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.07, 4), beakM); bk.rotation.x = Math.PI / 2; bk.position.set(0, 0.28, 0.25); hd.add(bk); bk.position.set(0, -0.01, 0.08);
+          const eyeM = tipM;
+          for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.009, 4, 3), eyeM); e.position.set(sx * 0.045, 0.012, 0.03); hd.add(e); }
+          // folded wings lie along the back, their black tips crossing over the tail
+          const fold = [];
+          for (const sx of [-1, 1]) {
+            const f = new THREE.Group();
+            const w = new THREE.Mesh(new THREE.SphereGeometry(0.07, 7, 4), wingM); w.scale.set(0.55, 0.32, 2.5); f.add(w);
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 4), tipM); tip.rotation.x = -Math.PI / 2; tip.position.set(0, 0, -0.22); tip.scale.set(1, 1, 0.35); f.add(tip);
+            f.position.set(sx * 0.055, 0.245, -0.03); f.rotation.set(0.12, sx * 0.08, sx * 0.25); g.add(f); fold.push(f);
+          }
+          // open wings for flight: broad at the body, tapering to black tips, held flat
+          const openW = sx => { const gg = new THREE.Group(); const inner = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.012, 0.17), wingM); inner.position.x = sx * 0.16; gg.add(inner);
+            const outer = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.01, 0.11), wingM); outer.position.set(sx * 0.42, 0, -0.02); gg.add(outer);
+            const tipO = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.01, 0.08), tipM); tipO.position.set(sx * 0.57, 0, -0.03); gg.add(tipO);
+            gg.position.set(0, 0.23, 0.02); gg.visible = false; g.add(gg); return gg; };
+          const wl = openW(1), wr = openW(-1);
+          const legM = toon('#e0a49a'); CM.set(legM, '#e0a49a');
+          const legs = [];
+          for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 4), legM); l.position.set(sx * 0.03, 0.06, 0.0); g.add(l); legs.push(l); }
+          // bake the bird into a few meshes (one standing, one body and two wings in flight), so a flock costs a few draws
+          g.updateMatrixWorld(true);
+          const meshesIn = o => { const out = []; o.traverse(m => { if (m.isMesh) out.push(m); }); return out; };
+          const bakeRel = (list, root) => { root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(); return merge(list.map(m => ({ g: m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, m: new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld), color: CM.get(m.material) || '#ffffff' }))); };
+          const wingParts = [...meshesIn(wl), ...meshesIn(wr)], foldParts = fold.flatMap(meshesIn);
+          const all = meshesIn(g).filter(m => !wingParts.includes(m));
+          const sitG = bakeRel(all, g), flyG = bakeRel(all.filter(m => !foldParts.includes(m) && !legs.includes(m)), g);
+          const wlG = bakeRel(meshesIn(wl), wl), wrG = bakeRel(meshesIn(wr), wr);
+          while (g.children.length) g.remove(g.children[0]);
+          const sitM = new THREE.Mesh(sitG, gullMat), flyM = new THREE.Mesh(flyG, gullMat); flyM.visible = false;
+          const wlM = new THREE.Mesh(wlG, gullMat), wrM = new THREE.Mesh(wrG, gullMat); wlM.position.copy(wl.position); wrM.position.copy(wr.position); wlM.visible = wrM.visible = false;
+          g.add(sitM, flyM, wlM, wrM);
+          const a = hash(i, gI + 31) * Math.PI * 2, r = 0.6 + hash(i, gI + 37) * 2.4, x = spot.x + Math.cos(a) * r, d = spot.d + Math.sin(a) * r;
+          const yaw = hash(i, gI + 41) * Math.PI * 2, sc = 1.25 + hash(i, gI) * 0.3; g.scale.setScalar(sc);
+          life.add(g);
+          gulls.push({ g, wl: wlM, wr: wrM, sitM, flyM, x, d, y: groundY(x, d), yaw, mode: 'sit', t: hash(i, gI + 43) * 5, vx: 0, vd: 0, vy: 0, wait: 0 });
+        }
+      }
+    }
+    if (window.__debugScene) window.__gulls = gulls;
     // harbour seals hauled out along the shore of a Pacific coast hole
     if (fauna === 'seals' && H.sides) {
       const oc = H.sides.find(z => z.kind === 'ocean');
@@ -1557,7 +1644,7 @@ export function createView(canvas) {
   function stepDeer(p, dt) {
     const r = k => hash(p.n * 7.1 + k, p.hx * 0.37 + p.hd * 0.11);
     p.left -= dt;
-    if (p.left <= 0) {
+    if (p.left <= 0 && p.mode !== 'flee') {
       p.n++;
       if (p.mode === 'graze') { p.mode = 'look'; p.left = 2.5 + r(1) * 4; }
       else if (p.mode === 'look') {
@@ -1568,7 +1655,17 @@ export function createView(canvas) {
       } else { p.mode = 'graze'; p.left = 8 + r(5) * 12; }
     }
     let moved = 0, moving = false;
-    if (p.mode === 'walk') {
+    if (p.mode === 'flee') {
+      // bolting from a ball that came down close: a quick run away, then a long look back
+      const dx = p.tx - p.x, dd = p.td - p.d, dist = Math.hypot(dx, dd);
+      if (dist < 0.4 || p.left <= 0) { p.mode = 'look'; p.left = 4 + r(7) * 3; p.hx = p.x; p.hd = p.d; }
+      else {
+        const want = Math.atan2(dx, dd), dy = ((want - p.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        p.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 5);
+        const step = Math.min(dist, dt * 5.5 * Math.max(0.35, Math.cos(dy)));
+        p.x += Math.sin(p.yaw) * step; p.d += Math.cos(p.yaw) * step; moved = step / DEER_SCALE; moving = true;
+      }
+    } else if (p.mode === 'walk') {
       const dx = p.tx - p.x, dd = p.td - p.d, dist = Math.hypot(dx, dd);
       if (dist < 0.15) { p.mode = 'graze'; p.left = 8 + r(6) * 12; }
       else {
@@ -1586,6 +1683,27 @@ export function createView(canvas) {
   }
   function stepLife(dt) {
     const t = U.uTime.value;
+    for (const q of gulls) {
+      if (q.mode === 'sit') {
+        // standing: a turn of the head now and then, wings folded along the back
+        q.t += dt;
+        q.g.position.set(q.x, q.y, -q.d); q.g.rotation.y = -q.yaw;
+      } else if (q.mode === 'fly') {
+        if (q.wait > 0) { q.wait -= dt; continue; }
+        q.t += dt;
+        q.x += q.vx * dt; q.d += q.vd * dt; q.y += q.vy * dt; q.vy = Math.max(0.8, q.vy - dt * 0.9);
+        if (!q.wl.visible) { q.wl.visible = q.wr.visible = q.flyM.visible = true; q.sitM.visible = false; }
+        const fl = Math.sin(q.t * 11) * 0.55; q.wl.rotation.z = fl; q.wr.rotation.z = -fl;
+        q.g.position.set(q.x, q.y, -q.d); q.g.rotation.set(-0.25, -Math.atan2(q.vx, q.vd), 0, 'YXZ');
+        if (q.t > 9) { q.mode = 'gone'; q.g.visible = false; }
+      }
+    }
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i]; r.t += dt; if (r.t < 0) { r.m.visible = false; continue; }
+      const u = r.t / r.life; r.m.visible = true;
+      const sc = 0.25 + u * r.max; r.m.scale.set(sc, sc, sc); r.m.material.opacity = 0.55 * (1 - u) * (1 - u);
+      if (u >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); ripples.splice(i, 1); }
+    }
     for (const w of whales) {
       // surface for about 7 seconds in every half minute or so: rise, blow, roll, show the tail, dive
       const u = ((t + w.ph) % w.per) / 7, up = u < 1 ? Math.sin(u * Math.PI) : 0;
@@ -1916,6 +2034,7 @@ export function createView(canvas) {
   return { scene, get camera() { return camera; },
     debugBall: () => ({ x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, r: ballR, cx: camera.position.x, cy: camera.position.y, cz: camera.position.z }),
     setWeather(c) { weatherNow = c || null; },
+    startle,
     look: { start: lookStart, pan: lookPan, zoom: lookZoom, turn: lookTurn, end: lookEnd, get on() { return !!look; }, get state() { return look ? { x: look.x, d: look.d, yaw: look.yaw, dist: look.dist } : null; } },
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
