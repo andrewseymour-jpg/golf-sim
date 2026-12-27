@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0320';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0320';
-import { DEER_LEGS } from './deer.js?v=1227.0320';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0320';
-import { createThemeFx } from './themefx.js?v=1227.0320';
-import { moodWith } from './weather.js?v=1227.0320';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0320';
-import { MOOSE_SCALE, pondR } from './course.js?v=1227.0320';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0340';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0340';
+import { DEER_LEGS } from './deer.js?v=1227.0340';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0340';
+import { createThemeFx } from './themefx.js?v=1227.0340';
+import { moodWith } from './weather.js?v=1227.0340';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0340';
+import { MOOSE_SCALE, pondR } from './course.js?v=1227.0340';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours

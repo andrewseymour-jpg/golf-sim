@@ -3,8 +3,8 @@
 // throws up mist and foam where it lands, and runs out of the plunge pool in a stream that winds off into the
 // jungle. Scenery only (kept out of play). Built in metres at its own scale; +z faces the hole.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon, U } from './look.js?v=1227.0320';
-import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.0320';
+import { toon, U } from './look.js?v=1227.0340';
+import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.0340';
 
 const G = 9.8, LIP_Y = 16.5, LIP_Z = -2.6, LIP_W = 4.2, CLIFF_H = LIP_Y + 4.2;
 // the height of the cliff's top edge across its width: a deep notch cut by the stream in the middle

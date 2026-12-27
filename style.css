@@ -378,6 +378,11 @@ canvas#view { cursor: grab; }
 .post-row input { width: 11em; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,0.1); color: inherit; }
 .post-row .msg { color: var(--muted); font-size: 15px; }
 .post-row .msg.good { color: var(--accent); }
+.post-row .post-as { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); }
+.post-row button.link { background: none; border: none; color: var(--muted); text-decoration: underline; padding: 6px 4px; box-shadow: none; }
+.post-row button[disabled] { opacity: 0.5; }
+.post-pending { display: block; }
+.post-pending .small { margin-top: 8px; }
 
 @media (max-width: 600px) {
   .course-jump { flex-wrap: nowrap !important; overflow-x: auto; }

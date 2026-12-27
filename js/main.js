@@ -1,21 +1,21 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.0320';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.0320';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.0320';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.0320';
-import { createView } from './render.js?v=1227.0320';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.0320';
-import { BUILD } from './build.js?v=1227.0320';
-import { openRoom, newCode, online } from './net.js?v=1227.0320';
-import * as SND from './sound.js?v=1227.0320';
-import * as CLOUD from './cloud.js?v=1227.0320';
-import * as BOARD from './board.js?v=1227.0320';
-import * as MATCH from './match.js?v=1227.0320';
-import * as CH from './challenge.js?v=1227.0320';
-import * as WX from './weather.js?v=1227.0320';
-import { PAD_COL } from './props.js?v=1227.0320';
-import { THUMBS } from './thumbs.js?v=1227.0320';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.0320';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.0340';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.0340';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.0340';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.0340';
+import { createView } from './render.js?v=1227.0340';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.0340';
+import { BUILD } from './build.js?v=1227.0340';
+import { openRoom, newCode, online } from './net.js?v=1227.0340';
+import * as SND from './sound.js?v=1227.0340';
+import * as CLOUD from './cloud.js?v=1227.0340';
+import * as BOARD from './board.js?v=1227.0340';
+import * as MATCH from './match.js?v=1227.0340';
+import * as CH from './challenge.js?v=1227.0340';
+import * as WX from './weather.js?v=1227.0340';
+import { PAD_COL } from './props.js?v=1227.0340';
+import { THUMBS } from './thumbs.js?v=1227.0340';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.0340';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -2391,6 +2391,7 @@ function renderMenu() {
       $('btn-resume-drop').onclick = () => { clearSaved(); renderMenu(); };
     } else { rb.classList.add('hidden'); rb.innerHTML = ''; }
   }
+  renderPendingPosts();
   renderChallenge();
   $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line (a putt is just the first two). Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
   renderLink();
@@ -3152,35 +3153,87 @@ function boardEligible(P) {
   if (!roundInput(P)) return 'no shots recorded';
   return '';
 }
+// A name like "Player 1" is a stand-in, not a name to put on a leaderboard
+const isDefaultName = n => !n || /^(player|golfer|guest|p)\s*\d*$/i.test(String(n).trim());
+// the name a player last posted under (kept with their profile), or their own name if it's a real one
+function postName(name) {
+  const prof = (S.profiles || {})[name], saved = (prof && prof.nick) || (S.nicks || {})[name];
+  if (saved && !isDefaultName(name)) return BOARD.cleanNick(saved);
+  return isDefaultName(name) ? '' : BOARD.cleanNick(name);
+}
+function rememberPostName(name, nick) {
+  if (isDefaultName(name)) return;   // a stand-in name is asked for again each time, as someone else may be playing as it
+  S.nicks = S.nicks || {}; S.nicks[name] = nick; if (S.profiles && S.profiles[name]) S.profiles[name].nick = nick; save();
+}
+// A finished round waits here until each player posts it or chooses not to, so it isn't lost if the page closes
+// before they've confirmed their name. Kept for 14 days; a challenge round only until its month ends.
+const PKEY = 'homelinks_pending_v1';
+const pendingPosts = () => { try { const l = JSON.parse(localStorage.getItem(PKEY) || '[]'); return Array.isArray(l) ? l.filter(x => Date.now() - x.at < 14 * 864e5 && (!x.ym || (CH.challenge(0) && CH.challenge(0).ym === x.ym))) : []; } catch (e) { return []; } };
+const setPending = l => { try { localStorage.setItem(PKEY, JSON.stringify(l.slice(-12))); } catch (e) { } };
+function addPending(P, i) {
+  const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
+  l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
+    courseName: G.challenge ? chBoardName(G.challenge) : course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''),
+    input: roundInput(P), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
+  setPending(l); return id;
+}
+const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
+// one row: "Post as [name]  Post · Don't post"
+function postRowHtml(id, who, inp) {
+  const nick = postName(who), dflt = isDefaultName(who);
+  return `<div class="post-row" data-pid="${esc(id)}"><b>${esc(who)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}</span><label class="post-as">Post as <input maxlength="16" value="${esc(nick)}" placeholder="${dflt ? 'Your name' : 'Nickname'}" aria-label="Name to show on the leaderboard" autocomplete="nickname"></label><button class="primary"${nick.length < 2 ? ' disabled' : ''}>Post</button><button class="link no-post">Don't post</button><span class="msg">${dflt ? 'Type the name to show on the leaderboard.' : ''}</span></div>`;
+}
 function boardPostHtml() {
   if (!online() || G.mode !== 'course') return '';
   const rows = G.players.map((P, i) => {
     const why = boardEligible(P), inp = roundInput(P);
     if (why) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg">Not posted to the leaderboard: ${esc(why)}.</span></div>`;
     if (P.posted) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg good">${esc(P.posted)}</span></div>`;
-    const nick = BOARD.cleanNick((S.nicks || {})[P.name] || P.name);
-    return `<div class="post-row" data-post="${i}"><b>${esc(P.name)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}</span><input maxlength="16" value="${esc(nick)}" placeholder="Nickname" aria-label="Nickname for the leaderboard"><button class="primary">Post to leaderboard</button><span class="msg"></span></div>`;
+    if (P.noPost) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg">Not posted.</span></div>`;
+    P.pendingId = addPending(P, i);
+    return postRowHtml(P.pendingId, P.name, inp);
   }).join('');
   return `<div class="post-box"><h3>Global leaderboard</h3>${rows}<div class="post-row"><button id="sc-board">See the leaderboard</button></div></div>`;
 }
-function bindBoardPost() {
-  const sb = $('sc-board'); if (sb) sb.onclick = () => openBoard(course, G.boardKey, holeSpecs.length, G.challenge ? chBoardName(G.challenge) : null);
-  document.querySelectorAll('[data-post]').forEach(row => {
-    const P = G.players[+row.dataset.post], inp = row.querySelector('input'), btn = row.querySelector('button'), msg = row.querySelector('.msg');
-    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') btn.click(); };
+// wire up every post row on the page: from the scorecard or from the menu's "rounds to post"
+function bindPostRows(root, after) {
+  root.querySelectorAll('[data-pid]').forEach(row => {
+    const id = row.dataset.pid, inp = row.querySelector('input'), btn = row.querySelector('button.primary'), no = row.querySelector('.no-post'), msg = row.querySelector('.msg');
+    const P = G && G.players ? G.players.find(q => q.pendingId === id) : null;
+    const ok = () => { btn.disabled = BOARD.cleanNick(inp.value).length < 2; };
+    inp.oninput = ok;
+    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && !btn.disabled) btn.click(); };
     inp.onkeyup = e => e.stopPropagation();
+    no.onclick = () => { dropPending(id); if (P) P.noPost = true; row.innerHTML = `<b>${esc(row.querySelector('b').textContent)}</b><span class="msg">Not posted.</span>`; if (after) after(); };
     btn.onclick = async () => {
+      const rec = pendingPosts().find(x => x.id === id); if (!rec) { msg.textContent = 'This round can no longer be posted.'; return; }
       const nick = BOARD.cleanNick(inp.value);
-      if (nick.length < 2) { msg.textContent = 'Nicknames are 2 to 16 letters or numbers.'; inp.focus(); return; }
-      inp.value = nick; btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
+      if (nick.length < 2) { msg.textContent = 'Names on the leaderboard are 2 to 16 letters or numbers.'; inp.focus(); return; }
+      if (isDefaultName(nick)) { msg.textContent = 'Use your own name, not a stand-in like Player 1.'; inp.focus(); return; }
+      inp.value = nick; btn.disabled = true; no.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
-        const place = await BOARD.postRound({ course: G.boardKey, courseName: G.challenge ? chBoardName(G.challenge) : course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''), nickname: nick, input: roundInput(P), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000 });
-        S.nicks = S.nicks || {}; S.nicks[P.name] = nick; save();
-        P.posted = `Posted as ${nick}: ${BOARD.ordinal(place)} ${G.challenge ? 'in the ' + G.challenge.month + ' challenge' : 'on this course'}.`;
-        msg.className = 'msg good'; msg.textContent = P.posted; inp.disabled = true; btn.remove();
-      } catch (err) { btn.disabled = false; msg.className = 'msg'; msg.textContent = err.message.replace(/\.?$/, '.'); }
+        const place = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds });
+        rememberPostName(rec.player, nick); dropPending(id);
+        const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}.`;
+        if (P) P.posted = done;
+        msg.className = 'msg good'; msg.textContent = done; inp.disabled = true; btn.remove(); no.remove();
+        if (after) after();
+      } catch (err) { btn.disabled = false; no.disabled = false; msg.className = 'msg'; msg.textContent = err.message.replace(/\.?$/, '.'); }
     };
   });
+}
+function bindBoardPost() {
+  const sb = $('sc-board'); if (sb) sb.onclick = () => openBoard(course, G.boardKey, holeSpecs.length, G.challenge ? chBoardName(G.challenge) : null);
+  bindPostRows(document);
+}
+// rounds finished but not yet posted (the page was closed at the scorecard), offered on the menu
+function renderPendingPosts() {
+  const box = $('post-pending'); if (!box) return;
+  const l = online() ? pendingPosts() : [];
+  if (!l.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="what"><b>Rounds to post</b><span>Finished, but not on the leaderboard yet.</span></div>` + l.map(x => `<div class="small">${esc(x.courseName)} · ${x.card.reduce((a, b) => a + (b || 0), 0)} strokes</div>` + postRowHtml(x.id, x.player, x.input)).join('');
+  box.classList.remove('hidden');
+  bindPostRows(box, () => { if (!pendingPosts().length) setTimeout(renderPendingPosts, 2500); });
 }
 let boardList = [], boardIn = '', boardAt = null;
 function courseRecords(list) {
@@ -3251,7 +3304,7 @@ $('btn-board').onclick = () => openBoard(null, null, null);
 // their own device under a nickname. Live: shots and scores go to the others as they happen (match.js). In your
 // own time: each card is kept on the server, so the match shows whose score is in and the result once all are done.
 let matchPick = null, matchStart = null, lobby = null, challengeStart = null;
-const meNick = () => BOARD.cleanNick(S.nick || playersList()[0] || '');
+const meNick = () => BOARD.cleanNick(S.nick || (isDefaultName(playersList()[0]) ? '' : playersList()[0]) || '');   // a stand-in like Player 1 isn't offered as the name others see
 const matchInput = P => roundInput(P) || (S.input === 'keyboard' ? 'keys' : 'stick');
 function courseFor(m) { return m.gen ? generateCourse(m.gen.seed, m.gen.n) : COURSES.find(c => c.id === m.id) || null; }
 function windWord(w) { return { off: 'no wind', light: 'light wind', breezy: 'breezy', windy: 'windy' }[w] || 'no wind'; }
@@ -3269,6 +3322,7 @@ function openOnline() {
 function saveNick() {
   const n = BOARD.cleanNick($('on-nick').value);
   if (n.length < 2) { onlineMsg('Pick a nickname of 2 to 16 letters or numbers first.'); $('on-nick').focus(); return null; }
+  if (isDefaultName(n)) { onlineMsg('Pick your own name first, not a stand-in like Player 1, so the others know who you are.'); $('on-nick').focus(); return null; }
   $('on-nick').value = n; S.nick = n; save(); return n;
 }
 async function renderMyMatches() {
