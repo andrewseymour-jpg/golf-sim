@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2239';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2239';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2239';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2239';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2239';
-import { createView } from './render.js?v=1227.2239';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.2239';
-import { BUILD } from './build.js?v=1227.2239';
-import { openRoom, newCode, online } from './net.js?v=1227.2239';
-import * as SND from './sound.js?v=1227.2239';
-import * as CLOUD from './cloud.js?v=1227.2239';
-import * as BOARD from './board.js?v=1227.2239';
-import * as MATCH from './match.js?v=1227.2239';
-import * as CH from './challenge.js?v=1227.2239';
-import * as WX from './weather.js?v=1227.2239';
-import { PAD_COL } from './props.js?v=1227.2239';
-import { THUMBS } from './thumbs.js?v=1227.2239';
-import { coverStart, coverStop } from './cover.js?v=1227.2239';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2239';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2253';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2253';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2253';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2253';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2253';
+import { createView } from './render.js?v=1227.2253';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.2253';
+import { BUILD } from './build.js?v=1227.2253';
+import { openRoom, newCode, online } from './net.js?v=1227.2253';
+import * as SND from './sound.js?v=1227.2253';
+import * as CLOUD from './cloud.js?v=1227.2253';
+import * as BOARD from './board.js?v=1227.2253';
+import * as MATCH from './match.js?v=1227.2253';
+import * as CH from './challenge.js?v=1227.2253';
+import * as WX from './weather.js?v=1227.2253';
+import { PAD_COL } from './props.js?v=1227.2253';
+import { THUMBS } from './thumbs.js?v=1227.2253';
+import { coverStart, coverStop } from './cover.js?v=1227.2253';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2253';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -2303,7 +2303,7 @@ function perfNote(now, cpuMs, rate) {
     const i = RES_STEPS.indexOf(PERF.res), next = RES_STEPS[i + 1];
     if (next != null && next >= RES_FLOOR - 1e-6 || (next != null && view.resBase && view.resBase() * next >= 1)) { setRes(next); return; }
     if (PERF.still > 24) { PERF.still = 24; return; }
-    if (S.quality >= 2 && !PERF.toNormal && got < 27) { PERF.toNormal = true; S.quality = 1; save(); view.setQuality(1); setRes(1); PERF.still = 30; toast(`Graphics set to Normal so the game stays smooth (${Math.round(got)} frames a second on Best). You can change it in Settings.`, 6000); }
+    if (S.quality >= 2 && !PERF.toNormal && got < 27) { PERF.toNormal = true; S.quality = 1; save(); view.setQuality(1); setRes(1); PERF.still = 30; toast('Graphics set to Normal to keep the game smooth on this computer. You can change it in Settings.', 6000); }
     return;
   }
   if (roomy && ++PERF.calm >= 7) {
