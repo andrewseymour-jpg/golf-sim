@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.2253';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.2315';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -320,8 +320,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // above the ground round it (a striped pad the same on every hole filled the bottom of every tee view)
   const TB = spec._teeVar && !spec.perch ? (() => {
     const r = k => { const v = Math.sin(holeNo * 12.9898 + spec.yd * 0.0137 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-    const hw = 2.6 + 2.2 * r(1), hd = 3.4 + 2.6 * r(2);
-    return { hw, hd, yaw: (r(3) - 0.5) * 0.42, lift: (0.25 + 0.75 * r(4)) * (spec.teeUp ? 0.4 : 1), rr: (r(5) > 0.6 ? 0.95 : 0.45) * Math.min(hw, hd), cd: -1 };
+    // a framed hole's tee is shorter and lies mostly behind the ball, so little of it fills the bottom of the view
+    const hw = 2.6 + 2.2 * r(1), hd = spec.frame ? 2.4 + 1.2 * r(2) : 3.4 + 2.6 * r(2);
+    return { hw, hd, yaw: (r(3) - 0.5) * 0.42, lift: (0.25 + 0.75 * r(4)) * (spec.teeUp ? (spec.frame ? 0.12 : 0.4) : 1), rr: (r(5) > 0.6 ? 0.95 : 0.45) * Math.min(hw, hd), cd: spec.frame ? -hd + 1.4 : -1 };
   })() : null;
   const teeSdf = TB ? (x, d) => {
     const c = Math.cos(TB.yaw), sn = Math.sin(TB.yaw), u = x * c - (d - TB.cd) * sn, v = x * sn + (d - TB.cd) * c;
@@ -631,7 +632,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a tee up on a high platform: a ship's deck, a crater rim, a rooftop
     // a high tee stands on its own bluff that falls away in front, so you see down to the landing area
     // a perched tee (the cliff-top tees at Margaree): a small knoll whose ground falls away close in front, so you look down on what's ahead
-    if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.perch ? smooth(4.5, 9 + spec.teeUp * 1.2, Math.hypot(x, d * (d > 0 ? 1 : 0.6))) : spec.teeUp >= 8 ? smooth(6.5, 7 + spec.teeUp * 0.6, r) : smooth(11, 24, r))); }
+    if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.perch ? smooth(4.5, 9 + spec.teeUp * 1.2, Math.hypot(x, d * (d > 0 ? 1 : 0.6))) : spec.teeUp >= 8 || (fwV && spec.frame) ? smooth(spec.frame ? 5 : 6.5, (spec.frame ? 9 : 7) + spec.teeUp * (spec.frame ? 1.4 : 0.6), r) : smooth(11, 24, r))); }
     // an island's moat: the ground falls to one floor all the way round, so the water shows on every side of the
     // green (one depth below uneven ground left the back of the moat dry while play counted it as water)
     for (const w of ponds) if (w.island && isleFloor != null && !H._noMoat) { const t = isleDip(x, d, k) * (1 - smooth(0.95, 1.22, pondK(x, d, w))); if (t > 0) h += (Math.min(h - 2.2, isleFloor) - h) * t; }
@@ -725,7 +726,11 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // that runs downhill into a valley (Margaree Bluffs 4) is never flooded by it
   H.farSeaLevel = () => { let y = -6; for (let x = box.x0; x <= box.x1; x += 12) for (let d = box.d0; d <= box.d1; d += 12) y = Math.min(y, H.height(x, d) - 4); return y; };
   const area = (box.x1 - box.x0) * (box.d1 - box.d0);
-  const n = Math.round(area / 420 * dens);
+  // a framed hole (spec.frame): the woods stand close along the line of play and start right by the tee, and thin
+  // out further away (they were scattered evenly over the whole area, so from the tee they read as a thin far line;
+  // fewer far trees also keep the drawing lighter)
+  const frame = fwV && !!spec.frame;
+  const n = Math.round(area / 420 * dens * (frame ? 0.42 : 1));
   let tries = 0;
   while (trees.length < n + (spec.hz || []).filter(z => z.t === 'tree').length && tries++ < n * 30) {
     const x = box.x0 + R() * (box.x1 - box.x0), d = box.d0 + R() * (box.d1 - box.d0);
@@ -733,7 +738,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const gap = fwW / 2 + (spec.treeGap != null ? spec.treeGap : 13) + R() * 8;
     const lined = sides.some(z => z.kind === 'trees' && p.s > z.s0 && p.s < z.s1 && p.l * z.side > z.off - 4);
     if (Math.abs(p.l) < gap && !lined) continue;
-    if (p.s < 12 && Math.abs(p.l) < 26) continue;
+    if (frame) { const f = Math.abs(p.l) - gap; if (f > 26 && R() > Math.exp(-(f - 26) / 28)) continue; }
+    if (p.s < (frame ? 3 : 12) && Math.abs(p.l) < (frame ? 13 : 26)) continue;
     if (ellipseK(x, d, green) < 2.3) continue;
     const s = H.surface(x, d);
     if (s === 'water' || s === 'ice' || s === 'sand' || s === 'green' || s === 'path' || s === 'lava') continue;
@@ -744,6 +750,19 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // keep the line of play a little open on links courses
     if (st.gorse && Math.abs(p.l) < corridor && R() < 0.5) continue;
     { const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1]; trees.push({ x, d, h: st.gorse ? 1.2 + R() * 1.2 : (8 + R() * 10) * (st.treeH || 1) * ts[1], r: st.gorse ? 1.5 + R() * 1.5 : (2.4 + R() * 2.4) * ts[0], kind, tint: R() }); }
+  }
+  // a framed hole: a few tall trees close by on each side of the tee, starting at different distances left and right,
+  // so the shot is played out of the trees
+  if (frame) for (const side of [-1, 1]) {
+    const s0 = 6 + R() * 26, k0 = 3 + Math.floor(R() * 3);
+    for (let k = 0, sA = s0, tries2 = 0; k < k0 && tries2 < 40; tries2++, sA += 7 + R() * 9) {
+      const a = along(line, sA), off = Math.max(fwSide(Math.max(fwS0, sA), side), 9) + 4 + R() * 9;
+      const x = a.x + a.hd * off * side, d = a.d - a.hx * off * side, sf = H.surface(x, d);
+      if (sf === 'water' || sf === 'sand' || sf === 'fairway' || sf === 'tee' || sf === 'path' || sf === 'green') continue;
+      if (trees.some(t => Math.hypot(t.x - x, t.d - d) < t.r + 2)) continue;
+      const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1];
+      trees.push({ x, d, h: (15 + R() * 8) * (st.treeH || 1) * ts[1], r: (3 + R() * 2) * ts[0], kind, tint: R() }); k++;
+    }
   }
   // stands of tall pines, packed close: each a solid clump, kept off the fairway, the tee and the green
   for (const st2 of stands) {
@@ -816,7 +835,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     rocks.push({ x, d, r, rot: R() * 6.28, tilt: R(), gy: H.height(x, d) });
   }
   // outcrops: clusters of bare rock breaking through the rough, the first one beside the tee
-  for (let c = 0, tries = 0; c < (st.outcrops || 0) && tries < 200; tries++) {
+  for (let c = 0, tries = 0; c < (spec.outcrops != null ? spec.outcrops : st.outcrops || 0) && tries < 200; tries++) {
     const sA = c === 0 ? 14 + R() * 30 : 40 + R() * Math.max(10, total - 60), a = along(line, sA), side = R() < 0.5 ? -1 : 1;
     const off = fwW / 2 + 7 + R() * Math.max(4, corridor - fwW / 2 - 12);
     const cx = a.x + a.hd * off * side, cd = a.d - a.hx * off * side;
@@ -842,6 +861,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.nativeVal = fwV ? (x, d) => { const p = project(line, x, d), wob = 4 * Math.sin(p.s / 23 + fph) + 3 * Math.sin(p.s / 9.3 + fph * 1.7), far = Math.abs(p.l) - corridor;
     return Math.min(nativeK(x, d, p, wob), -fwInside(p) - 14, 26 + 18 * (vn2(x / 40, d / 40 + 5) - 0.5) + 6 * Math.sin(d * 0.13 - x * 0.07) - far); } : null;
   H.nativePaint = fwV ? (x, d) => H.nativeVal(x, d) > 0 : null;
+  H.teeCam = spec.teeCam || null;   // a hole's own camera on the tee: { up, back, look } (see render aimCamera)
   H.perch = !!spec.perch; H.dunes = spec.dunes || 0; H.duneAt = (x, d) => spec.dunes ? duneAt(x, d, project(line, x, d), -1e9) : 0; H.teeBox = TB; H.teeSdf = teeSdf;
   H.mooseAt = T => moose.map(m => mooseAt(m, T));
   // where the moose is at course time T: across one way, a rest in the rough, back the other way, a rest

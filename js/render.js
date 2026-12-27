@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.2253';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.2253';
-import { DEER_LEGS } from './deer.js?v=1227.2253';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.2253';
-import { createThemeFx } from './themefx.js?v=1227.2253';
-import { moodWith } from './weather.js?v=1227.2253';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.2253';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.2253';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.2315';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.2315';
+import { DEER_LEGS } from './deer.js?v=1227.2315';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.2315';
+import { createThemeFx } from './themefx.js?v=1227.2315';
+import { moodWith } from './weather.js?v=1227.2315';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.2315';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.2315';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -2132,7 +2132,8 @@ void main(){
     // on the tee itself the camera stands a little higher and looks further out, so the hole ahead fills the view
     // rather than the tee and the ground just in front of it
     const onTee = !putting && !perched && Math.hypot(ball.x, ball.z) < 3;
-    const back = putting ? 2.5 : perched ? 5.6 : onTee ? 5.4 : 4.8, up = putting ? 1.25 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.08 : perched ? 3.0 : onTee ? 2.7 : 1.9, side = 0;
+    const tc = onTee && H.teeCam ? H.teeCam : null;   // a hole's own tee camera: higher over a drop, lower with the ground rising ahead
+    const back = putting ? 2.5 : perched ? 5.6 : tc ? tc.back || 5.4 : onTee ? 5.4 : 4.8, up = putting ? 1.25 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.08 : perched ? 3.0 : tc ? tc.up || 2.7 : onTee ? 2.7 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const pd = lookDist || 6;
@@ -2142,7 +2143,7 @@ void main(){
     zoomWant = putting && pd > 3 ? Math.max(0.7, 1 - (Math.min(pd, 12) - 3) * 0.05) : 1;
     // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
     // the aim buttons on a laptop screen) and a little more of the fairway shows
-    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : onTee ? -3.6 : -2.5), ball.z - Math.cos(heading) * L);
+    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : tc && tc.look != null ? tc.look : onTee ? -3.6 : -2.5), ball.z - Math.cos(heading) * L);
     camMode = 'aim'; look = null;
   }
   // ---------- looking around before a shot: drag to move over the ground, pinch or scroll to zoom, twist to turn ----------
