@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0625';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0625';
-import { DEER_LEGS } from './deer.js?v=1227.0625';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0625';
-import { createThemeFx } from './themefx.js?v=1227.0625';
-import { moodWith } from './weather.js?v=1227.0625';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0625';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0625';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0654';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0654';
+import { DEER_LEGS } from './deer.js?v=1227.0654';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0654';
+import { createThemeFx } from './themefx.js?v=1227.0654';
+import { moodWith } from './weather.js?v=1227.0654';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0654';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0654';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -651,9 +651,11 @@ export function createView(canvas) {
     // dips and breaks into gullies along the coast (course.js). The face has broken ledges, jutting bands with
     // overhangs beneath, vertical cracks and crisp facets; fallen blocks lie at the foot in the surf, and sea stacks,
     // each one eroded piece of the same rock (some worn through into an arch), stand off the face
-    if (isFinite(oceanLvl) && st.cliffs) for (const z of H.sides) {
-      if (z.kind !== 'ocean' || !z.cliff) continue;
-      const CL = st.cliffs, strata = CL.strata.map(c => C(c)), ledgeC = C(CL.ledge), wetC = C(CL.wet);
+    // (on a rocky coast with no sea cliffs, such as Monterey, a lower bank of the same layered rock lines the shore,
+    // so a steep drop to the sea reads as broken rock meeting the water, not a saw of big triangles)
+    if (isFinite(oceanLvl) && (st.cliffs || st.shoreRock)) for (const z of H.sides) {
+      if (z.kind !== 'ocean' || !(z.cliff || (!st.cliffs && (z.drop || 7) >= 4))) continue;
+      const CL = st.cliffs || st.shoreRock, strata = CL.strata.map(c => C(c)), ledgeC = C(CL.ledge), wetC = C(CL.wet);
       const sStep = quality >= 2 ? 2.0 : quality >= 1 ? 2.8 : 4.2, NV = quality >= 2 ? 18 : quality >= 1 ? 13 : 9;
       const s0 = Math.max(-60, z.s0 - 20), s1 = Math.min(H.total + 60, z.s1 + 20), cols = [];
       const bot = oceanLvl - 0.6, tc = new THREE.Color();

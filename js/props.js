@@ -1,9 +1,9 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.0625';
-import { buildFalls } from './falls.js?v=1227.0625';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0625';
+import { toon } from './look.js?v=1227.0654';
+import { buildFalls } from './falls.js?v=1227.0654';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0654';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -105,14 +105,24 @@ const BUILD = {
     return g;
   },
   wall() {
-    // a bank of packed snow, lumpy and uneven along its length, with snowballs stacked on top and a drift at each end
-    const parts = [];
-    const bank = lumpy(new THREE.CapsuleGeometry(0.75, 6.6, 6, 14).toNonIndexed(), 0.12, 1.4, 3);
-    parts.push({ g: bank, m: mat(0, 0.55, 0, 0, 0, Math.PI / 2, 1, 1, 0.95) });
-    for (let k = 0; k < 9; k++) { const x = -3.4 + k * 0.85 + (hash3(k, 2, 5) - 0.5) * 0.25, r = 0.38 + 0.12 * hash3(k, 3, 5); parts.push({ g: lumpy(new THREE.SphereGeometry(r, 10, 8).toNonIndexed(), 0.08, 3, k), m: mat(x, 1.25 + r * 0.6, (hash3(k, 4, 5) - 0.5) * 0.3) }); }
-    for (const sx of [-1, 1]) parts.push({ g: lumpy(new THREE.SphereGeometry(1, 10, 6).toNonIndexed(), 0.15, 2, sx), m: mat(sx * 3.95, 0.2, 0.05, 0, 0, 0, 0.85, 0.6, 0.85) });
-    const g2 = join(parts), p = g2.attributes.position, col = g2.attributes.color, c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) { c.set('#f4f8fc').lerp(C('#c8d6e6'), Math.min(0.6, Math.max(0, 0.9 - p.getY(i)) * 0.7)); col.setXYZ(i, c.r, c.g, c.b); }
+    // a drifted snowbank: a long heap blown into shape by the wind, a gentle slope on the front, a steep back with a
+    // curling lip of snow along its crest, lower and broken at the ends, with a few lumps of snow fallen off it
+    const NX = 48, NZ = 14, L = 8.4, W = 2.0, P = [], idx = [];
+    const crest = x => 1.35 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(x) / (L / 2), 2.4)), 0.5) * (0.9 + 0.1 * Math.sin(x * 1.1 + 0.6));
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      const x = (i / NX - 0.5) * L, v = j / NZ, z = (v - 0.5) * W, top = crest(x);
+      // front (+z) a long smooth slope, back (-z) steep, the crest set back a little, a cornice curling over the back
+      const u = z > -0.25 ? (z + 0.25) / (W / 2 + 0.25) : (-0.25 - z) / (W / 2 - 0.25);
+      const prof = z > -0.25 ? Math.pow(Math.max(0, 1 - u), 1.6) : Math.pow(Math.max(0, 1 - u), 0.55);
+      const lip = z < -0.25 && z > -0.55 ? 0.08 * Math.sin((z + 0.25) / -0.3 * Math.PI) : 0;
+      P.push(x + (vnoise(x * 0.8, z * 2, 3) - 0.5) * 0.12, Math.max(0, top * prof + lip * top + (vnoise(x * 1.2, z * 1.2, 7) - 0.5) * 0.05 * prof) - 0.04, z - (z < -0.25 ? 0.12 * prof * top : 0));
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const bank = new THREE.BufferGeometry(); bank.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); bank.setIndex(idx); bank.computeVertexNormals();
+    const parts = [{ g: bank }];
+    for (const [x, z, r] of [[2.9, 1.1, 0.28], [3.3, 0.9, 0.2], [-3.1, 1.05, 0.24], [-0.6, 1.2, 0.16]]) parts.push({ g: lumpy(new THREE.SphereGeometry(r, 8, 6).toNonIndexed(), 0.18, 3, x), m: mat(x, r * 0.3, z, 0, 0, 0, 1, 0.7, 1) });
+    const g2 = join(parts), p = g2.attributes.position, col = g2.attributes.color, nn = g2.attributes.normal, c = new THREE.Color();
+    for (let k = 0; k < p.count; k++) { c.set('#f7fafd').lerp(C('#b9cadf'), Math.min(0.6, Math.max(0, -nn.getZ(k) * 0.5 - nn.getY(k) * 0.3 + 0.1) + Math.max(0, 0.3 - p.getY(k)) * 0.4)); col.setXYZ(k, c.r, c.g, c.b); }
     const g = new THREE.Group(), m = new THREE.Mesh(g2, paintMat('snowwall')); m.castShadow = m.receiveShadow = true; g.add(m);
     return g;
   },
@@ -141,7 +151,7 @@ const BUILD = {
   dino() {
     // a long-necked plant eater: one smooth body from nose to tail tip, pillar legs with toenails, a striped back,
     // a pale belly and a face. Local +z is toward the tee, so the head (at -z) looks down the hole. The neck sways slowly.
-    const g = new THREE.Group(), hide = C('#b8743c'), back = C('#7a4626'), belly = C('#ecd4a2'), spot = C('#5c3420'), tc = new THREE.Color();
+    const g = new THREE.Group(), hide = C('#7c7a64'), back = C('#4c5642'), belly = C('#d2c8a6'), spot = C('#38402e'), tc = new THREE.Color();
     const skin = (p, n, t) => {
       tc.copy(hide).lerp(back, Math.max(0, n.y) * 0.75);
       // dark bands across the back, broken up
@@ -149,13 +159,14 @@ const BUILD = {
       if (n.y > 0.2 && band > 0.55) tc.lerp(spot, 0.7 * Math.min(1, (n.y - 0.2) * 2.5));
       if (vnoise(p.x * 1.6, p.y * 1.6, p.z * 1.6) > 0.78 && n.y > -0.3) tc.lerp(spot, 0.45);
       tc.lerp(belly, Math.min(0.85, Math.max(0, -n.y - 0.4) * 1.8));
-      return tc.clone().offsetHSL(0, 0, (vnoise(p.x * 5, p.y * 5, p.z * 5) - 0.5) * 0.06);
+      return tc.clone().offsetHSL(0, 0, (vnoise(p.x * 5, p.y * 5, p.z * 5) - 0.5) * 0.08);
     };
-    const legSkin = (p, n) => { tc.copy(hide).lerp(back, 0.15 + 0.3 * Math.max(0, n.y)); if (p.y < 0.6) tc.multiplyScalar(0.8); return tc.clone().offsetHSL(0, 0, (vnoise(p.x * 4, p.y * 4, p.z * 4) - 0.5) * 0.08 - 0.04 * Math.sin(p.y * 7)); };
+    const legSkin = (p, n) => { tc.copy(hide).lerp(back, 0.15 + 0.3 * Math.max(0, n.y)); tc.lerp(spot, Math.max(0, 0.9 - p.y) * 0.35); tc.lerp(belly, 0.12 * Math.max(0, -n.z)); return tc.clone().offsetHSL(0, 0, (vnoise(p.x * 4, p.y * 4, p.z * 4) - 0.5) * 0.08 - 0.04 * Math.sin(p.y * 7)); };
     // the body and tail, from the base of the neck to the tail tip
     const body = sweep([[0, 5.6, -3.6], [0, 5.5, -2.2], [0, 5.0, 0], [0, 5.3, 2.1], [0, 4.6, 4.4], [0.3, 3.4, 6.6], [0.9, 2.4, 8.6], [1.8, 1.7, 10.4], [2.8, 1.3, 11.6]],
       radii([[1.5, 1.6], [2.3, 2.2], [2.45, 2.1], [2.2, 2.25], [1.45, 1.4], [0.85, 0.8], [0.5, 0.45], [0.26, 0.24], [0.08, 0.08]]), skin, { uniform: true, seg: 14, steps: 44, capLen: 0.4,
-        squash: (t, a) => 1 + 0.08 * Math.cos(a * 2) * (t < 0.45 ? 1 : 0) });
+        squash: (t, a) => { const low = Math.max(0, 0.35 - Math.cos(a)); return 1 + 0.08 * Math.cos(a * 2) * (t < 0.45 ? 1 : 0) + low * (0.32 * Math.exp(-((t - 0.13) ** 2) / 0.004) + 0.38 * Math.exp(-((t - 0.34) ** 2) / 0.005)); } });
+    { const p = body.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); p.setXYZ(i, v.x + (vnoise(v.x * 1.3, v.y * 1.3, v.z * 1.3) - 0.5) * 0.12, v.y + (vnoise(v.x * 1.1 + 4, v.y * 1.1, v.z * 1.1) - 0.5) * 0.1, v.z); } body.computeVertexNormals(); }
     // legs: thick pillars, thigh to foot, with three pale toenails each
     const parts = [{ g: body }];
     for (const [x, z, fr] of [[1.3, -1.8, 1], [-1.3, -1.8, 1], [1.35, 2.0, 0], [-1.35, 2.0, 0]]) {
@@ -164,13 +175,13 @@ const BUILD = {
       // the thigh grows out of the body as a muscle (wide where it joins, starting well inside), narrows to the knee,
       // and ends in a broad round foot pad flat on the ground; the hind legs bend a little at the knee and ankle
       parts.push({ g: sweep(fr
-        ? [[x * 0.4, top + 1.1, z], [x * 0.78, top - 0.6, z + 0.15], [x * 0.95, 2.9, z + 0.05], [x * 0.98, 1.4, z - 0.12], [x * 1.0, 0.45, z - 0.08], [x * 1.0, 0.05, z - 0.1]]
-        : [[x * 0.42, top + 1.1, z + 0.3], [x * 0.82, top - 0.7, z + 0.7], [x * 0.96, 2.6, z + 0.55], [x * 0.98, 1.3, z + 0.05], [x * 1.0, 0.45, z - 0.05], [x * 1.0, 0.05, z - 0.08]],
+        ? [[x * 0.3, top + 1.6, z], [x * 0.78, top - 0.6, z + 0.15], [x * 0.95, 2.9, z + 0.05], [x * 0.98, 1.4, z - 0.12], [x * 1.0, 0.45, z - 0.08], [x * 1.0, 0.05, z - 0.1]]
+        : [[x * 0.3, top + 1.6, z + 0.3], [x * 0.82, top - 0.7, z + 0.7], [x * 0.96, 2.6, z + 0.55], [x * 0.98, 1.3, z + 0.05], [x * 1.0, 0.45, z - 0.05], [x * 1.0, 0.05, z - 0.08]],
         radii(fr ? [[1.35, 1.5], [1.05, 1.15], [0.74, 0.8], [0.6, 0.64], [0.7, 0.74], [0.8, 0.84]] : [[1.65, 1.85], [1.28, 1.4], [0.85, 0.9], [0.62, 0.66], [0.72, 0.76], [0.82, 0.86]]), legSkin, { uniform: true, seg: 14, steps: 20, capLen: 0.12 }) });
       for (let k = -1; k <= 1; k++) parts.push({ g: new THREE.SphereGeometry(0.2, 8, 6), m: mat(x * 1.0 + k * 0.34, 0.2, z - 0.82 + Math.abs(k) * 0.12, 0, 0, 0, 1, 0.75, 1.2), color: '#efe4cc' });
       void sx;
     }
-    const bodyM = new THREE.Mesh(join(parts), paintMat('dino')); bodyM.castShadow = bodyM.receiveShadow = true; g.add(bodyM);
+    const bodyM = new THREE.Mesh(join(parts), paintMat('dino', { flat: true })); bodyM.castShadow = bodyM.receiveShadow = true; g.add(bodyM);
     // the neck and head, built about the base of the neck so they can sway
     const neckG = new THREE.Group(); neckG.position.set(0, 5.6, -3.4); g.add(neckG);
     const nk = sweep([[0, 0, 0.4], [0, 0.9, -0.7], [0, 2.6, -1.5], [0, 4.4, -2.1], [0, 5.8, -2.9], [0, 6.25, -3.9], [0, 6.05, -4.9]],
@@ -179,11 +190,11 @@ const BUILD = {
     const face = [{ g: nk }];
     for (const sx of [-1, 1]) {
       face.push({ g: new THREE.SphereGeometry(0.13, 8, 6), m: mat(sx * 0.47, 6.38, -4.05), color: '#fbf6ea' }, { g: new THREE.SphereGeometry(0.075, 6, 4), m: mat(sx * 0.53, 6.39, -4.08), color: '#1a1410' });
-      face.push({ g: new THREE.SphereGeometry(0.16, 6, 4), m: mat(sx * 0.42, 6.55, -4.0, 0, 0, 0, 1.4, 0.5, 1.1), color: '#6a3a1f' });   // brow
-      face.push({ g: new THREE.SphereGeometry(0.05, 5, 4), m: mat(sx * 0.16, 6.32, -5.18), color: '#3a2214' });                       // nostril
+      face.push({ g: new THREE.SphereGeometry(0.16, 6, 4), m: mat(sx * 0.42, 6.55, -4.0, 0, 0, 0, 1.4, 0.5, 1.1), color: '#4a5236' });   // brow
+      face.push({ g: new THREE.SphereGeometry(0.05, 5, 4), m: mat(sx * 0.16, 6.32, -5.18), color: '#2a2e20' });                       // nostril
     }
-    face.push({ g: rod([-0.33, 5.86, -4.2], [0, 5.86, -5.2], 0.025, 0.025, 3), color: '#4a2a18' }, { g: rod([0.33, 5.86, -4.2], [0, 5.86, -5.2], 0.025, 0.025, 3), color: '#4a2a18' });   // mouth line
-    const neckM = new THREE.Mesh(join(face), paintMat('dino')); neckM.castShadow = neckM.receiveShadow = true; neckG.add(neckM);
+    face.push({ g: rod([-0.33, 5.86, -4.2], [0, 5.86, -5.2], 0.025, 0.025, 3), color: '#2e3424' }, { g: rod([0.33, 5.86, -4.2], [0, 5.86, -5.2], 0.025, 0.025, 3), color: '#2e3424' });   // mouth line
+    const neckM = new THREE.Mesh(join(face), paintMat('dino', { flat: true })); neckM.castShadow = neckM.receiveShadow = true; neckG.add(neckM);
     neckG.userData.wag = { ax: 'y', a: 0.06, sp: 0.35, a2: 0.02 };
     return g;
   },
@@ -231,7 +242,7 @@ const BUILD = {
     // pool inside, and three lava rivers running down the gullies
     const g = new THREE.Group(), NA = 84, NR = 26, H = 120, P = [], Cc = [], idx = [], c = new THREE.Color();
     const rock = C('#5e4c44'), ash = C('#3a302d'), green = C('#4f7a3a'), rust = C('#7a4a34');
-    const rivers = [0.6, 2.5, 4.3];
+    const rivers = [0.6, 1.75, 2.95, 4.3, 5.45];
     const gully = a => { let k = 0; for (let i = 0; i < 9; i++) { const d = Math.atan2(Math.sin(a - i * 0.698 - 0.2), Math.cos(a - i * 0.698 - 0.2)); k += Math.exp(-Math.pow(d / 0.07, 2)); } return k; };
     const prof = h => 18 + 92 * Math.pow(1 - h, 1.7);   // radius at height fraction h
     const at = (a, h) => {
@@ -254,10 +265,11 @@ const BUILD = {
     const inner = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 12, 10, 28, 1, true), M('#2a2220', { mat: { side: THREE.BackSide } })); inner.position.y = H - 4; g.add(inner);
     const pool = new THREE.Mesh(new THREE.CircleGeometry(12.5, 28), glowM('#ff7a2a')); pool.rotation.x = -Math.PI / 2; pool.position.y = H - 8.5; g.add(pool);
     // lava rivers: ribbons lying on the surface down three gullies, bright at the top, cooling to dark red lower down
-    for (const a0 of rivers) {
+    for (const r0 of rivers) {
+      const a0 = 0.2 + Math.round((r0 - 0.2) / 0.698) * 0.698;
       const pos = [], col = [], ix = [], N = 40;
       for (let k = 0; k <= N; k++) {
-        const h = 0.95 - k / N * 0.62, a = a0 + 0.05 * Math.sin(k * 0.7 + a0), w = 1.6 + k * 0.08, p0 = at(a - w / prof(h), h), p1 = at(a + w / prof(h), h);
+        const h = 0.95 - k / N * (0.5 + 0.25 * Math.sin(a0 * 3) ** 2), a = a0 + 0.06 * Math.sin(k * 0.6 + a0) + 0.015 * k * Math.sin(a0 * 5), w = 2.6 + k * 0.16, p0 = at(a - w / prof(h), h), p1 = at(a + w / prof(h), h);
         const lift = 0.7, f = k / N;
         for (const q of [p0, p1]) { const l = Math.hypot(q[0], q[2]) || 1; pos.push(q[0] + q[0] / l * lift, q[1] + 0.3, q[2] + q[2] / l * lift); }
         c.set('#ffb03a').lerp(C('#e8461e'), smooth01(f * 1.6)).lerp(C('#7a1e12'), smooth01((f - 0.55) * 2.2)); col.push(c.r, c.g, c.b, c.r, c.g, c.b);
@@ -266,6 +278,9 @@ const BUILD = {
       const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); rg.setIndex(ix);
       g.add(new THREE.Mesh(rg, mats.volcanoLava || (mats.volcanoLava = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))));
     }
+    // the crater lights the smoke and the rim from below
+    { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x2 = cv.getContext('2d'), gr = x2.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,170,70,0.95)'); gr.addColorStop(0.35, 'rgba(255,110,40,0.45)'); gr.addColorStop(1, 'rgba(255,80,20,0)'); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.85 })); sp.position.set(0, H + 4, 0); sp.scale.set(70, 40, 1); g.add(sp); }
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     g.userData.smoke = { y: H, r: 14 };
     return g;
@@ -558,6 +573,9 @@ const BUILD = {
       for (const pp of polys) { const tris = THREE.ShapeUtils.triangulateShape(pp.map(([x, y]) => new THREE.Vector2(x, y)), []); for (const [a, b, c] of tris) split(pp[a], pp[b], pp[c]); }
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.computeVertexNormals(); face.push({ g: fg }); }
     const glow = new THREE.Mesh(join(face.map(f => ({ ...f, color: '#ffd15a' }))), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); g.add(glow);
+    // a warm glow round it at night, so the pumpkins read from the tee
+    { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x2 = cv.getContext('2d'), gr = x2.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,190,90,0.9)'); gr.addColorStop(0.4, 'rgba(255,140,40,0.35)'); gr.addColorStop(1, 'rgba(255,120,30,0)'); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.8 })); sp.position.set(0, 0.6, 0.5); sp.scale.setScalar(2.6); g.add(sp); }
     return g;
   },
   fence() {
@@ -678,8 +696,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.0625';
-export { buildMoose } from './moose.js?v=1227.0625';
+export { buildDeer, animateDeer } from './deer.js?v=1227.0654';
+export { buildMoose } from './moose.js?v=1227.0654';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {
