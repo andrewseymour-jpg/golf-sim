@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0340';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0340';
-import { DEER_LEGS } from './deer.js?v=1227.0340';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0340';
-import { createThemeFx } from './themefx.js?v=1227.0340';
-import { moodWith } from './weather.js?v=1227.0340';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0340';
-import { MOOSE_SCALE, pondR } from './course.js?v=1227.0340';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0441';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0441';
+import { DEER_LEGS } from './deer.js?v=1227.0441';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0441';
+import { createThemeFx } from './themefx.js?v=1227.0441';
+import { moodWith } from './weather.js?v=1227.0441';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0441';
+import { MOOSE_SCALE, pondR } from './course.js?v=1227.0441';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1014,7 +1014,7 @@ export function createView(canvas) {
     fx.clear();
     // themed obstacles, and decorations on a decorated tree
     for (const pr of H.props || []) {
-      const m = buildProp(pr.kind); if (!m) continue;
+      const m = buildProp(pr.kind, pr); if (!m) continue;
       m.position.set(pr.x, hgt(pr.x, pr.d) - 0.05 + (pr.lift || 0), -pr.d); m.rotation.set(pr.pitch || 0, -pr.rot, pr.roll || 0, 'YXZ'); m.scale.setScalar(pr.s);
       if (quality < 1) m.traverse(o => { o.castShadow = false; });
       holeGroup.add(m); m.updateMatrixWorld(true); fx.adopt(m);

@@ -1,6 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.0441';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -324,7 +325,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (kind === 'xtree') { trees.push({ x, d, h: 20 * sc, r: 5.5 * sc, kind: 'pine', special: true, tint: 0.4, deco: 'xmas' }); return; }
     const sh = PROPS[kind]; if (!sh) return;
     // roll and pitch tilt it (a wreck heeled over on the shore), lift raises or sinks it (half under water)
-    props.push({ kind, x, d, rot, s: sc, br: sh.br * sc, roll: (z.roll || 0) * Math.PI / 180, pitch: (z.pitch || 0) * Math.PI / 180, lift: z.lift || 0 });
+    props.push({ kind, x, d, rot, s: sc, br: sh.br * sc, roll: (z.roll || 0) * Math.PI / 180, pitch: (z.pitch || 0) * Math.PI / 180, lift: z.lift || 0 , fall: z.fall });
   }
   function addProps(z) {
     const sc = z.s || 1;
@@ -505,6 +506,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (Math.abs(p.l) > corridor - (st.gorse ? 22 : 12) + wob && -inn > 14) return 'native';
     return 'rough';
   };
+  const fallsAt = props.filter(q => q.kind === 'waterfall').map(q => ({ x: q.x, d: q.d, s: q.s, c: Math.cos(q.rot), sn: Math.sin(q.rot), V: FALLS[kindOf(q.fall)], reach: FALLS_REACH * 1.2 * q.s }));
   H.height = (x, d) => {
     const p = project(line, x, d);
     const s = Math.max(0, Math.min(total, p.s));
@@ -549,6 +551,12 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
+    // the jungle hillside a waterfall is cut into (fallsShape.js), so the water comes off higher ground with its
+    // stream above it and trees on it, not off a wall standing alone. Kept clear of the green and the fairway.
+    // (the hill beside a fall stays well back from the green, so two falls behind one green leave a cove between them)
+    if (fallsAt.length) { let fh = 0; const wing = smooth(2.2, 3.6, k); for (const f of fallsAt) { const dx = x - f.x, dd = d - f.d; if (Math.abs(dx) > f.reach || Math.abs(dd) > f.reach) continue;
+      const lx = (dx * f.c - dd * f.sn) / f.s, lz = (-dx * f.sn - dd * f.c) / f.s; fh = Math.max(fh, f.s * hillY(f.V, lx, lz, wing)); }
+      if (fh > 0) h += fh * smooth(1.5, 2.4, k) * smooth(1, -9, fwInside(p)); }
     // lava rock stands a little proud of the grass, broken and lumpy
     if (lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) { const lk = lavaIn(x, d, p); if (lk > 0) h += lk * (1.0 + 0.6 * Math.sin(x * 0.9 + 1.3 * Math.sin(d * 0.7)) * Math.sin(d * 1.1 + 0.8 * Math.sin(x * 0.6)) + 0.3 * Math.sin(x * 2.3 - d * 1.9)); }   // an old flow stands up as a rough black ridge
     // a shaped pond has a level surface, and its bed is held under that level right out to the bank, so the water
@@ -669,6 +677,25 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const p = project(line, t.x, t.d);
     for (const z of sides) { if (!cliffy(z) || p.s < z.s0 - 20 || p.s > z.s1 + 20) continue; const e = shore(z, Math.max(z.s0, Math.min(z.s1, p.s))); if (!e) continue;
       const dist = e.a - p.l * z.side; if (dist > 0 && dist < 34) { const f = dist / 34; t.h *= 0.5 + 0.5 * f; t.flag = Math.max(t.flag || 0, 1 - f); } }
+  }
+  // jungle on the hillside round each waterfall, behind and beside it, kept out of the stream's channel
+  for (const f of fallsAt) {
+    const V = f.V, hw = halfW(V), hh = (a, b) => { const t = Math.sin(a * 127.1 + b * 311.7 + V.seed * 74.7) * 43758.5453; return t - Math.floor(t); };
+    for (let k = 0; k < 76; k++) {
+      let lx, lz;
+      if (k >= 70) { const v = V.step[0] + 3 + (k % 3) * 3.5, sd = k % 2 ? 1 : -1; lx = streamX(V, v) + sd * (5 + hh(k, 9) * 3); lz = -6.5 - v; }
+      else if (k < 40) { lx = (hh(k, 1) - 0.5) * 2 * (hw + 18); lz = -8 - hh(k, 2) * 26; }
+      else { const side = k % 2 ? 1 : -1; lx = side * (hw + 3 + hh(k, 3) * 24); lz = -8 + hh(k, 4) * 12; }
+      const v = -lz - 6.5; if (v > -1 && Math.abs(lx - streamX(V, v)) < 4.5) continue;
+      if (v < 3 && Math.abs(lx) < hw - 2) continue;
+      if (hillY(V, lx, lz) < 3) continue;
+      const x = f.x + f.s * (lx * f.c - lz * f.sn), d = f.d - f.s * (lx * f.sn + lz * f.c);
+      if (ellipseK(x, d, green) < 2.0 || fwInside(project(line, x, d)) > -6) continue;
+      const sf = H.surface(x, d); if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'fairway' || sf === 'tee' || sf === 'path') continue;
+      if (trees.some(t => Math.hypot(t.x - x, t.d - d) < 5)) continue;
+      const r0 = hh(k, 5), kind = r0 < 0.5 ? 'jungle' : r0 < 0.72 ? 'canopy' : r0 < 0.88 ? 'palm' : 'fern', ts = TREE_SIZE[kind] || [1, 1];
+      trees.push({ x, d, h: (10 + hh(k, 6) * 9) * (st.treeH || 1) * ts[1], r: (2.8 + hh(k, 7) * 2.4) * ts[0], kind, tint: hh(k, 8) });
+    }
   }
   H.trees = trees;
   // rocks out in the rough and the long grass: solid, the ball bounces off them

@@ -1,9 +1,9 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.0340';
-import { buildFalls } from './falls.js?v=1227.0340';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0340';
+import { toon } from './look.js?v=1227.0441';
+import { buildFalls } from './falls.js?v=1227.0441';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0441';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -369,7 +369,7 @@ const BUILD = {
     return g;
   },
   // a waterfall down a jungle cliff (falls.js): a stream over a lip, broken strands at a natural pace, mist, a pool
-  waterfall() { return buildFalls(); },
+  waterfall(pr) { return buildFalls(pr && pr.fall); },
   kraken() {
     // the kraken's arms rising out of the bay: each one thick where it leaves the water, tapering as it climbs,
     // swaying in an S and curling over at the tip, with rows of pale suckers on the inside of the curl. Scenery only.
@@ -608,8 +608,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.0340';
-export { buildMoose } from './moose.js?v=1227.0340';
+export { buildDeer, animateDeer } from './deer.js?v=1227.0441';
+export { buildMoose } from './moose.js?v=1227.0441';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {
@@ -644,7 +644,7 @@ const PADS = {
 };
 export const PAD_COL = { cannon: '#f0b840', geyser: '#58c8e0', rocket: '#ff7a3a', portal: '#a878ff', chimney: '#e04a3a' };
 export function buildPad(kind) { return PADS[kind] ? PADS[kind]() : null; }
-export function buildProp(kind) { return BUILD[kind] ? BUILD[kind]() : null; }
+export function buildProp(kind, pr) { return BUILD[kind] ? BUILD[kind](pr) : null; }
 
 // a decorated tree: baubles, little lights and a star on top, for a tree of height h and spread r (as the pine model)
 export function decorateTree(h, r, seed = 1) {
