@@ -1,22 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1211';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1211';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1211';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1211';
-import { createView } from './render.js?v=1227.1211';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.1211';
-import { BUILD } from './build.js?v=1227.1211';
-import { openRoom, newCode, online } from './net.js?v=1227.1211';
-import * as SND from './sound.js?v=1227.1211';
-import * as CLOUD from './cloud.js?v=1227.1211';
-import * as BOARD from './board.js?v=1227.1211';
-import * as MATCH from './match.js?v=1227.1211';
-import * as CH from './challenge.js?v=1227.1211';
-import * as WX from './weather.js?v=1227.1211';
-import { PAD_COL } from './props.js?v=1227.1211';
-import { THUMBS } from './thumbs.js?v=1227.1211';
-import { coverStart, coverStop } from './cover.js?v=1227.1211';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1211';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1320';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1320';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1320';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1320';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1320';
+import { createView } from './render.js?v=1227.1320';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.1320';
+import { BUILD } from './build.js?v=1227.1320';
+import { openRoom, newCode, online } from './net.js?v=1227.1320';
+import * as SND from './sound.js?v=1227.1320';
+import * as CLOUD from './cloud.js?v=1227.1320';
+import * as BOARD from './board.js?v=1227.1320';
+import * as MATCH from './match.js?v=1227.1320';
+import * as CH from './challenge.js?v=1227.1320';
+import * as WX from './weather.js?v=1227.1320';
+import { PAD_COL } from './props.js?v=1227.1320';
+import { THUMBS } from './thumbs.js?v=1227.1320';
+import { coverStart, coverStop } from './cover.js?v=1227.1320';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1320';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -629,8 +630,9 @@ function takeShot(sw, reading) {
   noteInput(sw, reading, club);
   if (club.id === 'P') {
     const D = distToPin();
-    let slopeAlong = 0;
-    const sl = env.slope(start.x, start.z); slopeAlong = -(sl.gx * Math.sin(h) - sl.gz * Math.cos(h));
+    // the climb along the putt's line (+ uphill), averaged from the ball to the hole's distance, so the pace help asks
+    // for more on an uphill putt and less on a downhill one (it read the slope backwards, and only at the ball)
+    const slopeAlong = puttClimb(env, start, h, D);
     if (setting('putting') === 'auto') {
       // auto putting: a fair number of putts for the distance
       const n = D < 0.9 ? 1 : D < 3 ? 1 + (D > 2.2 ? 1 : 0) : D < 14 ? 2 : 3;
@@ -1415,15 +1417,7 @@ const FLAG_ICON = '<svg class="flagi" viewBox="0 0 16 22" aria-hidden="true"><pa
 // the green between the ball and the hole: which way it falls (relative to the line) and how steep, on average
 function greenSlope() {
   if (!G || !G.H.pin) return null;
-  const h = heading(); let up = 0, across = 0, n = 0;
-  for (const k of [0, 0.25, 0.5, 0.75, 1]) {
-    const x = G.ball.x + (G.H.pin.x - G.ball.x) * k, d = G.ball.d + (G.H.pin.d - G.ball.d) * k;
-    const sl = G.env.slope(x, -d); if (!sl) continue;
-    up += sl.gx * Math.sin(h) - sl.gz * Math.cos(h); across += sl.gx * Math.cos(h) + sl.gz * Math.sin(h); n++;
-  }
-  if (!n) return null; up /= n; across /= n;
-  // downhill: forward is -up, to the right is +across
-  return { pct: Math.hypot(up, across) * 100, ang: Math.atan2(across, -up), up, across };
+  return greenSlopeAt(G.env, G.ball, G.H.pin, heading());
 }
 
 // ---------------- range games ----------------
