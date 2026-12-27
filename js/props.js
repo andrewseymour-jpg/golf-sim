@@ -1,12 +1,13 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.0441';
-import { buildFalls } from './falls.js?v=1227.0441';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0441';
+import { toon } from './look.js?v=1227.0625';
+import { buildFalls } from './falls.js?v=1227.0625';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0625';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
+const smooth01 = v => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
 const glowM = c => mats['glow' + c] || (mats['glow' + c] = new THREE.MeshBasicMaterial({ color: c }));
 function mesh(geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; }
 // candy stripes on any geometry: a spiral of red and white by height and angle
@@ -64,25 +65,55 @@ const BUILD = {
     return g;
   },
   house() {
-    const g = new THREE.Group(), cake = M('#b8743c'), icing = M('#fbf4ec');
-    g.add(mesh(new THREE.BoxGeometry(6, 4, 5), cake, 0, 2, 0));
-    // roof: two slabs of icing meeting at a ridge
-    for (const s of [-1, 1]) { const r = mesh(new THREE.BoxGeometry(3.6, 0.35, 5.6), icing, s * 1.55, 4.75, 0); r.rotation.z = s * -0.55; g.add(r); }
-    const gable = new THREE.Shape(); gable.moveTo(-3, 0); gable.lineTo(3, 0); gable.lineTo(0, 1.9); gable.closePath();
-    for (const z of [-2.5, 2.5]) { const gm = mesh(new THREE.ShapeGeometry(gable), cake, 0, 4, z); gm.material = M('#b8743c', { mat: { side: THREE.DoubleSide } }); g.add(gm); }
-    g.add(mesh(new THREE.BoxGeometry(1.2, 2.1, 0.1), M('#7a3f1c'), 0, 1.05, 2.55));
-    for (const s of [-1, 1]) { g.add(mesh(new THREE.BoxGeometry(1.0, 1.0, 0.1), M('#ffd86a'), s * 1.8, 2.4, 2.55)); g.add(mesh(new THREE.BoxGeometry(1.2, 0.14, 0.14), icing, s * 1.8, 2.95, 2.6)); }
-    // gumdrops along the eaves
-    const gum = ['#d8242f', '#1f8a4c', '#e2a72c', '#2f6fd0'];
-    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) g.add(mesh(new THREE.IcosahedronGeometry(0.17, 0), M(gum[i % 4]), s * 3.05, 4.05, -2.2 + i * 0.63));
-    const cane = BUILD.cane(); cane.scale.setScalar(0.5); cane.position.set(-0.9, 0, 2.7); g.add(cane);
-    const cane2 = BUILD.cane(); cane2.scale.setScalar(0.5); cane2.position.set(0.9, 0, 2.7); cane2.rotation.y = Math.PI; g.add(cane2);
+    // a gingerbread cottage: baked walls with rounded edges and a darker bake round them, a thick roof of icing that
+    // drips over the eaves, a round window either side of an arched door in candy-cane posts, a chimney with snow on
+    // it, gumdrops and peppermints along the eaves, and snow banked round its foot
+    const parts = [], bake = C('#b8743c'), dark = C('#8a4f24'), tc = new THREE.Color();
+    const crust = (p, n) => tc.copy(bake).lerp(dark, Math.min(1, Math.abs(p.y - 2) > 1.7 ? 0.7 : 0.15 + 0.5 * (1 - Math.abs(n.z) - Math.abs(n.x) * 0.2))).offsetHSL(0, 0, (vnoise(p.x * 3, p.y * 3, p.z * 3) - 0.5) * 0.08).clone();
+    // walls: a box with rounded edges (extruded front shape with a bevel), gable ends included
+    const front = new THREE.Shape(); front.moveTo(-3, 0); front.lineTo(3, 0); front.lineTo(3, 4); front.lineTo(0, 5.9); front.lineTo(-3, 4); front.closePath();
+    const wg = new THREE.ExtrudeGeometry(front, { depth: 4.6, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.2, bevelSegments: 3, curveSegments: 4 }); wg.translate(0, 0, -2.3);
+    parts.push({ g: paint(wg.toNonIndexed(), crust) });
+    // roof: two thick slabs of icing, lumpy on top, with drips hanging along the eaves
+    for (const sx of [-1, 1]) {
+      const rg = lumpy(new THREE.BoxGeometry(3.9, 0.5, 5.9, 8, 1, 10).toNonIndexed(), 0.06, 2.5, sx * 3);
+      parts.push({ g: rg, m: mat(sx * 1.6, 5.0, 0, 0, 0, sx * -0.567), color: '#fbf6ee' });
+      for (let k = 0; k < 11; k++) { const z = -2.7 + k * 0.54, L = 0.25 + 0.35 * hash3(k, sx, 4); parts.push({ g: new THREE.CapsuleGeometry(0.13, L, 3, 6), m: mat(sx * 3.25, 3.85 - L / 2, z), color: '#fbf6ee' }); }
+    }
+    // chimney with a cap of snow
+    parts.push({ g: new THREE.BoxGeometry(0.9, 1.6, 0.9), m: mat(1.4, 5.7, -1.2), color: '#9a5a2c' }, { g: lumpy(new THREE.SphereGeometry(0.62, 10, 6).toNonIndexed(), 0.1, 3), m: mat(1.4, 6.55, -1.2, 0, 0, 0, 1, 0.45, 1), color: '#f6f9fc' });
+    // door: arched, chocolate, with an icing frame and candy-cane posts
+    const door = new THREE.Shape(); door.moveTo(-0.6, 0); door.lineTo(0.6, 0); door.lineTo(0.6, 1.5); door.absarc(0, 1.5, 0.6, 0, Math.PI, false); door.closePath();
+    parts.push({ g: new THREE.ExtrudeGeometry(door, { depth: 0.12, bevelEnabled: false }), m: mat(0, 0.02, 2.5), color: '#5a2e16' });
+    parts.push({ g: new THREE.TorusGeometry(0.66, 0.09, 6, 16, Math.PI), m: mat(0, 1.52, 2.6), color: '#fbf6ee' });
+    // round windows, warm light, with icing rings and a cross
+    for (const sx of [-1, 1]) {
+      parts.push({ g: new THREE.CircleGeometry(0.55, 18), m: mat(sx * 1.85, 2.5, 2.53), color: '#ffd86a' }, { g: new THREE.TorusGeometry(0.58, 0.1, 6, 20), m: mat(sx * 1.85, 2.5, 2.58), color: '#fbf6ee' });
+      parts.push({ g: new THREE.BoxGeometry(1.1, 0.07, 0.06), m: mat(sx * 1.85, 2.5, 2.6), color: '#fbf6ee' }, { g: new THREE.BoxGeometry(0.07, 1.1, 0.06), m: mat(sx * 1.85, 2.5, 2.6), color: '#fbf6ee' });
+    }
+    // icing zigzag along the wall tops, gumdrops and peppermints along the eaves
+    const gum = ['#d8242f', '#1f8a4c', '#e2a72c', '#2f6fd0', '#c83fa0'];
+    for (let k = 0; k < 9; k++) for (const sx of [-1, 1]) {
+      const z = -2.2 + k * 0.55;
+      parts.push({ g: new THREE.SphereGeometry(0.2, 8, 6), m: mat(sx * 3.32, 3.62, z, 0, 0, 0, 1, 0.8, 1), color: gum[(k + (sx > 0 ? 2 : 0)) % 5] });
+    }
+    for (const [x, y] of [[-2.2, 0.9], [2.2, 0.9], [-1.2, 3.9], [1.2, 3.9]]) { parts.push({ g: new THREE.CylinderGeometry(0.32, 0.32, 0.1, 16), m: mat(x, y, 2.56, Math.PI / 2), color: '#fbf6ee' }, { g: new THREE.CylinderGeometry(0.2, 0.2, 0.11, 6), m: mat(x, y, 2.565, Math.PI / 2), color: '#d8242f' }); }
+    // snow banked round the foot
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, r = 3.6 + 0.5 * hash3(k, 1, 7); parts.push({ g: lumpy(new THREE.SphereGeometry(0.9, 8, 6).toNonIndexed(), 0.15, 2, k), m: mat(Math.cos(a) * r * 1.0, 0, Math.sin(a) * r * 0.85, 0, a, 0, 1.4, 0.45, 1), color: '#f2f6fa' }); }
+    const g = new THREE.Group(), m = new THREE.Mesh(join(parts), paintMat('ginger')); m.castShadow = m.receiveShadow = true; g.add(m);
+    for (const [x, ry] of [[-0.95, 0], [0.95, Math.PI]]) { const cane = BUILD.cane(); cane.scale.setScalar(0.5); cane.position.set(x, 0, 2.75); cane.rotation.y = ry; g.add(cane); }
     return g;
   },
   wall() {
-    const g = new THREE.Group(), snow = M('#eef4f8');
-    for (let i = 0; i < 8; i++) { const b = mesh(new THREE.IcosahedronGeometry(0.62, 0), snow, -3.5 + i, 0.55, 0); b.scale.set(1, 0.9, 1); g.add(b); const c = mesh(new THREE.IcosahedronGeometry(0.5, 0), snow, -3.0 + i, 1.15, 0.05 * (i % 2)); g.add(c); }
-    g.add(mesh(new THREE.BoxGeometry(8, 0.6, 1.1), snow, 0, 0.3, 0));
+    // a bank of packed snow, lumpy and uneven along its length, with snowballs stacked on top and a drift at each end
+    const parts = [];
+    const bank = lumpy(new THREE.CapsuleGeometry(0.75, 6.6, 6, 14).toNonIndexed(), 0.12, 1.4, 3);
+    parts.push({ g: bank, m: mat(0, 0.55, 0, 0, 0, Math.PI / 2, 1, 1, 0.95) });
+    for (let k = 0; k < 9; k++) { const x = -3.4 + k * 0.85 + (hash3(k, 2, 5) - 0.5) * 0.25, r = 0.38 + 0.12 * hash3(k, 3, 5); parts.push({ g: lumpy(new THREE.SphereGeometry(r, 10, 8).toNonIndexed(), 0.08, 3, k), m: mat(x, 1.25 + r * 0.6, (hash3(k, 4, 5) - 0.5) * 0.3) }); }
+    for (const sx of [-1, 1]) parts.push({ g: lumpy(new THREE.SphereGeometry(1, 10, 6).toNonIndexed(), 0.15, 2, sx), m: mat(sx * 3.95, 0.2, 0.05, 0, 0, 0, 0.85, 0.6, 0.85) });
+    const g2 = join(parts), p = g2.attributes.position, col = g2.attributes.color, c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) { c.set('#f4f8fc').lerp(C('#c8d6e6'), Math.min(0.6, Math.max(0, 0.9 - p.getY(i)) * 0.7)); col.setXYZ(i, c.r, c.g, c.b); }
+    const g = new THREE.Group(), m = new THREE.Mesh(g2, paintMat('snowwall')); m.castShadow = m.receiveShadow = true; g.add(m);
     return g;
   },
   sleigh() {
@@ -130,9 +161,13 @@ const BUILD = {
     for (const [x, z, fr] of [[1.3, -1.8, 1], [-1.3, -1.8, 1], [1.35, 2.0, 0], [-1.35, 2.0, 0]]) {
       const sx = Math.sign(x), top = fr ? 4.6 : 4.9;
       // starts inside the body so the joint blends in, no pale belly colour on a leg
-      parts.push({ g: sweep([[x * 0.62, top + 0.5, z + (fr ? 0 : 0.2)], [x * 0.9, top - 1.0, z + (fr ? 0.1 : 0.4)], [x * 1.0, 1.7, z - (fr ? 0.05 : 0.1)], [x * 1.02, 0.35, z - 0.05]],
-        radii(fr ? [[1.05, 1.25], [0.86, 0.95], [0.6, 0.62], [0.68, 0.7]] : [[1.3, 1.6], [1.08, 1.15], [0.64, 0.66], [0.72, 0.74]]), legSkin, { uniform: true, seg: 10, steps: 12, capLen: 0.25 }) });
-      for (let k = -1; k <= 1; k++) parts.push({ g: new THREE.SphereGeometry(0.16, 6, 4), m: mat(x * 1.02 + k * 0.28, 0.16, z - 0.6 + Math.abs(k) * 0.08, 0, 0, 0, 1, 0.8, 1.3), color: '#efe4cc' });
+      // the thigh grows out of the body as a muscle (wide where it joins, starting well inside), narrows to the knee,
+      // and ends in a broad round foot pad flat on the ground; the hind legs bend a little at the knee and ankle
+      parts.push({ g: sweep(fr
+        ? [[x * 0.4, top + 1.1, z], [x * 0.78, top - 0.6, z + 0.15], [x * 0.95, 2.9, z + 0.05], [x * 0.98, 1.4, z - 0.12], [x * 1.0, 0.45, z - 0.08], [x * 1.0, 0.05, z - 0.1]]
+        : [[x * 0.42, top + 1.1, z + 0.3], [x * 0.82, top - 0.7, z + 0.7], [x * 0.96, 2.6, z + 0.55], [x * 0.98, 1.3, z + 0.05], [x * 1.0, 0.45, z - 0.05], [x * 1.0, 0.05, z - 0.08]],
+        radii(fr ? [[1.35, 1.5], [1.05, 1.15], [0.74, 0.8], [0.6, 0.64], [0.7, 0.74], [0.8, 0.84]] : [[1.65, 1.85], [1.28, 1.4], [0.85, 0.9], [0.62, 0.66], [0.72, 0.76], [0.82, 0.86]]), legSkin, { uniform: true, seg: 14, steps: 20, capLen: 0.12 }) });
+      for (let k = -1; k <= 1; k++) parts.push({ g: new THREE.SphereGeometry(0.2, 8, 6), m: mat(x * 1.0 + k * 0.34, 0.2, z - 0.82 + Math.abs(k) * 0.12, 0, 0, 0, 1, 0.75, 1.2), color: '#efe4cc' });
       void sx;
     }
     const bodyM = new THREE.Mesh(join(parts), paintMat('dino')); bodyM.castShadow = bodyM.receiveShadow = true; g.add(bodyM);
@@ -191,13 +226,48 @@ const BUILD = {
     const m = new THREE.Mesh(join(parts), paintMat('eggs')); m.castShadow = m.receiveShadow = true; const g = new THREE.Group(); g.add(m); return g;
   },
   volcano() {
-    // a smoking volcano on the skyline (scenery only)
-    const g = new THREE.Group();
-    const cone = mesh(new THREE.CylinderGeometry(18, 110, 120, 9, 1, true), M('#5a4a42'), 0, 55, 0); cone.castShadow = false; g.add(cone);
-    const snowless = mesh(new THREE.CylinderGeometry(18.5, 30, 18, 9, 1, true), M('#3e322e'), 0, 107, 0); snowless.castShadow = false; g.add(snowless);
-    const lava = mesh(new THREE.CircleGeometry(18, 9), glowM('#ff7a2a'), 0, 114, 0); lava.rotation.x = -Math.PI / 2; g.add(lava);
-    for (let i = 0; i < 4; i++) { const f = mesh(new THREE.BoxGeometry(3, 60, 1), glowM('#e8562a'), Math.cos(i * 1.6) * 40, 70, Math.sin(i * 1.6) * 40); f.rotation.set(0.42 * Math.sin(i * 1.6), i * 1.6, 0.42 * Math.cos(i * 1.6)); f.castShadow = false; g.add(f); }
-    g.userData.smoke = { y: 120, r: 16 };
+    // a smoking volcano on the skyline (scenery only): a broad cone that steepens toward the top, cut by gullies,
+    // dark ash and old lava near the summit, green creeping up its lower slopes, a broken crater rim with a glowing
+    // pool inside, and three lava rivers running down the gullies
+    const g = new THREE.Group(), NA = 84, NR = 26, H = 120, P = [], Cc = [], idx = [], c = new THREE.Color();
+    const rock = C('#5e4c44'), ash = C('#3a302d'), green = C('#4f7a3a'), rust = C('#7a4a34');
+    const rivers = [0.6, 2.5, 4.3];
+    const gully = a => { let k = 0; for (let i = 0; i < 9; i++) { const d = Math.atan2(Math.sin(a - i * 0.698 - 0.2), Math.cos(a - i * 0.698 - 0.2)); k += Math.exp(-Math.pow(d / 0.07, 2)); } return k; };
+    const prof = h => 18 + 92 * Math.pow(1 - h, 1.7);   // radius at height fraction h
+    const at = (a, h) => {
+      const n = vnoise(Math.cos(a) * 3 + 7, h * 4, Math.sin(a) * 3), rim = h > 0.93 ? (vnoise(a * 4, 1, 3) - 0.5) * 0.05 : 0;
+      const r = prof(h) * (1 + (n - 0.5) * 0.16 - gully(a) * 0.05 * Math.sin(h * Math.PI));
+      return [Math.cos(a) * r, (h + rim) * H, Math.sin(a) * r];
+    };
+    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
+      const a = i / NA * Math.PI * 2, h = j / NR, p = at(a, h);
+      P.push(p[0], p[1], p[2]);
+      c.copy(green).lerp(rock, smooth01((h - 0.12) / 0.3)).lerp(ash, smooth01((h - 0.62) / 0.3));
+      c.lerp(rust, 0.35 * smooth01((vnoise(a * 2, h * 6, 2) - 0.45) * 4) * (1 - Math.abs(h - 0.5) * 2));
+      c.multiplyScalar(1 - 0.25 * Math.min(1, gully(a)) * (h > 0.1 ? 1 : 0));
+      Cc.push(c.r, c.g, c.b);
+    }
+    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a0 = j * (NA + 1) + i, b0 = a0 + NA + 1; idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); cg.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); cg.setIndex(idx); cg.computeVertexNormals();
+    const cone = new THREE.Mesh(cg, paintMat('volcano', { flat: true })); g.add(cone);
+    // the crater: an inner wall falling to a glowing pool
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 12, 10, 28, 1, true), M('#2a2220', { mat: { side: THREE.BackSide } })); inner.position.y = H - 4; g.add(inner);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(12.5, 28), glowM('#ff7a2a')); pool.rotation.x = -Math.PI / 2; pool.position.y = H - 8.5; g.add(pool);
+    // lava rivers: ribbons lying on the surface down three gullies, bright at the top, cooling to dark red lower down
+    for (const a0 of rivers) {
+      const pos = [], col = [], ix = [], N = 40;
+      for (let k = 0; k <= N; k++) {
+        const h = 0.95 - k / N * 0.62, a = a0 + 0.05 * Math.sin(k * 0.7 + a0), w = 1.6 + k * 0.08, p0 = at(a - w / prof(h), h), p1 = at(a + w / prof(h), h);
+        const lift = 0.7, f = k / N;
+        for (const q of [p0, p1]) { const l = Math.hypot(q[0], q[2]) || 1; pos.push(q[0] + q[0] / l * lift, q[1] + 0.3, q[2] + q[2] / l * lift); }
+        c.set('#ffb03a').lerp(C('#e8461e'), smooth01(f * 1.6)).lerp(C('#7a1e12'), smooth01((f - 0.55) * 2.2)); col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      }
+      for (let k = 0; k < N; k++) { const a = k * 2; ix.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); rg.setIndex(ix);
+      g.add(new THREE.Mesh(rg, mats.volcanoLava || (mats.volcanoLava = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))));
+    }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    g.userData.smoke = { y: H, r: 14 };
     return g;
   },
   // ---------- pirate cove ----------
@@ -608,8 +678,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.0441';
-export { buildMoose } from './moose.js?v=1227.0441';
+export { buildDeer, animateDeer } from './deer.js?v=1227.0625';
+export { buildMoose } from './moose.js?v=1227.0625';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {

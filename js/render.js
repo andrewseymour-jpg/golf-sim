@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0441';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0441';
-import { DEER_LEGS } from './deer.js?v=1227.0441';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0441';
-import { createThemeFx } from './themefx.js?v=1227.0441';
-import { moodWith } from './weather.js?v=1227.0441';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0441';
-import { MOOSE_SCALE, pondR } from './course.js?v=1227.0441';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0625';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0625';
+import { DEER_LEGS } from './deer.js?v=1227.0625';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0625';
+import { createThemeFx } from './themefx.js?v=1227.0625';
+import { moodWith } from './weather.js?v=1227.0625';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0625';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0625';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -213,6 +213,13 @@ export function createView(canvas) {
       return (dW[q] = sv === 'lava' ? 0 : sv === 'ob' ? 1 : u * u * (3 - 2 * u));
     };
     const oceanHole = H.sides.some(z => z.kind === 'ocean');
+    let bankLv = 0; const bankSand = C(st.sand || '#d8c8a0').multiplyScalar(0.82);
+    // the level of the water at a point inside a water outline: a pond's own sheet, or the sea or lake beside the hole
+    const waterLvl = (x, d, p) => {
+      for (const w of H.ponds) if (!w.ice && pondK(x, d, w) < 1.15) return H.pondLevel(w);
+      let lv = null; for (const z of H.sides) { if ((z.kind !== 'ocean' && z.kind !== 'water') || p.s < z.s0 - 25 || p.s > z.s1 + 25) continue; const v = H.sideLevel(z, p.s); if (v != null) lv = lv == null ? v : Math.max(lv, v); }
+      return lv;
+    };
     const bW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
     const bedW = q => {
       if (bW[q] >= 0) return bW[q];
@@ -235,8 +242,15 @@ export function createView(canvas) {
       let s = surf(cx, cd);
       const p = H.project(cx, cd);
       if (s === 'ob') s = 'rough';   // the deep rough at the edge of the corridor is blended per corner below
+      // ground inside a water outline that stands above that water's own level is its bank, not its bed: coloured as
+      // the bank, so a steep shore or an island's edge never shows the dark water colour poking up as a row of teeth
+      if (s === 'water' && !(seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6)) { const lv = waterLvl(cx, cd, p); if (lv != null && Math.max(vy[a], vy[c2], vy[e]) > lv + 0.3) { s = 'bank'; bankLv = lv; } }
       const bed = s === 'water' && !oceanHole;   // the dark bed of a pond or lake: blended per corner too, and only well inside the shore
       if (bed) s = 'rough';                       // (the sea keeps its bed by triangle: its shore is a cliff or a beach)
+      // a bank: wet sand or shingle just above the water, rock where it is steep, grass again higher up (black rock on a lava coast)
+      if (s === 'bank') { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, yy = (vy[a] + vy[c2] + vy[e]) / 3, up = yy - bankLv;
+        tmp.copy(bankSand).lerp(cols.rough, Math.min(1, Math.max(0, (up - 1.2) / 2.5))).lerp(cc2.copy(rockC).offsetHSL(0, -0.02, Math.sin(yy * 1.5) * 0.05), st.lavaOut ? 1 : Math.min(0.85, Math.max(0, (0.85 - ny) / 0.3)));
+        for (const q of [a, c2, e]) { pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); } return; }
       tmp.copy(cols[s] || cols.rough);
       // (a steep face inside the sea's outline is the wall of a cove or chasm: bare rock, not the colour of the sea bed)
       const steepWet = s === 'water' && seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6;
@@ -782,6 +796,7 @@ export function createView(canvas) {
       const oceans = H.sides.filter(z => z.kind === 'ocean');
       const n2 = (x, d) => Math.sin(x * 0.006 + 1.3) * Math.cos(d * 0.005 + 0.4) * 0.5 + Math.sin(x * 0.013 - d * 0.011 + 2.1) * 0.3 + Math.sin(x * 0.031 + d * 0.027) * 0.2;
       const hillAmp = st.gorse ? 16 : 70;
+      const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
       const skirtH = (x, d) => {
         const qx = Math.max(b.x0, Math.min(b.x1, x)), qd = Math.max(b.d0, Math.min(b.d1, d));
         const e = Math.hypot(x - qx, d - qd);
@@ -793,7 +808,13 @@ export function createView(canvas) {
         let sea = 0;
         // the sea carries on past the edge of the course where the course's own edge is sea, the coast running on
         // straight past the ends of the hole
-        if (oceans.length) { const p = H.project(qx, qd); for (const z of oceans) { if (Math.sign(p.l || z.side) !== z.side || p.s < z.s0 || p.s > z.s1) continue; const L2 = Math.min(30, (z.s1 - z.s0) / 2) + 1, e2 = H.shore(z, Math.max(z.s0 + L2, Math.min(z.s1 - L2, p.s))); if (e2 && p.l * z.side > e2.a + 4) sea = 1; } }
+        if (oceans.length) { const p = H.project(qx, qd); for (const z of oceans) { if (Math.sign(p.l || z.side) !== z.side) continue;
+          // eased in past the ends of the coast and out from the shore, along a wandering line, so the land meets the
+          // sea in a slope with headlands and coves, never a straight wall cut off at the end of the hole
+          const ends = smooth(z.s0 - 140, z.s0 + 10, p.s) * (1 - smooth(z.s1 - 10, z.s1 + 140, p.s)); if (ends <= 0) continue;
+          const L2 = Math.min(30, (z.s1 - z.s0) / 2) + 1, e2 = H.shore(z, Math.max(z.s0 + L2, Math.min(z.s1 - L2, p.s))); if (!e2) continue;
+          const wob = 45 * n2(x * 2.7 + 300, d * 2.7 - 120) + 25 * Math.sin(x * 0.021 + d * 0.017);
+          sea = Math.max(sea, ends * smooth(e2.a - 10 + wob, e2.a + 40 + wob, p.l * z.side + Math.max(0, e - 30) * 0.6)); } }
         if (seaCourse && !oceans.length && e > 450) sea = Math.min(1, (e - 450) / 200);
         if (sea) { const kk = Math.min(1, e / 60), deep = Math.min(-14, seaY - 5); h = h * (1 - kk * sea) + deep * kk * sea; }
         return { h, e, sea };
@@ -836,11 +857,11 @@ export function createView(canvas) {
       const farPineShare = st.farPalm != null ? st.farPalm : st.kinds ? st.kinds.filter(k => k[0] === 'pine' || k[0] === 'spruce').reduce((t, k) => t + k[1], 0) : (st.fall ? 0.35 : 0.55);
       let n1 = 0, n2c = 0; const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ss = new THREE.Vector3(), pp = new THREE.Vector3(), co = new THREE.Color();
       for (let i = 0; i < nF * 6 && (n1 < nF || n2c < nF); i++) {
-        const x = X0 + hash(i, 31) * (X1 - X0), d = D0 + hash(77, i) * (D1 - D0);
+        const near = i % 2 === 0, x = near ? b.x0 - 380 + hash(i, 31) * (b.x1 - b.x0 + 760) : X0 + hash(i, 31) * (X1 - X0), d = near ? b.d0 - 380 + hash(77, i) * (b.d1 - b.d0 + 760) : D0 + hash(77, i) * (D1 - D0);
         const r0 = skirtH(x, d);
-        if (r0.e < 25 || r0.sea || r0.h < -2) continue;
+        if (r0.e < 25 || r0.sea > 0.5 || r0.h < (isFinite(oceanLvl) ? oceanLvl + 3 : -2)) continue;
         // no woods on the sea side of a hole that runs along the coast
-        if (oceans.length) { const pp = H.project(x, d); if (oceans.some(z => Math.sign(pp.l) === z.side && Math.abs(pp.l) > z.off - 8)) continue; }
+        if (oceans.length && r0.h < seaY + 5) { const pp = H.project(x, d); if (oceans.some(z => Math.sign(pp.l) === z.side && Math.abs(pp.l) > z.off - 8)) continue; }
         // woods grow in patches
         if (Math.sin(x * 0.011 + 0.7) + Math.sin(d * 0.009 + 2.2) + 0.6 * Math.sin((x + d) * 0.023) < (st.gorse ? 0.9 : st.farPalm != null ? -1.4 : -0.2)) continue;
         const h = (st.gorse ? 2.2 : 9) + (st.gorse ? 1.5 : 10) * hash(i, 5), pine = !st.gorse && hash(i, 9) < farPineShare;
@@ -862,7 +883,7 @@ export function createView(canvas) {
         for (let i = 0; i < nW * 8 && n < nW; i++) {
           const x = b.x0 - out + hash(i, 41) * (b.x1 - b.x0 + out * 2), d = b.d0 - out + hash(43, i) * (b.d1 - b.d0 + out * 2);
           const r0 = skirtH(x, d); if (r0.e < w.at * 0.6 || r0.e > out || r0.sea || r0.h < 1) continue;
-          if (oceans.length) { const q2 = H.project(x, d); if (oceans.some(z => Math.sign(q2.l) === z.side && Math.abs(q2.l) > z.off - 8)) continue; }
+          if (oceans.length && r0.h < seaY + 5) { const q2 = H.project(x, d); if (oceans.some(z => Math.sign(q2.l) === z.side && Math.abs(q2.l) > z.off - 8)) continue; }
           // each one different: taller or squatter, wider one way than the other, leaning out from the slope a little,
           // and its own green, so the wall reads as an overlapping canopy, not rows of the same tree
           const hh = 8 + 13 * hash(i, 6) * hash(i, 16), wide = 0.65 + 0.6 * hash(i, 17), sq = 0.75 + 0.5 * hash(i, 18);
@@ -881,7 +902,7 @@ export function createView(canvas) {
         const sx = oceans.reduce((a, z) => a + hd * z.side, 0), sd = oceans.reduce((a, z) => a - hx * z.side, 0), sl = Math.hypot(sx, sd) || 1;
         skip = a => (Math.sin(a) * sx + Math.cos(a) * sd) / sl > -0.15;
       }
-      holeGroup.add(mountains(cx, cd, R0, mood.mtn, Math.round(Math.abs(H.total * 13 + (H.no || 1) * 7)) + 1, skip ? { skip, under: seaY - 40, scale: mood.mtnScale } : { scale: mood.mtnScale }));
+      holeGroup.add(mountains(cx, cd, R0, mood.mtn, Math.round(Math.abs(H.total * 13 + (H.no || 1) * 7)) + 1, skip ? { skip, under: seaY - 40, scale: mood.mtnScale, shape: mood.mtnShape } : { scale: mood.mtnScale, shape: mood.mtnShape }));
       if (seaCourse || oceans.length) {
         const sea = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), toon(st.water, K.water, { flat: false, uniforms: { uWhite: { value: st.whitecaps || 0 } } }));
         sea.rotation.x = -Math.PI / 2; sea.position.set(cx, isFinite(oceanLvl) ? oceanLvl - 0.05 : seaY, -cd); holeGroup.add(sea);

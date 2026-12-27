@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.0441';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.0625';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -681,19 +681,21 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // jungle on the hillside round each waterfall, behind and beside it, kept out of the stream's channel
   for (const f of fallsAt) {
     const V = f.V, hw = halfW(V), hh = (a, b) => { const t = Math.sin(a * 127.1 + b * 311.7 + V.seed * 74.7) * 43758.5453; return t - Math.floor(t); };
-    for (let k = 0; k < 76; k++) {
+    for (let k = 0; k < 92; k++) {
       let lx, lz;
-      if (k >= 70) { const v = V.step[0] + 3 + (k % 3) * 3.5, sd = k % 2 ? 1 : -1; lx = streamX(V, v) + sd * (5 + hh(k, 9) * 3); lz = -6.5 - v; }
+      if (k >= 76) { const sd = k % 2 ? 1 : -1; lx = sd * (hw - 1 + hh(k, 10) * 10); lz = -7 + hh(k, 11) * 11; }
+      else if (k >= 70) { const v = V.step[0] + 3 + (k % 3) * 3.5, sd = k % 2 ? 1 : -1; lx = streamX(V, v) + sd * (5 + hh(k, 9) * 3); lz = -6.5 - v; }
       else if (k < 40) { lx = (hh(k, 1) - 0.5) * 2 * (hw + 18); lz = -8 - hh(k, 2) * 26; }
       else { const side = k % 2 ? 1 : -1; lx = side * (hw + 3 + hh(k, 3) * 24); lz = -8 + hh(k, 4) * 12; }
       const v = -lz - 6.5; if (v > -1 && Math.abs(lx - streamX(V, v)) < 4.5) continue;
       if (v < 3 && Math.abs(lx) < hw - 2) continue;
-      if (hillY(V, lx, lz) < 3) continue;
+      if (hillY(V, lx, lz) < (k >= 76 ? 1.2 : 3)) continue;
+      if (k >= 76 && Math.abs(lx) < hw + 1 && lz > -5) continue;   // not on the rock or in the pool
       const x = f.x + f.s * (lx * f.c - lz * f.sn), d = f.d - f.s * (lx * f.sn + lz * f.c);
       if (ellipseK(x, d, green) < 2.0 || fwInside(project(line, x, d)) > -6) continue;
       const sf = H.surface(x, d); if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'fairway' || sf === 'tee' || sf === 'path') continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < 5)) continue;
-      const r0 = hh(k, 5), kind = r0 < 0.5 ? 'jungle' : r0 < 0.72 ? 'canopy' : r0 < 0.88 ? 'palm' : 'fern', ts = TREE_SIZE[kind] || [1, 1];
+      const r0 = k >= 76 ? 0.45 + hh(k, 5) * 0.55 : hh(k, 5), kind = r0 < 0.5 ? 'jungle' : r0 < 0.72 ? 'canopy' : r0 < 0.88 ? 'palm' : 'fern', ts = TREE_SIZE[kind] || [1, 1];
       trees.push({ x, d, h: (10 + hh(k, 6) * 9) * (st.treeH || 1) * ts[1], r: (2.8 + hh(k, 7) * 2.4) * ts[0], kind, tint: hh(k, 8) });
     }
   }

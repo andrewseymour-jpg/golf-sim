@@ -24,20 +24,21 @@ export const U = {
 
 // ---------- moods by course style ----------
 export const MOODS = {
-  parkland: { sunEl: 34, sunAz: -38, sun: '#fff0d2', sunI: 2.2, sky: '#2a78d0', horizon: '#cfe3ef', haze: '#b7d0e2', hemiSky: '#bfdcf5', hemiGround: '#5c7a3a', hemiI: 0.72, hazeDist: 1500, cloud: 0.5, mtn: ['#5f7f8f', '#7b98aa', '#9db4c4'] },
+  parkland: { mtnShape: 'ridge', mtnScale: 0.75, sunEl: 34, sunAz: -38, sun: '#fff0d2', sunI: 2.2, sky: '#2a78d0', horizon: '#cfe3ef', haze: '#b7d0e2', hemiSky: '#bfdcf5', hemiGround: '#5c7a3a', hemiI: 0.72, hazeDist: 1500, cloud: 0.5, mtn: ['#5f7f8f', '#7b98aa', '#9db4c4'] },
   autumn:   { sunEl: 17, sunAz: -55, sun: '#ffcf8f', sunI: 2.1, sky: '#3f7cc0', horizon: '#f2d6b0', haze: '#d9c8b4', hemiSky: '#e8d2b8', hemiGround: '#6e5a32', hemiI: 0.75, hazeDist: 1200, cloud: 0.55, mtn: ['#6d6f80', '#8a8a98', '#aaa6ae'] },
-  links:    { sunEl: 40, sunAz: 30, sun: '#fff3d8', sunI: 2.15, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#6f8442', hemiI: 0.85, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
-  capebreton: { sunEl: 26, sunAz: -62, sun: '#fff0d2', sunI: 2.25, sky: '#3a82c8', horizon: '#dbe8ef', haze: '#bcd2df', hemiSky: '#cfe2ef', hemiGround: '#5e6e3c', hemiI: 0.8, hazeDist: 1500, cloud: 0.66, cloudSpd: 6, cloudLow: 0.55, mtn: ['#46644f', '#64806c', '#8ea292'] },
+  links:    { mtnShape: 'rolling', mtnScale: 0.28, sunEl: 40, sunAz: 30, sun: '#fff3d8', sunI: 2.15, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#6f8442', hemiI: 0.85, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
+  capebreton: { mtnShape: 'highland', mtnScale: 0.7, sunEl: 26, sunAz: -62, sun: '#fff0d2', sunI: 2.25, sky: '#3a82c8', horizon: '#dbe8ef', haze: '#bcd2df', hemiSky: '#cfe2ef', hemiGround: '#5e6e3c', hemiI: 0.8, hazeDist: 1500, cloud: 0.66, cloudSpd: 6, cloudLow: 0.55, mtn: ['#46644f', '#64806c', '#8ea292'] },
   winter:   { sunEl: 20, sunAz: -42, sun: '#ffe2c0', sunI: 2.0, sky: '#4c88c8', horizon: '#e6eff6', haze: '#d6e3ee', hemiSky: '#dbe8f6', hemiGround: '#b9c9cc', hemiI: 0.95, hazeDist: 1300, cloud: 0.62, mtn: ['#b8c8d8', '#cfdbe6', '#e8eff5'] },
   jurassic: { sunEl: 30, sunAz: -30, sun: '#fff0c8', sunI: 2.2, sky: '#3f88c8', horizon: '#e8e6c8', haze: '#c8d8b0', hemiSky: '#d4e8c4', hemiGround: '#4f7a32', hemiI: 0.85, hazeDist: 1000, cloud: 0.55, mtn: ['#5f7a6a', '#7a9484', '#9ab0a0'] },
   pirate:   { sunEl: 46, sunAz: -15, sun: '#fff6e0', sunI: 2.35, sky: '#1f8ae0', horizon: '#d8f0f7', haze: '#bce0ec', hemiSky: '#c4e8f8', hemiGround: '#6a9a48', hemiI: 0.9, hazeDist: 1800, cloud: 0.35, mtn: ['#5a8a7a', '#78a494', '#9cc0b0'] },
-  haunted:  { sunEl: 14, sunAz: -60, sun: '#b4c4e0', sunI: 1.15, sky: '#1e1840', horizon: '#9a5a6a', haze: '#2c2e44', hemiSky: '#56648a', hemiGround: '#1e2a1c', hemiI: 0.75, hazeDist: 420, cloud: 0.7, mtn: ['#2a2638', '#3a3448', '#4a4258'] },
+  // (a bright moonlit night: dark enough to be spooky, light enough to read the fairway against the rough)
+  haunted:  { sunEl: 18, sunAz: -60, sun: '#c4d2ee', sunI: 1.65, sky: '#1e1a44', horizon: '#7e6a92', haze: '#3a3e5e', hemiSky: '#7486b0', hemiGround: '#2c3c28', hemiI: 1.05, hazeDist: 420, cloud: 0.7, mtn: ['#2a2638', '#3a3448', '#4a4258'] },
   mars:     { sunEl: 26, sunAz: -35, sun: '#fff0e0', sunI: 2.0, sky: '#c98a5a', horizon: '#ecc49a', haze: '#d8a478', hemiSky: '#e8b890', hemiGround: '#8a4a2a', hemiI: 0.9, hazeDist: 1400, cloud: 0.1, mtn: ['#8a4a32', '#a86040', '#c47a52'] },
   storm:    { sunEl: 30, sunAz: -30, sun: '#dfe4ea', sunI: 1.15, sky: '#4a5560', horizon: '#9aa4a8', haze: '#7a8488', hemiSky: '#9aa4ae', hemiGround: '#4a5a3a', hemiI: 1.0, hazeDist: 700, cloud: 0.95, mtn: ['#4a5258', '#5e666c', '#727a80'] },
   hawaii:   { waterRefl: 0.55, mtnScale: 0.8, sunEl: 40, sunAz: -25, sun: '#fff4dc', sunI: 2.35, sky: '#1f86e0', horizon: '#d6eef7', haze: '#bfe0ee', hemiSky: '#c6e6f8', hemiGround: '#4f8a38', hemiI: 0.9, hazeDist: 1700, cloud: 0.45, mtn: ['#2f6a3e', '#4f8a5a', '#7aa888'] },
   fiji:     { waterRefl: 0.4, mtnScale: 0.5, sunEl: 50, sunAz: -18, sun: '#fff6e2', sunI: 2.4, sky: '#1a8ee8', horizon: '#d2f2f6', haze: '#b8e6ee', hemiSky: '#c4ecf8', hemiGround: '#5a9a40', hemiI: 0.92, hazeDist: 1800, cloud: 0.38, mtn: ['#3f7a4e', '#5f9a6a', '#8abaa0'] },
   cove:     { waterRefl: 0.45, mtnScale: 0.6, sunEl: 34, sunAz: -40, sun: '#fff0d4', sunI: 2.25, sky: '#2a86d0', horizon: '#d8efe8', haze: '#b8dcd0', hemiSky: '#c8e8e4', hemiGround: '#3f7a30', hemiI: 0.88, hazeDist: 1300, cloud: 0.55, mtn: ['#2a5a38', '#3f7a4e', '#6a9a78'] },
-  coastal:  { sunEl: 48, sunAz: -20, sun: '#fff6e4', sunI: 2.3, sky: '#1f7ad8', horizon: '#d8ecf7', haze: '#bcd9ea', hemiSky: '#c4e2f8', hemiGround: '#5f8a40', hemiI: 0.85, hazeDist: 1700, cloud: 0.42, mtn: ['#56788c', '#7895aa', '#9fb6c8'] }
+  coastal:  { mtnShape: 'rolling', mtnScale: 0.85, sunEl: 48, sunAz: -20, sun: '#fff6e4', sunI: 2.3, sky: '#1f7ad8', horizon: '#d8ecf7', haze: '#bcd9ea', hemiSky: '#c4e2f8', hemiGround: '#5f8a40', hemiI: 0.85, hazeDist: 1700, cloud: 0.42, mtn: ['#56788c', '#7895aa', '#9fb6c8'] }
 };
 export function moodFor(name) { return MOODS[name] || MOODS.parkland; }
 
@@ -1053,9 +1054,15 @@ export function mountains(cx, cd, R0, colors, seed, opts = {}) {
     const rows = 4;
     for (let k = 0; k <= L.seg; k++) {
       const a = k / L.seg * Math.PI * 2;
-      // ridged peaks
+      // the skyline fits the place: ridged peaks by default; a long, even wooded ridge (the North and South Mountains
+      // either side of the Annapolis Valley); rounded highlands with flat tops cut by valleys (Cape Breton); low
+      // rolling hills (a coast or a links)
       let ridge = 0, amp = 1;
-      for (const fr of [3, 7, 13]) { ridge += amp * (1 - Math.abs(Math.sin(a * fr + ph + fr * 0.37))) ** 2; amp *= 0.45; }
+      const sh = opts.shape;
+      if (sh === 'ridge') ridge = 0.62 + 0.14 * Math.sin(a * 4 + ph) + 0.07 * Math.sin(a * 11 + ph2) + 0.03 * Math.sin(a * 23 + ph);
+      else if (sh === 'highland') { const v = 0.55 + 0.3 * Math.sin(a * 2 + ph) + 0.18 * Math.sin(a * 5 + ph2) + 0.07 * Math.sin(a * 13 + ph); ridge = Math.pow(Math.min(1, Math.max(0, v) * 1.45), 0.55) * (0.9 + 0.1 * Math.sin(a * 29 + ph)); }
+      else if (sh === 'rolling') ridge = 0.45 + 0.28 * Math.sin(a * 3 + ph) + 0.16 * Math.sin(a * 7 + ph2) + 0.06 * Math.sin(a * 15 + ph);
+      else for (const fr of [3, 7, 13]) { ridge += amp * (1 - Math.abs(Math.sin(a * fr + ph + fr * 0.37))) ** 2; amp *= 0.45; }
       let hTop = (L.h + L.amp * ridge * (0.55 + 0.45 * Math.sin(a * 2 + ph2))) * (opts.scale || 1);
       const gone = opts.skip && opts.skip(a);
       if (gone) hTop *= 0.12;
@@ -1063,7 +1070,7 @@ export function mountains(cx, cd, R0, colors, seed, opts = {}) {
         const u = j / rows;
         const rad = L.R + (u - 0.5) * L.R * 0.18 * (1 + 0.5 * Math.sin(a * 5 + ph));
         const h = -20 + (hTop + 20) * Math.sin(u * Math.PI) ** 0.8 * (u < 0.5 ? 1 : 0.7 + 0.3 * Math.sin(a * 7 + ph));
-        P.push(cx + Math.sin(a) * rad + (r() - 0.5) * 14, (gone && opts.under != null ? opts.under : h) + (j > 0 && j < rows ? (r() - 0.5) * 30 : 0), -(cd + Math.cos(a) * rad) + (r() - 0.5) * 14);
+        P.push(cx + Math.sin(a) * rad + (r() - 0.5) * 14, (gone && opts.under != null ? opts.under : h) + (j > 0 && j < rows ? (r() - 0.5) * (sh ? 8 : 30) : 0), -(cd + Math.cos(a) * rad) + (r() - 0.5) * 14);
       }
     }
     for (let k = 0; k < L.seg; k++) for (let j = 0; j < rows; j++) {

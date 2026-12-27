@@ -6,11 +6,12 @@
 // has ledges, cracks, wet dark streaks, moss, ferns and hanging vines. Three kinds (fallsShape.js) so the falls on a
 // course differ. Scenery only. Prop-local metres; +z faces the hole.
 import * as THREE from '../vendor/three.module.min.js';
-import { U } from './look.js?v=1227.0441';
-import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.0441';
-import { FALLS, kindOf, cliffH, notchK, topY, hillY, streamX, backY, halfW } from './fallsShape.js?v=1227.0441';
+import { U } from './look.js?v=1227.0625';
+import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.0625';
+import { FALLS, kindOf, cliffH, notchK, topY, hillY, streamX, backY, halfW } from './fallsShape.js?v=1227.0625';
 
 const G = 9.8;
+const TAPER = 0.55;   // how far the rock's ends come down, so they run into the hill
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------- the rock face ----------
@@ -21,22 +22,23 @@ function cliff(V) {
   const faceZ = (x, y) => {
     const notch = notchK(V, x), band = Math.sin(y * 0.95 + vnoise(x * 0.2, y * 0.1, 3 + V.seed) * 3) * 0.7, n = vnoise(x * 0.35, y * 0.35, 1 + V.seed) - 0.5, n2 = vnoise(x * 1.1, y * 1.1, 7) - 0.5;
     const endK = smooth(hw - 9, hw, Math.abs(x));   // the ends wrap forward round the pool, so the fall sits in a rock bowl
+    const ridge = Math.abs(vnoise(x * 0.42 + 5, y * 0.55, 13 + V.seed) - 0.5) * 2.6 - 0.65;   // sharp-edged planes and steps in the rock
     // a shelf of rock part way down, which some of the water breaks over (a flat top, a rounded edge, rock under it)
     const shelf = ledgeY > 0 ? 1.9 * Math.exp(-Math.pow((x - ledgeX) / ledgeR, 4)) * (y < ledgeY ? smooth(ledgeY - 2.8, ledgeY - 0.3, y) : smooth(ledgeY + 0.5, ledgeY, y)) : 0;
-    return { z: -3.4 - 0.02 * x * x - 1.3 * notch + band + n * 2.4 + n2 * 0.6 + endK * endK * 11 + shelf, band, notch, endK, shelf };
+    return { z: -3.4 - 0.02 * x * x - 1.3 * notch + band + n * 2.4 + n2 * 0.6 + ridge + endK * endK * 11 + shelf, band, notch, endK, shelf, ridge };
   };
   for (let j = 0; j <= NY + NC; j++) for (let i = 0; i <= NX; i++) {
     const u = i / NX, v = Math.min(1, j / NY), x = (u - 0.5) * W, top = topY(V, x), y = v * top;
     const f = faceZ(x, y);
     if (j > NY) {   // the cap: the top edge rounds over and runs back into the hillside
-      const q = (j - NY) / NC, yy = top * (1 - 0.3 * f.endK) + (Math.sin(q * Math.PI * 0.5) * 0.9 - q * q * 0.6) * (1 - f.notch) - 0.35 * f.notch, zz = f.z - 0.6 - q * 5.5;
+      const q = (j - NY) / NC, yy = top * (1 - TAPER * f.endK) + (Math.sin(q * Math.PI * 0.5) * 0.9 - q * q * 0.6) * (1 - f.notch) - 0.35 * f.notch, zz = f.z - 0.6 - q * 5.5;
       pos.push(x, yy, zz); c.copy(moss).lerp(rockB, 0.25 * (1 - q) + 0.25 * vnoise(x * 0.6, q * 3, 9)); col.push(c.r, c.g, c.b); continue;
     }
-    pos.push(x, y * (1 - 0.3 * f.endK), f.z);
+    pos.push(x, y * (1 - TAPER * f.endK), f.z);
     // grey rock with darker cracks running down it, moss on the ledges and along the top, dark and wet behind and
     // below the water
     c.copy(rockA).lerp(rockB, smooth(0.45, 0.7, vnoise(x * 0.5, y * 0.5, 4))).lerp(rockC, smooth(0.6, 0.85, vnoise(x * 0.9, y * 0.4, 5)) * 0.6);
-    const cr = Math.abs(Math.sin(x * 0.9 + vnoise(x * 0.2, y * 0.15, 11) * 7)); c.lerp(crack, smooth(0.1, 0.0, cr) * 0.38 * smooth(1, 4, y));
+    const cr = Math.abs(Math.sin(x * 0.9 + vnoise(x * 0.2, y * 0.15, 11) * 7)); c.lerp(crack, smooth(0.07, 0.0, cr) * 0.6 * smooth(1, 4, y)).lerp(rockC, smooth(0.1, 0.6, f.ridge) * 0.35);
     c.lerp(moss, smooth(0.3, 1.2, f.shelf) * 0.55);
     c.lerp(moss, smooth(0.35, 0.85, f.band + 0.5) * 0.3 * smooth(2, 6, y) + smooth(0.88, 1, v) * 0.45);
     c.lerp(wet, Math.max(f.notch * 0.6, Math.exp(-Math.pow((x - V.lipW * 0.6) / 1.2, 2)) * 0.3) * smooth(0.02, 0.2, v));
@@ -44,7 +46,7 @@ function cliff(V) {
   }
   for (let j = 0; j < NY + NC; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, cc = a + NX + 1, d = cc + 1; idx.push(a, b, cc, b, d, cc); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, paintMat('falls-rock', { flat: false })); m.castShadow = m.receiveShadow = true;
+  const m = new THREE.Mesh(g, paintMat('falls-rock', { flat: true })); m.castShadow = m.receiveShadow = true;
   return { mesh: m, faceZ };
 }
 // a boulder, lumpy, stretched and turned, sunk into the ground
@@ -52,7 +54,7 @@ function boulder(r, seed) {
   const g = lumpy(new THREE.SphereGeometry(1, 16, 11), 0.28, 1.3, seed), p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) { const y = p.getY(i); c.set('#7d8079').lerp(C('#565d57'), smooth(0.4, 0.75, vnoise(p.getX(i) * 2 + seed, p.getY(i) * 2, p.getZ(i) * 2))).lerp(C('#4d8a37'), smooth(0.35, 0.95, y) * 0.6); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.Mesh(g, paintMat('falls-rock', { flat: false })); m.castShadow = m.receiveShadow = true;
+  const m = new THREE.Mesh(g, paintMat('falls-rock', { flat: true })); m.castShadow = m.receiveShadow = true;
   m.scale.set(r * (0.8 + 0.6 * hash3(seed, 1, 1)), r * (0.45 + 0.4 * hash3(seed, 2, 1)), r * (0.8 + 0.5 * hash3(seed, 3, 1))); m.rotation.set((hash3(seed, 4, 1) - 0.5) * 0.4, hash3(seed, 5, 1) * 6, (hash3(seed, 6, 1) - 0.5) * 0.4);
   return m;
 }
@@ -229,11 +231,19 @@ export function buildFalls(kind) {
     const out = new THREE.Mesh(ribbon([[0, 0.2, cz + R * 0.75, 0.2], [1.8, 0.18, cz + R * 0.75 + 3, 0.1], [4.5, 0.16, cz + R * 0.75 + 5, 0]], 2.2), streamMat(0.3, 0.2)); out.renderOrder = 2; g.add(out);
     for (let k = 0; k < 3; k++) { const rr = 0.6 + k * 0.35, b = boulder(rr, 60 + k + V.seed); b.position.set(4.8 + k * 1.1, 0.1 - rr * 0.3, cz + R * 0.75 + 4.6 + (k - 1) * 1.2); g.add(b); }
   }
-  // ferns tucked into the ledges and the foot of the rock, and vines hanging from the top edge
-  for (let k = 0; k < 18; k++) {
-    let x = (hash3(k, 1, 31 + V.seed) - 0.5) * 26; if (Math.abs(x) < LIP_W * 0.7) x += Math.sign(x || 1) * LIP_W;
-    const y = k < 6 ? 0.2 : 2 + hash3(k, 2, 31) * (topY(V, x) - 3), fz = faceZ(x, y).z;
-    const fm = fern(); const s = 0.9 + hash3(k, 3, 31) * 1.1; fm.scale.setScalar(s); fm.position.set(x, y, fz + 0.5); fm.rotation.set(0.5, hash3(k, 4, 31) * 6, 0); g.add(fm);
+  // ferns seated where the face steps back (a ledge) and along the foot of the rock, and vines from the top edge
+  { let placed = 0; const hw = halfW(V);
+    for (let k = 0; k < 140 && placed < 16; k++) {
+      let x = (hash3(k, 1, 31 + V.seed) - 0.5) * 2 * (hw - 1); if (Math.abs(x) < LIP_W * 0.75) continue;
+      const foot = k % 5 === 0, gy = foot ? 0.3 : 1.5 + hash3(k, 2, 31) * (topY(V, x) - 2.5), endK = smooth(hw - 9, hw, Math.abs(x));
+      const z0 = faceZ(x, gy).z, z1 = faceZ(x, gy + 0.7).z;
+      if (!foot && z0 - z1 < 0.35) continue;   // no ledge here
+      const fm = fern(); const s = 0.8 + hash3(k, 3, 31) * 0.9; fm.scale.setScalar(s);
+      fm.position.set(x, gy * (1 - TAPER * endK) - 0.1, (z0 + z1) / 2 + 0.1); fm.rotation.set(0.15, hash3(k, 4, 31) * 6, 0); g.add(fm); placed++;
+    }
+    // boulders where the rock's ends meet the hill, so the edge is broken up
+    for (let k = 0; k < 8; k++) { const sd = k % 2 ? 1 : -1, xx = sd * (hw - 2 + hash3(k, 6, V.seed) * 4), rr = 1 + hash3(k, 7, V.seed) * 1.6, zz = faceZ(xx, 1).z + 0.5 + hash3(k, 8, V.seed) * 2;
+      const b = boulder(rr, 120 + k + V.seed * 5); b.position.set(xx, -rr * 0.25 + hash3(k, 9, V.seed) * 2.5, zz); g.add(b); }
   }
   const vines = [];
   for (let k = 0; k < 12; k++) {

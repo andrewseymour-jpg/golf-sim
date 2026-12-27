@@ -33,7 +33,7 @@ export function hillY(V, x, z, wing = 1) {   // (wing: how much of the hill besi
   const v = -z - 6.5, ax = Math.abs(x), H = cliffH(V), hw = halfW(V);
   if (ax > REACH || v > 38 || z > 6) return 0;
   const back = smooth(-0.5, 2.5, v) * backY(V, x, v) * (1 - smooth(30, 46, ax)) * (1 - smooth(26, 38, v));
-  const sideFwd = wing * smooth(hw - 3, hw + 4, ax) * smooth(6, -3, z) * (H * 0.8 + V.rise * Math.max(0, v)) * (1 - smooth(34, 48, ax));
+  const sideFwd = wing * smooth(hw - 5, hw + 12, ax) * smooth(6, -3, z) * (H * 0.8 + V.rise * Math.max(0, v)) * (1 - smooth(34, 48, ax));
   let h = Math.max(back, sideFwd);
   if (v > -1) h -= 1.1 * Math.exp(-Math.pow((x - streamX(V, v)) / 2.4, 2)) * smooth(-1, 3, v);
   return Math.max(0, h);
