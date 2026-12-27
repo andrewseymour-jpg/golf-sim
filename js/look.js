@@ -32,7 +32,7 @@ export const MOODS = {
   jurassic: { sunEl: 30, sunAz: -30, sun: '#fff0c8', sunI: 2.2, sky: '#3f88c8', horizon: '#e8e6c8', haze: '#c8d8b0', hemiSky: '#d4e8c4', hemiGround: '#4f7a32', hemiI: 0.85, hazeDist: 1000, cloud: 0.55, mtn: ['#5f7a6a', '#7a9484', '#9ab0a0'] },
   pirate:   { sunEl: 46, sunAz: -15, sun: '#fff6e0', sunI: 2.35, sky: '#1f8ae0', horizon: '#d8f0f7', haze: '#bce0ec', hemiSky: '#c4e8f8', hemiGround: '#6a9a48', hemiI: 0.9, hazeDist: 1800, cloud: 0.35, mtn: ['#5a8a7a', '#78a494', '#9cc0b0'] },
   // (a bright moonlit night: dark enough to be spooky, light enough to read the fairway against the rough)
-  haunted:  { sunEl: 24, sunAz: -60, sun: '#d2deff', sunI: 2.0, sky: '#1e1a44', horizon: '#7e6a92', haze: '#46496c', hemiSky: '#8496c0', hemiGround: '#3a4a30', hemiI: 1.25, hazeDist: 640, cloud: 0.7, mtn: ['#2a2638', '#3a3448', '#4a4258'] },
+  haunted:  { sunEl: 30, sunAz: -60, sun: '#dde6ff', sunI: 2.45, sky: '#1e1a44', horizon: '#7e6a92', haze: '#555a80', hemiSky: '#93a4cc', hemiGround: '#4d5e3c', hemiI: 1.4, hazeDist: 900, cloud: 0.7, mtn: ['#2a2638', '#3a3448', '#4a4258'] },
   mars:     { sunEl: 26, sunAz: -35, sun: '#fff0e0', sunI: 2.0, sky: '#c98a5a', horizon: '#ecc49a', haze: '#d8a478', hemiSky: '#e8b890', hemiGround: '#8a4a2a', hemiI: 0.9, hazeDist: 1400, cloud: 0.1, mtn: ['#8a4a32', '#a86040', '#c47a52'] },
   storm:    { sunEl: 30, sunAz: -30, sun: '#dfe4ea', sunI: 1.15, sky: '#4a5560', horizon: '#9aa4a8', haze: '#7a8488', hemiSky: '#9aa4ae', hemiGround: '#4a5a3a', hemiI: 1.0, hazeDist: 700, cloud: 0.95, mtn: ['#4a5258', '#5e666c', '#727a80'] },
   hawaii:   { waterRefl: 0.55, mtnScale: 0.8, sunEl: 40, sunAz: -25, sun: '#fff4dc', sunI: 2.35, sky: '#1f86e0', horizon: '#d6eef7', haze: '#bfe0ee', hemiSky: '#c6e6f8', hemiGround: '#4f8a38', hemiI: 0.9, hazeDist: 1700, cloud: 0.45, mtn: ['#2f6a3e', '#4f8a5a', '#7aa888'] },
@@ -1030,6 +1030,29 @@ export function grassTuft() {
   g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
   g.computeVertexNormals();
   // blades read best lit from above
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.3, 1, n.getZ(i) * 0.3);
+  return g;
+}
+// long grass: a sheaf of thin blades, each a tapering strip of three segments that arches out and over, darker at
+// the root and pale at the tip, so close to the camera it reads as grass and not as flat shards
+export function longGrassTuft() {
+  const P = [], Cc = [], r = rnd(11);
+  for (let i = 0; i < 9; i++) {
+    const a = r() * Math.PI * 2, rad = Math.sqrt(r()) * 0.2, h = 0.55 + 0.45 * r(), w0 = 0.022 + 0.012 * r(), bend = 0.25 + 0.45 * r();
+    const bx = Math.cos(a) * rad, bz = Math.sin(a) * rad, ox = Math.cos(a), oz = Math.sin(a), px = -oz, pz = ox;
+    const pt = t => { const lean = bend * t * t; return [bx + ox * lean * h, h * (t - 0.35 * bend * t * t), bz + oz * lean * h]; };
+    const shade = t => [0.4 + 0.75 * t, 0.46 + 0.7 * t, 0.36 + 0.55 * t];
+    for (let k = 0; k < 2; k++) {
+      const t0 = k / 2, t1 = (k + 1) / 2, a0 = pt(t0), a1 = pt(t1), wA = w0 * (1 - t0 * 0.6), wB = w0 * (1 - t1 * 0.6) * (k === 1 ? 0 : 1);
+      const L0 = [a0[0] - px * wA, a0[1], a0[2] - pz * wA], R0 = [a0[0] + px * wA, a0[1], a0[2] + pz * wA], L1 = [a1[0] - px * wB, a1[1], a1[2] - pz * wB], R1 = [a1[0] + px * wB, a1[1], a1[2] + pz * wB];
+      const c0 = shade(t0), c1 = shade(t1);
+      P.push(...L0, ...R0, ...R1, ...L0, ...R1, ...L1); Cc.push(...c0, ...c0, ...c1, ...c0, ...c1, ...c1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
+  g.computeVertexNormals();
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.3, 1, n.getZ(i) * 0.3);
   return g;
 }

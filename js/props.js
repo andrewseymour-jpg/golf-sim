@@ -1,12 +1,14 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.0654';
-import { buildFalls } from './falls.js?v=1227.0654';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0654';
+import { toon } from './look.js?v=1227.0827';
+import { buildFalls } from './falls.js?v=1227.0827';
+import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.0827';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0827';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
+const DINO = {};   // the dinosaur's two meshes, built once
 const smooth01 = v => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
 const glowM = c => mats['glow' + c] || (mats['glow' + c] = new THREE.MeshBasicMaterial({ color: c }));
 function mesh(geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; }
@@ -149,52 +151,48 @@ const BUILD = {
     const g = new THREE.Group(); g.add(m); return g;
   },
   dino() {
-    // a long-necked plant eater: one smooth body from nose to tail tip, pillar legs with toenails, a striped back,
-    // a pale belly and a face. Local +z is toward the tee, so the head (at -z) looks down the hole. The neck sways slowly.
-    const g = new THREE.Group(), hide = C('#7c7a64'), back = C('#4c5642'), belly = C('#d2c8a6'), spot = C('#38402e'), tc = new THREE.Color();
-    const skin = (p, n, t) => {
-      tc.copy(hide).lerp(back, Math.max(0, n.y) * 0.75);
-      // dark bands across the back, broken up
-      const band = Math.sin(p.z * 1.35 + vnoise(p.x, p.y * 0.5, p.z * 0.5) * 2.2);
-      if (n.y > 0.2 && band > 0.55) tc.lerp(spot, 0.7 * Math.min(1, (n.y - 0.2) * 2.5));
-      if (vnoise(p.x * 1.6, p.y * 1.6, p.z * 1.6) > 0.78 && n.y > -0.3) tc.lerp(spot, 0.45);
-      tc.lerp(belly, Math.min(0.85, Math.max(0, -n.y - 0.4) * 1.8));
-      return tc.clone().offsetHSL(0, 0, (vnoise(p.x * 5, p.y * 5, p.z * 5) - 0.5) * 0.08);
+    // a long-necked plant eater, built as one smooth surface (sdfmesh.js): the body, the tail and four elephant-like
+    // legs flow into each other with no crease, the shoulders and hips swelling into the thighs. Olive back to a pale
+    // belly with darker mottling. Local +z is toward the tee, so the head (at -z) looks down the hole; the neck sways.
+    const g = new THREE.Group(), back = C('#4d583a'), hide = C('#7a7a5c'), belly = C('#d2c8a2'), spot = C('#3a4230'), toe = C('#efe6d0');
+    const skin = (p, n, c) => {
+      const up = Math.min(1, Math.max(0, n.y * 0.8 + (p.y - 4.2) * 0.25));
+      c.copy(hide).lerp(back, up).lerp(belly, Math.min(0.9, Math.max(0, -n.y - 0.25) * 1.6) * (p.y > 2.6 ? 1 : 0.2));
+      const m = vnoise(p.x * 0.8 + 3, p.y * 0.8, p.z * 0.8); if (m > 0.6 && n.y > -0.3) c.lerp(spot, Math.min(0.55, (m - 0.6) * 3));
+      if (p.y < 1.2) c.lerp(spot, (1.2 - p.y) * 0.3);
+      c.offsetHSL(0, 0, (vnoise(p.x * 4, p.y * 4, p.z * 4) - 0.5) * 0.05);
     };
-    const legSkin = (p, n) => { tc.copy(hide).lerp(back, 0.15 + 0.3 * Math.max(0, n.y)); tc.lerp(spot, Math.max(0, 0.9 - p.y) * 0.35); tc.lerp(belly, 0.12 * Math.max(0, -n.z)); return tc.clone().offsetHSL(0, 0, (vnoise(p.x * 4, p.y * 4, p.z * 4) - 0.5) * 0.08 - 0.04 * Math.sin(p.y * 7)); };
-    // the body and tail, from the base of the neck to the tail tip
-    const body = sweep([[0, 5.6, -3.6], [0, 5.5, -2.2], [0, 5.0, 0], [0, 5.3, 2.1], [0, 4.6, 4.4], [0.3, 3.4, 6.6], [0.9, 2.4, 8.6], [1.8, 1.7, 10.4], [2.8, 1.3, 11.6]],
-      radii([[1.5, 1.6], [2.3, 2.2], [2.45, 2.1], [2.2, 2.25], [1.45, 1.4], [0.85, 0.8], [0.5, 0.45], [0.26, 0.24], [0.08, 0.08]]), skin, { uniform: true, seg: 14, steps: 44, capLen: 0.4,
-        squash: (t, a) => { const low = Math.max(0, 0.35 - Math.cos(a)); return 1 + 0.08 * Math.cos(a * 2) * (t < 0.45 ? 1 : 0) + low * (0.32 * Math.exp(-((t - 0.13) ** 2) / 0.004) + 0.38 * Math.exp(-((t - 0.34) ** 2) / 0.005)); } });
-    { const p = body.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); p.setXYZ(i, v.x + (vnoise(v.x * 1.3, v.y * 1.3, v.z * 1.3) - 0.5) * 0.12, v.y + (vnoise(v.x * 1.1 + 4, v.y * 1.1, v.z * 1.1) - 0.5) * 0.1, v.z); } body.computeVertexNormals(); }
-    // legs: thick pillars, thigh to foot, with three pale toenails each
-    const parts = [{ g: body }];
-    for (const [x, z, fr] of [[1.3, -1.8, 1], [-1.3, -1.8, 1], [1.35, 2.0, 0], [-1.35, 2.0, 0]]) {
-      const sx = Math.sign(x), top = fr ? 4.6 : 4.9;
-      // starts inside the body so the joint blends in, no pale belly colour on a leg
-      // the thigh grows out of the body as a muscle (wide where it joins, starting well inside), narrows to the knee,
-      // and ends in a broad round foot pad flat on the ground; the hind legs bend a little at the knee and ankle
-      parts.push({ g: sweep(fr
-        ? [[x * 0.3, top + 1.6, z], [x * 0.78, top - 0.6, z + 0.15], [x * 0.95, 2.9, z + 0.05], [x * 0.98, 1.4, z - 0.12], [x * 1.0, 0.45, z - 0.08], [x * 1.0, 0.05, z - 0.1]]
-        : [[x * 0.3, top + 1.6, z + 0.3], [x * 0.82, top - 0.7, z + 0.7], [x * 0.96, 2.6, z + 0.55], [x * 0.98, 1.3, z + 0.05], [x * 1.0, 0.45, z - 0.05], [x * 1.0, 0.05, z - 0.08]],
-        radii(fr ? [[1.35, 1.5], [1.05, 1.15], [0.74, 0.8], [0.6, 0.64], [0.7, 0.74], [0.8, 0.84]] : [[1.65, 1.85], [1.28, 1.4], [0.85, 0.9], [0.62, 0.66], [0.72, 0.76], [0.82, 0.86]]), legSkin, { uniform: true, seg: 14, steps: 20, capLen: 0.12 }) });
-      for (let k = -1; k <= 1; k++) parts.push({ g: new THREE.SphereGeometry(0.2, 8, 6), m: mat(x * 1.0 + k * 0.34, 0.2, z - 0.82 + Math.abs(k) * 0.12, 0, 0, 0, 1, 0.75, 1.2), color: '#efe4cc' });
-      void sx;
+    if (!DINO.body) {
+      const prims = [], k = 0.9;
+      const spine = chain([[0, 5.6, -3.6], [0, 5.5, -2.2], [0, 5.0, 0], [0, 5.3, 2.1], [0, 4.6, 4.4], [0.3, 3.4, 6.6], [0.9, 2.4, 8.6], [1.8, 1.7, 10.4], [2.8, 1.3, 11.6]], [1.55, 2.2, 2.3, 2.2, 1.42, 0.82, 0.48, 0.25, 0.08]);
+      const bellyC = chain([[0, 4.3, -1.9], [0, 3.95, 0.2], [0, 4.25, 2.1]], [1.75, 2.0, 1.85]);
+      for (const [x, z, fr] of [[1.3, -1.8, 1], [-1.3, -1.8, 1], [1.35, 2.0, 0], [-1.35, 2.0, 0]])
+        prims.push(chain(fr ? [[x * 0.7, 4.6, z], [x * 0.95, 2.4, z + 0.05], [x * 0.97, 0.75, z - 0.05], [x * 0.98, 0.25, z - 0.1]] : [[x * 0.7, 4.9, z + 0.4], [x * 0.95, 2.5, z + 0.5], [x * 0.97, 0.75, z + 0.05], [x * 0.98, 0.25, z - 0.05]],
+          fr ? [1.25, 0.78, 0.68, 0.84] : [1.6, 0.9, 0.72, 0.88]));
+      const f = (x, y, z) => {
+        let d = 1e9; for (const q of spine) d = Math.min(d, q(x, y, z));
+        let b = 1e9; for (const q of bellyC) b = Math.min(b, q(x, y, z)); d = smin(d, b, 1.2);
+        for (const leg of prims) { let l = 1e9; for (const q of leg) l = Math.min(l, q(x, y, z)); d = smin(d, l, k); }
+        return Math.max(d, 0.02 - y);   // feet flat on the ground
+      };
+      DINO.body = surfaceNet(f, [-3.6, -0.2, -5.6], [4.0, 8.0, 12.2], 0.19, skin);
+      // the neck and head, about the base of the neck so they can sway
+      const neck = chain([[0, 0, 0.4], [0, 0.9, -0.7], [0, 2.6, -1.5], [0, 4.4, -2.1], [0, 5.8, -2.9], [0, 6.25, -3.85]], [1.55, 1.12, 0.84, 0.68, 0.62, 0.6]);
+      const head = roundCone([0, 6.2, -3.7], [0, 6.0, -5.05], 0.72, 0.42), jaw = roundCone([0, 5.88, -3.9], [0, 5.82, -4.9], 0.5, 0.32);
+      const fn = (x, y, z) => { let d = 1e9; for (const q of neck) d = Math.min(d, q(x, y, z)); d = smin(d, head(x, y, z), 0.5); return smin(d, jaw(x, y, z), 0.3); };
+      DINO.neck = surfaceNet(fn, [-1.9, -1.7, -5.7], [1.9, 7.2, 2.2], 0.11, (p, n, c) => skin({ x: p.x, y: p.y + 5.6, z: p.z - 3.4 }, n, c));
     }
-    const bodyM = new THREE.Mesh(join(parts), paintMat('dino', { flat: true })); bodyM.castShadow = bodyM.receiveShadow = true; g.add(bodyM);
-    // the neck and head, built about the base of the neck so they can sway
+    const parts = [{ g: DINO.body }];
+    for (const [x, z] of [[1.3, -1.8], [-1.3, -1.8], [1.35, 2.0], [-1.35, 2.0]]) for (let kk = -1; kk <= 1; kk++) parts.push({ g: new THREE.SphereGeometry(0.2, 8, 6), m: mat(x * 0.98 + kk * 0.34, 0.16, z - 0.88 + Math.abs(kk) * 0.14, 0, 0, 0, 1, 0.7, 1.2), color: toe });
+    const bodyM = new THREE.Mesh(join(parts), paintMat('dino')); bodyM.castShadow = bodyM.receiveShadow = true; g.add(bodyM);
     const neckG = new THREE.Group(); neckG.position.set(0, 5.6, -3.4); g.add(neckG);
-    const nk = sweep([[0, 0, 0.4], [0, 0.9, -0.7], [0, 2.6, -1.5], [0, 4.4, -2.1], [0, 5.8, -2.9], [0, 6.25, -3.9], [0, 6.05, -4.9]],
-      radii([[1.55, 1.65], [1.1, 1.15], [0.82, 0.86], [0.66, 0.7], [0.6, 0.66], [0.62, 0.58], [0.34, 0.3]]), skin, { uniform: true, seg: 12, steps: 30, capLen: 0.5,
-        squash: (t, a) => 1 + (t > 0.78 ? 0.12 * Math.max(0, Math.cos(a)) : 0) });
-    const face = [{ g: nk }];
+    const face = [{ g: DINO.neck }];
     for (const sx of [-1, 1]) {
-      face.push({ g: new THREE.SphereGeometry(0.13, 8, 6), m: mat(sx * 0.47, 6.38, -4.05), color: '#fbf6ea' }, { g: new THREE.SphereGeometry(0.075, 6, 4), m: mat(sx * 0.53, 6.39, -4.08), color: '#1a1410' });
-      face.push({ g: new THREE.SphereGeometry(0.16, 6, 4), m: mat(sx * 0.42, 6.55, -4.0, 0, 0, 0, 1.4, 0.5, 1.1), color: '#4a5236' });   // brow
-      face.push({ g: new THREE.SphereGeometry(0.05, 5, 4), m: mat(sx * 0.16, 6.32, -5.18), color: '#2a2e20' });                       // nostril
+      face.push({ g: new THREE.SphereGeometry(0.13, 8, 6), m: mat(sx * 0.5, 6.38, -4.05), color: '#fbf6ea' }, { g: new THREE.SphereGeometry(0.075, 6, 4), m: mat(sx * 0.56, 6.39, -4.08), color: '#1a1410' });
+      face.push({ g: new THREE.SphereGeometry(0.16, 6, 4), m: mat(sx * 0.45, 6.55, -4.0, 0, 0, 0, 1.4, 0.5, 1.1), color: '#4a5236' });   // brow
+      face.push({ g: new THREE.SphereGeometry(0.05, 5, 4), m: mat(sx * 0.16, 6.3, -5.4), color: '#2a2e20' });                        // nostril
     }
-    face.push({ g: rod([-0.33, 5.86, -4.2], [0, 5.86, -5.2], 0.025, 0.025, 3), color: '#2e3424' }, { g: rod([0.33, 5.86, -4.2], [0, 5.86, -5.2], 0.025, 0.025, 3), color: '#2e3424' });   // mouth line
-    const neckM = new THREE.Mesh(join(face), paintMat('dino', { flat: true })); neckM.castShadow = neckM.receiveShadow = true; neckG.add(neckM);
+    const neckM = new THREE.Mesh(join(face), paintMat('dino')); neckM.castShadow = neckM.receiveShadow = true; neckG.add(neckM);
     neckG.userData.wag = { ax: 'y', a: 0.06, sp: 0.35, a2: 0.02 };
     return g;
   },
@@ -284,6 +282,42 @@ const BUILD = {
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     g.userData.smoke = { y: H, r: 14 };
     return g;
+  },
+  town() {
+    // the grey town at the end of a links (St Andrews behind the 18th green): a road of terraced houses in sandstone,
+    // grey stone and white harl with slate roofs and chimney stacks, a big sandstone clubhouse in front, a tall red
+    // sandstone hotel, and church towers and a spire rising behind. Scenery only; +z faces the hole.
+    const parts = [], R = (a, b) => hash3(a, b, 9);
+    const box = (w, h, d, x, y, z, col) => parts.push({ g: new THREE.BoxGeometry(w, h, d), m: mat(x, y + h / 2, z), color: col });
+    const roof = (w, h, d, x, y, z, col) => { const sh = new THREE.Shape(); sh.moveTo(-d / 2 - 0.3, 0); sh.lineTo(d / 2 + 0.3, 0); sh.lineTo(0, h); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: w + 0.4, bevelEnabled: false }); g.translate(0, 0, -(w + 0.4) / 2); g.rotateY(Math.PI / 2); parts.push({ g, m: mat(x, y, z), color: col }); };
+    const windows = (w, h, x, y, z, rows, cols, col) => { for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) parts.push({ g: new THREE.BoxGeometry(w / cols * 0.42, 1.35, 0.12), m: mat(x - w / 2 + (c + 0.5) * w / cols, y + 2 + r * (h - 2.5) / Math.max(1, rows), z), color: col }); };
+    const walls = ['#b4a68e', '#a59a86', '#c8c0b0', '#e8e4da', '#9c9080', '#bdae94'], slate = ['#4a4e56', '#545860', '#3f434a'];
+    // the road of houses, a gap in the middle for the clubhouse
+    for (const side of [-1, 1]) {
+      let x = side * 34;
+      for (let k = 0; k < 14 && Math.abs(x) < 140; k++) {
+        const w = 7 + R(k, side) * 5, h = 8 + Math.floor(R(k, side + 3) * 3) * 2.6, d = 10, cx = x + side * w / 2, wc = walls[Math.floor(R(k, side + 5) * walls.length)];
+        box(w, h, d, cx, 0, -d / 2, wc); roof(w, 3 + R(k, 7) * 1.5, d, cx, h, -d / 2, slate[k % 3]);
+        windows(w, h, cx, 0, 0.02, Math.round(h / 3) - 1, Math.max(2, Math.round(w / 3)), '#2c3038');
+        box(0.9, 2.2, 1.4, cx + (R(k, 8) - 0.5) * w * 0.6, h + 1.8, -d / 2, '#8a7a68');   // chimney stack
+        x += side * w;
+      }
+    }
+    // the clubhouse: a broad sandstone block with a hipped roof and big windows looking down the course
+    box(44, 15, 18, 0, 0, -10, '#c4ae86'); windows(44, 15, 0, 0, -0.95, 3, 11, '#2a3038');
+    { const g = new THREE.ConeGeometry(1, 1, 4, 1); g.rotateY(Math.PI / 4); parts.push({ g, m: mat(0, 18.5, -10, 0, 0, 0, 33, 7, 14), color: '#4a4e56' }); }
+    box(8, 4, 2.5, 0, 0, 0.3, '#b8a27a');   // the porch
+    // the red sandstone hotel to one side, taller than the rest
+    box(26, 24, 14, 58, 0, -18, '#9c5c48'); windows(26, 24, 58, 0, -10.95, 6, 7, '#2c2a30'); roof(26, 6, 14, 58, 24, -18, '#4a4e56');
+    for (const tx of [46, 70]) { box(5, 30, 5, tx, 0, -11.5, '#9c5c48'); parts.push({ g: new THREE.ConeGeometry(3.6, 7, 4), m: mat(tx, 33.5, -11.5, 0, Math.PI / 4), color: '#3f434a' }); }
+    // rooftops behind, then the towers and a spire
+    for (let k = 0; k < 26; k++) { const x = -150 + k * 12 + R(k, 11) * 6, z = -32 - R(k, 12) * 26, w = 9 + R(k, 13) * 6, h = 9 + R(k, 14) * 8; box(w, h, 10, x, 0, z, walls[k % walls.length]); roof(w, 3.5, 10, x, h, z, slate[k % 3]); }
+    box(9, 38, 9, -64, 0, -58, '#9e9484'); parts.push({ g: new THREE.ConeGeometry(5.2, 22, 8), m: mat(-64, 49, -58), color: '#5a5e64' });   // a spire
+    box(8, 34, 8, 22, 0, -66, '#a89c88'); for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) box(1.4, 3, 1.4, 22 + dx, 34, -66 + dz, '#a89c88');   // a square tower with pinnacles
+    box(7, 32, 7, 104, 0, -74, '#958b7c');   // the old cathedral tower
+    for (const dx of [-14, 14]) box(4, 22, 4, 120 + dx, 0, -80, '#958b7c');   // its broken east end
+    const m = new THREE.Mesh(join(parts), paintMat('town', { flat: true })); m.castShadow = false; m.receiveShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
   },
   // ---------- pirate cove ----------
   ship() {
@@ -471,18 +505,26 @@ const BUILD = {
         pts.push([bx + ox * out + sx * sway, up, bz + oz * out + sz * sway]);
       }
       const rad = t => { const r = 1.55 * Math.pow(1 - t, 0.8) + 0.08; return [r, r * 0.92]; };
-      const parts = [{ g: sweep(pts, rad, skin, { seg: 12, steps: 46, capLen: 1.4 }) }];
+      // two-tone like a real octopus arm: dark mottled maroon outside, pale pink-cream down the side with the suckers
+      const inW = new THREE.Vector3(-ox, 0, -oz);
+      const skin2 = (p, n) => { const c0 = skin(p, n), L = Math.hypot(n.x, n.y, n.z) || 1, dt = (n.x * inW.x + n.z * inW.z - Math.max(0, n.y) * 0.6) / L, w = Math.max(0, Math.min(1, (dt - 0.55) / 0.4)); return c0.multiplyScalar(0.85).lerp(C('#d898b0'), w * w * (3 - 2 * w) * 0.6); };
+      const parts = [{ g: sweep(pts, rad, skin2, { seg: 16, steps: 60, capLen: 1.4 }) }];
       const curve = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q)));
-      for (let i = 0; i < 26; i++) {
-        const u = 0.18 + i / 26 * 0.78, q = curve.getPointAt(u), tg = curve.getTangentAt(u);
+      // a sucker: a little round cup with a raised rim and a dark hollow, set into the skin
+      const CUP = new THREE.LatheGeometry([[0, -0.05], [0.55, 0.0], [0.92, 0.28], [1.0, 0.5], [0.84, 0.62], [0.6, 0.4], [0.3, 0.3], [0, 0.32]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+      for (let i = 0; i < 44; i++) {
+        const u = 0.14 + i / 44 * 0.82, q = curve.getPointAt(u), tg = curve.getTangentAt(u);
         // the inside of the arm: toward the tower's middle low down, toward the curl's centre higher up
         const inward = new THREE.Vector3(-ox, 0, -oz).projectOnPlane(tg).normalize(), rr = rad(u)[0];
-        for (const off of [-0.32, 0.32]) {
-          const side = new THREE.Vector3().crossVectors(tg, inward).normalize().multiplyScalar(off * rr);
-          const s0 = q.clone().addScaledVector(inward, rr * 0.9).add(side), sr = Math.max(0.07, rr * 0.22);
-          const sg = new THREE.CylinderGeometry(sr, sr * 1.1, sr * 0.7, 8); sg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), inward));
-          parts.push({ g: sg, m: mat(s0.x, s0.y, s0.z), color: '#efb8d0' });
-        }
+        const off = i % 2 ? -0.3 : 0.3;   // two staggered rows, smaller toward the tip
+        const side = new THREE.Vector3().crossVectors(tg, inward).normalize().multiplyScalar(off * rr);
+        const nrm = inward.clone().addScaledVector(side.clone().normalize(), off * 0.9).normalize();
+        const s0 = q.clone().addScaledVector(nrm, rr * 0.86).add(side.multiplyScalar(0.6)), sr = Math.max(0.05, rr * 0.19);
+        const sg = CUP.clone(); sg.scale(sr, sr * 0.7, sr); sg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm));
+        const ca = new Float32Array(sg.attributes.position.count * 3), cy = CUP.attributes.position;
+        for (let t = 0; t < cy.count; t++) { const rim = cy.getY(t) > 0.45 || cy.getX(t) > 0.85, hol = cy.getX(t) < 0.62 && cy.getY(t) > 0.25; tc.set(hol ? '#7a3a58' : rim ? '#f6d2de' : '#e8b4c8'); ca.set([tc.r, tc.g, tc.b], t * 3); }
+        sg.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+        parts.push({ g: sg, m: mat(s0.x, s0.y, s0.z) });
       }
       const arm = new THREE.Mesh(join(parts), paintMat('kraken')); arm.castShadow = true;
       const piv = new THREE.Group(); piv.position.set(bx, -2, bz); arm.position.set(-bx, 2, -bz); piv.add(arm); g.add(piv);
@@ -696,8 +738,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.0654';
-export { buildMoose } from './moose.js?v=1227.0654';
+export { buildDeer, animateDeer } from './deer.js?v=1227.0827';
+export { buildMoose } from './moose.js?v=1227.0827';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {

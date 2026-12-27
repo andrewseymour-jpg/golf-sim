@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1227.0654';
+import { rng } from './course.js?v=1227.0827';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 const GB = (pos, r) => ({ t: 'gbunker', pos, r });
@@ -76,7 +76,7 @@ export const COURSES = [
       { par: 4, yd: 455, name: 'Cartgate In', note: 'Sutherland bunker in the fairway. Humps in front of the green.', hz: [B(280, -4, 3.5), { t: 'mound', at: 425, side: 4, r: 10, h: 1.2 }] },
       { par: 4, yd: 418, name: 'Corner of the Dyke', note: 'Railway fence out of bounds right. Principal\'s Nose bunkers in the fairway.', hz: [{ t: 'ob', side: 'R', off: 20 }, B(260, 6, 3), B(268, 10, 3), B(262, 2, 3), GB('F', 4), GB('B', 4)] },
       { par: 4, yd: 495, name: 'Road', legs: [[260, 30]], note: 'Drive over the hotel corner. Road Hole bunker front left, the road just behind the green.', green: { r: 12, shape: 0.6, rot: 0.6 }, hz: [{ t: 'ob', side: 'R', from: 0, to: 225, off: 18 }, { t: 'pot', at: 488, side: -12, r: 3.5 }, { t: 'path', from: 505, to: 520, side: 6, w: 5 }] },
-      { par: 4, yd: 356, name: 'Tom Morris', fw: 75, note: 'Over the Swilcan Bridge. Road and out of bounds right. The Valley of Sin waits in front of the green.', hz: [{ t: 'creek', at: 60, w: 5, bridge: true }, { t: 'ob', side: 'R', off: 40 }, { t: 'hollow', at: 340, side: -5, r: 12, depth: 1.6 }] }
+      { par: 4, yd: 356, name: 'Tom Morris', fw: 75, note: 'Over the Swilcan Bridge. Road and out of bounds right. The Valley of Sin waits in front of the green.', hz: [{ t: 'creek', at: 60, w: 5, bridge: true }, { t: 'ob', side: 'R', off: 40 }, { t: 'hollow', at: 340, side: -5, r: 12, depth: 1.6 }, { t: 'prop', kind: 'town', green: true, pos: 'B', gap: 55 }] }
     ]
   },
   {

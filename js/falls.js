@@ -6,9 +6,9 @@
 // has ledges, cracks, wet dark streaks, moss, ferns and hanging vines. Three kinds (fallsShape.js) so the falls on a
 // course differ. Scenery only. Prop-local metres; +z faces the hole.
 import * as THREE from '../vendor/three.module.min.js';
-import { U } from './look.js?v=1227.0654';
-import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.0654';
-import { FALLS, kindOf, cliffH, notchK, topY, hillY, streamX, backY, halfW } from './fallsShape.js?v=1227.0654';
+import { U } from './look.js?v=1227.0827';
+import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.0827';
+import { FALLS, kindOf, cliffH, notchK, topY, hillY, streamX, backY, halfW } from './fallsShape.js?v=1227.0827';
 
 const G = 9.8;
 const TAPER = 0.55;   // how far the rock's ends come down, so they run into the hill

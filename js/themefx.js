@@ -31,7 +31,8 @@ export function createThemeFx(scene) {
       const g = new THREE.Group(), gy = hgt(w.x, w.d), parts = [];
       const prof = []; for (let k = 0; k <= 24; k++) { const u = k / 24; prof.push(new THREE.Vector2(1.1 + Math.pow(u, 2.3) * w.r * 2.8 + 0.6 * Math.sin(u * 9) * u, u * w.h * 1.3)); }
       const fg = new THREE.LatheGeometry(prof, 40);
-      const fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: { value: 0 }, uH: { value: w.h } },
+      const fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide,   // (writes depth, so the haze treats it as near, not as sky)
+        uniforms: { uTime: { value: 0 }, uH: { value: w.h } },
         vertexShader: `varying vec2 vUv; varying float vRim; uniform float uTime; uniform float uH;
           void main(){ vUv = uv; vec3 p = position; float u = p.y / (uH * 1.3); p.x += sin(uTime * 0.9 + u * 3.0) * u * u * 3.5; p.z += cos(uTime * 0.7 + u * 2.5) * u * u * 2.5;
             vec4 mv = modelViewMatrix * vec4(p, 1.0); vec3 n = normalize(normalMatrix * normalize(vec3(position.x, 0.0, position.z)));
@@ -41,12 +42,14 @@ export function createThemeFx(scene) {
           float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
           void main(){ vec2 q = vec2(vUv.x * 10.0 + vUv.y * 6.0 - uTime * 1.6, vUv.y * 4.0 - uTime * 0.5);
             float s = n(q) * 0.6 + n(q * 2.3) * 0.4;
-            float a = min(0.95, (0.42 + 0.6 * vRim) * (0.7 + 0.55 * s)) * smoothstep(0.0, 0.05, vUv.y) * (1.0 - smoothstep(0.88, 1.0, vUv.y));
-            vec3 c = mix(vec3(0.36, 0.32, 0.27), vec3(0.55, 0.56, 0.6), vUv.y * 0.8 + s * 0.25) * (0.85 + 0.3 * s);
+            float a = min(0.97, (0.58 + 0.5 * vRim) * (0.75 + 0.5 * s)) * smoothstep(0.0, 0.05, vUv.y) * (1.0 - smoothstep(0.93, 1.0, vUv.y));
+            vec3 c = mix(vec3(0.06, 0.05, 0.04), vec3(0.13, 0.135, 0.15), vUv.y * 0.8 + s * 0.25) * (0.8 + 0.4 * s);   // (linear light: these read as dark grey-brown on screen)
             gl_FragColor = vec4(c, a); }` });
       const funnel = new THREE.Mesh(fg, fm); funnel.renderOrder = 4; g.add(funnel); g.userData.funnel = fm;
       // the dark cloud it hangs from
-      for (let i = 0; i < 9; i++) { const c = sprite(new THREE.Color().setHSL(0.6, 0.05, 0.32 + 0.08 * rnd()), 0.75); const a = rnd() * 6.28, r = rnd() * w.r * 2.2; c.position.set(Math.cos(a) * r, w.h * 1.28 + rnd() * 3, Math.sin(a) * r); c.scale.set(w.r * 4 + rnd() * 8, w.r * 1.6, 1); g.add(c); }
+      for (let i = 0; i < 18; i++) { const c = sprite(new THREE.Color().setHSL(0.6, 0.06, 0.16 + 0.08 * rnd()), 0.95); const a = rnd() * 6.28, r = Math.sqrt(rnd()) * w.r * 3.8; c.position.set(Math.cos(a) * r, w.h * 1.3 + 1 + rnd() * 5, Math.sin(a) * r); c.scale.set(w.r * 5.5 + rnd() * 14, w.r * 2.6, 1); c.renderOrder = 5; g.add(c); }
+      { const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: '#3a3c40', transparent: true, opacity: 0.85, depthWrite: false }));
+        cap.scale.set(w.r * 3.6, w.r * 0.9, w.r * 3.6); cap.position.y = w.h * 1.3 + w.r * 0.85; cap.renderOrder = 4; g.add(cap); }   // the underside of the cloud the funnel drops from
       const n = quality >= 1 ? 26 : 12;
       for (let i = 0; i < n; i++) {   // dust churning round the foot
         const s = sprite(new THREE.Color().setHSL(0.09, 0.2, 0.45 + 0.15 * rnd()), 0.5);
@@ -74,9 +77,9 @@ export function createThemeFx(scene) {
       // line of the hole reads at night from the tee (scenery: well off the line of play)
       const post = new THREE.MeshLambertMaterial({ color: '#2a2220' }), glass = new THREE.MeshBasicMaterial({ color: '#ffb44a' }), cap = new THREE.MeshLambertMaterial({ color: '#1c1a1a' });
       const glowTex = puff();
-      for (let s2 = 30, k = 0; s2 < H.total - 10; s2 += 46, k++) for (const side of [-1, 1]) {
-        if ((k + (side > 0 ? 1 : 0)) % 2) continue;
-        const a = H.along(s2), off = (H.fw || 30) / 2 + 16 + rnd() * 6, x = a.x + a.hd * off * side, d = a.d - a.hx * off * side;
+      for (let s2 = 14, k = 0; s2 < H.total - 10; s2 += 34, k++) for (const side of [-1, 1]) {
+        if (k > 1 && (k + (side > 0 ? 1 : 0)) % 2) continue;   // a pair either side near the tee, then alternating
+        const a = H.along(s2), off = (k < 2 ? 14 : (H.fw || 30) / 2 + 14) + rnd() * 6, x = a.x + a.hd * off * side, d = a.d - a.hx * off * side;
         const sf = H.surface ? H.surface(x, d) : 'rough'; if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'fairway' || sf === 'tee') continue;
         const g = new THREE.Group(), lean = (rnd() - 0.5) * 0.25;
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 3.2, 6), post); pole.position.y = 1.6; g.add(pole);
@@ -84,8 +87,8 @@ export function createThemeFx(scene) {
         const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.42, 6), glass); lamp.position.set(0.6, 2.8, 0); g.add(lamp);
         const top = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.22, 6), cap); top.position.set(0.6, 3.1, 0); g.add(top);
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffa040', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-        glow.position.set(0.6, 2.8, 0); glow.scale.setScalar(3.4); g.add(glow);
-        const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20), new THREE.MeshBasicMaterial({ map: glowTex, color: '#ff9a40', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
+        glow.position.set(0.6, 2.8, 0); glow.scale.setScalar(4.2); g.add(glow);
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(4.2, 20), new THREE.MeshBasicMaterial({ map: glowTex, color: '#ff9a40', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
         pool.rotation.x = -Math.PI / 2; pool.position.set(0.6, 0.05, 0); g.add(pool);
         g.position.set(x, hgt(x, d), -d); g.rotation.set(0, Math.atan2(a.hx, a.hd) + (side > 0 ? Math.PI : 0), lean);
         group.add(g);

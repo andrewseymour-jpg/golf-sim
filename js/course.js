@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.0654';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.0827';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -48,7 +48,7 @@ export const STYLES = {
               kinds: [['maple', 0.34], ['whitepine', 0.26], ['oak', 0.16], ['pine', 0.24]], fauna: 'woods' },
   links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true, heather: true },
   // a Pacific coast: Monterey cypress and pines on the bluffs, harbour seals on the shore
-  coastal:  { shoreRock: { strata: ['#8c7c6a', '#9c8c76', '#7c7064', '#a2907a', '#6e6559'], band: 1.1, ledge: '#6f9a4a', wet: '#3a3632', stacks: 0.12, ledges: [{ at: 0.35, out: 0.9 }, { at: 0.7, out: 0.7 }] }, amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false,
+  coastal:  { shoreRock: { strata: ['#6e6458', '#7a6e60', '#645a50', '#82745f', '#5a5249'], band: 1.4, ledge: '#5f8a42', wet: '#2e2a27', stacks: 0, outScale: 0.22, jit: 0.45, smooth: true, blocks: 0.45, grassTop: true, ledges: [{ at: 0.4, out: 0.8 }, { at: 0.72, out: 0.6 }] }, amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false,
               kinds: [['cypress', 0.5], ['pine', 0.35], ['oak', 0.15]], fauna: 'seals' },
   // a snowy Christmas course: green fairways and greens, snow in the rough, snowdrifts for bunkers, frozen ponds
   winter:   { amp: 1.3, trees: 0.75, rough: '#dbe6ea', fairway: '#7fbf5e', fringe: '#88c766', green: '#8fd468', sand: '#c9dcea', tee: '#88c766', deep: '#eef3f6', water: '#2d6aa0', sky: ['#a9cbe8', '#eef4f8'], hills: '#dfe8ee', gorse: false, snow: true,
@@ -106,6 +106,8 @@ export const PROPS = {
   kraken:  { br: 0, deco: true },
   // tropical: a waterfall down a jungle cliff (scenery, placed out of play)
   waterfall: { br: 10, deco: true },
+  // the town behind a links' last green (scenery, out of play)
+  town: { br: 0, deco: true },
   // haunted hills: crooked dead trees, gravestones, an iron fence, pumpkins
   deadtree: { br: 1.2, sph: [[0, 1, 0, 0.55], [0.15, 2.2, 0, 0.48], [0.35, 3.4, 0, 0.42], [0.6, 4.5, 0, 0.36], [0.9, 5.5, 0, 0.3]] },
   grave:   { br: 0.9, box: [[0, 0.65, 0, 0.45, 0.65, 0.14]] },
@@ -449,6 +451,16 @@ export function buildHole(spec, styleName, holeNo, seed) {
   const hasIsle = ponds.some(w => w.island);
   const isleBeach = (ponds.find(w => w.island) || {}).beach || 0, gMin = Math.min(green.rx, green.rd);
   // an island green can have a sandy beach round it (treasure island)
+  // how much of an island pond's dip a point gets: none on the island itself (the green, its bunkers, its beach), then
+  // the ground falls away to the water over a couple of metres, right where play counts the water as starting
+  // (it used to stay up for 5 m round the green, so the water's edge was drawn well out from where the ball went in)
+  let isleFloor = null;
+  const isleDip = (x, d, k) => {
+    let w = smooth(1.0, 1 + 1.6 / gMin, k);
+    for (const b of bunkers) if (b.gb) w = Math.min(w, smooth(b.r + 1.2, b.r + 3, Math.hypot(x - b.x, d - b.d)));
+    if (isleBeach > 0) w = Math.min(w, smooth(1 + (isleBeach + 0.6) / gMin, 1 + (isleBeach + 2.6) / gMin, k));
+    return w;
+  };
   const isleDry = (x, d, m) => bunkers.some(b => b.gb && Math.hypot(x - b.x, d - b.d) < b.r + m) || (isleBeach > 0 && ellipseK(x, d, green) < 1 + (isleBeach + m * 0.5) / gMin);
   // how deep into lava rock a point is: 0 outside, rising to 1 a few metres in
   function lavaIn(x, d, p) {
@@ -547,7 +559,10 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a high tee stands on its own bluff that falls away in front, so you see down to the landing area
     // a perched tee (the cliff-top tees at Margaree): a small knoll whose ground falls away close in front, so you look down on what's ahead
     if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.perch ? smooth(4.5, 9 + spec.teeUp * 1.2, Math.hypot(x, d * (d > 0 ? 1 : 0.6))) : spec.teeUp >= 8 ? smooth(6.5, 7 + spec.teeUp * 0.6, r) : smooth(11, 24, r))); }
-    for (const w of ponds) { if (w.bed) continue; const kk = pondK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
+    // an island's moat: the ground falls to one floor all the way round, so the water shows on every side of the
+    // green (one depth below uneven ground left the back of the moat dry while play counted it as water)
+    for (const w of ponds) if (w.island && isleFloor != null && !H._noMoat) { const t = isleDip(x, d, k) * (1 - smooth(0.95, 1.22, pondK(x, d, w))); if (t > 0) h += (Math.min(h - 2.2, isleFloor) - h) * t; }
+    for (const w of ponds) { if (w.bed || (w.island && isleFloor != null && !H._noMoat)) continue; const kk = pondK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle ? isleDip(x, d, k) : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
@@ -614,12 +629,25 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.pondLevel = w => w.level != null ? w.level : Math.min(H.height(w.x + w.rx * 1.05, w.d), H.height(w.x - w.rx * 1.05, w.d), H.height(w.x, w.d + w.rd * 1.05), H.height(w.x, w.d - w.rd * 1.05)) - 0.25;
   // water or sea beside the hole, at a point s along it: read from the bank (under a rugged cliff, from the ground
   // behind the broken edge, unless that ground is itself over the far side's sea, out on a narrow point)
-  H.sideLevel = (z, s) => {
+  // (the sea's level is read from its bank as the ground was before an island's moat was dug, so the moat never
+  // pulls the whole sea down with it)
+  H.sideLevel = (z, s) => { H._noMoat = true; try { return sideLevel0(z, s); } finally { H._noMoat = false; } };
+  const sideLevel0 = (z, s) => {
     const e = shore(z, Math.max(z.s0, Math.min(z.s1, s))); if (!e) return null;
     const a = alongFree(line, s), nxv = a.hd * z.side, ndv = -a.hx * z.side;
     const h3 = H.height(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)), h17 = cliffy(z) ? H.height(a.x + nxv * (e.a - 17), a.d + ndv * (e.a - 17)) : h3;
     return (h17 > h3 - 6 ? h17 : h3) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : z.drop ? z.drop * 0.64 : 4.5) : 0.8);
   };
+  { const wi = ponds.find(w => w.island);
+    if (wi) {   // the moat's floor: a little under the lowest of the ground round it (see height)
+      let lo = Infinity; for (let a = 0; a < 6.283; a += 0.2) for (const kk of [0.9, 1.0, 1.1]) { const c = Math.cos(wi.rot || 0), sn = Math.sin(wi.rot || 0), u = Math.cos(a) * wi.rx * kk, v = Math.sin(a) * wi.rd * kk; lo = Math.min(lo, H.height(wi.x + u * c + v * sn, wi.d - u * sn + v * c)); }
+      // the water stands where it always did (just under the lowest of its rim); where the moat joins a lake in front it
+      // lies at that lake's level, so the two are one sheet of water
+      let lv = Math.min(H.height(wi.x + wi.rx * 1.05, wi.d), H.height(wi.x - wi.rx * 1.05, wi.d), H.height(wi.x, wi.d + wi.rd * 1.05), H.height(wi.x, wi.d - wi.rd * 1.05)) - 0.25;
+      for (const w of ponds) if (w !== wi && !w.ice && !w.quick && !w.bounce && Math.hypot(w.x - wi.x, w.d - wi.d) < Math.max(w.rx, w.rd) + Math.max(wi.rx, wi.rd)) lv = Math.min(lv, H.pondLevel(w));
+      wi.level = lv; isleFloor = lv - 0.7;
+    } }
+
   // the far-off sea on a coastal course with no sea beside this hole: well below the hole's lowest ground, so a hole
   // that runs downhill into a valley (Margaree Bluffs 4) is never flooded by it
   H.farSeaLevel = () => { let y = -6; for (let x = box.x0; x <= box.x1; x += 12) for (let d = box.d0; d <= box.d1; d += 12) y = Math.min(y, H.height(x, d) - 4); return y; };

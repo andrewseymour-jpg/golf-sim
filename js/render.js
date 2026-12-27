@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0654';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0654';
-import { DEER_LEGS } from './deer.js?v=1227.0654';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0654';
-import { createThemeFx } from './themefx.js?v=1227.0654';
-import { moodWith } from './weather.js?v=1227.0654';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0654';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0654';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0827';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0827';
+import { DEER_LEGS } from './deer.js?v=1227.0827';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0827';
+import { createThemeFx } from './themefx.js?v=1227.0827';
+import { moodWith } from './weather.js?v=1227.0827';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0827';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0827';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -35,7 +35,7 @@ export function createView(canvas) {
   const post = createPost(renderer);
   const fx = createThemeFx(scene);
   let hemiBase = 1.1;
-  const MODELS = treeModels(), TUFT = grassTuft(), FLOWER = flowerGeo();
+  const MODELS = treeModels(), TUFT = grassTuft(), LONG = longGrassTuft(), FLOWER = flowerGeo();
   // a rounded boulder: a squashed, lumpy sphere
   const ROCK = (() => { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const k = 0.82 + 0.3 * Math.abs(Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.3 - y)); p.setXYZ(i, x * k, Math.max(-0.35, y) * k, z * k); } g.computeVertexNormals(); return g; })();
   let usePost = true;
@@ -204,6 +204,7 @@ export function createView(canvas) {
     const tmp = new THREE.Color(), cc2 = new THREE.Color(), rockC = C(st.rock || '#8c7466');
     // bare banded rock only on real sea cliffs; a pond bank or a gentle slope just darkens a little
     const seaCliff = H.sides.some(z => z.kind === 'ocean' && z.cliff);
+    const isleW = H.ponds.find(w => w.island), isleRocky = /pirate|hawaii|lava/.test(H.styleName || ''), isleBeachy = !!(isleW && isleW.beach);
     const dW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
     const deepRatio = { r: cols.deep.r / Math.max(0.01, cols.rough.r), g: cols.deep.g / Math.max(0.01, cols.rough.g), b: cols.deep.b / Math.max(0.01, cols.rough.b) };
     const deepW = q => {
@@ -250,6 +251,8 @@ export function createView(canvas) {
       // a bank: wet sand or shingle just above the water, rock where it is steep, grass again higher up (black rock on a lava coast)
       if (s === 'bank') { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, yy = (vy[a] + vy[c2] + vy[e]) / 3, up = yy - bankLv;
         tmp.copy(bankSand).lerp(cols.rough, Math.min(1, Math.max(0, (up - 1.2) / 2.5))).lerp(cc2.copy(rockC).offsetHSL(0, -0.02, Math.sin(yy * 1.5) * 0.05), st.lavaOut ? 1 : Math.min(0.85, Math.max(0, (0.85 - ny) / 0.3)));
+        // round an island green the bank is the island's own edge: dark wet timber under a bulkhead, dark rock on a rock
+        if (isleW && H.green && pondK(cx, cd, isleW) < 1.25 && (!isleBeachy || up > 1.1)) tmp.set(isleRocky || isleBeachy ? '#4c4844' : '#3e352d').offsetHSL(0, 0, Math.sin(yy * 2.1 + cx * 0.3) * 0.03);
         for (const q of [a, c2, e]) { pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); } return; }
       tmp.copy(cols[s] || cols.rough);
       // (a steep face inside the sea's outline is the wall of a cove or chasm: bare rock, not the colour of the sea bed)
@@ -274,6 +277,7 @@ export function createView(canvas) {
         if (bed) { const bw = bedW(q); pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r + (cols.water.r - tmp.r) * bw, tmp.g + (cols.water.g - tmp.g) * bw, tmp.b + (cols.water.b - tmp.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
         const w = s === 'lava' ? 0 : deepW(q), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
         let r0 = tmp.r, g0 = tmp.g, b0 = tmp.b;
+        if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
         if (rockable) { const rk = rockW(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
         pos.push(vx[q], vy[q], -vd[q]); col.push(r0 * fr, g0 * fg, b0 * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
       }
@@ -501,7 +505,42 @@ export function createView(canvas) {
         }
         shallows(o, i, () => lvl + 0.03);
       }
-      if (w.island) { /* the green sits up on its island */ }
+      if (w.island && H.green) {
+        // the island's edge, where the ground falls to the water: drawn over the ground mesh's coarse bank as a timber bulkhead (as at Sawgrass), a wall of rock (an island
+        // of rock in a bay), or a sloping sand beach where the island has one. Look only: play still goes by the
+        // course's own edge, which is where these are drawn.
+        const gx = H.green.x, gd = H.green.d, NA = 120, edge = [];
+        for (let k = 0; k < NA; k++) {
+          const a = k / NA * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); let r = 2;
+          while (r < 90 && surf(gx + ca * r, gd + sa * r) !== 'water') r += 0.2;
+          edge.push({ ca, sa, r, top: hgt(gx + ca * (r - 0.25), gd + sa * (r - 0.25)) });
+        }
+        // smooth the edge a little so a single odd sample doesn't make a kink
+        const er = edge.map((e, k) => (edge[(k + NA - 1) % NA].r + 2 * e.r + edge[(k + 1) % NA].r) / 4);
+        const beach = surf(gx + edge[0].ca * (edge[0].r - 0.6), gd + edge[0].sa * (edge[0].r - 0.6)) === 'sand';
+        const rocky = /pirate|hawaii|lava/.test(H.styleName || '');
+        const P = [], Cc = [], tc = new THREE.Color(), rough = rich(st.rough), sandC = C(st.sand);
+        const quad = (a, b, c, d, ca, cb, cc3, cd) => { P.push(...a, ...b, ...c, ...a, ...c, ...d); Cc.push(...ca, ...cb, ...cc3, ...ca, ...cc3, ...cd); };
+        const at = (k, r, y) => { const e = edge[k % NA]; return [gx + e.ca * r, y, -(gd + e.sa * r)]; };
+        const rgb = c => [c.r, c.g, c.b];
+        for (let k = 0; k < NA; k++) {
+          const k1 = k + 1, e0 = edge[k], e1 = edge[k1 % NA], r0 = er[k], r1 = er[k1 % NA];
+          const t0 = Math.max(e0.top, lvl + 0.3) - 0.02, t1 = Math.max(e1.top, lvl + 0.3) - 0.02;
+          if (beach && t0 - lvl < 1.4) {   // sand sloping into the water, darker where it is wet
+            const wet = sandC.clone().multiplyScalar(0.72);
+            quad(at(k, r0 + 0.12, t0), at(k1, r1 + 0.12, t1), at(k1, r1 + 3.2, lvl - 0.6), at(k, r0 + 3.2, lvl - 0.6), rgb(sandC), rgb(sandC), rgb(wet), rgb(wet));
+          } else if (rocky || beach) {   // rough rock, uneven along its length, wet and dark at the water (a beach up on a rock too)
+            const j0 = 0.25 * hash(k, 3.1), j1 = 0.25 * hash(k1 % NA, 3.1), rk = tc.set('#5c5650').offsetHSL(0, 0, (hash(k, 7) - 0.5) * 0.08).clone(), wt = C('#34312e');
+            quad(at(k, r0 + 0.1, t0 + j0), at(k1, r1 + 0.1, t1 + j1), at(k1, r1 + 0.9 + j1, lvl - 0.8), at(k, r0 + 0.9 + j0, lvl - 0.8), rgb(rk), rgb(rk), rgb(wt), rgb(wt));
+          } else {   // timber bulkhead: upright weathered posts, a dark capping rail, the water line darker
+            const post = tc.set('#6e5a44').offsetHSL(0, 0, (hash(k * 2, 1) - 0.5) * 0.1).clone(), cap = C('#4a3c30'), wt = C('#3a3029');
+            quad(at(k, r0 + 0.15, t0 - 0.12), at(k1, r1 + 0.15, t1 - 0.12), at(k1, r1 + 0.22, lvl - 0.7), at(k, r0 + 0.22, lvl - 0.7), rgb(post), rgb(post), rgb(wt), rgb(wt));
+            quad(at(k, r0 - 0.15, t0 + 0.02), at(k1, r1 - 0.15, t1 + 0.02), at(k1, r1 + 0.15, t1 - 0.12), at(k, r0 + 0.15, t0 - 0.12), rgb(cap), rgb(cap), rgb(cap), rgb(cap));
+          }
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, toon(0xffffff, 0, { flat: !beach, mat: { vertexColors: true, side: THREE.DoubleSide } })); m.receiveShadow = true; holeGroup.add(m);
+      }
     }
     for (const c of H.creeks) {
       const lvlFn = (x, d) => hgt(x, d);
@@ -530,6 +569,35 @@ export function createView(canvas) {
           const ang = Math.atan2(best.td, best.tx);
           const wood = toon('#9b7b58'), dark = toon('#5e4632');
           const g = new THREE.Group(), L = c.w + 4;
+          if (course && course.style === 'links') {
+            // on a links (the Swilcan Bridge at St Andrews): a little humped stone bridge on one low arch, with a
+            // low parapet each side, weathered sandstone, darker and mossy toward the water
+            const Lb = c.w + 8, N = 20, yTop = zz => 0.3 + 1.25 * Math.cos(Math.PI * zz / Lb), ar = Math.min(c.w * 0.4, 2.2);
+            const band = (lo, hi, holeR) => {
+              const sh = new THREE.Shape();
+              for (let k = 0; k <= N; k++) { const zz = -Lb / 2 + k / N * Lb; k ? sh.lineTo(zz, hi(zz)) : sh.moveTo(zz, hi(zz)); }
+              for (let k = N; k >= 0; k--) { const zz = -Lb / 2 + k / N * Lb; sh.lineTo(zz, lo(zz)); }
+              if (holeR) { const hp = new THREE.Path(); hp.absarc(0, -1.3, holeR, 0, Math.PI, false); hp.closePath(); sh.holes.push(hp); }
+              return sh;
+            };
+            const stone = (geo, base) => {
+              const pa = geo.attributes.position, ca = new Float32Array(pa.count * 3), cc0 = new THREE.Color();
+              for (let t = 0; t < pa.count; t++) {
+                const x = pa.getX(t), y = pa.getY(t), zz = pa.getZ(t), row = Math.floor(y / 0.38);
+                cc0.set(base).offsetHSL(0.01 * (hash(row, 3) - 0.5), 0, (hash(Math.floor((zz + x) / 0.7 + row * 0.5), row) - 0.5) * 0.26).lerp(C('#4f5a44'), Math.max(0, 0.2 - y) * 0.45);
+                ca.set([cc0.r, cc0.g, cc0.b], t * 3);
+              }
+              geo.setAttribute('color', new THREE.BufferAttribute(ca, 3)); return geo;
+            };
+            const ext = (sh, depth, off) => { const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 18 }); geo.translate(0, 0, off); geo.rotateY(Math.PI / 2); return geo; };
+            const smat = toon(0xffffff, 0, { mat: { vertexColors: true } });
+            g.add(new THREE.Mesh(stone(ext(band(() => -1.3, yTop, ar), 2.6, -1.3), '#8e8676'), smat));   // the arched span
+            for (const sd of [-1.3, 0.95]) g.add(new THREE.Mesh(stone(ext(band(zz => yTop(zz) - 0.02, zz => yTop(zz) + 0.6, 0), 0.35, sd), '#857c6c'), smat));   // a low parapet each side
+            const nx2 = Math.sin(ang), nd2 = Math.cos(ang), bank2 = Math.max(hgt(best.x + nx2 * Lb / 2, best.d - nd2 * Lb / 2), hgt(best.x - nx2 * Lb / 2, best.d + nd2 * Lb / 2));
+            g.position.set(best.x, bank2 - 0.12, -best.d); g.rotation.y = ang; g.name = "bridge";
+            g.traverse(o => { if (o.isMesh) { o.castShadow = quality >= 1; o.receiveShadow = true; } });
+            holeGroup.add(g);
+          } else {
           const deck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, L), wood); deck.position.y = 0.32; g.add(deck);
           for (const sx of [-1.05, 1.05]) {
             const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, L), dark); rail.position.set(sx, 1.0, 0); g.add(rail);
@@ -542,6 +610,7 @@ export function createView(canvas) {
           g.rotation.y = ang;
           g.traverse(o => { if (o.isMesh) { o.castShadow = quality >= 1; } });
           holeGroup.add(g);
+          }
         }
       }
     }
@@ -692,7 +761,8 @@ export function createView(canvas) {
         // two bands of harder rock jut out in places, with an overhang under each
         const juts = 2.6 * Math.max(0, Math.sin(c.s / 17 + 1.3)) * bump(v, 0.4 + 0.05 * Math.sin(c.s * 0.05), 0.08) + 2.0 * Math.max(0, Math.sin(c.s / 13 + 4)) * bump(v, 0.68 + 0.04 * Math.sin(c.s * 0.09), 0.07);
         const crack = c.crack && v > 0.12 && v < 0.95 ? 1.8 : 0;
-        return 4.2 * smooth01(v * 3) + 0.08 * H0 * v + ledges + juts - crack + (j > 0 ? 1.9 * (hash(c.s * 0.31, j * 1.7) - 0.3) : 0) + 1.2 * (0.5 + 0.5 * Math.sin(c.s * 0.05 + v * 4)) * v;   // always in front of the ground's own drop
+        const os = CL.outScale || 1;   // (a low rocky shore stands close to its waterline, so it covers no open water)
+        return (4.2 * smooth01(v * 3) + 0.08 * H0 * v + juts - crack) * os + ledges + (j > 0 ? (CL.jit != null ? CL.jit : 1.9) * (hash(c.s * 0.31, j * 1.7) - 0.3) : 0) + 1.2 * os * (0.5 + 0.5 * Math.sin(c.s * 0.05 + v * 4)) * v;   // always in front of the ground's own drop
       };
       const P = [], Cc = [], idx = [];
       cols.forEach((c, i) => {
@@ -719,12 +789,14 @@ export function createView(canvas) {
           let r = 0, gg2 = 0, b2 = 0; for (let q2 = 0; q2 < 3; q2++) { r += ca.getX(k + q2); gg2 += ca.getY(k + q2); b2 += ca.getZ(k + q2); }
           tc.setRGB(r / 3, gg2 / 3, b2 / 3);
           const ny = (na.getY(k) + na.getY(k + 1) + na.getY(k + 2)) / 3, yy = (pa.getY(k) + pa.getY(k + 1) + pa.getY(k + 2)) / 3;
-          if (ny > 0.62 && yy - bot > 2.5) tc.lerp(ledgeC, 0.8); else if (ny < -0.2) tc.multiplyScalar(0.62);
+          const px = (pa.getX(k) + pa.getX(k + 1) + pa.getX(k + 2)) / 3, pz = (pa.getZ(k) + pa.getZ(k + 1) + pa.getZ(k + 2)) / 3;
+          if (ny > 0.62 && yy - bot > 2.5 && (!CL.grassTop || yy > hgt(px, -pz) - 0.9)) tc.lerp(ledgeC, 0.8); else if (ny < -0.2) tc.multiplyScalar(0.62);
+          if (CL.grassTop && yy < oceanLvl + 1.1) tc.lerp(wetC, 0.7 * (1 - Math.max(0, yy - oceanLvl) / 1.1));   // dark and wet at the waterline
           for (let q2 = 0; q2 < 3; q2++) ca.setXYZ(k + q2, tc.r, tc.g, tc.b);
         }
       };
       facets(wg);
-      const rockMat = toon(0xffffff, 0, { flat: true, mat: { vertexColors: true, side: THREE.DoubleSide } });
+      const rockMat = toon(0xffffff, 0, { flat: !CL.smooth, mat: { vertexColors: true, side: THREE.DoubleSide } });
       const wall = new THREE.Mesh(wg, rockMat); wall.receiveShadow = true; wall.castShadow = quality >= 2; holeGroup.add(wall);
       // a noisy lump of rock (a fallen block, or part of a stack): positions, coloured by height, faceted
       const parts = [];
@@ -732,11 +804,11 @@ export function createView(canvas) {
         for (let t = 0; t < pa.count; t++) { coloured(pa.getY(t), t); cA.set([tc.r, tc.g, tc.b], t * 3); } g1.setAttribute('color', new THREE.BufferAttribute(cA, 3)); parts.push(g1); };
       // fallen blocks at the foot, half in the surf
       cols.forEach((c, i) => {
-        if (hash(c.s * 0.37, 6.1) > (quality >= 1 ? 0.4 : 0.22)) return;
+        if (hash(c.s * 0.37, 6.1) > (quality >= 1 ? 0.4 : 0.22) * (CL.blocks != null ? CL.blocks : 1)) return;
         const o = outAt(c, 1, 0), n = 1 + Math.floor(hash(c.s, 8.8) * 2.2);
         for (let k = 0; k < n; k++) {
           const r = 1.1 + 2.2 * Math.pow(hash(c.s + k, 2.7), 1.5), w = o - 0.5 + 5 * hash(c.s * 1.3, k + 0.5), sl = (hash(k, c.s) - 0.5) * sStep * 2;
-          const g = new THREE.DodecahedronGeometry(r, 0); g.scale(1.1 + 0.4 * hash(k, 1), 0.7 + 0.4 * hash(c.s, k), 1); g.rotateY(hash(c.s, k * 2) * 6); g.rotateX((hash(k, c.s * 3) - 0.5) * 0.8);
+          const g = CL.smooth ? new THREE.IcosahedronGeometry(r * 0.7, 1) : new THREE.DodecahedronGeometry(r, 0); g.scale(1.1 + 0.4 * hash(k, 1), 0.7 + 0.4 * hash(c.s, k), 1); g.rotateY(hash(c.s, k * 2) * 6); g.rotateX((hash(k, c.s * 3) - 0.5) * 0.8);
           lump(g, c.ex + c.nx * w - c.nd * sl, c.lv - 0.2 + r * (hash(c.s, k + 9) - 0.6), -(c.ed + c.nd * w + c.nx * sl), y => { rockAt(y, i + k).offsetHSL(0, 0, -0.04); if (y < c.lv + 0.8) tc.lerp(wetC, 0.7); });
         }
       });
@@ -852,7 +924,7 @@ export function createView(canvas) {
       const skirt = new THREE.Mesh(gg, toon(0xffffff, K.rough, { mat: { vertexColors: true }, flat: false }));
       skirt.receiveShadow = true; skirt.frustumCulled = false; holeGroup.add(skirt);
       // woods on the hills
-      const nF = st.trees === 0 ? 0 : quality >= 2 ? 2600 : quality >= 1 ? 1300 : 400;
+      const nF = st.trees === 0 ? 0 : quality >= 2 ? 1500 : quality >= 1 ? 800 : 300;   // (a cap per kind: since the woods also stand close round the course, fewer reach the far hills, so the load stays where it was)
       const tropFar = st.farPalm != null;
       const im1 = new THREE.InstancedMesh(tropFar ? MODELS.farPalm : MODELS.farPine, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF), im2 = new THREE.InstancedMesh(st.gorse ? MODELS.gorse[0] : tropFar ? MODELS.farJungle : MODELS.farLeaf, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, flat: false }), nF);
       // the share of conifers in the far woods follows the course's own trees (none on a tropical island)
@@ -1029,8 +1101,14 @@ export function createView(canvas) {
         spots.push([x, d, 0.35 + 1.1 * Math.pow(hash(x, d), 2)]);
       }
       if (spots.length) {
-        const lr = new THREE.InstancedMesh(ROCK, toon(st.lava || '#2a2829', K.rock, { flat: true }), spots.length);
-        spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - r * 0.25, -d); sc.set(r * 1.3, r * 0.7, r * 1.1); q.setFromEuler(new THREE.Euler(hash(d, 1) * 0.6, hash(x, 2) * 6.28, hash(x, d) * 0.5)); m4.compose(ps, q, sc); lr.setMatrixAt(i, m4); });
+        // fresh lava is black with a faint blue sheen; older lumps have weathered rusty red-brown (no moss on it, so not the
+        // rock shader). Each lump gets its own shade, and a few stand up as low ridges so a field reads from the tee
+        const lr = new THREE.InstancedMesh(ROCK, toon(0xffffff, 0, { flat: true }), spots.length), lc = new THREE.Color();
+        spots.forEach(([x, d, r], i) => {
+          const hv = hash(x * 0.7, d * 0.3), ridge = hv > 0.86 ? 1.7 : 1;
+          ps.set(x, hgt(x, d) - r * 0.25, -d); sc.set(r * 1.3 * ridge, r * 0.7 * (ridge > 1 ? 1.35 : 1), r * 1.1); q.setFromEuler(new THREE.Euler(hash(d, 1) * 0.6, hash(x, 2) * 6.28, hash(x, d) * 0.5)); m4.compose(ps, q, sc); lr.setMatrixAt(i, m4);
+          lc.set(hv < 0.16 ? '#4a3630' : hv < 0.3 ? '#3a3434' : st.lava || '#2a2829').offsetHSL(0, 0, (hash(d, x) - 0.5) * 0.06); lr.setColorAt(i, lc);
+        });
         lr.receiveShadow = true; holeGroup.add(lr);
       }
     }
@@ -1873,9 +1951,9 @@ void main(){
   }
 
   // ---------- thick grass around the ball, rebuilt as the ball moves ----------
-  let near = null, nearAt = null;
+  let near = null, nearAt = null, nearLong = null;
   function nearGrass(x, d, heading) {
-    if (!H || quality < 1 || H.style.noGrass) { if (near) near.visible = false; return; }
+    if (!H || quality < 1 || H.style.noGrass) { if (near) near.visible = false; if (nearLong) nearLong.visible = false; return; }
     if (nearAt && Math.hypot(nearAt.x - x, nearAt.d - d) < 4 && nearAt.H === H) return;
     nearAt = { x, d, H };
     const N = quality >= 2 ? 30000 : 10000;
@@ -1883,7 +1961,11 @@ void main(){
       if (near) { scene.remove(near); near.dispose(); }
       near = new THREE.InstancedMesh(TUFT, toon(0xffffff, K.grass, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 0.25, flat: false }), N);
       near.count0 = N; near.frustumCulled = false; near.receiveShadow = true; scene.add(near);
+      if (nearLong) { scene.remove(nearLong); nearLong.dispose(); }
+      nearLong = new THREE.InstancedMesh(LONG, toon(0xffffff, K.grass, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 0.4, flat: false }), Math.round(N / 5));
+      nearLong.count0b = Math.round(N / 5); nearLong.frustumCulled = false; nearLong.receiveShadow = true; scene.add(nearLong);
     }
+    nearLong.visible = true; let nl = 0;
     near.visible = true;
     const cxp = x + Math.sin(heading) * 22, cdp = d + Math.cos(heading) * 22, R = 48;
     const st = H.style, rc = st.tuft ? C(st.tuft) : rich(st.rough).lerp(C('#86b84e'), 0.3), yc = st.tuft ? C(st.nativeCol || st.tuft) : C('#c9c76a'), fc = rich(st.fringe);
@@ -1897,11 +1979,17 @@ void main(){
       if (Math.hypot(gx - x, gd - d) < 1.2) continue;
       if (s2 === 'first' && Math.random() < 0.6) continue;
       const tall = s2 === 'native' ? 0.3 + 0.3 * Math.random() : s2 === 'rough' ? 0.07 + 0.08 * Math.random() : 0.035 + 0.02 * Math.random();
+      if (s2 === 'native') {   // long grass: the arching sheaf, not a stretched short tuft
+        if (nl >= nearLong.count0b) continue;
+        ps.set(gx, H.height(gx, gd) - 0.03, -gd); sc.set(tall * 1.15, tall * 1.1, tall * 1.15); q.setFromAxisAngle(up, Math.random() * 6.28);
+        m4.compose(ps, q, sc); nearLong.setMatrixAt(nl, m4); cc.copy(yc).lerp(rc, 0.25 + 0.35 * Math.random()).multiplyScalar(0.9 + 0.2 * Math.random()); nearLong.setColorAt(nl, cc); nl++; continue;
+      }
       ps.set(gx, H.height(gx, gd) - 0.02, -gd); sc.set(tall * (1.3 + Math.random() * 0.6), tall, tall * (1.3 + Math.random() * 0.6)); q.setFromAxisAngle(up, Math.random() * 6.28);
       m4.compose(ps, q, sc); near.setMatrixAt(n, m4);
       cc.copy(s2 === 'native' ? yc : s2 === 'rough' ? rc : fc).lerp(yc, s2 === 'native' ? 0 : Math.pow(Math.random(), 4) * 0.2).multiplyScalar(0.92 + 0.18 * Math.random()); near.setColorAt(n, cc); n++;
     }
     near.count = n; near.instanceMatrix.needsUpdate = true; if (near.instanceColor) near.instanceColor.needsUpdate = true;
+    nearLong.count = nl; nearLong.instanceMatrix.needsUpdate = true; if (nearLong.instanceColor) nearLong.instanceColor.needsUpdate = true;
   }
 
   // ---------- cameras ----------
