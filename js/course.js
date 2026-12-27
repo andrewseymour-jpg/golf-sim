@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1510';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1538';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -296,7 +296,11 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // half width along the hole: it breathes in and out, starts narrow and opens toward the landing area
   const fwHalf = sAt => {
     const ramp = Math.min(1, 0.6 + 0.4 * (sAt - fwS0) / 35);
-    return fwW / 2 * (1 + 0.12 * Math.sin(sAt / 41 + fph) + 0.06 * Math.sin(sAt / 17 + fph * 2.3)) * Math.max(0.6, ramp);
+    const w = fwW / 2 * (1 + 0.12 * Math.sin(sAt / 41 + fph) + 0.06 * Math.sin(sAt / 17 + fph * 2.3)) * Math.max(0.6, ramp);
+    // a par 3's apron is a tongue that widens into the front of the green, never a box wider than the green (it
+    // read as a hard bright block from the tee). The two challenge courses keep theirs, so they play as before
+    if (spec.par === 3 && spec._teeVar && green) { const u = Math.max(0, Math.min(1, (sAt - fwS0) / Math.max(1, fwEnd - fwS0))); return Math.min(w, Math.min(green.rx, green.rd) * (0.35 + 0.5 * u * u * (3 - 2 * u))); }
+    return w;
   };
   // how far a point is inside the fairway's edge (+ = inside), with rounded ends
   const fwInside = (p) => {

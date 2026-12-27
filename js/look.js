@@ -876,15 +876,24 @@ export function treeModels() {
     }
     models.cypress.push(joinParts(parts));
   }
-  // heather: low mounds of purple and pink flowers among the rough (Scotland)
-  models.heather = part(new THREE.IcosahedronGeometry(1, 1), (v, c) => {
-    const n = vnoise(v.x * 3, v.y * 3, v.z * 3);
-    v.multiplyScalar(0.8 + 0.4 * n); const top = v.y; v.y = Math.max(-0.15, v.y) * 0.8;
-    const lit = 0.7 + 0.4 * (v.y + 0.15);
-    // flowers on top, wiry green-brown stems round the sides
-    c.set(top > 0.35 && n > 0.3 ? (n > 0.55 ? '#a070b4' : '#8a5c9e') : '#4f5e34').multiplyScalar(lit);
-  });
-  models.heather = joinParts([models.heather]);
+  // heather: a low, rough-topped tussock of wiry green-brown stems with spikes of purple flowers standing out of
+  // it (a smooth lump with a shine read as a purple stone up close). Matte colours, darker in the base.
+  {
+    const hp = [], rr = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(91);
+    hp.push(part(new THREE.IcosahedronGeometry(1, 1), (v, c) => {
+      const n = vnoise(v.x * 3, v.y * 3, v.z * 3); v.multiplyScalar(0.75 + 0.5 * n); v.y = Math.max(-0.12, v.y) * 0.55;
+      c.set(v.y > 0.22 && n > 0.45 ? '#7d5a86' : '#46512f').multiplyScalar(0.62 + 0.5 * (v.y + 0.12));
+    }));
+    for (let i = 0; i < 11; i++) {
+      const a = rr() * 6.28, rad = Math.sqrt(rr()) * 0.85, h = 0.32 + 0.3 * rr(), lx = Math.cos(a) * rad, lz = Math.sin(a) * rad, ty = 0.36 * (1 - rad * rad * 0.6);
+      const tip = ['#9c6aae', '#b07cbe', '#8a5a9c', '#c08bc8'][i % 4], tc = new THREE.Color(tip), bc = new THREE.Color('#4a5a32');
+      hp.push(part(new THREE.ConeGeometry(0.11, h, 3, 1, true), (v, c) => {
+        const u = (v.y + h / 2) / h; c.copy(bc).lerp(tc, Math.min(1, u * 1.6)).multiplyScalar(0.72 + 0.3 * u);
+        v.x += lx + (rr() - 0.5) * 0.04; v.z += lz; v.y += ty + h / 2 - 0.05;
+      }));
+    }
+    models.heather = joinParts(hp);
+  }
   // tropical trees and shrubs. Their colours are their own (the instance colour only brightens or dims them).
   // a strip of triangles from raw points, given both faces so it shows from above and below
   const strip = (P, C, rows, cols) => {

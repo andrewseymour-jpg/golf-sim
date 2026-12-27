@@ -1,7 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
 // It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
-import { CONFIG } from './config.js?v=1227.1510';
+import { CONFIG } from './config.js?v=1227.1538';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
@@ -41,9 +41,19 @@ export async function rpc(fn, body) {
   } finally { clearTimeout(t); }
 }
 // post a finished round; resolves to its place on the board
-export async function postRound({ course, courseName, nickname, input, card, pars, seconds }) {
-  const place = await rpc('hl_board_submit', { p_course: course, p_course_name: String(courseName).slice(0, 60), p_nickname: cleanNick(nickname), p_input: input, p_card: card, p_pars: pars, p_seconds: Math.round(seconds), p_device: deviceId() });
-  return typeof place === 'number' ? place : +place;
+// A round with automatic putting goes on its own way of playing's board with an "automatic putts" note, once the
+// server knows about that note (supabase/ghosts-and-auto-putt.sql). Until then it goes with the keyboard rounds,
+// since putting for you is like the keyboard's help. Returns { place, board } (the board it went on).
+export async function postRound({ course, courseName, nickname, input, card, pars, seconds, autoPutt }) {
+  const body = { p_course: course, p_course_name: String(courseName).slice(0, 60), p_nickname: cleanNick(nickname), p_input: input, p_card: card, p_pars: pars, p_seconds: Math.round(seconds), p_device: deviceId() };
+  if (autoPutt && input !== 'keys') {
+    try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_auto_putt: true })); return { place: +place, board: input, noted: true }; }
+    catch (e) { if (boardState !== 'missing') throw e; }
+    const place = await rpc('hl_board_submit', Object.assign({}, body, { p_input: 'keys' }));
+    return { place: +place, board: 'keys', noted: false };
+  }
+  const place = await rpc('hl_board_submit', body);
+  return { place: typeof place === 'number' ? place : +place, board: input };
 }
 // the best rounds on a board: [{ place, nickname, input, strokes, to_par, played }]
 export async function topRounds(course, holes, input = null, limit = 20) {

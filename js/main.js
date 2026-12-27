@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1510';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1510';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1510';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1510';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1510';
-import { createView } from './render.js?v=1227.1510';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.1510';
-import { BUILD } from './build.js?v=1227.1510';
-import { openRoom, newCode, online } from './net.js?v=1227.1510';
-import * as SND from './sound.js?v=1227.1510';
-import * as CLOUD from './cloud.js?v=1227.1510';
-import * as BOARD from './board.js?v=1227.1510';
-import * as MATCH from './match.js?v=1227.1510';
-import * as CH from './challenge.js?v=1227.1510';
-import * as WX from './weather.js?v=1227.1510';
-import { PAD_COL } from './props.js?v=1227.1510';
-import { THUMBS } from './thumbs.js?v=1227.1510';
-import { coverStart, coverStop } from './cover.js?v=1227.1510';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1510';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1538';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1538';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1538';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1538';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1538';
+import { createView } from './render.js?v=1227.1538';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.1538';
+import { BUILD } from './build.js?v=1227.1538';
+import { openRoom, newCode, online } from './net.js?v=1227.1538';
+import * as SND from './sound.js?v=1227.1538';
+import * as CLOUD from './cloud.js?v=1227.1538';
+import * as BOARD from './board.js?v=1227.1538';
+import * as MATCH from './match.js?v=1227.1538';
+import * as CH from './challenge.js?v=1227.1538';
+import * as WX from './weather.js?v=1227.1538';
+import { PAD_COL } from './props.js?v=1227.1538';
+import { THUMBS } from './thumbs.js?v=1227.1538';
+import { coverStart, coverStop } from './cover.js?v=1227.1538';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1538';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -546,6 +546,9 @@ function onReject(text, reason, e) {
   if (S.device === 'camera') $('phone-msg').textContent = text;
 }
 
+// learn a player's swing afresh: habits, the auto scale (from the next 8 full swings, not a quarter of 1% a swing)
+// and how far back their full swing goes. A calibration stays; only an uncalibrated player goes back to auto
+function relearn(p) { resetHabits(p); p.calSwings = []; p.autoN = 0; p.riseHist = []; delete p.fullRise; p.hot = 0; if (!calibrated(p)) p.autoCal = true; return p; }
 function onSwing(sw, reading, src) {
   if (!sw.keyboard && !sw.scaled) { sw = Object.assign({}, sw, { handSpeed: sw.handSpeed * bodyScale(profile(current === 'scr-calib' && CB.player ? CB.player : G ? curPlayer().name : playersList()[0])), scaled: true }); }
   if (current === 'scr-calib') { calibSwing(sw); return; }
@@ -605,7 +608,8 @@ function findHoleOut(shot, start, h, env, base) {
 const INPUTS = ['keys', 'stick', 'club'];
 const INPUT_NAME = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
 function noteInput(sw, reading, club) {
-  const kind = sw.keyboard || sw.autoPutt ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
+  if (sw.autoPutt) { const P0 = curPlayer(); P0.used = P0.used || {}; P0.used.autoPutt = true; return; }   // putting for you: noted with the round (see postRound)
+  const kind = sw.keyboard ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
   const P = curPlayer(); P.used = P.used || {}; P.used[kind] = true;
 }
 function roundInput(P) { const u = (P && P.used) || {}; return INPUTS.find(k => u[k]) || null; }
@@ -663,7 +667,7 @@ function takeShot(sw, reading) {
     if (!sw.keyboard && G.clubBall !== true) reading = null;
     shot = makeShot(sw, club, prof, lie(), reading);
     env.flagIn = lie() !== 'green';        // and stays in for chips and approaches
-    if (!sw.keyboard) S.profiles[P.name] = learnRise(learnSwing(autoCalibrate(prof, sw, club), sw), sw);   // keyboard swings teach nothing about the player
+    if (!sw.keyboard) S.profiles[P.name] = learnRise(learnSwing(selfCorrect(autoCalibrate(prof, sw, club), sw, club), sw), sw);   // keyboard swings teach nothing about the player
     save();
     // a perfect keyboard strike: extra distance when the pin is out of reach; in reach, a 1 in 10 chance it drops
     const inReach = sw.keyboard && G.mode === 'course' && H.pin && distToPin() < clubCarry(club.id) * 0.97;
@@ -2315,6 +2319,27 @@ function renderZones() {
     el.classList.toggle('hidden', !t); el.querySelector('span').textContent = t;
     const k = zoneNow.id === z ? zoneNow.k : 0; el.style.setProperty('--k', k); el.classList.toggle('on', k > 0);
   });
+  zonesClear(box);
+}
+// the spots are pictures of where to hold a hand (the camera reads the hand itself, not a touch), so a spot that
+// would sit on a panel moves down the screen until it is clear of every panel (no overlaps)
+function zonesClear(box) {
+  const keep = ['#hud-result:not(.hidden)', '.hud-tl', '.hud-bl', '#minimap', '.hud-quick', '#hud-status:not(.hidden)', '#hud-banner:not(.hidden)', '#hud-touch:not(.hidden) button', '#hud-lookback:not(.hidden)']
+    .flatMap(q => [...document.querySelectorAll(q)]).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+  const hit = r => keep.some(q => r.left < q.right + 6 && r.right > q.left - 6 && r.top < q.bottom + 6 && r.bottom > q.top - 6);
+  const H = window.innerHeight;
+  box.querySelectorAll('.zp:not(.hidden)').forEach(el => {
+    el.style.top = ''; el.style.left = '';
+    if (!hit(el.getBoundingClientRect())) return;
+    const top0 = parseFloat(getComputedStyle(el).top) / H * 100, left0 = parseFloat(getComputedStyle(el).left) / window.innerWidth * 100;
+    // the nearest clear place: up or down a little at a time, then in toward the middle as well
+    for (const dx of [0, 6, 12, 18]) for (let k = 1; k <= 24; k++) {
+      const t = top0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 2.5; if (t < 6 || t > 86) continue;
+      el.style.top = t + '%'; el.style.left = (left0 + (left0 < 50 ? dx : -dx)) + '%';
+      if (!hit(el.getBoundingClientRect())) return;
+    }
+    el.style.top = ''; el.style.left = '';
+  });
 }
 let zoneSent = '';
 setInterval(() => { if (!(G || current === 'scr-calib')) return; renderZones(); if (S.device === 'screen') { const k = JSON.stringify(zoneLabels()); if (k !== zoneSent) { zoneSent = k; sendState(); } } }, 500);
@@ -2735,7 +2760,7 @@ function renderSettings() {
   });
   bindCloud();
   if ($('reset-bag')) $('reset-bag').onclick = () => { for (const n of playersList()) { const p = profile(n); p.bag = {}; } save(); toast('Measured club distances cleared'); renderSettings(); };
-  if ($('reset-learn')) $('reset-learn').onclick = () => { for (const n of playersList()) { const p = profile(n); p.calSwings = []; p.autoCal = true; } save(); toast('I\'ll learn your swing again from the next few full swings'); };
+  if ($('reset-learn')) $('reset-learn').onclick = () => { for (const n of playersList()) { const p = profile(n); relearn(p); S.profiles[n] = p; } save(); applyLimits(); toast('I\'ll learn your swing again from the next few full swings'); };
 }
 
 // ---------------- quick controls on the play screen: sound, and the wind ----------------
@@ -3045,7 +3070,7 @@ function renderPlayers() {
   if ($('pe-ft')) $('pe-ft').onchange = $('pe-in').onchange = () => setH(((+$('pe-ft').value || 0) * 12 + (+$('pe-in').value || 0)) * 2.54);
   $('pe-c7').onchange = () => { const v = +$('pe-c7').value; if (v) { setCarry7(n, v); renderPlayers(); } };
   $('pe-cal').onclick = () => calibrateFor(n);
-  $('pe-relearn').onclick = () => { resetHabits(p); p.calSwings = []; p.autoN = 0; if (!calibrated(p)) p.autoCal = true; S.profiles[n] = p; save(); applyLimits(); toast('I\'ll learn ' + n + '\'s swing again from the next swings'); renderPlayers(); };
+  $('pe-relearn').onclick = () => { relearn(p); S.profiles[n] = p; save(); applyLimits(); toast('I\'ll learn ' + n + '\'s swing again from the next swings'); renderPlayers(); };
   if ($('pe-bag')) $('pe-bag').onclick = () => { p.bag = {}; S.profiles[n] = p; save(); toast('Measured club distances cleared'); renderPlayers(); };
   if ($('pe-del')) $('pe-del').onclick = () => {
     if (!delArmed) { delArmed = true; renderPlayers(); return; }
@@ -3245,14 +3270,14 @@ function addPending(P, i) {
   const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
   l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
     courseName: G.challenge ? chBoardName(G.challenge) : course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''),
-    input: roundInput(P), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
+    input: roundInput(P), autoPutt: !!(P.used && P.used.autoPutt), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
   setPending(l); return id;
 }
 const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
 // one row: "Post as [name]  Post · Don't post"
-function postRowHtml(id, who, inp) {
+function postRowHtml(id, who, inp, auto) {
   const nick = postName(who), dflt = isDefaultName(who);
-  return `<div class="post-row" data-pid="${esc(id)}"><b>${esc(who)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}</span><label class="post-as">Post as <input maxlength="16" value="${esc(nick)}" placeholder="${dflt ? 'Your name' : 'Nickname'}" aria-label="Name to show on the leaderboard" autocomplete="nickname"></label><button class="primary"${nick.length < 2 ? ' disabled' : ''}>Post</button><button class="link no-post">Don't post</button><span class="msg">${dflt ? 'Type the name to show on the leaderboard.' : ''}</span></div>`;
+  return `<div class="post-row" data-pid="${esc(id)}"><b>${esc(who)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}</span><label class="post-as">Post as <input maxlength="16" value="${esc(nick)}" placeholder="${dflt ? 'Your name' : 'Nickname'}" aria-label="Name to show on the leaderboard" autocomplete="nickname"></label><button class="primary"${nick.length < 2 ? ' disabled' : ''}>Post</button><button class="link no-post">Don't post</button><span class="msg">${dflt ? 'Type the name to show on the leaderboard.' : auto && inp !== 'keys' ? 'The game putted for you, so this round goes with the keyboard rounds for now.' : ''}</span></div>`;
 }
 function boardPostHtml() {
   if (!online() || G.mode !== 'course') return '';
@@ -3262,7 +3287,7 @@ function boardPostHtml() {
     if (P.posted) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg good">${esc(P.posted)}</span></div>`;
     if (P.noPost) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg">Not posted.</span></div>`;
     P.pendingId = addPending(P, i);
-    return postRowHtml(P.pendingId, P.name, inp);
+    return postRowHtml(P.pendingId, P.name, inp, !!(P.used && P.used.autoPutt));
   }).join('');
   return `<div class="post-box"><h3>Global leaderboard</h3>${rows}<div class="post-row"><button id="sc-board">See the leaderboard</button></div></div>`;
 }
@@ -3283,9 +3308,9 @@ function bindPostRows(root, after) {
       if (isDefaultName(nick)) { msg.textContent = 'Use your own name, not a stand-in like Player 1.'; inp.focus(); return; }
       inp.value = nick; btn.disabled = true; no.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
-        const place = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds });
+        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt }), place = res.place;
         rememberPostName(rec.player, nick); dropPending(id);
-        const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}.`;
+        const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
         if (P) P.posted = done;
         msg.className = 'msg good'; msg.textContent = done; inp.disabled = true; btn.remove(); no.remove();
         if (after) after();
@@ -3302,7 +3327,7 @@ function renderPendingPosts() {
   const box = $('post-pending'); if (!box) return;
   const l = online() ? pendingPosts() : [];
   if (!l.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="what"><b>Rounds to post</b><span>Finished, but not on the leaderboard yet.</span></div>` + l.map(x => `<div class="small">${esc(x.courseName)} · ${x.card.reduce((a, b) => a + (b || 0), 0)} strokes</div>` + postRowHtml(x.id, x.player, x.input)).join('');
+  box.innerHTML = `<div class="what"><b>Rounds to post</b><span>Finished, but not on the leaderboard yet.</span></div>` + l.map(x => `<div class="small">${esc(x.courseName)} · ${x.card.reduce((a, b) => a + (b || 0), 0)} strokes</div>` + postRowHtml(x.id, x.player, x.input, x.autoPutt)).join('');
   box.classList.remove('hidden');
   bindPostRows(box, () => { if (!pendingPosts().length) setTimeout(renderPendingPosts, 2500); });
 }
@@ -3348,13 +3373,13 @@ async function drawBoard() {
       const parts = await Promise.all(['club', 'stick', 'keys'].map(inp => BOARD.topRounds(at.key, at.holes, inp, 10).then(rows => ({ inp, rows }))));
       if (at !== boardAt) return;
       const any = parts.some(x => x.rows.length);
-      body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}</td><td class="n">${r.strokes}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
+      body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td class="n">${r.strokes}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
         : '<p class="empty">No rounds posted this month yet. Finish the challenge round and post it from the final scorecard.</p>';
       return;
     }
     const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
     if (at !== boardAt) return;
-    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span></td><td class="n">${r.strokes}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
+    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span></td><td class="n">${r.strokes}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
       : `<p class="empty">No rounds posted here yet${boardIn ? ' with ' + BOARD.BADGE[boardIn].toLowerCase() : ''}. Finish a round and post it from the final scorecard.</p>`;
   } catch (e) { if (at === boardAt) body.innerHTML = `<p class="empty">${esc(e.message)}. The game works the same without it.</p>`; }
 }

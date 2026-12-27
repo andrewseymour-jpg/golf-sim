@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1227.1510';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1227.1538';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -307,6 +307,25 @@ export function autoCalibrate(player, swing, club) {
     p.autoN = (p.autoN || 0) + 1;
     p.factor = p.autoN <= 8 || !p.factor ? f : p.factor * clamp(f / p.factor, 0.9975, 1.0025);
   }
+  return p;
+}
+
+// A scale that reads high: several full-length swings in a row well over 100% (more than 125%) means the saved scale
+// was set from soft swings, not that the player got 25% stronger. After the 4th such swing in a row, the scale comes
+// down so the middle of those swings reads 105%; a normal swing in between starts the count again. Works for an
+// auto scale and for a calibration alike (it only ever lowers it, and never by more than a quarter at a time)
+export function selfCorrect(player, swing, club) {
+  if (!looksFull(player, swing)) return player;
+  const ratio = swing.handSpeed * swingFactor(player) * lever(player, club) / Math.max(1, expectedClubSpeed(player, club));
+  const p = Object.assign({}, player);
+  if (ratio <= 1.25) { p.hot = 0; p.hotR = []; return p; }
+  p.hot = (p.hot || 0) + 1; p.hotR = (p.hotR || []).concat([ratio]).slice(-4);
+  if (p.hot < 4) return p;
+  const v = p.hotR.slice().sort((a, b) => a - b), med = (v[1] + v[2]) / 2, k = clamp(1.05 / med, 0.75, 1);
+  const impl = p.implement || 'club';
+  if (p.cal && p.cal[impl]) p.cal = Object.assign({}, p.cal, { [impl]: Object.assign({}, p.cal[impl], { factor: p.cal[impl].factor * k }) });
+  else p.factor = (p.factor || 6.2) * k;
+  p.hot = 0; p.hotR = []; p.selfCorrected = (p.selfCorrected || 0) + 1;
   return p;
 }
 

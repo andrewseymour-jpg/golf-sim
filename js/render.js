@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1510';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1510';
-import { DEER_LEGS } from './deer.js?v=1227.1510';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1510';
-import { createThemeFx } from './themefx.js?v=1227.1510';
-import { moodWith } from './weather.js?v=1227.1510';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1510';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1510';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1538';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1538';
+import { DEER_LEGS } from './deer.js?v=1227.1538';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1538';
+import { createThemeFx } from './themefx.js?v=1227.1538';
+import { moodWith } from './weather.js?v=1227.1538';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1538';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1538';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1265,7 +1265,7 @@ export function createView(canvas) {
         }
         if (spots.length) {
           const hm = new THREE.InstancedMesh(MODELS.heather, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.02, flat: false }), spots.length);
-          spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - 0.04, -d); sc.set(r * 1.4, r * 0.6, r * 1.2); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(d, x) * 6.28); m4.compose(ps, q, sc); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(x, 7))); });
+          spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - 0.04, -d); sc.set(r * 1.35, r * 1.0, r * 1.2); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(d, x) * 6.28); m4.compose(ps, q, sc); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(x, 7))); });
           hm.receiveShadow = true; holeGroup.add(hm);
         }
       }
