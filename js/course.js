@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1759';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1826';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -459,17 +459,25 @@ export function buildHole(spec, styleName, holeNo, seed) {
   for (const z of sides) z.point = cliffy(z) && sides.some(o => o !== z && cliffy(o) && o.side === -z.side && o.s1 >= total);
   const crest = (z, s) => Math.max(-1, Math.min(0.4, 0.7 * Math.sin(s / 27 + z.ph) + 0.4 * Math.sin(s / 9.7 + 2 * z.ph) + 0.2 * Math.sin(s / 4.3) - 0.25));   // mostly broken down, so the face shows from the fairway
   function shore(z, s) {
-    const L = Math.min(z.kind === 'ocean' ? 30 : 32, (z.s1 - z.s0) / 2);
+    // a cove the hole plays across rounds off at each end in a broad curve (its ends cut straight across the line
+    // read as a box with a flat brown wall); a coast or a lake keeps its own ends
+    const cove = fwV && z.kind === 'ocean';
+    const L = cove ? Math.min(55, (z.s1 - z.s0) / 2.4) : Math.min(z.kind === 'ocean' ? 30 : 32, (z.s1 - z.s0) / 2);
     const u = Math.max(0, (z.s0 + L - s) / L, (s - (z.s1 - L)) / L);
     if (u >= 1) return null;
     const wob = 2.6 * Math.sin(s / 19 + z.ph) + 1.5 * Math.sin(s / 7.3 + 2 * z.ph);
     // offTee: the coast comes in close beside the tee and runs out to its usual line by about 90 m
     const zo = z.offTee != null ? z.off + (z.offTee - z.off) * (1 - smooth(25, 95, s)) : z.off;
-    if (z.kind === 'ocean') return { a: zo + wob + (cliffy(z) ? z.shape * (headland(z, s) * (z.point ? 1 - smooth(total - 60, total - 20, s) : 1) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2)) - (z.point ? Math.max(0, s - total - 18) * 1.2 : 0) : 0) + 260 * u * u * u + 40 * u, b: 1e9 };
+    if (z.kind === 'ocean') return { a: zo + wob + (cliffy(z) ? z.shape * (headland(z, s) * (z.point ? 1 - smooth(total - 60, total - 20, s) : 1) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2)) - (z.point ? Math.max(0, s - total - 18) * 1.2 : 0) : 0) + (cove ? (Math.abs(z.off) + 70) * (1 - Math.sqrt(Math.max(0, 1 - u * u))) * (1 + 0.12 * Math.sin(s / 9 + z.ph)) : 260 * u * u * u + 40 * u), b: 1e9 };
     const W = z.w || 42, c = z.off + W / 2 + wob * 0.6, hw = W / 2 * Math.sqrt(1 - u * u) + wob * 0.4 * Math.sqrt(1 - u * u);
     return { a: c - hw, b: c + hw * (1.1 + 0.15 * Math.sin(s / 31 + z.ph)) };
   }
   // a green bunker on an island green keeps its own bit of island round it (Sawgrass 17)
+  // a bunker's own shape: a pot stays round, the others are lobed and a little lopsided (perfect circles read as stamped)
+  // (how far out a point is, 1 at the edge). Play and the ground both go by it.
+  const bkK = (b, x, d) => { const dx = x - b.x, dd = d - b.d, r = Math.hypot(dx, dd); if (!fwV || b.deep >= 0.9) return r / b.r;
+    const th = Math.atan2(dd, dx), ph = ((b.x * 0.37 + b.d * 0.71) % 6.28 + 6.28) % 6.28;
+    return r / (b.r * (1 + 0.2 * Math.sin(2 * th + ph) + 0.1 * Math.sin(3 * th + ph * 1.7) + 0.06 * Math.sin(5 * th + ph * 2.3))); };
   const hasIsle = ponds.some(w => w.island);
   const isleBeach = (ponds.find(w => w.island) || {}).beach || 0, gMin = Math.min(green.rx, green.rd);
   // an island green can have a sandy beach round it (treasure island)
@@ -479,7 +487,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   let isleFloor = null;
   const isleDip = (x, d, k) => {
     let w = smooth(1.0, 1 + 1.6 / gMin, k);
-    for (const b of bunkers) if (b.gb) w = Math.min(w, smooth(b.r + 1.2, b.r + 3, Math.hypot(x - b.x, d - b.d)));
+    for (const b of bunkers) if (b.gb) w = Math.min(w, smooth(b.r + 1.2, b.r + 3, bkK(b, x, d) * b.r));
     if (isleBeach > 0) w = Math.min(w, smooth(1 + (isleBeach + 0.6) / gMin, 1 + (isleBeach + 2.6) / gMin, k));
     return w;
   };
@@ -529,7 +537,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if ((lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) && lavaIn(x, d, p) > 0.5) return 'lava';
     if (sideHit(p, ['ob'])) return 'ob';
     if (Math.abs(p.l) > corridor + (p.s > total - 30 ? 15 : 0)) return 'ob';
-    for (const b of bunkers) if (Math.hypot(x - b.x, d - b.d) < b.r) return 'sand';
+    for (const b of bunkers) if (bkK(b, x, d) < 1) return 'sand';
     for (const q of paths) if (polyDist(q.line, x, d) < q.w / 2) return 'path';
     if (gk < 1 + 2.4 / Math.min(green.rx, green.rd)) return 'fringe';
     if (isleBeach > 0 && gk < 1 + (isleBeach + 0.6) / gMin) return 'sand';
@@ -550,8 +558,12 @@ export function buildHole(spec, styleName, holeNo, seed) {
     return 'rough';
   };
   // how far into the long native grass a point is (fwV courses): + inside its drifts
+  const hh2 = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7 + holeNo * 7.3) * 43758.5453; return v - Math.floor(v); };
+  const vn2 = (x, d) => { const i = Math.floor(x), j = Math.floor(d), fx = x - i, fd = d - j, u = fx * fx * (3 - 2 * fx), w = fd * fd * (3 - 2 * fd);
+    return (hh2(i, j) * (1 - u) + hh2(i + 1, j) * u) * (1 - w) + (hh2(i, j + 1) * (1 - u) + hh2(i + 1, j + 1) * u) * w; };
   const nativeK = (x, d, p, wob) => {
-    const n2 = Math.sin(x * 0.07 + Math.sin(d * 0.05) * 1.7) * Math.sin(d * 0.061 + Math.cos(x * 0.045) * 1.9) + 0.5 * Math.sin((x - d) * 0.11 + fph);
+    // (smooth value noise at two scales, so the edge wanders without a repeating scallop)
+    const n2 = 1.5 * (vn2(x / 34 + fph, d / 34) - 0.5) + 0.9 * (vn2(x / 13, d / 13 + fph * 3) - 0.5) + 0.35 * Math.sin(x * 0.07 + Math.sin(d * 0.05) * 1.7) * Math.sin(d * 0.061 + 0.4);
     const du = spec.dunes ? 9 * (duneAt(x, d, p, -1e9) / spec.dunes - 0.35) : 0;
     return Math.abs(p.l) - (corridor - (st.gorse ? 24 : 16)) + wob + 8 * n2 + du;
   };
@@ -625,7 +637,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const w of ponds) if (w.island && isleFloor != null && !H._noMoat) { const t = isleDip(x, d, k) * (1 - smooth(0.95, 1.22, pondK(x, d, w))); if (t > 0) h += (Math.min(h - 2.2, isleFloor) - h) * t; }
     for (const w of ponds) { if (w.bed || (w.island && isleFloor != null && !H._noMoat)) continue; const kk = pondK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle ? isleDip(x, d, k) : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
-    for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
+    for (const b of bunkers) { const r = bkK(b, x, d); h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
     // the jungle hillside a waterfall is cut into (fallsShape.js), so the water comes off higher ground with its
     // stream above it and trees on it, not off a wall standing alone. Kept clear of the green and the fairway.
@@ -826,8 +838,10 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.pads = pads;
   H.moose = moose;
   // paint only: the long grass carries on past the edge of play in drifts that thin out, so that edge never shows as a ruled line
-  H.nativePaint = fwV ? (x, d) => { const p = project(line, x, d), wob = 4 * Math.sin(p.s / 23 + fph) + 3 * Math.sin(p.s / 9.3 + fph * 1.7), k = nativeK(x, d, p, wob), far = Math.abs(p.l) - corridor;
-    return k > 0 && far < 26 + 14 * Math.sin(x * 0.05 + d * 0.031 + fph) + 6 * Math.sin(d * 0.13 - x * 0.07); } : null;
+  // how far into the painted long grass a point is, in metres (+ inside), for a soft edge in the paint
+  H.nativeVal = fwV ? (x, d) => { const p = project(line, x, d), wob = 4 * Math.sin(p.s / 23 + fph) + 3 * Math.sin(p.s / 9.3 + fph * 1.7), far = Math.abs(p.l) - corridor;
+    return Math.min(nativeK(x, d, p, wob), -fwInside(p) - 14, 26 + 18 * (vn2(x / 40, d / 40 + 5) - 0.5) + 6 * Math.sin(d * 0.13 - x * 0.07) - far); } : null;
+  H.nativePaint = fwV ? (x, d) => H.nativeVal(x, d) > 0 : null;
   H.perch = !!spec.perch; H.dunes = spec.dunes || 0; H.duneAt = (x, d) => spec.dunes ? duneAt(x, d, project(line, x, d), -1e9) : 0; H.teeBox = TB; H.teeSdf = teeSdf;
   H.mooseAt = T => moose.map(m => mooseAt(m, T));
   // where the moose is at course time T: across one way, a rest in the rough, back the other way, a rest

@@ -146,7 +146,7 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   // area, so it never stops in a ruled line down a dune where the mask ends)
   vec2 bdm = min(muv, 1.0 - muv) / vec2(uBox.z, uBox.w);
   float inB = smoothstep(0.0, 20.0, min(bdm.x, bdm.y));
-  float sdW = EDGE(mk.a), naW = smoothstep(0.22, 0.78, mk2.b + 0.55 * (mid - 0.5) + 0.2 * (fine - 0.5)) * (1.0 - sdW) * inB, ptW = EDGE(mk2.a);
+  float sdW = EDGE(mk.a), naW = smoothstep(0.22, 0.78, mk2.b + 0.55 * (mid - 0.5) + 0.2 * (fine - 0.5)) * (1.0 - sdW) * inB * smoothstep(0.5, 0.75, abs(normalize(cross(dFdx(wp), dFdy(wp))).y)), ptW = EDGE(mk2.a);
   // long native grass: golden, patchy
   base = mix(base, uColNative * shade * (0.82 + 0.3 * mid) * (0.9 + 0.15 * fine), naW);
   // first cut: a slightly longer, darker band hugging the fairway

@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1759';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1759';
-import { DEER_LEGS } from './deer.js?v=1227.1759';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1759';
-import { createThemeFx } from './themefx.js?v=1227.1759';
-import { moodWith } from './weather.js?v=1227.1759';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1759';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1759';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1826';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1826';
+import { DEER_LEGS } from './deer.js?v=1227.1826';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1826';
+import { createThemeFx } from './themefx.js?v=1227.1826';
+import { moodWith } from './weather.js?v=1227.1826';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1826';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1826';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -294,6 +294,8 @@ export function createView(canvas) {
         // on a links, the dunes themselves are golden marram and fescue, the green rough only in the hollows between
         if (st.marram && H.dunes) { const dn = H.duneAt(vx[q], vd[q]) / H.dunes; if (dn > 0.2) crestA[q] = Math.max(crestA[q], Math.min(0.92, (dn - 0.15) * 1.6) * (0.72 + 0.28 * Math.sin(vx[q] * 0.11 + Math.sin(vd[q] * 0.07) * 2))); } } }
     const marramC = C(st.marram || '#c2b46a');
+    // the colour of the land round the hole (the same as the skirt drawn beyond it), on the courses that blend into it
+    const edgeCol = H.teeSdf && !st.walls && !st.snow ? (st.gorse ? rich(st.rough) : rich(st.rough).lerp(rich(st.deep), 0.5)).lerp(st.marram ? C(st.marram) : rich(st.rough), st.marram ? 0.3 : 0) : null;
     const tri = (a, c2, e) => {
       const cx = (vx[a] + vx[c2] + vx[e]) / 3, cd = (vd[a] + vd[c2] + vd[e]) / 3;
       let s = surf(cx, cd);
@@ -344,7 +346,12 @@ export function createView(canvas) {
         if (shoreOK && (s === 'rough' || s === 'deep' || s === 'native' || s === 'first')) { const ws = shoreSand(q); if (ws > 0) { const sc = st.lavaOut ? rockC : bankSand; r0 += (sc.r - r0) * ws; g0 += (sc.g - g0) * ws; b0 += (sc.b - b0) * ws; } }
         if (!kept && crestA[q] > 0 && s !== 'sand') { const m = crestA[q]; r0 += (marramC.r - r0) * m; g0 += (marramC.g - g0) * m; b0 += (marramC.b - b0) * m; }
         const rl = relief[q];
-        pos.push(vx[q], vyD(q), -vd[q]); col.push(r0 * fr * rl, g0 * fg * rl, b0 * fb * rl); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
+        let cr = r0 * fr * rl, cg = g0 * fg * rl, cb = b0 * fb * rl;
+        // the last 35 m before the edge of the drawn hole ease into the colour of the land beyond, so the hole never
+        // stops in a hard line against it
+        if (edgeCol) { const e = Math.min(vx[q] - b.x0, b.x1 - vx[q], vd[q] - b.d0, b.d1 - vd[q]), f = Math.max(0, Math.min(1, e / 35)), w2 = 1 - f * f * (3 - 2 * f);
+          if (w2 > 0) { cr += (edgeCol.r - cr) * w2; cg += (edgeCol.g - cg) * w2; cb += (edgeCol.b - cb) * w2; } }
+        pos.push(vx[q], vyD(q), -vd[q]); col.push(cr, cg, cb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
       }
     };
     for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
@@ -484,7 +491,7 @@ export function createView(canvas) {
     else {   // a tee box with rounded corners (a plain box's corner, close under the camera, read as a sharp point)
       const TBx = H.teeBox, sh = new THREE.Shape(), W = TBx ? TBx.hw : 3.5, D = TBx ? TBx.hd : 4, r = TBx ? Math.min(TBx.rr, Math.min(W, D) - 0.05) : 1.5; sh.moveTo(-W + r, -D); sh.lineTo(W - r, -D); sh.quadraticCurveTo(W, -D, W, -D + r); sh.lineTo(W, D - r); sh.quadraticCurveTo(W, D, W - r, D); sh.lineTo(-W + r, D); sh.quadraticCurveTo(-W, D, -W, D - r); sh.lineTo(-W, -D + r); sh.quadraticCurveTo(-W, -D, -W + r, -D);
       const tg = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 6 }); tg.rotateX(-Math.PI / 2); tg.translate(0, -0.15, 0);
-      teeMesh = new THREE.Mesh(tg, toon(C(st.tee).multiplyScalar(TBx ? 0.8 : 0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, TBx ? -TBx.cd : 1.5); if (TBx) teeMesh.rotation.y = -TBx.yaw; }
+      teeMesh = new THREE.Mesh(tg, toon(TBx ? C(st.tee).lerp(C(st.rough), 0.35).offsetHSL(0, -0.1, -0.03).multiplyScalar(0.74) : C(st.tee).multiplyScalar(0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, TBx ? -TBx.cd : 1.5); if (TBx) teeMesh.rotation.y = -TBx.yaw; }
     teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
     // tee markers: two simple painted blocks
     // tee markers: a pair of small painted balls either side, a stride ahead (a big box near the camera read as a glitch)
@@ -993,7 +1000,7 @@ export function createView(canvas) {
       gg.computeVertexNormals();
       {
         // the land around the course: shaded smoothly, its colour drifting gently over the hills
-        const pa = gg.attributes.position, ca = new Float32Array(pa.count * 3), base = rich(st.gorse ? st.rough : st.deep), tc = new THREE.Color();
+        const pa = gg.attributes.position, ca = new Float32Array(pa.count * 3), base = H.teeSdf && !st.walls && !st.snow ? (st.gorse ? rich(st.rough) : rich(st.rough).lerp(rich(st.deep), 0.5)).lerp(st.marram ? C(st.marram) : rich(st.rough), st.marram ? 0.3 : 0) : rich(st.gorse ? st.rough : st.deep), tc = new THREE.Color();
         if (st.walls) base.offsetHSL(0, -0.18, 0.01);   // the cove's steep green walls: a calmer green behind the trees
         for (let t = 0; t < pa.count; t++) {
           const x2 = pa.getX(t), z2 = pa.getZ(t);
@@ -2355,7 +2362,7 @@ function buildMask(H, b, extras) {
   };
   // the tee is drawn with rounded corners (its square corner, right under the camera, read as a sharp point); play
   // still goes by the course's own tee
-  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 === 'ob' && H.nativePaint) return H.nativePaint(x, d) ? 'native' : 'rough'; if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
+  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 === 'ob' && H.nativePaint) return H.nativePaint(x, d) ? 'native' : 'rough'; if (s2 === 'tee' && H.teeSdf && H.teeSdf(x, d) > 0) return 'first'; if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
     const qx = Math.max(0, Math.abs(x) - (hx - r)), qd = Math.max(0, d < (d0 + d1) / 2 ? (d0 + r) - d : d - (d1 - r)); return qx * qx + qd * qd > r * r ? 'rough' : 'tee'; };
   const N = 3, SUB = [];   // 3 x 3 points in each texel along an edge
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) SUB.push([(u + 0.5) / N - 0.5, (v + 0.5) / N - 0.5]);
@@ -2393,6 +2400,8 @@ function buildMask(H, b, extras) {
     } else addKind(NAME[me], x, d, 1);
     // the first cut fades out into the rough over a few metres, along an uneven line, instead of stopping at a ruled
     // edge (paint only: the ball still plays off the first cut where the course says it is)
+    // the long native grass fades in over a few metres instead of stopping at a line (paint only)
+    if (H.nativeVal && (me === 0 || me === 7) && acc[0] + acc[1] + acc[2] + acc[3] + acc[5] + acc[7] < 0.02) { const k = Math.max(0, Math.min(1, (H.nativeVal(x, d) + 3.5) / 7)); acc[6] = k * k * (3 - 2 * k); }
     if (H.teeSdf && (me === 0 || me === 6 || me === 7) && nearFw[Math.floor(j / C) * cw + Math.floor(i / C)] && acc[0] + acc[1] + acc[2] + acc[3] + acc[7] < 0.02) {
       const f = -H.fwInside(x, d), n = 1.4 * Math.sin(x * 0.37 + d * 0.11) + 1.1 * Math.sin(d * 0.29 - x * 0.13 + 1.7);
       if (f > 0 && f < 12) { const k = Math.max(0, Math.min(1, (8 + n - f) / 5.5)); acc[5] = Math.max(acc[5], k * k * (3 - 2 * k) * 0.9 * (1 - acc[6])); }
