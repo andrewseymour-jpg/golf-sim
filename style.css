@@ -518,7 +518,7 @@ body.phone #calib-close { background: var(--panel-solid); color: var(--ink); bor
 .linkish { background: none; border: 0; box-shadow: none; padding: 0 4px; min-height: 0; color: var(--accent); text-decoration: underline; font-weight: 700; }
 @media (max-width: 800px) { .check-grid { grid-template-columns: 1fr; } }
 /* ---- the phone dropped out ---- */
-.link-lost { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); z-index: 40; display: flex; gap: 16px; align-items: center; background: var(--panel-solid); border: 2px solid var(--accent2); border-radius: 20px; padding: 14px 18px; max-width: min(640px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,0.4); }
+.link-lost { position: fixed; left: 50%; top: max(14vh, 156px); transform: translateX(-50%); z-index: 40; display: flex; gap: 16px; align-items: center; background: var(--panel-solid); border: 2px solid var(--accent2); border-radius: 20px; padding: 14px 18px; max-width: min(640px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,0.4); }
 .link-lost canvas { width: 120px; height: 120px; border-radius: 10px; flex: none; }
 .link-lost b { display: block; font-size: 20px; margin-bottom: 4px; }
 .link-lost span { color: var(--muted); }
