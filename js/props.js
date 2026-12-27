@@ -1,10 +1,10 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.1731';
-import { buildFalls } from './falls.js?v=1227.1731';
-import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.1731';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.1731';
+import { toon } from './look.js?v=1227.1735';
+import { buildFalls } from './falls.js?v=1227.1735';
+import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.1735';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.1735';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -338,6 +338,23 @@ const BUILD = {
     parts.push({ g: new THREE.BoxGeometry(4.2, 3, 4), m: mat(0, 4.9, -L + 1.6), color: '#c95b3c' });
     { const sh = new THREE.Shape(); sh.moveTo(-2.5, 0); sh.lineTo(2.5, 0); sh.lineTo(0, 1.6); sh.closePath(); const rg = new THREE.ExtrudeGeometry(sh, { depth: 4.6, bevelEnabled: false }); rg.translate(0, 0, -2.3); parts.push({ g: rg, m: mat(0, 6.4, -L + 1.6, 0, Math.PI / 2), color: '#3e4448' }); }
     const m = new THREE.Mesh(join(parts), paintMat('pier', { flat: true })); m.castShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
+  },
+  seawall() {
+    // a stretch of old harbour wall: courses of weathered stone blocks, each a little out of line, a heavier cope of
+    // dressed stones along the top, darker and greener at the foot where the spray reaches
+    const parts = [], R = (a, b) => hash3(a, b, 11), L = 12;
+    const tones = ['#948b7c', '#8a8172', '#9d9586', '#857c6e', '#a09787'];
+    for (let row = 0; row < 3; row++) {
+      let x = -L / 2 + (row % 2) * 0.5;
+      for (let k = 0; x < L / 2 - 0.05; k++) {
+        const w = Math.min(L / 2 - x, 0.9 + 0.7 * R(k, row)), h = 0.46;
+        parts.push({ g: new THREE.BoxGeometry(w - 0.05, h - 0.04, 1.1 - row * 0.06), m: mat(x + w / 2, row * h + h / 2, (R(k, row + 7) - 0.5) * 0.06), color: row === 0 ? '#6f6f5c' : tones[(k + row) % tones.length] });
+        x += w;
+      }
+    }
+    for (let k = 0, x = -L / 2; x < L / 2 - 0.05; k++) { const w = Math.min(L / 2 - x, 1.2); parts.push({ g: new THREE.BoxGeometry(w - 0.04, 0.22, 1.28), m: mat(x + w / 2, 1.49, 0, 0, (R(k, 9) - 0.5) * 0.03), color: '#b0a796' }); x += w; }
+    const m = new THREE.Mesh(join(parts), paintMat('ruin', { flat: true })); m.castShadow = true; m.receiveShadow = true;
     const g = new THREE.Group(); g.add(m); return g;
   },
   ruin() {
@@ -819,8 +836,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.1731';
-export { buildMoose } from './moose.js?v=1227.1731';
+export { buildDeer, animateDeer } from './deer.js?v=1227.1735';
+export { buildMoose } from './moose.js?v=1227.1735';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {

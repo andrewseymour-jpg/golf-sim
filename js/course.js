@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1731';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1735';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -108,6 +108,7 @@ export const PROPS = {
   waterfall: { br: 10, deco: true },
   // the town behind a links' last green (scenery, out of play)
   town: { br: 0, deco: true },
+  seawall: { br: 6.2, box: [[0, 0.8, 0, 6.1, 0.8, 0.65]] },
   lighthouse: { br: 0, deco: true }, boat: { br: 0, deco: true }, ruin: { br: 0, deco: true }, lofts: { br: 0, deco: true }, driftwood: { br: 5, box: [[0, 0.5, 0, 5.5, 0.5, 2.5]] }, pier: { br: 0, deco: true },
   // haunted hills: crooked dead trees, gravestones, an iron fence, pumpkins
   deadtree: { br: 1.2, sph: [[0, 1, 0, 0.55], [0.15, 2.2, 0, 0.48], [0.35, 3.4, 0, 0.42], [0.6, 4.5, 0, 0.36], [0.9, 5.5, 0, 0.3]] },
