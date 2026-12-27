@@ -1,7 +1,7 @@
 // Cloud saves, round history and course records on the Supabase project (tables made by supabase/home-links.sql).
 // Everything here is optional: if the tables aren't there, sign-ins are off or the network is down,
 // the game carries on with what's saved in this browser and says so in Settings.
-import { CONFIG } from './config.js?v=1226.2326';
+import { CONFIG } from './config.js?v=1227.0023';
 
 const SESS = 'homelinks_cloud';
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -83,4 +83,4 @@ export async function topRecords(course, kind, holes, n = 5) {
     return await req(`/rest/v1/hl_records?select=player,value,created_at&course=eq.${encodeURIComponent(course)}&kind=eq.${kind}&holes=eq.${holes}&order=${order}&limit=${n}`, {}, false);
   } catch (e) { lastError = tableHint(e); return []; }
 }
-function tableHint(e) { return /relation|does not exist|schema cache/i.test(e.message) ? 'The Home Links tables are not set up on the server yet' : /fetch|network|abort/i.test(e.message) || e.name === 'AbortError' ? 'Could not reach the server' : e.message; }
+function tableHint(e) { return /relation|does not exist|schema cache/i.test(e.message) ? 'The Cozy Links tables are not set up on the server yet' : /fetch|network|abort/i.test(e.message) || e.name === 'AbortError' ? 'Could not reach the server' : e.message; }

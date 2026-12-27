@@ -1,4 +1,6 @@
-# Home Links
+# Cozy Links
+
+(First called Home Links. The repository, web address, saved-data keys and the Supabase setup file keep the old name so nothing already saved breaks.)
 
 A home golf simulator that runs in a web page. Swing a real club in front of a laptop webcam or an iPhone, and play low-poly golf courses on a projector or TV. No app, no account, no ongoing cost.
 
@@ -11,7 +13,7 @@ A home golf simulator that runs in a web page. Swing a real club in front of a l
 | **Phone does everything** | iPhone and an HDMI adapter | Open the page on the phone, choose **Camera and game**, turn the phone sideways and plug it into the projector. |
 | **Keyboard only** | Any computer | Choose **Keyboard only**. No camera: you swing with a three-press meter. |
 
-The phone and the big screen talk through Supabase Realtime (Home Links' own project, set in js/config.js; linking is broadcast only and stores nothing). Without a connection, two tabs of one browser can still link, for testing.
+The phone and the big screen talk through Supabase Realtime (Cozy Links' own project, set in js/config.js; linking is broadcast only and stores nothing). Without a connection, two tabs of one browser can still link, for testing.
 
 ## Where to put the camera
 

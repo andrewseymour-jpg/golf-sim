@@ -8,8 +8,8 @@
 // really moved), stops to graze with its nose in the grass, lifts its head to look round, flicks its ears and tail,
 // and now and then raises the white flag of its tail.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1226.2326';
-import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1226.2326';
+import { toon } from './look.js?v=1227.0023';
+import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1227.0023';
 
 const mats = {};
 const solid = c => mats[c] || (mats[c] = toon(c, 0, {}));
@@ -25,6 +25,8 @@ const LEGS = [
   { name: 'RF', x: 0.1, y: 0.83, z: -0.42, l1: 0.46, l2: 0.385, front: true, ph: 0.75 }
 ];
 const STRIDE = 0.56, DUTY = 0.64, LIFT = 0.12;
+// running: a bounding gallop, hind feet landing just apart, then the fore feet, then a long moment in the air
+const RUN = { stride: 2.1, duty: 0.3, lift: 0.26, ph: { LH: 0.0, RH: 0.07, LF: 0.42, RF: 0.5 } };
 
 function M(geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; }
 const fur = paintMat('deer', { flat: true });
@@ -153,13 +155,13 @@ function reach(leg, fy, fz, hipY) {
 
 // place the feet for a point in the walk: ph is how far through the stride (0..1), w how much it is walking, bob how
 // far the body rides up, low how far the shoulders drop to graze
-function poseLegs(g, ph, w, ground, bob, low) {
-  const A = DUTY * STRIDE;
+function poseLegs(g, ph, w, ground, bob, low, run) {
+  const duty = run ? RUN.duty : DUTY, A = duty * (run ? RUN.stride : STRIDE), lift = run ? RUN.lift : LIFT;
   g.userData.legs.forEach((leg, i) => {
-    const L = leg.L, u = ((ph - L.ph) % 1 + 1) % 1;
+    const L = leg.L, u = ((ph - (run ? RUN.ph[L.name] : L.ph)) % 1 + 1) % 1;
     let z, y, flex = 0;
-    if (u < DUTY) { const s = u / DUTY; z = -A / 2 + A * s; y = 0; }                  // planted: slides back under the body exactly as far as the body moves
-    else { const s = (u - DUTY) / (1 - DUTY), e = s * s * (3 - 2 * s); z = A / 2 - A * e; y = LIFT * (L.front ? 1.2 : 0.9) * Math.sin(Math.PI * s); flex = Math.sin(Math.PI * s); }
+    if (u < duty) { const s = u / duty; z = -A / 2 + A * s; y = 0; }                  // planted: slides back under the body exactly as far as the body moves
+    else { const s = (u - duty) / (1 - duty), e = s * s * (3 - 2 * s); z = A / 2 - A * e; y = lift * (L.front ? 1.2 : 0.9) * Math.sin(Math.PI * s); flex = Math.sin(Math.PI * s); }
     const fz = L.z + z * w + (L.front ? -0.03 : 0.1) * (1 - w), fy = (ground[i] || 0) + y * w;
     const ang = reach(leg, fy, fz, L.y + bob - (L.front ? low : low * 0.25));
     leg.hoof.rotation.x = -ang + flex * w * (L.front ? 1.1 : -0.5);   // flat on the ground when planted, curled up as it swings forward
@@ -173,19 +175,23 @@ export function animateDeer(g, dt, o) {
   const walking = !!o.moving;
   st.walk += ((walking ? 1 : 0) - st.walk) * Math.min(1, dt * (walking ? 3 : 2.4));
   st.dist += o.moved || 0;
-  const ph = st.dist / STRIDE;
+  const run = !!o.run; st.run = (st.run || 0) + ((run ? 1 : 0) - (st.run || 0)) * Math.min(1, dt * 6);
+  if (run !== !!st.wasRun) { st.dist = 0; st.wasRun = run; }
+  const ph = st.dist / (run ? RUN.stride : STRIDE);
   // grazing, the shoulders sink a little and the back tips forward so the nose reaches the grass
   const lowT = o.graze && !walking ? 1 : 0; st.low += (lowT - st.low) * Math.min(1, dt * 1.5);
   const low = st.low * 0.07;
-  const bob = st.walk * 0.012 * Math.cos(ph * Math.PI * 4);
+  // running, the body rises through each bound and rocks nose-up as the hind legs push, nose-down as the fore land
+  const rb = st.run * st.walk, bob = st.walk * (1 - rb) * 0.012 * Math.cos(ph * Math.PI * 4) + rb * 0.11 * Math.max(0, Math.sin((ph - 0.08) * Math.PI * 2));
   // the back tips forward about the hips (so the rump stays over the hind legs)
-  const pit = -Math.atan2(low * 0.75, 0.86) + st.walk * 0.008 * Math.sin(ph * Math.PI * 4 + 0.6), pc = Math.cos(pit), ps = Math.sin(pit);
+  const pit = -Math.atan2(low * 0.75, 0.86) + st.walk * (1 - rb) * 0.008 * Math.sin(ph * Math.PI * 4 + 0.6) + rb * 0.11 * Math.sin((ph - 0.2) * Math.PI * 2), pc = Math.cos(pit), ps = Math.sin(pit);
   u.body.rotation.x = pit; u.body.position.set(0, 0.86 - (0.86 * pc - 0.44 * ps) + bob, 0.44 - (0.86 * ps + 0.44 * pc));
   u.body.rotation.z = st.walk * 0.02 * Math.sin(ph * Math.PI * 2);
-  poseLegs(g, ph, st.walk, o.ground || [0, 0, 0, 0], bob, low);
+  poseLegs(g, ph, st.walk, o.ground || [0, 0, 0, 0], bob, low, run);
   // where the head goes: carried up and nodding as it walks, down in the grass to graze, up and turning to look round
   let ny, np, hp;
-  if (o.alarm) { ny = 0; np = 0.25; hp = 0.15; }
+  if (walking && run) { ny = 0; np = -0.5 + 0.1 * Math.sin(ph * Math.PI * 2); hp = 0.25; }
+  else if (o.alarm) { ny = 0; np = 0.25; hp = 0.15; }
   else if (o.look != null) { ny = Math.max(-1.2, Math.min(1.2, o.look)); np = 0.05; hp = 0.1; }
   else if (walking) { ny = 0; np = -0.15 + 0.04 * Math.sin(ph * Math.PI * 4 - 0.5); hp = 0.05 + 0.04 * Math.sin(ph * Math.PI * 4); }
   else if (o.graze) { ny = 0.15 * Math.sin(st.t * 0.35 + st.seed); np = -2.35; hp = 0.7 + 0.06 * Math.sin(st.t * 6); }

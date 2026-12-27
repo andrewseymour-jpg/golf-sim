@@ -1,4 +1,4 @@
-# Home Links hole design guide
+# Cozy Links hole design guide
 
 Andrew's brief (Dec 25): too many holes are straight, "very boring and repetitive". Think like a course designer: a
 couple of par 3s, a couple of straight 4s, and more doglegs and holes that let you get creative, like cutting across

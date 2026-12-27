@@ -1,21 +1,21 @@
-// Home Links: screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1226.2326';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1226.2326';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1226.2326';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1226.2326';
-import { createView } from './render.js?v=1226.2326';
-import { createTracker, listCameras, errText } from './tracker.js?v=1226.2326';
-import { BUILD } from './build.js?v=1226.2326';
-import { openRoom, newCode, online } from './net.js?v=1226.2326';
-import * as SND from './sound.js?v=1226.2326';
-import * as CLOUD from './cloud.js?v=1226.2326';
-import * as BOARD from './board.js?v=1226.2326';
-import * as MATCH from './match.js?v=1226.2326';
-import * as CH from './challenge.js?v=1226.2326';
-import * as WX from './weather.js?v=1226.2326';
-import { PAD_COL } from './props.js?v=1226.2326';
-import { THUMBS } from './thumbs.js?v=1226.2326';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1226.2326';
+// Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.0023';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.0023';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.0023';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.0023';
+import { createView } from './render.js?v=1227.0023';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.0023';
+import { BUILD } from './build.js?v=1227.0023';
+import { openRoom, newCode, online } from './net.js?v=1227.0023';
+import * as SND from './sound.js?v=1227.0023';
+import * as CLOUD from './cloud.js?v=1227.0023';
+import * as BOARD from './board.js?v=1227.0023';
+import * as MATCH from './match.js?v=1227.0023';
+import * as CH from './challenge.js?v=1227.0023';
+import * as WX from './weather.js?v=1227.0023';
+import { PAD_COL } from './props.js?v=1227.0023';
+import { THUMBS } from './thumbs.js?v=1227.0023';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.0023';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -3348,7 +3348,7 @@ async function openLobby(m, note) {
   el.classList.remove('hidden');
   onlineMsg(note || '');
   $('on-copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { $('on-link').select(); document.execCommand && document.execCommand('copy'); toast('Link copied'); } };
-  if ($('on-share')) $('on-share').onclick = () => navigator.share({ title: 'Home Links match ' + m.code, text: `Play ${m.name} with me in Home Links. Match code ${m.code}`, url: link }).catch(() => { });
+  if ($('on-share')) $('on-share').onclick = () => navigator.share({ title: 'Cozy Links match ' + m.code, text: `Play ${m.name} with me in Cozy Links. Match code ${m.code}`, url: link }).catch(() => { });
   $('on-close').onclick = () => { closeLobby(); el.classList.add('hidden'); renderMyMatches(); };
   $('on-tee').onclick = () => teeOff(m);
   // who's online now, and anyone asking this page for the match's settings gets them
