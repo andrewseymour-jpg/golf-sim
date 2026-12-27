@@ -29,28 +29,37 @@ export function createThemeFx(scene) {
     // and bits of debris going round
     for (const w of H.twisters || []) {
       const g = new THREE.Group(), gy = hgt(w.x, w.d), parts = [];
-      const prof = []; for (let k = 0; k <= 24; k++) { const u = k / 24; prof.push(new THREE.Vector2(1.1 + Math.pow(u, 2.3) * w.r * 2.8 + 0.6 * Math.sin(u * 9) * u, u * w.h * 1.3)); }
-      const fg = new THREE.LatheGeometry(prof, 40);
-      const fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide,   // (writes depth, so the haze treats it as near, not as sky)
+      // the funnel: two shells of turning, dusty air. Each is pushed in and out by moving noise so its edges are ragged
+      // and never still; the inner one is denser (its thin parts are cut away, so it writes depth and the haze treats it
+      // as near), the outer one a soft veil. Both widen and thin out toward the top, into the cloud.
+      const prof = []; for (let k = 0; k <= 30; k++) { const u = k / 30; prof.push(new THREE.Vector2(1.0 + Math.pow(u, 1.8) * w.r * 4.2 + 0.5 * Math.sin(u * 9) * u, u * w.h * 1.32)); }
+      const fg = new THREE.LatheGeometry(prof, 48);
+      const shell = (dens, depth, spd, tint) => new THREE.ShaderMaterial({ transparent: true, depthWrite: depth, side: THREE.DoubleSide,
         uniforms: { uTime: { value: 0 }, uH: { value: w.h } },
         vertexShader: `varying vec2 vUv; varying float vRim; uniform float uTime; uniform float uH;
-          void main(){ vUv = uv; vec3 p = position; float u = p.y / (uH * 1.3); p.x += sin(uTime * 0.9 + u * 3.0) * u * u * 3.5; p.z += cos(uTime * 0.7 + u * 2.5) * u * u * 2.5;
+          void main(){ vUv = uv; vec3 p = position; float u = p.y / (uH * 1.32), an = atan(p.z, p.x);
+            float bulge = 1.0 + (0.16 + 0.12 * u) * sin(u * 11.0 + an * 3.0 + uTime * ${(1.8 * spd).toFixed(2)}) + 0.1 * sin(u * 23.0 - an * 5.0 + uTime * 2.6);
+            p.xz *= bulge * ${dens > 0.8 ? '1.0' : '1.32'};
+            p.x += sin(uTime * 0.9 + u * 3.0) * u * u * 3.5; p.z += cos(uTime * 0.7 + u * 2.5) * u * u * 2.5;
             vec4 mv = modelViewMatrix * vec4(p, 1.0); vec3 n = normalize(normalMatrix * normalize(vec3(position.x, 0.0, position.z)));
             vRim = 1.0 - abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }`,
         fragmentShader: `varying vec2 vUv; varying float vRim; uniform float uTime;
           float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-          void main(){ vec2 q = vec2(vUv.x * 10.0 + vUv.y * 6.0 - uTime * 1.6, vUv.y * 4.0 - uTime * 0.5);
-            float s = n(q) * 0.6 + n(q * 2.3) * 0.4;
-            float a = min(0.97, (0.58 + 0.5 * vRim) * (0.75 + 0.5 * s)) * smoothstep(0.0, 0.05, vUv.y) * (1.0 - smoothstep(0.93, 1.0, vUv.y));
-            vec3 c = mix(vec3(0.06, 0.05, 0.04), vec3(0.13, 0.135, 0.15), vUv.y * 0.8 + s * 0.25) * (0.8 + 0.4 * s);   // (linear light: these read as dark grey-brown on screen)
-            gl_FragColor = vec4(c, a); }` });
-      const funnel = new THREE.Mesh(fg, fm); funnel.renderOrder = 4; g.add(funnel); g.userData.funnel = fm;
-      // the dark cloud it hangs from
-      for (let i = 0; i < 18; i++) { const c = sprite(new THREE.Color().setHSL(0.6, 0.06, 0.16 + 0.08 * rnd()), 0.95); const a = rnd() * 6.28, r = Math.sqrt(rnd()) * w.r * 3.8; c.position.set(Math.cos(a) * r, w.h * 1.3 + 1 + rnd() * 5, Math.sin(a) * r); c.scale.set(w.r * 5.5 + rnd() * 14, w.r * 2.6, 1); c.renderOrder = 5; g.add(c); }
-      { const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: '#3a3c40', transparent: true, opacity: 0.85, depthWrite: false }));
-        cap.scale.set(w.r * 3.6, w.r * 0.9, w.r * 3.6); cap.position.y = w.h * 1.3 + w.r * 0.85; cap.renderOrder = 4; g.add(cap); }   // the underside of the cloud the funnel drops from
-      const n = quality >= 1 ? 26 : 12;
+          void main(){ vec2 q = vec2(vUv.x * 9.0 + vUv.y * 7.0 - uTime * ${(1.5 * spd).toFixed(2)}, vUv.y * 5.0 - uTime * 0.45);
+            float s = n(q) * 0.55 + n(q * 2.1 + 3.7) * 0.3 + n(q * 4.7) * 0.15;
+            float edge = 1.0 - smoothstep(0.35, 0.92, vRim);   // soft at the silhouette
+            float a = ${dens.toFixed(2)} * edge * smoothstep(0.28, 0.62, s + 0.25 * edge) * smoothstep(0.0, 0.06, vUv.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y) * 0.85);
+            ${depth ? 'if (a < 0.32) discard;' : ''}
+            vec3 c = mix(vec3(${tint}), vec3(0.2, 0.2, 0.21), vUv.y * 0.85) * (0.75 + 0.5 * s);
+            gl_FragColor = vec4(c, min(0.95, a)); }` });
+      const fm = shell(0.95, true, 1, '0.16, 0.13, 0.1'), fm2 = shell(0.5, false, 0.7, '0.22, 0.19, 0.15');
+      const funnel = new THREE.Mesh(fg, fm); funnel.renderOrder = 4; g.add(funnel);
+      const veil = new THREE.Mesh(fg, fm2); veil.renderOrder = 5; g.add(veil); g.userData.funnel = fm; g.userData.veil = fm2;
+      // the heavy cloud it hangs from: a broad, low mass of dark billows, some dropping down round the funnel's top
+      for (let i = 0; i < 34; i++) { const low = i < 10, c = sprite(new THREE.Color().setHSL(0.6, 0.05, 0.13 + 0.09 * rnd()), low ? 0.85 : 0.95); const a2 = rnd() * 6.28, r = Math.sqrt(rnd()) * w.r * (low ? 2.2 : 4.6);
+        c.position.set(Math.cos(a2) * r, w.h * (low ? 1.12 : 1.3) + (low ? 0 : 1) + rnd() * (low ? 3 : 6), Math.sin(a2) * r); c.scale.set(w.r * (low ? 3.2 : 6) + rnd() * 12, w.r * (low ? 2 : 2.8), 1); c.renderOrder = 6; g.add(c); }
+      const n = quality >= 1 ? 40 : 16;
       for (let i = 0; i < n; i++) {   // dust churning round the foot
         const s = sprite(new THREE.Color().setHSL(0.09, 0.2, 0.45 + 0.15 * rnd()), 0.5);
         s.userData = { u: rnd() * 0.12, a: rnd() * 6.28, sp: 2.5 + 2 * rnd() };
@@ -76,7 +85,10 @@ export function createThemeFx(scene) {
       // lanterns on crooked posts along both sides of the hole, well out in the rough, and a glow round each, so the
       // line of the hole reads at night from the tee (scenery: well off the line of play)
       const post = new THREE.MeshLambertMaterial({ color: '#2a2220' }), glass = new THREE.MeshBasicMaterial({ color: '#ffb44a' }), cap = new THREE.MeshLambertMaterial({ color: '#1c1a1a' });
-      const glowTex = puff();
+      // a lantern's glow: bright in the middle and fading away to nothing, with no edge (a cloud puff read as a hard ball)
+      const glowTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d'), gr = cx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.65, 'rgba(255,255,255,0.06)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
       for (let s2 = 14, k = 0; s2 < H.total - 10; s2 += 34, k++) for (const side of [-1, 1]) {
         if (k > 1 && (k + (side > 0 ? 1 : 0)) % 2) continue;   // a pair either side near the tee, then alternating
         const a = H.along(s2), off = (k < 2 ? 14 : (H.fw || 30) / 2 + 14) + rnd() * 6, x = a.x + a.hd * off * side, d = a.d - a.hx * off * side;
@@ -86,8 +98,8 @@ export function createThemeFx(scene) {
         const arm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.07), post); arm.position.set(0.3, 3.1, 0); g.add(arm);
         const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.42, 6), glass); lamp.position.set(0.6, 2.8, 0); g.add(lamp);
         const top = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.22, 6), cap); top.position.set(0.6, 3.1, 0); g.add(top);
-        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffa040', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-        glow.position.set(0.6, 2.8, 0); glow.scale.setScalar(4.2); g.add(glow);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb060', transparent: true, opacity: 1.0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        glow.position.set(0.6, 2.8, 0); glow.scale.setScalar(6.5); g.add(glow);
         const pool = new THREE.Mesh(new THREE.CircleGeometry(4.2, 20), new THREE.MeshBasicMaterial({ map: glowTex, color: '#ff9a40', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
         pool.rotation.x = -Math.PI / 2; pool.position.set(0.6, 0.05, 0); g.add(pool);
         g.position.set(x, hgt(x, d), -d); g.rotation.set(0, Math.atan2(a.hx, a.hd) + (side > 0 ? Math.PI : 0), lean);
@@ -121,6 +133,7 @@ export function createThemeFx(scene) {
   function step(dt, t, camPos, H, wind) {
     for (const tw of twisters) {
       if (tw.g.userData.funnel) tw.g.userData.funnel.uniforms.uTime.value = t;
+      if (tw.g.userData.veil) tw.g.userData.veil.uniforms.uTime.value = t;
       for (const p of tw.parts) {
         const d = p.userData;
         if (p.isSprite) {

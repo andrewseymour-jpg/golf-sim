@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0827';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0827';
-import { DEER_LEGS } from './deer.js?v=1227.0827';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0827';
-import { createThemeFx } from './themefx.js?v=1227.0827';
-import { moodWith } from './weather.js?v=1227.0827';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0827';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0827';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0905';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0905';
+import { DEER_LEGS } from './deer.js?v=1227.0905';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0905';
+import { createThemeFx } from './themefx.js?v=1227.0905';
+import { moodWith } from './weather.js?v=1227.0905';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0905';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0905';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -180,6 +180,12 @@ export function createView(canvas) {
     const sm = quality >= 2 ? 2048 : 1024;
     if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     const hgt = (x, d) => H.height(x, d);
+    // the sea is one flat sheet: read its level all along the coast and take the middle one, so a reading taken from
+    // the far side of a narrow point (30 m lower at Margaree 15) can't drop the open sea and bare the sea bed
+    let seaMed = null;
+    { const L = []; for (const z of H.sides) if (z.kind === 'ocean') for (let k = 0; k <= 12; k++) { const v = H.sideLevel(z, z.s0 + (z.s1 - z.s0) * k / 12); if (v != null) L.push(v); }
+      if (L.length) { L.sort((a, b) => a - b); seaMed = L[Math.floor(L.length / 2)]; } }
+    const seaAt = v => seaMed == null || v == null ? v : Math.max(seaMed - 0.8, Math.min(seaMed + 0.8, v));
     const surf = (x, d) => H.surface(x, d);
     // ---------- ground ----------
     const b = H.box, cell = quality >= 2 ? 2.7 : quality >= 1 ? 3.4 : 5;
@@ -218,7 +224,7 @@ export function createView(canvas) {
     // the level of the water at a point inside a water outline: a pond's own sheet, or the sea or lake beside the hole
     const waterLvl = (x, d, p) => {
       for (const w of H.ponds) if (!w.ice && pondK(x, d, w) < 1.15) return H.pondLevel(w);
-      let lv = null; for (const z of H.sides) { if ((z.kind !== 'ocean' && z.kind !== 'water') || p.s < z.s0 - 25 || p.s > z.s1 + 25) continue; const v = H.sideLevel(z, p.s); if (v != null) lv = lv == null ? v : Math.max(lv, v); }
+      let lv = null; for (const z of H.sides) { if ((z.kind !== 'ocean' && z.kind !== 'water') || p.s < z.s0 - 25 || p.s > z.s1 + 25) continue; const v = z.kind === 'ocean' ? seaAt(H.sideLevel(z, p.s)) : H.sideLevel(z, p.s); if (v != null) lv = lv == null ? v : Math.max(lv, v); }
       return lv;
     };
     const bW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
@@ -238,6 +244,10 @@ export function createView(canvas) {
       const k = Math.max(0, Math.min(1, (nz - (1.1 - st.bareRock)) * 1.6));
       return (rW[q] = Math.min(0.7, k * k * (3 - 2 * k) * 0.7 / 0.7));
     };
+    // a perched tee's knoll is drawn on its own finer patch of ground (below): the coarse ground is tucked a little
+    // under it there, so the knoll's edge doesn't show the big triangles as a sharp point beside the tee
+    const knollR = H.perch ? 17 : 0;
+    const vyD = q => { if (!knollR) return vy[q]; const t = Math.max(0, Math.min(1, (Math.hypot(vx[q], vd[q]) - (knollR - 4)) / 4)); return vy[q] - 0.5 * (1 - t * t * (3 - 2 * t)); };
     const tri = (a, c2, e) => {
       const cx = (vx[a] + vx[c2] + vx[e]) / 3, cd = (vd[a] + vd[c2] + vd[e]) / 3;
       let s = surf(cx, cd);
@@ -252,8 +262,8 @@ export function createView(canvas) {
       if (s === 'bank') { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, yy = (vy[a] + vy[c2] + vy[e]) / 3, up = yy - bankLv;
         tmp.copy(bankSand).lerp(cols.rough, Math.min(1, Math.max(0, (up - 1.2) / 2.5))).lerp(cc2.copy(rockC).offsetHSL(0, -0.02, Math.sin(yy * 1.5) * 0.05), st.lavaOut ? 1 : Math.min(0.85, Math.max(0, (0.85 - ny) / 0.3)));
         // round an island green the bank is the island's own edge: dark wet timber under a bulkhead, dark rock on a rock
-        if (isleW && H.green && pondK(cx, cd, isleW) < 1.25 && (!isleBeachy || up > 1.1)) tmp.set(isleRocky || isleBeachy ? '#4c4844' : '#3e352d').offsetHSL(0, 0, Math.sin(yy * 2.1 + cx * 0.3) * 0.03);
-        for (const q of [a, c2, e]) { pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); } return; }
+        if (isleW && H.green && pondK(cx, cd, isleW) < 1.3) tmp.set('#4a4540').offsetHSL(0, 0, Math.sin(yy * 2.1 + cx * 0.3) * 0.03);
+        for (const q of [a, c2, e]) { pos.push(vx[q], vyD(q), -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); } return; }
       tmp.copy(cols[s] || cols.rough);
       // (a steep face inside the sea's outline is the wall of a cove or chasm: bare rock, not the colour of the sea bed)
       const steepWet = s === 'water' && seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6;
@@ -274,12 +284,12 @@ export function createView(canvas) {
       const rockable = st.bareRock && !kept && s !== 'sand';
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
-        if (bed) { const bw = bedW(q); pos.push(vx[q], vy[q], -vd[q]); col.push(tmp.r + (cols.water.r - tmp.r) * bw, tmp.g + (cols.water.g - tmp.g) * bw, tmp.b + (cols.water.b - tmp.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
+        if (bed) { const bw = bedW(q); pos.push(vx[q], vyD(q), -vd[q]); col.push(tmp.r + (cols.water.r - tmp.r) * bw, tmp.g + (cols.water.g - tmp.g) * bw, tmp.b + (cols.water.b - tmp.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
         const w = s === 'lava' ? 0 : deepW(q), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
         let r0 = tmp.r, g0 = tmp.g, b0 = tmp.b;
         if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
         if (rockable) { const rk = rockW(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
-        pos.push(vx[q], vy[q], -vd[q]); col.push(r0 * fr, g0 * fg, b0 * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
+        pos.push(vx[q], vyD(q), -vd[q]); col.push(r0 * fr, g0 * fg, b0 * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
       }
     };
     for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
@@ -300,6 +310,21 @@ export function createView(canvas) {
     groundGrid = { b, cell, nx, nd, vx, vd, vy, tee: { x0: -3.5, x1: 3.5, d0: -5.5, d1: 2.5, y: hgt(0, 0) + 0.03 } };
     groundMesh.receiveShadow = true;
     holeGroup.add(groundMesh);
+    if (knollR) {
+      const R = knollR, stp = 0.6, n = Math.ceil(R * 2 / stp), P = [], N = [], Cc = [], idx = [], at = [];
+      const rc = cols.rough, rk = C(st.rock || '#8c7466');
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+        const x = -R + i * stp, d = -R + j * stp, y = hgt(x, d), e = 0.3;
+        const dx = (hgt(x + e, d) - hgt(x - e, d)) / (2 * e), dd = (hgt(x, d + e) - hgt(x, d - e)) / (2 * e), L = Math.hypot(dx, 1, dd);
+        P.push(x, y + 0.02, -d); N.push(-dx / L, 1 / L, dd / L);
+        let k = 0; if (st.bareRock) { const nz = Math.sin(x * 0.09 + Math.sin(d * 0.05) * 2) * Math.sin(d * 0.08 + Math.cos(x * 0.04) * 2) + 0.5 * smooth2(x / 6, d / 6); const kk = Math.max(0, Math.min(1, (nz - (1.1 - st.bareRock)) * 1.6)); k = Math.min(0.7, kk * kk * (3 - 2 * kk)); }
+        Cc.push(rc.r + (rk.r - rc.r) * k, rc.g + (rk.g - rc.g) * k, rc.b + (rk.b - rc.b) * k);
+        at.push(Math.hypot(x, d) < R);
+      }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b1 = a + 1, c3 = a + n + 1, d3 = c3 + 1; if (at[a] && at[b1] && at[c3] && at[d3]) idx.push(a, c3, b1, b1, c3, d3); }
+      const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); kg.setIndex(idx);
+      const km = new THREE.Mesh(kg, groundMesh.material); km.receiveShadow = true; holeGroup.add(km);
+    }
 
     // ---------- shaped overlays (fairway, green, bunkers, tee) ----------
     const overlayMat = (color, off, kind = K.plain) => toon(kind === K.sand || kind === K.path || kind === K.fairway ? C(color) : rich(color), kind, { mat: { polygonOffset: true, polygonOffsetFactor: -off, polygonOffsetUnits: -off * 2 } });
@@ -398,10 +423,13 @@ export function createView(canvas) {
     // tee box
     // on a perched cliff-top tee it is a small, rough-edged patch of mown grass instead of a neat box
     let teeMesh;
-    if (H.perch) { const tg = new THREE.CylinderGeometry(1, 1, 0.3, 9, 1); const tp = tg.attributes.position;
-      for (let i = 0; i < tp.count; i++) { const a = Math.atan2(tp.getZ(i), tp.getX(i)), k = 0.82 + 0.18 * Math.sin(a * 3 + 1.3) + 0.08 * Math.sin(a * 7); tp.setX(i, tp.getX(i) * k * 3.3); tp.setZ(i, tp.getZ(i) * k * 3.8); if (tp.getY(i) > 0) tp.setY(i, tp.getY(i) + 0.05 * Math.sin(a * 5)); }
+    if (H.perch) { const tg = new THREE.CylinderGeometry(1, 1, 0.3, 40, 1); const tp = tg.attributes.position;   // (40 sides: with 9 its corners stuck out as points)
+      for (let i = 0; i < tp.count; i++) { const a = Math.atan2(tp.getZ(i), tp.getX(i)), k = 0.86 + 0.1 * Math.sin(a * 3 + 1.3) + 0.04 * Math.sin(a * 5 + 0.4); tp.setX(i, tp.getX(i) * k * 3.3); tp.setZ(i, tp.getZ(i) * k * 3.8); if (tp.getY(i) > 0) tp.setY(i, tp.getY(i) + 0.05 * Math.sin(a * 5)); }
       tg.computeVertexNormals(); teeMesh = new THREE.Mesh(tg, toon(C(st.tee).multiplyScalar(0.84), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, 0.2); }
-    else { teeMesh = new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 8), toon(C(st.tee).multiplyScalar(0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); }
+    else {   // a tee box with rounded corners (a plain box's corner, close under the camera, read as a sharp point)
+      const sh = new THREE.Shape(), W = 3.5, D = 4, r = 1.5; sh.moveTo(-W + r, -D); sh.lineTo(W - r, -D); sh.quadraticCurveTo(W, -D, W, -D + r); sh.lineTo(W, D - r); sh.quadraticCurveTo(W, D, W - r, D); sh.lineTo(-W + r, D); sh.quadraticCurveTo(-W, D, -W, D - r); sh.lineTo(-W, -D + r); sh.quadraticCurveTo(-W, -D, -W + r, -D);
+      const tg = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 6 }); tg.rotateX(-Math.PI / 2); tg.translate(0, -0.15, 0);
+      teeMesh = new THREE.Mesh(tg, toon(C(st.tee).multiplyScalar(0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); }
     teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
     // tee markers: two simple painted blocks
     // tee markers: a pair of small painted balls either side, a stride ahead (a big box near the camera read as a glitch)
@@ -506,40 +534,38 @@ export function createView(canvas) {
         shallows(o, i, () => lvl + 0.03);
       }
       if (w.island && H.green) {
-        // the island's edge, where the ground falls to the water: drawn over the ground mesh's coarse bank as a timber bulkhead (as at Sawgrass), a wall of rock (an island
-        // of rock in a bay), or a sloping sand beach where the island has one. Look only: play still goes by the
-        // course's own edge, which is where these are drawn.
-        const gx = H.green.x, gd = H.green.d, NA = 120, edge = [];
+        // the island's edge, where the ground falls to the water: a rounded shoulder of layered rock with a clean grass
+        // (or sand) lip, bulging out over the ground mesh's coarse bank down to below the water, so the waterline is
+        // level all round. Look only: play still goes by the course's own edge, which is where the lip is.
+        const gx = H.green.x, gd = H.green.d, NA = 144, edge = [];
         for (let k = 0; k < NA; k++) {
           const a = k / NA * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); let r = 2;
-          while (r < 90 && surf(gx + ca * r, gd + sa * r) !== 'water') r += 0.2;
-          edge.push({ ca, sa, r, top: hgt(gx + ca * (r - 0.25), gd + sa * (r - 0.25)) });
+          while (r < 90 && surf(gx + ca * r, gd + sa * r) !== 'water') r += 0.15;
+          edge.push({ ca, sa, r, top: hgt(gx + ca * (r - 0.2), gd + sa * (r - 0.2)), lip: surf(gx + ca * (r - 0.4), gd + sa * (r - 0.4)) });
         }
-        // smooth the edge a little so a single odd sample doesn't make a kink
-        const er = edge.map((e, k) => (edge[(k + NA - 1) % NA].r + 2 * e.r + edge[(k + 1) % NA].r) / 4);
-        const beach = surf(gx + edge[0].ca * (edge[0].r - 0.6), gd + edge[0].sa * (edge[0].r - 0.6)) === 'sand';
-        const rocky = /pirate|hawaii|lava/.test(H.styleName || '');
-        const P = [], Cc = [], tc = new THREE.Color(), rough = rich(st.rough), sandC = C(st.sand);
-        const quad = (a, b, c, d, ca, cb, cc3, cd) => { P.push(...a, ...b, ...c, ...a, ...c, ...d); Cc.push(...ca, ...cb, ...cc3, ...ca, ...cc3, ...cd); };
-        const at = (k, r, y) => { const e = edge[k % NA]; return [gx + e.ca * r, y, -(gd + e.sa * r)]; };
-        const rgb = c => [c.r, c.g, c.b];
-        for (let k = 0; k < NA; k++) {
-          const k1 = k + 1, e0 = edge[k], e1 = edge[k1 % NA], r0 = er[k], r1 = er[k1 % NA];
-          const t0 = Math.max(e0.top, lvl + 0.3) - 0.02, t1 = Math.max(e1.top, lvl + 0.3) - 0.02;
-          if (beach && t0 - lvl < 1.4) {   // sand sloping into the water, darker where it is wet
-            const wet = sandC.clone().multiplyScalar(0.72);
-            quad(at(k, r0 + 0.12, t0), at(k1, r1 + 0.12, t1), at(k1, r1 + 3.2, lvl - 0.6), at(k, r0 + 3.2, lvl - 0.6), rgb(sandC), rgb(sandC), rgb(wet), rgb(wet));
-          } else if (rocky || beach) {   // rough rock, uneven along its length, wet and dark at the water (a beach up on a rock too)
-            const j0 = 0.25 * hash(k, 3.1), j1 = 0.25 * hash(k1 % NA, 3.1), rk = tc.set('#5c5650').offsetHSL(0, 0, (hash(k, 7) - 0.5) * 0.08).clone(), wt = C('#34312e');
-            quad(at(k, r0 + 0.1, t0 + j0), at(k1, r1 + 0.1, t1 + j1), at(k1, r1 + 0.9 + j1, lvl - 0.8), at(k, r0 + 0.9 + j0, lvl - 0.8), rgb(rk), rgb(rk), rgb(wt), rgb(wt));
-          } else {   // timber bulkhead: upright weathered posts, a dark capping rail, the water line darker
-            const post = tc.set('#6e5a44').offsetHSL(0, 0, (hash(k * 2, 1) - 0.5) * 0.1).clone(), cap = C('#4a3c30'), wt = C('#3a3029');
-            quad(at(k, r0 + 0.15, t0 - 0.12), at(k1, r1 + 0.15, t1 - 0.12), at(k1, r1 + 0.22, lvl - 0.7), at(k, r0 + 0.22, lvl - 0.7), rgb(post), rgb(post), rgb(wt), rgb(wt));
-            quad(at(k, r0 - 0.15, t0 + 0.02), at(k1, r1 - 0.15, t1 + 0.02), at(k1, r1 + 0.15, t1 - 0.12), at(k, r0 + 0.15, t0 - 0.12), rgb(cap), rgb(cap), rgb(cap), rgb(cap));
+        const sm = (arr, f) => arr.map((e, k) => (f(arr[(k + NA - 2) % NA]) + 2 * f(arr[(k + NA - 1) % NA]) + 3 * f(e) + 2 * f(arr[(k + 1) % NA]) + f(arr[(k + 2) % NA])) / 9);
+        const er = sm(edge, e => e.r), et = sm(edge, e => e.top);
+        // the profile, top to bottom: out from the lip (m) and down (share of the drop)
+        const PROF = [[0, 0], [0.05, 0.004], [0.35, 0.05], [0.7, 0.16], [1.0, 0.3], [1.25, 0.46], [1.45, 0.62], [1.7, 0.78], [2.05, 0.92], [2.6, 1.0], [3.4, 1.08]];
+        const NP = PROF.length, grass = rich(st.rough), sandC = C(st.sand), tc = new THREE.Color();
+        const bands = ['#6f685f', '#615a52', '#7a7268', '#58524b', '#6a6259', '#544e48'].map(c => C(c)), wet = C('#37332f');
+        const P = [], Cc = [], idx = [];
+        for (let k = 0; k <= NA; k++) {
+          const kk = k % NA, e = edge[kk], r0 = er[kk], top = Math.max(et[kk], lvl + 0.25), drop = top - (lvl - 0.9);
+          for (let m = 0; m < NP; m++) {
+            const [o, v] = PROF[m], strata = m > 1 && m < NP - 2 ? 0.22 * (hash(Math.floor(kk / 3) + m * 17, m) - 0.35) : 0;
+            const r = r0 + o * (0.8 + 0.4 * hash(kk * 0.37, 2.2)) + strata, y = top + 0.04 - drop * v;
+            P.push(gx + e.ca * r, y, -(gd + e.sa * r));
+            if (m < 2) tc.copy(e.lip === 'sand' ? sandC : grass);
+            else if (y < lvl + 0.45) tc.copy(wet);
+            else tc.copy(bands[(m + Math.floor(hash(Math.floor(kk / 5), m) * 2)) % bands.length]).offsetHSL(0, 0, (hash(kk, m * 3) - 0.5) * 0.05);
+            if (m === 2) tc.lerp(grass, 0.35);   // the grass thins out over the shoulder
+            Cc.push(tc.r, tc.g, tc.b);
           }
         }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); g.computeVertexNormals();
-        const m = new THREE.Mesh(g, toon(0xffffff, 0, { flat: !beach, mat: { vertexColors: true, side: THREE.DoubleSide } })); m.receiveShadow = true; holeGroup.add(m);
+        for (let k = 0; k < NA; k++) for (let m = 0; m < NP - 1; m++) { const a = k * NP + m, b1 = a + 1, c3 = a + NP, d3 = c3 + 1; idx.push(a, b1, c3, b1, d3, c3); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); g.setIndex(idx); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, toon(0xffffff, 0, { flat: false, mat: { vertexColors: true, side: THREE.DoubleSide } })); m.receiveShadow = true; holeGroup.add(m);
       }
     }
     for (const c of H.creeks) {
@@ -629,7 +655,7 @@ export function createView(canvas) {
         const nxv = a.hd * z.side, ndv = -a.hx * z.side;
         const na = e.a - 1.5, nb = Math.min(e.b + 1.5, z.kind === 'ocean' ? 900 : 400);
         const x0 = a.x + nxv * na, d0 = a.d + ndv * na, x1 = a.x + nxv * nb, d1 = a.d + ndv * nb;
-        const lvl = H.sideLevel(z, s);   // (course.js: under a rugged cliff it reads the ground behind the broken edge)
+        const lvl = z.kind === 'ocean' ? seaAt(H.sideLevel(z, s)) : H.sideLevel(z, s);   // (course.js: under a rugged cliff it reads the ground behind the broken edge)
         P.push(x0, lvl, -d0, x1, lvl, -d1); n++; if (z.kind === 'ocean') oceanLvl = Math.min(oceanLvl, lvl);   // a lake beside the hole sets no sea level
         if (z.kind === 'water') { const sa = e.a - 0.5, sb = e.a + 10; SO.push([a.x + nxv * sa, a.d + ndv * sa]); SI.push([a.x + nxv * sb, a.d + ndv * sb]); SY.push(lvl + 0.03); }
       }
@@ -2256,6 +2282,10 @@ function buildMask(H, b, extras) {
     A[k] = acc[0] * 255 + 0.5; A[k + 1] = acc[1] * 255 + 0.5; A[k + 2] = acc[2] * 255 + 0.5; A[k + 3] = acc[3] * 255 + 0.5;
     B[k] = acc[4] * 255 + 0.5; B[k + 1] = acc[5] * 255 + 0.5; B[k + 2] = acc[6] * 255 + 0.5; B[k + 3] = acc[7] * 255 + 0.5;
   };
+  // the tee is drawn with rounded corners (its square corner, right under the camera, read as a sharp point); play
+  // still goes by the course's own tee
+  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 !== 'tee') return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
+    const qx = Math.max(0, Math.abs(x) - (hx - r)), qd = Math.max(0, d < (d0 + d1) / 2 ? (d0 + r) - d : d - (d1 - r)); return qx * qx + qd * qd > r * r ? 'rough' : 'tee'; };
   const N = 3, SUB = [];   // 3 x 3 points in each texel along an edge
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) SUB.push([(u + 0.5) / N - 0.5, (v + 0.5) / N - 0.5]);
   // first the kind of turf at the middle of every texel (blocks of 4 x 4 that are all one kind, with neighbours the
@@ -2264,7 +2294,7 @@ function buildMask(H, b, extras) {
   const KIND = { fairway: 1, tee: 2, green: 3, fringe: 4, sand: 5, first: 6, native: 7, path: 8 }, NAME = ['rough', 'fairway', 'tee', 'green', 'fringe', 'sand', 'first', 'native', 'path'];
   const kOf = s2 => KIND[s2] || 0;
   const coarse = new Uint8Array(cw * ch), cen = new Uint8Array(tw * th), blockSame = new Uint8Array(cw * ch);
-  for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) coarse[cj * cw + ci] = kOf(H.surface(b.x0 + (ci + 0.5) * C * sx, b.d0 + (cj + 0.5) * C * sd));
+  for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) coarse[cj * cw + ci] = kOf(surfM(b.x0 + (ci + 0.5) * C * sx, b.d0 + (cj + 0.5) * C * sd));
   for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) {
     const me = coarse[cj * cw + ci];
     let same = true;
@@ -2274,13 +2304,13 @@ function buildMask(H, b, extras) {
     }
     blockSame[cj * cw + ci] = same ? 1 : 0;
     for (let j = cj * C; j < Math.min(th, cj * C + C); j++) for (let i = ci * C; i < Math.min(tw, ci * C + C); i++)
-      cen[j * tw + i] = same ? me : kOf(H.surface(b.x0 + (i + 0.5) * sx, b.d0 + (j + 0.5) * sd));
+      cen[j * tw + i] = same ? me : kOf(surfM(b.x0 + (i + 0.5) * sx, b.d0 + (j + 0.5) * sd));
   }
   for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
     const x = b.x0 + (i + 0.5) * sx, d = b.d0 + (j + 0.5) * sd, me = cen[j * tw + i];
     acc.fill(0);
     const edge = !blockSame[Math.floor(j / C) * cw + Math.floor(i / C)] && ((i > 0 && cen[j * tw + i - 1] !== me) || (i < tw - 1 && cen[j * tw + i + 1] !== me) || (j > 0 && cen[(j - 1) * tw + i] !== me) || (j < th - 1 && cen[(j + 1) * tw + i] !== me));
-    if (edge) for (const [u, v] of SUB) addKind(H.surface(x + u * sx, d + v * sd), x + u * sx, d + v * sd, 1 / SUB.length);
+    if (edge) for (const [u, v] of SUB) addKind(surfM(x + u * sx, d + v * sd), x + u * sx, d + v * sd, 1 / SUB.length);
     else if (me === 1 || me === 2) {
       // inside the fairway: only the mowing stripe changes, so look closer only next to a stripe's edge
       const ps = H.project(x, d).s, m = ((ps % STRIPE) + STRIPE) % STRIPE;

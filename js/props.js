@@ -1,10 +1,10 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.0827';
-import { buildFalls } from './falls.js?v=1227.0827';
-import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.0827';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0827';
+import { toon } from './look.js?v=1227.0905';
+import { buildFalls } from './falls.js?v=1227.0905';
+import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.0905';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.0905';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -493,36 +493,36 @@ const BUILD = {
     // the kraken's arms rising out of the bay: each one thick where it leaves the water, tapering as it climbs,
     // swaying in an S and curling over at the tip, with rows of pale suckers on the inside of the curl. Scenery only.
     const g = new THREE.Group(), tc = new THREE.Color();
-    const skin = (p, n) => tc.set('#7a2f62').lerp(C('#a04a80'), vnoise(p.x * 0.6, p.y * 0.6, p.z * 0.6) * 0.6).lerp(C('#c87aa8'), Math.max(0, -n.y) * 0.3).offsetHSL(0, 0, (vnoise(p.x * 3, p.y * 3, p.z * 3) > 0.72 ? -0.07 : 0)).clone();
+    // deep purple, mottled with darker spots, paler and lilac on the side the suckers are on
+    const skin = (p, n) => tc.set('#3a2352').lerp(C('#5c3a7c'), vnoise(p.x * 0.55, p.y * 0.55, p.z * 0.55) * 0.8).offsetHSL(0, 0, vnoise(p.x * 2.6, p.y * 2.6, p.z * 2.6) > 0.66 ? -0.06 : 0).clone();
     for (let k = 0; k < 5; k++) {
       const a = k / 5 * Math.PI * 2 + 0.3, R = 7.5 + hash3(k, 1, 1) * 3, bx = Math.cos(a) * R, bz = Math.sin(a) * R, H2 = 9 + hash3(k, 2, 1) * 4;
-      const ox = Math.cos(a), oz = Math.sin(a), sx = -oz, sz = ox, pts = [];
-      for (let i = 0; i <= 14; i++) {
-        const u = i / 14, sway = Math.sin(u * Math.PI * 1.4 + k) * 1.2 * u;
-        // straight up out of the water, then the top third curls outward and over
-        const c = Math.max(0, (u - 0.62) / 0.38), ang = c * c * Math.PI * 1.25, cr = 2.6 * (1 - c * 0.45);
-        const up = -3 + Math.min(u, 0.62) / 0.62 * H2 + Math.sin(ang) * cr, out = (1 - Math.cos(ang)) * cr;
-        pts.push([bx + ox * out + sx * sway, up, bz + oz * out + sz * sway]);
+      const ox = Math.cos(a), oz = Math.sin(a), sx = -oz, sz = ox, pts = [], N = 26;
+      for (let i = 0; i <= N; i++) {
+        const u = i / N, sway = Math.sin(u * Math.PI * 2.1 + k) * 1.9 * Math.min(1, u * 2.2);   // an S as it climbs
+        // up out of the water, then the top curls outward and over into a tightening spiral
+        const c = Math.max(0, (u - 0.58) / 0.42), ang = Math.pow(c, 1.25) * Math.PI * 1.7, cr = 2.5 * (1 - c * 0.72);
+        const up = -3 + Math.min(u, 0.58) / 0.58 * H2 + Math.sin(ang) * cr, out = (1 - Math.cos(ang)) * cr;
+        pts.push([bx + ox * out + sx * sway * (1 - c * 0.6), up, bz + oz * out + sz * sway * (1 - c * 0.6)]);
       }
-      const rad = t => { const r = 1.55 * Math.pow(1 - t, 0.8) + 0.08; return [r, r * 0.92]; };
-      // two-tone like a real octopus arm: dark mottled maroon outside, pale pink-cream down the side with the suckers
-      const inW = new THREE.Vector3(-ox, 0, -oz);
-      const skin2 = (p, n) => { const c0 = skin(p, n), L = Math.hypot(n.x, n.y, n.z) || 1, dt = (n.x * inW.x + n.z * inW.z - Math.max(0, n.y) * 0.6) / L, w = Math.max(0, Math.min(1, (dt - 0.55) / 0.4)); return c0.multiplyScalar(0.85).lerp(C('#d898b0'), w * w * (3 - 2 * w) * 0.6); };
-      const parts = [{ g: sweep(pts, rad, skin2, { seg: 16, steps: 60, capLen: 1.4 }) }];
+      const rad = t => { const r = 1.45 * Math.pow(1 - t, 1.25) + 0.025; return [r, r * 0.9]; };   // tapering all the way to a fine point
+      const inW = new THREE.Vector3(ox, 0, oz);   // the inside of the curl
+      const skin2 = (p, n) => { const c0 = skin(p, n), L = Math.hypot(n.x, n.y, n.z) || 1, dt = (n.x * inW.x + n.z * inW.z) / L, w = Math.max(0, Math.min(1, (dt - 0.35) / 0.45)); return c0.lerp(C('#9b80b2'), w * w * (3 - 2 * w) * 0.6); };
+      const parts = [{ g: sweep(pts, rad, skin2, { seg: 16, steps: 72, capLen: 0.35 }) }];
       const curve = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q)));
       // a sucker: a little round cup with a raised rim and a dark hollow, set into the skin
       const CUP = new THREE.LatheGeometry([[0, -0.05], [0.55, 0.0], [0.92, 0.28], [1.0, 0.5], [0.84, 0.62], [0.6, 0.4], [0.3, 0.3], [0, 0.32]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
-      for (let i = 0; i < 44; i++) {
-        const u = 0.14 + i / 44 * 0.82, q = curve.getPointAt(u), tg = curve.getTangentAt(u);
+      for (let i = 0; i < 46; i++) {
+        const u = 0.12 + i / 46 * 0.8, q = curve.getPointAt(u), tg = curve.getTangentAt(u);
         // the inside of the arm: toward the tower's middle low down, toward the curl's centre higher up
-        const inward = new THREE.Vector3(-ox, 0, -oz).projectOnPlane(tg).normalize(), rr = rad(u)[0];
+        const inward = inW.clone().projectOnPlane(tg).normalize(), rr = rad(u)[0];
         const off = i % 2 ? -0.3 : 0.3;   // two staggered rows, smaller toward the tip
         const side = new THREE.Vector3().crossVectors(tg, inward).normalize().multiplyScalar(off * rr);
         const nrm = inward.clone().addScaledVector(side.clone().normalize(), off * 0.9).normalize();
         const s0 = q.clone().addScaledVector(nrm, rr * 0.86).add(side.multiplyScalar(0.6)), sr = Math.max(0.05, rr * 0.19);
         const sg = CUP.clone(); sg.scale(sr, sr * 0.7, sr); sg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm));
         const ca = new Float32Array(sg.attributes.position.count * 3), cy = CUP.attributes.position;
-        for (let t = 0; t < cy.count; t++) { const rim = cy.getY(t) > 0.45 || cy.getX(t) > 0.85, hol = cy.getX(t) < 0.62 && cy.getY(t) > 0.25; tc.set(hol ? '#7a3a58' : rim ? '#f6d2de' : '#e8b4c8'); ca.set([tc.r, tc.g, tc.b], t * 3); }
+        for (let t = 0; t < cy.count; t++) { const rim = cy.getY(t) > 0.45 || cy.getX(t) > 0.85, hol = cy.getX(t) < 0.35 && cy.getY(t) > 0.25; tc.set(hol ? '#a58fbb' : rim ? '#f1e8f5' : '#ddcce7'); ca.set([tc.r, tc.g, tc.b], t * 3); }
         sg.setAttribute('color', new THREE.BufferAttribute(ca, 3));
         parts.push({ g: sg, m: mat(s0.x, s0.y, s0.z) });
       }
@@ -738,8 +738,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.0827';
-export { buildMoose } from './moose.js?v=1227.0827';
+export { buildDeer, animateDeer } from './deer.js?v=1227.0905';
+export { buildMoose } from './moose.js?v=1227.0905';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {
