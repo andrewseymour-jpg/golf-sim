@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2036';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2036';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2036';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2036';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2036';
-import { createView } from './render.js?v=1227.2036';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.2036';
-import { BUILD } from './build.js?v=1227.2036';
-import { openRoom, newCode, online } from './net.js?v=1227.2036';
-import * as SND from './sound.js?v=1227.2036';
-import * as CLOUD from './cloud.js?v=1227.2036';
-import * as BOARD from './board.js?v=1227.2036';
-import * as MATCH from './match.js?v=1227.2036';
-import * as CH from './challenge.js?v=1227.2036';
-import * as WX from './weather.js?v=1227.2036';
-import { PAD_COL } from './props.js?v=1227.2036';
-import { THUMBS } from './thumbs.js?v=1227.2036';
-import { coverStart, coverStop } from './cover.js?v=1227.2036';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2036';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2130';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2130';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2130';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2130';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2130';
+import { createView } from './render.js?v=1227.2130';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.2130';
+import { BUILD } from './build.js?v=1227.2130';
+import { openRoom, newCode, online } from './net.js?v=1227.2130';
+import * as SND from './sound.js?v=1227.2130';
+import * as CLOUD from './cloud.js?v=1227.2130';
+import * as BOARD from './board.js?v=1227.2130';
+import * as MATCH from './match.js?v=1227.2130';
+import * as CH from './challenge.js?v=1227.2130';
+import * as WX from './weather.js?v=1227.2130';
+import { PAD_COL } from './props.js?v=1227.2130';
+import { THUMBS } from './thumbs.js?v=1227.2130';
+import { coverStart, coverStop } from './cover.js?v=1227.2130';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2130';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -387,26 +387,9 @@ function pickClub() {
   if (lie() === 'sand' && D < 60) pick = 'SW';
   if (G.mode === 'range' && pick === 'D' && D < 200) pick = '3W';
   G.clubId = pick;
-  // a smart caddie: when a full swing with that club would end in water or out of bounds, lay up with the
-  // longest club that stays dry (the creek you can't carry, the lake round the corner)
-  if (G.mode === 'course' && pick !== 'P') {
-    const ids = tab.map(c => c.id).filter(id => id !== 'P'), at = ids.indexOf(pick);
-    // only a club that has to be hit flat out is judged: one that can reach the flag with power to spare is
-    // the player's to throttle back (judging it at full power laid up short of greens with water behind them)
-    const bad = () => {
-      const sim = simKb(1); if (sim.carry > D * 1.02) return false;
-      const f = sim.f; if (f.out) return true;
-      const r = bounceRoll(f, G.env); if (r.result !== 'water' && r.result !== 'lava' && r.result !== 'ob') return false;
-      // a hazard it can't carry or that it rolls into on the way is a reason to lay up; trickling through the
-      // green into a pond behind it is not (a shorter club only leaves you 20 yards short)
-      const g = goal(), past = Math.hypot(r.end.x - G.ball.x, -r.end.z - G.ball.d) > Math.hypot(g.x - G.ball.x, g.d - G.ball.d) + 3;
-      return !past;
-    };
-    if (bad()) {
-      for (let k = at + 1; k < ids.length && k < at + 6; k++) { G.clubId = ids[k]; if (!bad()) return; }
-      G.clubId = pick;
-    }
-  }
+  // Auto picks by distance alone: the shortest club whose full swing gets there, or the longest one. It no longer
+  // swaps to a shorter club to stay short of water (Andrew, Dec 27: the clubs always show their full length, even
+  // into the water); laying up is the player's call.
 }
 function clubCarry(id) { const t = clubTable().find(c => c.id === id); return t ? t.carry : 50; }
 function clubStill(id) { const t = clubTable().find(c => c.id === id); return t ? t.still : 50; }
@@ -474,7 +457,8 @@ function placeForShot() {
   const h = heading();
   const putting = G.clubId === 'P';
   // a putt's line stops just short of the hole, so the line never covers the cup
-  const show = putting ? Math.max(0.5, Math.min(distToPin() - Math.max(0.45, distToPin() * 0.25), 30)) : Math.min(clubCarry(G.clubId), goal() ? Math.max(10, distToPin()) : 400);
+  // any other club's line always runs out to its full carry, past the flag or water and all (the player judges power)
+  const show = putting ? Math.max(0.5, Math.min(distToPin() - Math.max(0.45, distToPin() * 0.25), 30)) : Math.min(clubCarry(G.clubId), 400);
   view.setAim({ x: b.x, y, z: -b.d }, h, putting ? show : Math.max(2, show), true, putting);
   // while looking around, aim, club and shape changes update the lines in place and the camera stays put
   if (!view.look.on) view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
