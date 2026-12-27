@@ -46,7 +46,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(!cl, 'a hand over the head closes the calibration');
   // the start: Play a course, Front 9 of Eagle Crest, and this computer's camera. Nothing is pressed after this.
   await p.click('#btn-play'); await p.selectOption('#sel-holes', 'front');
-  const ei = await p.evaluate(() => [...document.querySelectorAll('#course-list .course b')].findIndex(e => /Eagle Crest/.test(e.textContent)));
+  const ei = await p.evaluate(() => [...document.querySelectorAll('#course-list .course b')].findIndex(e => /Owl's Perch Pines|Eagle Crest/.test(e.textContent)));
   await p.click(`#course-list .course >> nth=${ei}`);
   // "How will you be playing?": this computer's camera. It checks it can see you, then starts by itself.
   await p.evaluate(() => document.querySelector('[data-how="webcam"]').click()); await p.waitForTimeout(1500);

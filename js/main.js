@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2207';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2207';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2207';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2207';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2207';
-import { createView } from './render.js?v=1227.2207';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.2207';
-import { BUILD } from './build.js?v=1227.2207';
-import { openRoom, newCode, online } from './net.js?v=1227.2207';
-import * as SND from './sound.js?v=1227.2207';
-import * as CLOUD from './cloud.js?v=1227.2207';
-import * as BOARD from './board.js?v=1227.2207';
-import * as MATCH from './match.js?v=1227.2207';
-import * as CH from './challenge.js?v=1227.2207';
-import * as WX from './weather.js?v=1227.2207';
-import { PAD_COL } from './props.js?v=1227.2207';
-import { THUMBS } from './thumbs.js?v=1227.2207';
-import { coverStart, coverStop } from './cover.js?v=1227.2207';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2207';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2239';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2239';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2239';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2239';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2239';
+import { createView } from './render.js?v=1227.2239';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.2239';
+import { BUILD } from './build.js?v=1227.2239';
+import { openRoom, newCode, online } from './net.js?v=1227.2239';
+import * as SND from './sound.js?v=1227.2239';
+import * as CLOUD from './cloud.js?v=1227.2239';
+import * as BOARD from './board.js?v=1227.2239';
+import * as MATCH from './match.js?v=1227.2239';
+import * as CH from './challenge.js?v=1227.2239';
+import * as WX from './weather.js?v=1227.2239';
+import { PAD_COL } from './props.js?v=1227.2239';
+import { THUMBS } from './thumbs.js?v=1227.2239';
+import { coverStart, coverStop } from './cover.js?v=1227.2239';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2239';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -286,7 +286,7 @@ function loadHole(i) {
     H.surface = (x, d) => { for (const t of tg) if (Math.hypot(x - t.x, d - t.d) < t.r) return 'green'; return base(x, d); };
     G.targets = tg;
     view.build(H, course, { range: tg });
-  } else view.build(H, course);
+  } else { view.setWeather(WX.onHole(G.cond, i)); view.build(H, course); }
   G.H = H; G.env = worldEnv(H);
   // a course can change the air (the Mars course: lower gravity, thinner air)
   if (course && course.air) { G.env.g = 9.81 * course.air.g; G.env.rho = 1.2 * course.air.rho; }
@@ -307,7 +307,7 @@ function startTurn(intro) {
   if (G.mode === 'course' && intro && S.flyover) {
     G.phase = 'intro';
     // the round's light and sky go on the hole's card, and on a challenge's first hole, what is locked
-    const wx = WX.describe(G.cond), lockNote = G.challenge && G.hole === 0 ? '<br><span class="lock">' + esc(CH.LOCK_LINE) + '</span>' : '';
+    const wx = WX.describe(WX.onHole(G.cond, G.hole)), lockNote = G.challenge && G.hole === 0 ? '<br><span class="lock">' + esc(CH.LOCK_LINE) + '</span>' : '';
     banner(`Hole ${spec._no}${spec.name ? ': ' + spec.name : ''}`, `Par ${spec.par} · ${S.units === 'yd' ? spec.yd + ' yards' : Math.round(spec.yd * YD) + ' metres'}${wx ? ' · ' + esc(wx) : ''}${spec.note ? '<br>' + esc(spec.note) : ''}${lockNote}`);
     view.flyover(H, () => { hideBanner(); ready(); });
   } else {

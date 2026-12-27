@@ -47,7 +47,7 @@ const BASE = { how: 'webcam', input: 'camera', device: 'solo', model: 'lite', qu
   const p = await open(BASE, 'solo');
   await p.evaluate(() => { document.getElementById('btn-play').click(); });
   await p.waitForTimeout(600);
-  await p.evaluate(() => [...document.querySelectorAll('#course-list .course')].find(e => /Eagle Crest/.test(e.textContent)).click());
+  await p.evaluate(() => [...document.querySelectorAll('#course-list .course')].find(e => /Owl's Perch Pines|Eagle Crest/.test(e.textContent)).click());
   await p.waitForTimeout(500);
   await p.evaluate(() => document.querySelector('[data-how="webcam"]').click());
   for (let k = 0; k < 60 && !(await p.evaluate(() => __golf.tracker() && __golf.tracker().running)); k++) await p.waitForTimeout(500);

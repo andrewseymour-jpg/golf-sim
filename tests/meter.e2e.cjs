@@ -16,7 +16,7 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(s => localStorage.setItem('homelinks_v1', JSON.stringify(s)), SET);
     await p.goto('http://localhost:8123/?keepq=1'); await p.waitForTimeout(1200);
-    await p.evaluate(() => { __golf.startRound(__golf.COURSES.find(c => c.id === 'eaglecrest'), 'all'); __golf.goHole(0); });
+    await p.evaluate(() => { __golf.startRound(__golf.COURSES.find(c => c.id === 'oldcourse'), 'all'); __golf.goHole(0); });
     for (let k = 0; k < 200; k++) { const ph = await p.evaluate(() => __golf.G.phase); if (ph === 'intro') await p.keyboard.press('Space'); if (ph === 'ready') break; await p.waitForTimeout(150); }
     const how = phone ? 'Swing button' : 'Space';
     const press = async () => { if (phone) await p.tap('#t-swing', { force: true }); else await p.keyboard.press('Space'); };

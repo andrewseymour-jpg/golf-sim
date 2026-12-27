@@ -20,11 +20,15 @@ export function pickConditions(course, seed, setting = 'changes') {
   const R = rng(seed);
   const time = pickW(R, [['morning', 3], ['midday', 4], ['golden', 3], ['sunset', 1.5]]);
   const skies = [['clear', 6], ['hazy', 2], ['overcast', 1.5], ['rain', style === 'winter' ? 0 : 1]];
-  if (SEA.includes(style)) skies.push(['fog', style === 'capebreton' ? 2 : 1.2]);
   if (TROPIC.includes(style)) skies[2][1] = 0.6;
   let sky = pickW(R, skies);
-  if (time === 'sunset' && (sky === 'rain' || sky === 'fog')) sky = 'hazy';   // keep the sunset you came for
-  return { time, sky };
+  if (time === 'sunset' && sky === 'rain') sky = 'hazy';   // keep the sunset you came for
+  // Fog no longer lies over a whole round (Andrew, Dec 27: "more intermittent and strategic, appearing on a hole to
+  // add uncertainty to a risky shot"): a few risky holes are marked fog: true, and on each of those it rolls in
+  // about six rounds in ten, never at sunset or in the rain.
+  const fog = [];
+  if (time !== 'sunset' && sky !== 'rain') (course.holes || []).forEach((h, i) => { if (h.fog && R() < 0.6) fog.push(i); });
+  return fog.length ? { time, sky, fog } : { time, sky };
 }
 export const isWet = c => !!c && c.sky === 'rain';
 // how rain changes play: one step softer fairways and one step slower greens
@@ -32,11 +36,13 @@ export function wetConditions(firm, greens) {
   const F = ['soft', 'normal', 'firm'], G = ['slow', 'medium', 'fast'];
   return { firm: F[Math.max(0, F.indexOf(firm || 'normal') - 1)], greens: G[Math.max(0, G.indexOf(greens || 'medium') - 1)] };
 }
+// the conditions on one hole: the round's, with fog rolled in where it was picked for this hole
+export function onHole(c, i) { return c && c.fog && c.fog.includes(i) && c.sky !== 'fog' ? { ...c, sky: 'fog' } : c; }
 // a few words for the hole intro, like "Late afternoon, sea fog"
 export function describe(c) {
   if (!c || (c.time === 'midday' && c.sky === 'clear')) return '';
   const t = { morning: 'Early morning', midday: 'Midday', golden: 'Late afternoon', sunset: 'Sunset' }[c.time];
-  const s = { clear: '', hazy: 'hazy', overcast: 'overcast', rain: 'light rain (softer greens)', fog: 'sea fog' }[c.sky];
+  const s = { clear: '', hazy: 'hazy', overcast: 'overcast', rain: 'light rain (softer greens)', fog: 'fog rolling in' }[c.sky];
   return s ? `${t}, ${s}` : t;
 }
 
