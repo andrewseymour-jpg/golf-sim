@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1139';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1211';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -108,6 +108,7 @@ export const PROPS = {
   waterfall: { br: 10, deco: true },
   // the town behind a links' last green (scenery, out of play)
   town: { br: 0, deco: true },
+  lighthouse: { br: 0, deco: true }, boat: { br: 0, deco: true }, ruin: { br: 0, deco: true }, lofts: { br: 0, deco: true },
   // haunted hills: crooked dead trees, gravestones, an iron fence, pumpkins
   deadtree: { br: 1.2, sph: [[0, 1, 0, 0.55], [0.15, 2.2, 0, 0.48], [0.35, 3.4, 0, 0.42], [0.6, 4.5, 0, 0.36], [0.9, 5.5, 0, 0.3]] },
   grave:   { br: 0.9, box: [[0, 0.65, 0, 0.45, 0.65, 0.14]] },
@@ -523,6 +524,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const p = project(line, x, d);
     const s = Math.max(0, Math.min(total, p.s));
     let h = undul(x, d) + elev * smooth(0, total * 0.95, s);
+    let seaIn = -1e9;   // how far into the nearest sea or lake this point is (for the dunes, below)
     // ocean and cliffs drop away
     for (const z of sides) {
       if (z.kind !== 'ocean' && z.kind !== 'water') continue;
@@ -534,8 +536,23 @@ export function buildHole(spec, styleName, holeNo, seed) {
       // how far inside the water this point is (negative on land), for a bank that slopes down to it
       const inside = (z.kind === 'ocean' ? l - e.a : Math.min(l - e.a, e.b - l)) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);   // the sea has no far shore
       h -= drop * (z.cliff ? smooth(-1.5, 3.5, inside) : smooth(-6, 4, inside));
+      seaIn = Math.max(seaIn, inside);
       // the top of a rugged cliff rises and dips along the coast, and dips into each gully
       if (cliffy(z)) { const sc = Math.max(z.s0, Math.min(z.s1, p.s)), calm = smooth(1.6, 3.4, ellipseK(x, d, green)) * smooth(14, 30, Math.hypot(x, d)); h += calm * (1 - smooth(1, 4, inside)) * ((st.cliffs.crest || 3.5) * crest(z, sc) * smooth(-13, -2.5, inside) - 6 * gully(z, sc, 6) * smooth(-16, -1, inside)); }   // not round the green or the tee
+    }
+    // a dune field (a links): ridges and hollows of marram-grass dunes rising either side of the fairway, so a hole is
+    // framed and its bends read from the tee. They rise from the edge of the rough, never on the fairway, the green
+    // or the tee, and fall away before the sea, a lake or a burn
+    if (spec.dunes) {
+      const out = Math.min(-fwInside(p), Math.abs(p.l) - (spec.par === 3 ? 13 : 17)), gk = ellipseK(x, d, green);   // (the line of play stays open, also before the fairway starts and on a par 3)
+      let w = smooth(5, 24, out) * smooth(1.5, 3.2, gk) * smooth(18, 50, Math.hypot(x, d)) * (1 - smooth(-34, -10, seaIn));
+      for (const pw of ponds) w *= smooth(1.15, 1.9, pondK(x, d, pw));
+      for (const c of creeks) w *= smooth(c.w, c.w + 14, polyDist(c.line, x, d));
+      if (w > 0.001) {
+        const r1 = 1 - Math.abs(Math.sin(0.043 * (x * 0.8 + d * 0.6) + ph * 1.7 + 0.6 * Math.sin(0.021 * d + ph)));
+        const r2 = 1 - Math.abs(Math.sin(0.029 * (d - x * 0.55) + ph * 0.7 + 0.8 * Math.sin(0.017 * x)));
+        h += spec.dunes * w * (0.6 * r1 * r1 + 0.55 * r2 * r2 + 0.15);
+      }
     }
     // tee box
     const td = Math.hypot(x / 7, d / 9);

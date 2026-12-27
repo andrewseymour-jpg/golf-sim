@@ -1,10 +1,10 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.1139';
-import { buildFalls } from './falls.js?v=1227.1139';
-import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.1139';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.1139';
+import { toon } from './look.js?v=1227.1211';
+import { buildFalls } from './falls.js?v=1227.1211';
+import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.1211';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.1211';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -282,6 +282,63 @@ const BUILD = {
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     g.userData.smoke = { y: H, r: 14 };
     return g;
+  },
+  // ---------- seaside landmarks for a links (scenery, out of play) ----------
+  lighthouse() {
+    // a white lighthouse with a red band and a black lantern room on a knoll of rocks, a keeper's cottage beside it
+    const parts = [], g = new THREE.Group();
+    parts.push({ g: new THREE.DodecahedronGeometry(1, 1), m: mat(0, 0.6, 0, 0, 0, 0, 7, 2.6, 6), color: '#6e675e' });
+    const tower = new THREE.CylinderGeometry(1.7, 2.6, 18, 20, 6); const tp = tower.attributes.position, tc = new Float32Array(tp.count * 3), c = new THREE.Color();
+    for (let i = 0; i < tp.count; i++) { const y = tp.getY(i) + 9; c.set(y > 9 && y < 12.5 ? '#c8423a' : '#f2efe6'); tc.set([c.r, c.g, c.b], i * 3); }
+    tower.setAttribute('color', new THREE.BufferAttribute(tc, 3)); parts.push({ g: tower, m: mat(0, 11, 0) });
+    parts.push({ g: new THREE.CylinderGeometry(2.4, 2.4, 0.5, 20), m: mat(0, 20.2, 0), color: '#2a2c30' });
+    parts.push({ g: new THREE.CylinderGeometry(1.5, 1.5, 2.2, 14), m: mat(0, 21.5, 0), color: '#fff4c2' });
+    parts.push({ g: new THREE.ConeGeometry(1.9, 1.8, 14), m: mat(0, 23.5, 0), color: '#2a2c30' });
+    parts.push({ g: new THREE.BoxGeometry(6, 3.4, 4.5), m: mat(5.5, 3.2, 1.5), color: '#ece7dc' });
+    { const sh = new THREE.Shape(); sh.moveTo(-2.6, 0); sh.lineTo(2.6, 0); sh.lineTo(0, 2); sh.closePath(); const rg = new THREE.ExtrudeGeometry(sh, { depth: 6.4, bevelEnabled: false }); rg.translate(0, 0, -3.2); rg.rotateY(Math.PI / 2); parts.push({ g: rg, m: mat(5.5, 4.9, 1.5), color: '#9c3a30' }); }
+    const m = new THREE.Mesh(join(parts), paintMat('lighthouse', { flat: true })); m.castShadow = true; g.add(m);
+    const glow = new THREE.PointLight('#ffe9a8', 0, 0); g.add(glow);
+    return g;
+  },
+  boat() {
+    // a little wooden fishing boat pulled up on the sand, tilted on its keel, with a mast and a furled sail
+    const parts = [], L = 7, W = 2.4, N = 14;
+    const hull = new THREE.BufferGeometry(), P = [], idx = [];
+    for (let i = 0; i <= N; i++) { const u = i / N, x = (u - 0.5) * L, w = W / 2 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.05)), 0.6), sh = 0.25 + 0.5 * Math.abs(u - 0.45) ** 2 * 4;
+      P.push(x, sh + 1.3, -w, x, 0.1, 0, x, sh + 1.3, w); }
+    for (let i = 0; i < N; i++) { const a = i * 3; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5); }
+    hull.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); hull.setIndex(idx); hull.computeVertexNormals();
+    const hc = new Float32Array(hull.attributes.position.count * 3), c = new THREE.Color();
+    for (let i = 0; i < hull.attributes.position.count; i++) { const y = hull.attributes.position.getY(i); c.set(y > 1.2 ? '#f0ece0' : y > 0.7 ? '#2f6f9a' : '#7a4a2e'); hc.set([c.r, c.g, c.b], i * 3); }
+    hull.setAttribute('color', new THREE.BufferAttribute(hc, 3)); parts.push({ g: hull.toNonIndexed() });
+    parts.push({ g: new THREE.CylinderGeometry(0.08, 0.1, 5.5, 6), m: mat(-0.6, 3.8, 0), color: '#6a4a30' });
+    parts.push({ g: new THREE.CylinderGeometry(0.35, 0.35, 3.2, 8), m: mat(0.4, 2.6, 0, 0, 0, Math.PI / 2 - 0.25), color: '#c9a978' });
+    const m = new THREE.Mesh(join(parts), paintMat('boat', { flat: true, side: THREE.DoubleSide })); m.rotation.z = 0.12; m.castShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
+  },
+  ruin() {
+    // the broken walls of an old stone chapel on a rise: a gable end with an empty arched window, two low wall stubs
+    const parts = [], R = (a, b) => hash3(a, b, 7);
+    const stone = (w, h, d, x, y, z) => { for (let k = 0; k < Math.ceil(h / 0.9); k++) parts.push({ g: new THREE.BoxGeometry(w, Math.min(0.9, h - k * 0.9), d), m: mat(x + (R(k, x) - 0.5) * 0.15, y + k * 0.9 + 0.45, z), color: ['#8f877a', '#9a9284', '#857d70'][k % 3] }); };
+    { const sh = new THREE.Shape(); sh.moveTo(-4, 0); sh.lineTo(4, 0); sh.lineTo(4, 7); sh.lineTo(0, 10); sh.lineTo(-4, 7); sh.closePath(); const hp = new THREE.Path(); hp.moveTo(-1.1, 3); hp.lineTo(1.1, 3); hp.lineTo(1.1, 6); hp.absarc(0, 6, 1.1, 0, Math.PI, false); hp.lineTo(-1.1, 3); sh.holes.push(hp);
+      const gg = new THREE.ExtrudeGeometry(sh, { depth: 0.9, bevelEnabled: false }); parts.push({ g: gg, m: mat(0, 0, -0.45), color: '#958d7f' }); }
+    stone(0.9, 3.2, 9, -3.6, 0, 4.5); stone(0.9, 1.8, 6, 3.6, 0, 3); stone(5, 1.1, 0.9, -1, 0, 9);
+    for (let k = 0; k < 6; k++) parts.push({ g: new THREE.DodecahedronGeometry(0.4 + R(k, 3) * 0.4, 0), m: mat((R(k, 1) - 0.5) * 9, 0.3, 2 + R(k, 2) * 7), color: '#8a8275' });
+    const m = new THREE.Mesh(join(parts), paintMat('ruin', { flat: true })); m.castShadow = true; m.receiveShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
+  },
+  lofts() {
+    // a row of old tarred sail lofts and net sheds: dark timber, red pantile roofs, a white door or two
+    const parts = [], R = (a, b) => hash3(a, b, 5);
+    for (let k = 0; k < 5; k++) {
+      const w = 6 + R(k, 1) * 3, h = 4 + R(k, 2) * 2.5, d = 7, x = k * 9.5;
+      parts.push({ g: new THREE.BoxGeometry(w, h, d), m: mat(x, h / 2, 0), color: ['#3a3632', '#4a3f36', '#2f2c2a'][k % 3] });
+      const sh = new THREE.Shape(); sh.moveTo(-d / 2 - 0.4, 0); sh.lineTo(d / 2 + 0.4, 0); sh.lineTo(0, 2.6); sh.closePath();
+      const rg = new THREE.ExtrudeGeometry(sh, { depth: w + 0.6, bevelEnabled: false }); rg.translate(0, 0, -(w + 0.6) / 2); rg.rotateY(Math.PI / 2); parts.push({ g: rg, m: mat(x, h, 0), color: ['#b45a3a', '#a44e34', '#c06a44'][k % 3] });
+      parts.push({ g: new THREE.BoxGeometry(1.6, 2.6, 0.15), m: mat(x + (R(k, 3) - 0.5) * 2, 1.3, d / 2 + 0.05), color: k % 2 ? '#e8e2d4' : '#2f5f7a' });
+    }
+    const m = new THREE.Mesh(join(parts), paintMat('lofts', { flat: true })); m.castShadow = true; m.receiveShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
   },
   town() {
     // the grey town at the end of a links (St Andrews behind the 18th green): a road of terraced houses in sandstone,
@@ -738,8 +795,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.1139';
-export { buildMoose } from './moose.js?v=1227.1139';
+export { buildDeer, animateDeer } from './deer.js?v=1227.1211';
+export { buildMoose } from './moose.js?v=1227.1211';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {
