@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1341';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1341';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1341';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1341';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1341';
-import { createView } from './render.js?v=1227.1341';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.1341';
-import { BUILD } from './build.js?v=1227.1341';
-import { openRoom, newCode, online } from './net.js?v=1227.1341';
-import * as SND from './sound.js?v=1227.1341';
-import * as CLOUD from './cloud.js?v=1227.1341';
-import * as BOARD from './board.js?v=1227.1341';
-import * as MATCH from './match.js?v=1227.1341';
-import * as CH from './challenge.js?v=1227.1341';
-import * as WX from './weather.js?v=1227.1341';
-import { PAD_COL } from './props.js?v=1227.1341';
-import { THUMBS } from './thumbs.js?v=1227.1341';
-import { coverStart, coverStop } from './cover.js?v=1227.1341';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1341';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1510';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1510';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1510';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1510';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1510';
+import { createView } from './render.js?v=1227.1510';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.1510';
+import { BUILD } from './build.js?v=1227.1510';
+import { openRoom, newCode, online } from './net.js?v=1227.1510';
+import * as SND from './sound.js?v=1227.1510';
+import * as CLOUD from './cloud.js?v=1227.1510';
+import * as BOARD from './board.js?v=1227.1510';
+import * as MATCH from './match.js?v=1227.1510';
+import * as CH from './challenge.js?v=1227.1510';
+import * as WX from './weather.js?v=1227.1510';
+import { PAD_COL } from './props.js?v=1227.1510';
+import { THUMBS } from './thumbs.js?v=1227.1510';
+import { coverStart, coverStop } from './cover.js?v=1227.1510';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1510';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -480,11 +480,23 @@ function ready() {
   if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
   saveRound();
   const kb = S.input === 'keyboard';
-  setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && setting('putting') === 'auto') ? 'Swing any putter stroke, or press Space' : 'Address the ball', kb ? 'go' : '');
+  setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && puttMode() === 'auto') ? 'Putting for you' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
   sendState();
   showPreview();
   hud();
+  autoPuttSoon();
+}
+// on the green, with the putter, in course play and with automatic putting: putt by itself after a short look
+function autoPuttSoon() {
+  if (!G || G.mode !== 'course' || !G.H.pin || G.clubId !== 'P' || lie() !== 'green' || puttMode() !== 'auto') return;
+  const at = { x: G.ball.x, d: G.ball.d, hole: G.hole, turn: G.turn };
+  setTimeout(() => {
+    if (!G || G.phase !== 'ready' || G.paused || G.replay || current !== null || G.hole !== at.hole || G.turn !== at.turn || G.ball.x !== at.x || G.ball.d !== at.d) return;
+    if (G.clubId !== 'P' || lie() !== 'green' || puttMode() !== 'auto') return;
+    if (tracker) tracker.setArmed(false);
+    takeShot({ autoPutt: true, keyboard: false, handSpeed: 0 }, null);
+  }, 900);
 }
 
 // ---------------- swing handling ----------------
@@ -593,7 +605,7 @@ function findHoleOut(shot, start, h, env, base) {
 const INPUTS = ['keys', 'stick', 'club'];
 const INPUT_NAME = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
 function noteInput(sw, reading, club) {
-  const kind = sw.keyboard || setting('putting') === 'auto' && club.id === 'P' ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
+  const kind = sw.keyboard || sw.autoPutt ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
   const P = curPlayer(); P.used = P.used || {}; P.used[kind] = true;
 }
 function roundInput(P) { const u = (P && P.used) || {}; return INPUTS.find(k => u[k]) || null; }
@@ -633,12 +645,12 @@ function takeShot(sw, reading) {
     // the climb along the putt's line (+ uphill), averaged from the ball to the hole's distance, so the pace help asks
     // for more on an uphill putt and less on a downhill one (it read the slope backwards, and only at the ball)
     const slopeAlong = puttClimb(env, start, h, D);
-    if (setting('putting') === 'auto') {
-      // auto putting: a fair number of putts for the distance
-      const n = D < 0.9 ? 1 : D < 3 ? 1 + (D > 2.2 ? 1 : 0) : D < 14 ? 2 : 3;
+    if (sw.autoPutt) {
+      // automatic putting: as many putts as this putt deserves for its length and slope, shown one by one
+      const n = autoPuttCount(H, b, h);
       G.strokes += n;
-      G.lastShot = { label: n === 1 ? 'One putt' : n + ' putts', putt: true, dist: D };
-      animateAutoPutt(start, n);
+      G.lastShot = { label: ['', 'One putt', 'Two putts', 'Three putts'][n], putt: true, dist: D, auto: true };
+      animateAutoPutt(start, n, h);
       return;
     }
     shot = makePutt(sw, prof, D, slopeAlong);
@@ -651,7 +663,7 @@ function takeShot(sw, reading) {
     if (!sw.keyboard && G.clubBall !== true) reading = null;
     shot = makeShot(sw, club, prof, lie(), reading);
     env.flagIn = lie() !== 'green';        // and stays in for chips and approaches
-    if (!sw.keyboard) S.profiles[P.name] = learnSwing(autoCalibrate(prof, sw, club), sw);   // keyboard swings teach nothing about the player
+    if (!sw.keyboard) S.profiles[P.name] = learnRise(learnSwing(autoCalibrate(prof, sw, club), sw), sw);   // keyboard swings teach nothing about the player
     save();
     // a perfect keyboard strike: extra distance when the pin is out of reach; in reach, a 1 in 10 chance it drops
     const inReach = sw.keyboard && G.mode === 'course' && H.pin && distToPin() < clubCarry(club.id) * 0.97;
@@ -666,6 +678,7 @@ function takeShot(sw, reading) {
     }
   }
   G.strokes += 1;
+  shot.camera = !sw.keyboard;
   G.lastShot = shot;
   // a perfect strike: a deep thwack, a hit-pause, a jolt, sparks at the ball, and a buzz where the device can
   const perfect = !shot.putt && (sw.kbPerfect || (!sw.keyboard && shot.strike === 'pure' && shot.label === 'Pure'));
@@ -746,13 +759,53 @@ function animateShot(f, r, shot, start) {
   sendState();
 }
 
-function animateAutoPutt(start, n) {
-  const H = G.H;
-  const path = [], cup = { x: H.pin.x, y: H.height(H.pin.x, H.pin.d), z: -H.pin.d };
-  for (let k = 0; k <= 30; k++) { const u = k / 30; path.push({ x: start.x + (cup.x - start.x) * u, y: H.height(start.x + (cup.x - start.x) * u, -(start.z + (cup.z - start.z) * u)), z: start.z + (cup.z - start.z) * u, t: u * 1.6 }); }
-  G.anim = { path, i: 0, t: 0, tFly: 0, end: 1.6, shot: G.lastShot, r: { result: 'holed', end: cup }, f: { land: start }, start, trail: [], auto: true };
+// a fair count for a putt: the chance of holing it falls off with length (about 9 in 10 from 3 feet, 4 in 10 from
+// 10, 1 in 10 from 20) and a three-putt creeps in past 20 feet, both made harder by the slope. The draw comes from
+// the hole and the ball's spot, so the same putt always gives the same count and can't be replayed for a better one
+function autoPuttCount(H, ball, h) {
+  const ft = Math.hypot(ball.x - H.pin.x, ball.d - H.pin.d) / 0.3048;
+  const gs = greenSlopeAt(G.env, ball, H.pin, h), sl = gs ? gs.pct : 0;
+  const eff = ft * (1 + Math.min(3, sl) / 5);
+  const p1 = Math.min(0.97, Math.exp(-Math.max(0, eff - 2) / 8));
+  const p3 = Math.min(0.3, Math.max(0, (eff - 22) / 95) * (1 + sl / 4));
+  const key = `${course && course.id}|${G.hole}|${Math.round(ball.x / 0.3)}|${Math.round(ball.d / 0.3)}`;
+  let hsh = 2166136261; for (let i = 0; i < key.length; i++) { hsh ^= key.charCodeAt(i); hsh = Math.imul(hsh, 16777619); }
+  const u = ((hsh >>> 0) % 100000) / 100000;
+  return u < p1 ? 1 : u > 1 - p3 ? 3 : 2;
+}
+// each putt rolls along a line that breaks with the slope to where it stops, then the next, then in, at a brisk
+// pace; a key or a tap skips to the end
+function animateAutoPutt(start, n, h) {
+  const H = G.H, cup = { x: H.pin.x, y: H.height(H.pin.x, H.pin.d), z: -H.pin.d };
+  const gs = greenSlopeAt(G.env, { x: start.x, d: -start.z }, H.pin, h), brk = gs ? Math.sin(gs.ang) * Math.min(1, gs.pct / 2.5) : 0;
+  const dx = cup.x - start.x, dz = cup.z - start.z, L = Math.hypot(dx, dz) || 1, fx = dx / L, fz = dz / L, rx = -fz, rz = fx;
+  // where each putt before the last one stops: short of or past the hole, a little to the low side
+  const seed = Math.abs(Math.sin(start.x * 12.9898 + start.z * 78.233) * 43758.5) % 1;
+  const stops = [];
+  if (n === 3) stops.push({ along: L - (1.8 + 1.2 * seed) * (seed > 0.5 ? -1 : 1) * 0.6 - 2.2, side: brk * 1.4 });
+  if (n >= 2) stops.push({ along: L + (seed > 0.4 ? 0.5 + 0.5 * seed : -0.4 - 0.4 * seed), side: brk * 0.5 });
+  const pts = [{ x: start.x, z: start.z }].concat(stops.map(q => ({ x: start.x + fx * q.along + rx * q.side, z: start.z + fz * q.along + rz * q.side })), [{ x: cup.x, z: cup.z }]);
+  const path = []; let t = 0;
+  for (let k = 0; k < pts.length - 1; k++) {
+    const a = pts[k], c = pts[k + 1], segL = Math.hypot(c.x - a.x, c.z - a.z), dur = 0.45 + 0.2 * Math.pow(segL, 0.7);
+    // the line starts out on the high side and falls back with the slope
+    const bend = -brk * Math.min(1.5, segL * 0.12);
+    for (let i = 0; i <= 24; i++) {
+      const u = i / 24, e = 1 - (1 - u) * (1 - u), off = bend * 4 * e * (1 - e);
+      const x = a.x + (c.x - a.x) * e + rx * off, z = a.z + (c.z - a.z) * e + rz * off;
+      path.push({ x, y: H.height(x, -z), z, t: t + u * dur });
+    }
+    t += dur;
+    if (k < pts.length - 2) { path.push({ ...path[path.length - 1], t: t + 0.45 }); t += 0.45; }
+  }
+  G.anim = { path, i: 0, t: 0, tFly: 0, end: t, shot: G.lastShot, r: { result: 'holed', end: cup }, f: { land: start }, start, trail: [], auto: true };
   G.phase = 'flight';
   view.setAim(null, 0, 0, false);
+  setStatus(G.lastShot.label, 'go');
+  const A = G.anim, skip = e => { if (G && G.anim === A) { A.t = A.end; if (e) { e.preventDefault(); e.stopPropagation(); } } off(); };
+  const off = () => { window.removeEventListener('keydown', skip, true); window.removeEventListener('pointerdown', skip, true); };
+  setTimeout(() => { if (G && G.anim === A) { window.addEventListener('keydown', skip, true); window.addEventListener('pointerdown', skip, true); } }, 250);
+  setTimeout(off, (t + 1) * 1000);
 }
 
 // ---- the replay of a hole-out from off the green: the ball's own recorded path, watched from low by the hole, the
@@ -1341,6 +1394,14 @@ function applyConditions() {
 function lockedSetup() { return G ? (G.match ? G.match.setup : G.challenge ? G.challenge.setup : null) : null; }
 // a setting as it counts for this round: the challenge locks the ones that change a score
 const setting = k => G && G.challenge && k in CH.LOCK ? CH.LOCK[k] : S[k];
+// how putts are played. Camera play putts by itself once the ball is on the green, unless the player has picked
+// "I make the stroke" in Settings since this came in; keyboard play always putts by hand; the monthly challenge is
+// locked to making every putt
+function puttMode() {
+  if (G && G.challenge) return CH.LOCK.putting;
+  if (S.input === 'keyboard') return 'swing';
+  return S.puttingSet ? S.putting : 'auto';
+}
 const lockProf = p => G && G.challenge ? { ...p, assist: CH.LOCK.assist, gimme: CH.LOCK.gimme } : p;
 function makeWind() {
   const ms = lockedSetup();
@@ -1767,10 +1828,18 @@ function impactCallout(shot, sw) {
 function banner(t, s) { const b = $('hud-banner'); b.innerHTML = `<div class="t">${esc(t)}</div><div class="s">${s}</div>`; b.classList.remove('hidden'); }
 function hideBanner() { $('hud-banner').classList.add('hidden'); }
 function hideResult() { $('hud-result').classList.add('hidden'); }
+// how hard the last camera swing was: a bar with the share of this player's normal full swing with that club (a putt:
+// the share of the pace that just reaches the hole), as measured and used, shot help included. It stays up with
+// "Last Shot:" until the next swing, so the player can adjust
+function powerBar(shot) {
+  if (!shot || !shot.camera || !(shot.power > 0)) return '';
+  const p = Math.round(shot.power * 100), w = Math.min(100, p / 1.3), tone = p > 115 ? 'hot' : p < 50 ? 'soft' : '';
+  return `<div class="pwr ${tone}"><span class="k">${shot.putt ? 'Pace' : 'Power'}</span><span class="bar"><i style="width:${w.toFixed(1)}%"></i><em></em></span><b>${p}%</b></div>`;
+}
 function showResult(shot, msg, holed) {
   const el = $('hud-result');
   if (shot.putt) {
-    el.innerHTML = `<div class="last">Last Shot:</div><div class="lbl">${holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}`;
+    el.innerHTML = `<div class="last">Last Shot:</div><div class="lbl">${holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}${powerBar(shot)}`;
   } else {
     const off = shot.offline || 0;
     el.innerHTML = `${shot.gameLine ? `<div class="game">${esc(shot.gameLine)}</div>` : ''}<div class="last">Last Shot:</div><div class="lbl">${esc(holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : shot.label)}</div>
@@ -1780,8 +1849,7 @@ function showResult(shot, msg, holed) {
         <div><b>${Math.round(shot.ballSpeed * MPH)}</b><span>ball mph</span></div>
         <div><b>${Math.round(shot.launch)}°</b><span>launch${shot.launchMeasured ? ' (seen)' : ''}</span></div>
         <div><b>${Math.abs(off) < 1 ? 'Online' : yds(Math.abs(off)) + (off > 0 ? ' R' : ' L')}</b><span>offline</span></div>
-        <div><b>${shot.power ? Math.round(shot.power * 100) + '%' : '-'}</b><span>power</span></div>
-      </div>
+      </div>${powerBar(shot)}
       ${msg || shot.windNote || shot.notes && shot.notes.length ? `<div class="note">${esc([msg].concat(shot.notes || [], [shot.windNote]).filter(Boolean).join('. '))}</div>` : ''}`;
   }
   el.classList.remove('hidden'); el.classList.remove('mini');
@@ -2285,7 +2353,7 @@ function calibSwing(sw) {
   if (!sw.full || sw.putt) { $('calib-msg').textContent = 'That looked like a short swing. Make a full, smooth swing.'; return; }
   { const p = profile(CB.player); learnAccepted(p, sw, performance.now() / 1000); S.profiles[CB.player] = p; }   // calibration swings also teach how this player sets up and swings
   const list = CB.step === 's7' ? CB.s7 : CB.sD;
-  list.push(sw.handSpeed);
+  list.push(sw.handSpeed); if (sw.rise != null) (CB.rises = CB.rises || []).push(sw.rise);
   SND.whoosh(1, CB.step === 's7' ? '7i' : 'D');
   const need = CB.step === 's7' ? 5 : 3;
   // a big "got it" on the picture and two bright notes, so it reads from your spot a few metres away
@@ -2315,6 +2383,8 @@ function finishCalib() {
   const toM = v => S.units === 'yd' ? v * YD : v;
   const h = +CB.height; prof.heightCm = h > 100 && h < 230 ? h : (h > 3 && h < 8 ? null : prof.heightCm);
   const p = calibrateFrom(prof, CB.impl, CB.s7, toM(+CB.carry7), CB.sD.length ? CB.sD : null, +CB.carryD ? toM(+CB.carryD) : null);
+  // the calibration swings are full ones, so they also say how far back this player's full swing goes
+  { const rs = (CB.rises || []).slice().sort((a, b) => a - b); if (rs.length >= 3) { p.riseHist = rs.slice(-10); p.fullRise = Math.max(1.4, Math.min(4.2, rs[Math.floor(rs.length / 2)])); } CB.rises = []; }
   S.profiles[name] = p; save(); tabCache.key = '';
   CB.result = p;
 }
@@ -2336,7 +2406,7 @@ function renderCalib() {
     el.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { CB.impl = b.dataset.impl; renderCalib(); });
     const keep = () => { CB.height = $('cb-height').value; CB.carry7 = $('cb-c7').value; CB.carryD = $('cb-cd').value; };
     ['cb-height', 'cb-c7', 'cb-cd'].forEach(id => $(id).oninput = keep);
-    $('cb-go').onclick = () => { keep(); if (!(+CB.carry7 > 20)) { toast('Put in how far your 7 iron carries'); return; } CB.step = 's7'; CB.s7 = []; $('calib-msg').textContent = 'Stand still at address, then swing'; renderCalib(); };
+    $('cb-go').onclick = () => { keep(); if (!(+CB.carry7 > 20)) { toast('Put in how far your 7 iron carries'); return; } CB.step = 's7'; CB.s7 = []; CB.rises = []; $('calib-msg').textContent = 'Stand still at address, then swing'; renderCalib(); };
   } else if (CB.step === 's7') {
     el.innerHTML = `<h3>7 iron: swing ${Math.min(CB.s7.length + 1, 5)}</h3>${swingsLine(CB.s7, 5, '7 iron')}<div class="row"><button id="cb-redo">Start over</button></div>`;
     $('cb-redo').onclick = () => { CB.s7 = []; renderCalib(); };
@@ -2535,7 +2605,7 @@ const SET = {
   assist: ['Shot help', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'How much small misses are smoothed. Big mistakes still happen.'],
   hand: ['Golfer', [['right', 'Right-handed'], ['left', 'Left-handed']]],
   units: ['Distances', [['yd', 'Yards'], ['m', 'Metres']]],
-  putting: ['Putting', [['swing', 'I make the stroke'], ['auto', 'Count them for me']], null, isCam],
+  putting: ['Putting', [['auto', 'Putt for me on the green'], ['swing', 'I make the stroke']], null, isCam],
   gimme: ['Gimmes', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']], 'A ball that stops this close is picked up, and the tap-in counts as a stroke. A ball within 6 inches always drops in.'],
   holeReplay: ['Hole-out replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
   device: ['This device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
@@ -2575,11 +2645,12 @@ function ctrlHtml(k) {
   let c;
   if (opts === 'toggle') c = `<button class="sw ${ON(k) ? 'on' : ''}" data-tog="${k}" role="switch" aria-checked="${ON(k)}"><span></span></button>`;
   else if (opts === 'slider') c = `<input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round((S[k] ?? 1) * 100)}" aria-label="${label}">`;
-  else c = `<div class="seg">${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(S[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  else c = `<div class="seg">${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(k === 'putting' ? (S.puttingSet ? S.putting : 'auto') : S[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   return `<div class="set-row"><div class="set-l"><div class="set-name">${label}</div>${help ? `<div class="help">${help}</div>` : ''}</div><div class="set-c">${c}</div></div>`;
 }
 // what each change does at once, so a change made in the middle of a hole shows on the same shot
 function applySetting(k) {
+  if (k === 'putting') S.puttingSet = true;   // picked by the player, so it holds from now on
   save();
   if (['sound', 'ambience', 'music', 'windNoise', 'volSfx', 'volAmb', 'volMusic'].includes(k)) SND.setOptions(soundOpts());
   if (k === 'device') setDevice(S.device);
@@ -3522,7 +3593,7 @@ if (S.device !== 'camera') cloudPull();
 // test hooks (used by the automated browser tests)
 window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
-  get G() { return G; }, get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
+  get G() { return G; }, readyAt: () => { placeForShot(); ready(); }, get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,

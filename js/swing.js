@@ -18,7 +18,7 @@ export const STATES = { NOBODY: 'nobody', IDLE: 'idle', ADDRESS: 'address', BACK
 
 export const DEFAULTS = {
   stillTime: 0.4, stillSpeed: 0.85, startMove: 0.2,
-  minRiseFull: 1.0, minRiseChip: 0.32, minRisePutt: 0.05,
+  minRiseFull: 1.0, minRiseChip: 0.26, minRisePutt: 0.05,
   // slow, smooth swings count: a downswing up to 1.25 s and a tempo down to 0.75
   minBack: 0.28, maxBack: 2.6, minDown: 0.09, maxDown: 1.25, minTempo: 0.75,
   minFollow: 0.55, followTime: 0.5, minFollowWait: 0.12, minVis: 0.55, putt: false, view: 'face-on',
@@ -165,7 +165,7 @@ export function createSwingDetector(onEvent, opts = {}) {
       const side = Math.abs(swing.top.x - A.x) / A.s;
       const fallen = (fr.hy - swing.top.y) / A.s;
       if (!o.putt) {
-        if (rise > o.minRiseChip && fallen > Math.max(0.12, rise * 0.2) && fr.vy > 0.8) { swing.rise = rise; swing.side = side; set(STATES.DOWN); }
+        if (rise > o.minRiseChip && fallen > Math.max(0.08, rise * 0.2) && fr.vy > Math.min(0.8, 0.3 + 0.5 * rise)) { swing.rise = rise; swing.side = side; set(STATES.DOWN); }
       } else {
         // putts: back and through, mostly sideways
         const back = Math.max(rise, side);
@@ -223,9 +223,17 @@ export function createSwingDetector(onEvent, opts = {}) {
     const A = sw.addr, targetSide = Math.sign(A.x - sw.top.x) || 1, after = sw.frames.filter(q => q.t > sw.tImp);
     if (!after.length) return false;
     const fwd = Math.max(...after.map(q => (q.hx - A.x) * targetSide)) / A.s, up = Math.max(...after.map(q => A.y - q.hy)) / A.s;
-    const need = Math.min(o.minFollow, 0.25 + 0.3 * sw.rise);
+    // as much follow-through as the swing had backswing: next to none for a little chip, a real finish for a full one
+    const need = sw.rise < 0.9 ? Math.max(0.02, 0.1 * sw.rise) : Math.min(o.minFollow, 0.25 + 0.3 * (sw.rise - 0.9) + 0.12);
     sw.follow = Math.max(fwd, up - 0.5);
     return fwd >= need || up >= need + 0.5;
+  }
+  // the hands' speed coming into the ball, in torso lengths a second (from the last frames before impact)
+  function chipPace(sw) {
+    const A = sw.addr, near = sw.frames.filter(q => q.t >= sw.tImp - 0.15 && q.t <= sw.tImp + 0.02);
+    if (near.length < 2) return 0;
+    const a = near[0], b = near[near.length - 1];
+    return Math.hypot(b.hx - a.hx, b.hy - a.hy) / A.s / Math.max(0.03, b.t - a.t);
   }
   function summarize(sw) {
     const fr = sw.frames, A = sw.addr;
@@ -243,11 +251,13 @@ export function createSwingDetector(onEvent, opts = {}) {
       if (sw.rise < o.minRiseFull && tBack > 1.5) return { reject: 'slow' };
       if (tDown < o.minDown) return { reject: 'jerky' };
       if (tDown > o.maxDown) return m('slow');
-      if (tBack / tDown < o.minTempo) return m('tempo');
+      if (tBack / tDown < (sw.rise < 0.9 ? Math.min(0.5, o.minTempo) : o.minTempo)) return m('tempo');   // a little chip can come down as slowly as it went back
       if (sw.rise >= 0.6 && sw.side < 0.12) return { reject: 'not-a-swing' };   // straight up and down: stretching, tee-ing up
       const fwd = after.length ? Math.max(...after.map(q => (q.hx - A.x) * targetSide)) / A.s : 0;
       const up = after.length ? Math.max(...after.map(q => A.y - q.hy)) / A.s : 0;
-      if (!followOk(sw)) return m('no-follow');
+      // a short chip may stop at the ball (a punch or a check): it counts if the hands came down to the ball with
+      // some pace; anything bigger needs a follow-through in proportion
+      if (!followOk(sw) && !(sw.rise < 0.9 && chipPace(sw) > 0.45)) return m('no-follow');
     } else {
       if (tDown > 1.6 || tBack > 2.5) return { reject: 'slow' };
     }
@@ -344,10 +354,10 @@ function median(a) { if (!a.length) return 0; const b = a.slice().sort((x, y) =>
 function nearest(fr, t) { return fr.reduce((b, q) => Math.abs(q.t - t) < Math.abs(b.t - t) ? q : b, fr[0]); }
 
 export const REJECT_TEXT = {
-  'jerky': 'That was too quick to be a swing',
-  'slow': 'That was too slow to be a swing',
+  'jerky': 'Too quick: take the club back smoothly',
+  'slow': 'Too slow to count as a swing',
   'not-a-swing': 'That didn\'t look like a swing',
   'tempo': 'That didn\'t look like a swing',
-  'no-follow': 'No follow-through, so no shot',
-  'blur': 'I lost sight of your hands. Check the camera can see all of you'
+  'no-follow': 'No follow-through: swing through the ball',
+  'blur': 'Lost sight of your hands: step fully into view'
 };

@@ -6,7 +6,7 @@ import { makeShot, defaultPlayer, clubById, expectedClubSpeed, swingFactor, leve
 import { swingSeq, waggleSeq, handAt, standing, play } from './synth.mjs';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const P = defaultPlayer(), C7 = clubById('7i');
-const base = { tempo: 3, backswing: 0.9, downswing: 0.3, rise: 1.6, full: true, early: 0.2, handDip: 0, lift: 0, headLift: 0, sway: 0, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: 0, seen: 1 };
+const base = { tempo: 3, backswing: 0.9, downswing: 0.3, rise: 2.8, full: true, early: 0.2, handDip: 0, lift: 0, headLift: 0, sway: 0, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: 0, seen: 1 };
 const norm = expectedClubSpeed(P, C7) / (swingFactor(P) * lever(P, C7));   // the hand speed of this player's normal 7 iron
 // ---- power from speed ----
 let prev = null, worstJump = 0, mono = true; const rows = [];

@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1227.1341';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1227.1510';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -38,7 +38,7 @@ const BASE0 = { handDip: 0, lift: 0, headLift: 0, openGap: 0.3, handLead: 0.05, 
 
 // Remember this player's usual swing: medians of their recent full swings
 export function learnSwing(player, swing) {
-  if (!swing.full || swing.putt || swing.keyboard) return player;
+  if (!swing.full || swing.putt || swing.keyboard || (swing.rise != null && swing.rise < 0.82 * fullRise(player))) return player;   // part swings set up and move differently
   const p = Object.assign({}, player);
   const hist = (p.baseHist || []).concat([{ handDip: swing.handDip, lift: swing.lift, headLift: swing.headLift || 0, openGap: swing.shOpen - swing.hipOpen, handLead: swing.handLead, sway: swing.sway || 0 }]).slice(-12);
   p.baseHist = hist;
@@ -137,8 +137,19 @@ export function makeShot(swing, club, player, lie, ball) {
   const handed = player.hand === 'left' ? -1 : 1;
   const notes = [];
   // ---- speed ----
-  const measured = swing.handSpeed * swingFactor(player) * lever(player, club);   // club head m/s
+  let measured = swing.handSpeed * swingFactor(player) * lever(player, club);   // club head m/s
   const expected = expectedClubSpeed(player, club);
+  // a part swing is a shorter backswing as well as a slower one, so both count. With a full-length backswing the
+  // hands' speed alone sets the power (a slow full swing is a soft shot); the shorter the backswing below about 90% of
+  // this player's full one, the more its length counts too (up to 40%), which steadies the camera's speed reading on a
+  // short swing, and a short swing carries a little more than its share of speed, as a real pitch or chip does
+  const lenR = !swing.keyboard && swing.rise != null ? clamp(swing.rise / fullRise(player), 0.05, 1.1) : null;
+  if (lenR != null && !swing.putt && lenR < 0.9) {
+    const sR = Math.max(0.01, measured / Math.max(1, expected)), w = clamp((0.9 - lenR) / 0.5, 0, 1);
+    let pw = Math.pow(sR, 1 - 0.4 * w) * Math.pow(lenR / 0.9, 0.4 * w);
+    if (pw < 1) pw = Math.pow(pw, 1 - 0.2 * w);
+    measured = expected * pw;
+  }
   let clubSpeed;
   // how hard you swing is how hard it goes, smoothly from a soft chip to full. Only a swing close to your normal one
   // is evened out a little toward it (within about 6% fully, fading out by 28%), so small wobbles in a full swing
@@ -146,7 +157,7 @@ export function makeShot(swing, club, player, lie, ball) {
   const ratio = measured / Math.max(1, expected);
   const near = clamp(1 - (Math.abs(ratio - 1) - 0.06) / 0.22, 0, 1);
   clubSpeed = expected + (measured - expected) * (1 - (1 - A.speedKeep) * near);
-  clubSpeed = clamp(clubSpeed, 4, 62);
+  clubSpeed = clamp(clubSpeed, 2, 62);
   let smash = club.smash, launch = club.launch, spin = club.spin * Math.pow(clamp(clubSpeed / Math.max(10, expected), 0.25, 1.4), 0.85);   // a part swing spins it less
   // ---- your normal swing ----
   // Body clues are measured against this player's own usual swing, so camera height and build don't read as faults.
@@ -242,7 +253,7 @@ export function makePutt(swing, player, distToHole, slopeAlong) {
   const ideal = puttSpeed(distToHole + 0.35) * (1 + clamp(slopeAlong || 0, -0.05, 0.05) * 6);
   if (!swing.kbPutt) speed = speed + (ideal - speed) * A.puttHelp;   // keyboard putts are exactly what you set on the meter
   const dir = clamp(shape((swing.handLead || 0) * 5, 1.2, 0.6), -6, 6);
-  return { putt: true, ballSpeed: clamp(speed, 0.2, 9), dir, label: speed > ideal * 1.35 ? 'Too firm' : speed < ideal * 0.7 ? 'Short' : 'Good pace', measured: swing.handSpeed * player.puttFactor, ideal };
+  return { putt: true, ballSpeed: clamp(speed, 0.2, 9), dir, label: speed > ideal * 1.35 ? 'Too firm' : speed < ideal * 0.7 ? 'Short' : 'Good pace', measured: swing.handSpeed * player.puttFactor, ideal, power: clamp(speed, 0.2, 9) / Math.max(0.05, ideal) };
 }
 
 // Calibration: after a few full swings with one club, scale so their average gives the carry the player says they hit
@@ -265,9 +276,25 @@ export function calibrate(player, swings, club, carryYards) {
   return p;
 }
 
+// how far back this player's hands go on a full swing (torso lengths above address), learned from their full swings
+export const fullRise = player => player.fullRise || 2.8;
+// a swing that looks like the player's full one: about as long a backswing as their usual full swing. Part swings
+// (chips, pitches, half swings) never change the calibration or the learned backswing
+export function looksFull(player, swing) { return !!swing.full && !swing.putt && !swing.keyboard && swing.rise != null && swing.rise >= 0.82 * fullRise(player); }
+// learn the full backswing from swings that look full (the median of the last 10)
+export function learnRise(player, swing) {
+  if (swing.putt || swing.keyboard || swing.rise == null || !swing.full || swing.rise < 1.4) return player;
+  if (swing.rise < 0.82 * fullRise(player) && (player.riseHist || []).length >= 3) return player;
+  const p = Object.assign({}, player); p.riseHist = (p.riseHist || []).concat([swing.rise]).slice(-10);
+  const v = p.riseHist.slice().sort((a, b) => a - b); if (v.length >= 3) p.fullRise = clamp(v[Math.floor(v.length / 2)], 1.4, 4.2);
+  return p;
+}
 // Auto calibration: the first few full swings set the scale so this player's normal swing is the profile's normal swing
 export function autoCalibrate(player, swing, club) {
-  if (!player.autoCal || !swing.full || swing.putt || swing.keyboard) return player;
+  if (!player.autoCal || !looksFull(player, swing)) return player;
+  // well under the speed of the full swings so far: a soft one, whatever its length
+  const hs0 = (player.calSwings || []).map(s => s.hs).sort((a, b) => a - b), med0 = hs0.length >= 2 ? hs0[Math.floor(hs0.length / 2)] : 0;
+  if (med0 && swing.handSpeed < med0 * 0.78) return player;
   const p = Object.assign({}, player);
   p.calSwings = (p.calSwings || []).concat([{ hs: swing.handSpeed }]).slice(-8);
   if (p.calSwings.length >= 2) {

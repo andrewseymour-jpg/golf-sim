@@ -679,3 +679,16 @@ body.phone.covered:not(.port) #scr-menu > .panel .menu-card { margin-top: 0; }
 body.phone.covered:not(.port) #scr-menu { align-items: center; }
 body.phone.covered:not(.port) #scr-menu > .panel { min-height: 0; }
 body.phone.covered:not(.port) #scr-menu .mc-tag { margin-right: 8px; }
+
+/* the power of the last camera swing: a bar with a mark at 100% (the player's normal full swing), readable across the room */
+.hud-result .pwr { display: flex; align-items: center; justify-content: center; gap: 0.5em; margin-top: 0.35em; }
+.hud-result .pwr .k { font-size: 0.8em; color: var(--muted); font-weight: 700; }
+.hud-result .pwr .bar { position: relative; width: 11em; height: 0.75em; border-radius: 999px; background: rgba(255,255,255,0.16); overflow: hidden; }
+.hud-result .pwr .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #7fd36a, #e8d44a); }
+.hud-result .pwr.hot .bar i { background: linear-gradient(90deg, #7fd36a, #e8d44a 70%, #f08a3c); }
+.hud-result .pwr .bar em { position: absolute; left: 76.9%; top: -0.1em; bottom: -0.1em; width: 2px; background: #fff; opacity: 0.85; }
+.hud-result .pwr b { font-size: 1.35em; min-width: 2.6em; text-align: left; }
+.hud-result.mini .pwr { display: inline-flex; margin: 0 0 0 0.6em; vertical-align: middle; }
+.hud-result.mini .pwr .bar { width: 6em; height: 0.6em; }
+.hud-result.mini .pwr b { font-size: 1.1em; }
+@media (max-width: 760px) { .hud-result .pwr .bar { width: 7em; height: 0.9em; } .hud-result .pwr b { font-size: 1.7em; } .hud-result .pwr .k { display: none; } }
