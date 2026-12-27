@@ -142,7 +142,11 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   float fwW = EDGE(cFw), stripe = smoothstep(0.3, 0.7, mk2.r / max(mk.r, 0.02));
   float fcW = EDGE(cFc);
   float grW = EDGE(cGr), frW = EDGE(cFr);
-  float sdW = EDGE(mk.a), naW = EDGE(mk2.b) * (1.0 - sdW), ptW = EDGE(mk2.a);
+  // (the long native grass has a soft, uneven edge, and fades out over the last 20 m inside the edge of the painted
+  // area, so it never stops in a ruled line down a dune where the mask ends)
+  vec2 bdm = min(muv, 1.0 - muv) / vec2(uBox.z, uBox.w);
+  float inB = smoothstep(0.0, 20.0, min(bdm.x, bdm.y));
+  float sdW = EDGE(mk.a), naW = smoothstep(0.22, 0.78, mk2.b + 0.55 * (mid - 0.5) + 0.2 * (fine - 0.5)) * (1.0 - sdW) * inB, ptW = EDGE(mk2.a);
   // long native grass: golden, patchy
   base = mix(base, uColNative * shade * (0.82 + 0.3 * mid) * (0.9 + 0.15 * fine), naW);
   // first cut: a slightly longer, darker band hugging the fairway
@@ -876,24 +880,6 @@ export function treeModels() {
     }
     models.cypress.push(joinParts(parts));
   }
-  // heather: a low, rough-topped tussock of wiry green-brown stems with spikes of purple flowers standing out of
-  // it (a smooth lump with a shine read as a purple stone up close). Matte colours, darker in the base.
-  {
-    const hp = [], rr = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(91);
-    hp.push(part(new THREE.IcosahedronGeometry(1, 1), (v, c) => {
-      const n = vnoise(v.x * 3, v.y * 3, v.z * 3); v.multiplyScalar(0.75 + 0.5 * n); v.y = Math.max(-0.12, v.y) * 0.55;
-      c.set(v.y > 0.22 && n > 0.45 ? '#7d5a86' : '#46512f').multiplyScalar(0.62 + 0.5 * (v.y + 0.12));
-    }));
-    for (let i = 0; i < 11; i++) {
-      const a = rr() * 6.28, rad = Math.sqrt(rr()) * 0.85, h = 0.32 + 0.3 * rr(), lx = Math.cos(a) * rad, lz = Math.sin(a) * rad, ty = 0.36 * (1 - rad * rad * 0.6);
-      const tip = ['#9c6aae', '#b07cbe', '#8a5a9c', '#c08bc8'][i % 4], tc = new THREE.Color(tip), bc = new THREE.Color('#4a5a32');
-      hp.push(part(new THREE.ConeGeometry(0.11, h, 3, 1, true), (v, c) => {
-        const u = (v.y + h / 2) / h; c.copy(bc).lerp(tc, Math.min(1, u * 1.6)).multiplyScalar(0.72 + 0.3 * u);
-        v.x += lx + (rr() - 0.5) * 0.04; v.z += lz; v.y += ty + h / 2 - 0.05;
-      }));
-    }
-    models.heather = joinParts(hp);
-  }
   // tropical trees and shrubs. Their colours are their own (the instance colour only brightens or dims them).
   // a strip of triangles from raw points, given both faces so it shows from above and below
   const strip = (P, C, rows, cols) => {
@@ -905,6 +891,34 @@ export function treeModels() {
     }
     return { pos, idx, col };
   };
+  // heather: a loose, airy brush of many fine wiry stems, green-brown below and pink-purple where the flowers sit along
+  // the upper half of each stem, so a drift of it reads as soft colour with grass and light showing through, not as a
+  // lump. No solid body at all. Each stem is a thin spindle with both faces, lit as one soft mound (normals lean up
+  // and out from the plant's middle), so it never goes dark the way thin blades do when lit face by face.
+  {
+    const hp = [], rr = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(91);
+    const blooms = ['#7e3f7c', '#8f4a88', '#733f78', '#9c5491', '#844784', '#6c3f74'].map(h => new THREE.Color(h));
+    const stemLo = new THREE.Color('#26301a'), stemMid = new THREE.Color('#3c3f22'), dry = new THREE.Color('#5e5434');
+    const N = 14, NF = 6;
+    for (let i = 0; i < N + NF; i++) {
+      const fill = i >= N;   // short, dark, splayed foliage filling the bottom, so a drift has body without a solid lump
+      const a = (i / N) * 6.28 + rr() * 0.6, rad = Math.sqrt(rr()) * 0.42, bx = Math.cos(a) * rad, bz = Math.sin(a) * rad;
+      const h = fill ? 0.12 + 0.08 * rr() : (0.34 + 0.26 * rr()) * (1 - 0.4 * rad / 0.42), lean = fill ? 0.7 + 0.5 * rr() : 0.06 + 0.26 * (rad / 0.42) + 0.08 * rr();
+      const tx = bx + Math.cos(a) * lean * h, tz = bz + Math.sin(a) * lean * h;
+      const face = rr() * 6.28, fx = Math.cos(face), fz = Math.sin(face);
+      const top = fill ? stemMid : rr() < 0.15 ? dry : blooms[i % blooms.length];
+      const U = [0, 0.42, 1], W = fill ? [0.03, 0.045, 0.01] : [0.016, 0.034, 0.012], P = [], C = [], nrm = [];
+      const nx = bx * 1.2 + fx * 0.5, nz = bz * 1.2 + fz * 0.5;
+      for (const [k, u] of U.entries()) {
+        const cx = bx + (tx - bx) * u, cz = bz + (tz - bz) * u, cy = h * u * (1 - 0.12 * u * lean);
+        const col = u < 0.4 ? stemLo.clone().lerp(stemMid, u * 2.5) : stemMid.clone().lerp(top, Math.min(1, (u - 0.3) * 2.6));
+        col.multiplyScalar(0.78 + 0.3 * u);
+        for (const sgn of [-1, 1]) { P.push([cx + fx * W[k] * sgn, cy, cz + fz * W[k] * sgn]); C.push([col.r, col.g, col.b]); const ny = 0.35 + 0.45 * u, nl = Math.hypot(nx, ny, nz); nrm.push(nx / nl, ny / nl, nz / nl); }
+      }
+      const st = strip(P, C, 3, 2); st.nrm = nrm; st.softK = 1; hp.push(st);
+    }
+    models.heather = joinParts(hp);
+  }
   // coconut palm: a slim curved trunk with growth rings, a crown of long drooping fronds, a few coconuts
   models.palm = [];
   for (let k = 0; k < 3; k++) {

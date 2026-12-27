@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1652';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1652';
-import { DEER_LEGS } from './deer.js?v=1227.1652';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1652';
-import { createThemeFx } from './themefx.js?v=1227.1652';
-import { moodWith } from './weather.js?v=1227.1652';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1652';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1652';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1731';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1731';
+import { DEER_LEGS } from './deer.js?v=1227.1731';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1731';
+import { createThemeFx } from './themefx.js?v=1227.1731';
+import { moodWith } from './weather.js?v=1227.1731';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1731';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1731';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -59,7 +59,14 @@ export function createView(canvas) {
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   ballGroup.add(ball);
-  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,250,210,0.55)'); gr.addColorStop(1, 'rgba(255,250,210,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  // the marker that finds the ball from far off: a soft white glow inside a thin dark ring, a fixed size on screen,
+  // so it shows on bright grass and pale sky alike (a white glow alone vanished on sunlit fairway)
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 3, 64, 64, 46); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,250,215,0.6)'); gr.addColorStop(1, 'rgba(255,250,215,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    g.lineWidth = 7; g.strokeStyle = 'rgba(18,30,22,0.5)'; g.beginPath(); g.arc(64, 64, 50, 0, 6.2832); g.stroke();
+    g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,236,150,0.9)'; g.beginPath(); g.arc(64, 64, 50, 0, 6.2832); g.stroke();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
   glow.renderOrder = 10; ballGroup.add(glow);
   scene.add(ballGroup, shadow);
@@ -134,8 +141,9 @@ export function createView(canvas) {
   const trailGeo = new THREE.BufferGeometry();
   trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXP * 3), 3));
   trailGeo.setDrawRange(0, 0);
-  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffe36b, transparent: true, opacity: 0.95 }));
-  trail.frustumCulled = false;
+  // the thin gold tracer, a few pixels wide with a dark edge so it stays easy to follow against bright grass and sky
+  // (a one-pixel line disappeared on a sunlit fairway, above all from a raised replay camera)
+  const trail = fatLine(MAXP, { width: 2.6, color: 0xffd447, edge: 0x3a2804, opacity: 0.96, order: 5 });
   scene.add(trail);
   // aim line on the ground
   // dashes that drift gently toward the target
@@ -216,9 +224,12 @@ export function createView(canvas) {
     const deepRatio = { r: cols.deep.r / Math.max(0.01, cols.rough.r), g: cols.deep.g / Math.max(0.01, cols.rough.g), b: cols.deep.b / Math.max(0.01, cols.rough.b) };
     const deepW = q => {
       if (dW[q] >= 0) return dW[q];
-      const x = vx[q], d = vd[q], sv = surf(x, d), l = Math.abs(H.project(x, d).l);
-      const u = Math.max(0, Math.min(1, (l - (H.corridor - 7)) / 5));
-      return (dW[q] = sv === 'lava' ? 0 : sv === 'ob' ? 1 : u * u * (3 - 2 * u));
+      const x = vx[q], d = vd[q], sv = surf(x, d), pr = H.project(x, d), l = Math.abs(pr.l);
+      // where the long rough starts wanders in and out along the hole and blends over about 12 m, so it never draws
+      // a ruled line down a dune (a straight edge read as a strip of carpet from a raised camera)
+      const wob = 6 * Math.sin(pr.s * 0.043 + 1.3 + Math.sin(x * 0.02)) + 3.5 * Math.sin(pr.s * 0.12 + x * 0.05 + 0.7) + 2.5 * smooth2(x / 9, d / 9);
+      const u = Math.max(0, Math.min(1, (l - (H.corridor - 12 + wob)) / 12));
+      return (dW[q] = sv === 'lava' ? 0 : sv === 'ob' && l < H.corridor - 14 ? 1 : u * u * (3 - 2 * u));
     };
     const oceanHole = H.sides.some(z => z.kind === 'ocean');
     let bankLv = 0; const bankSand = C(st.sand || '#d8c8a0').multiplyScalar(0.82);
@@ -326,7 +337,7 @@ export function createView(canvas) {
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
         if (bed) { const bw = bedW(q), sr = st.lavaOut ? rockC : st.snow ? tmp : bankSand; pos.push(vx[q], vyD(q), -vd[q]); col.push(sr.r + (cols.water.r - sr.r) * bw, sr.g + (cols.water.g - sr.g) * bw, sr.b + (cols.water.b - sr.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
-        const w = s === 'lava' ? 0 : deepW(q), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
+        const w = s === 'lava' ? 0 : deepW(q) * (1 - 0.65 * crestA[q]), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
         let r0 = tmp.r, g0 = tmp.g, b0 = tmp.b;
         if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
         if (rockable) { const rk = rockW(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
@@ -1251,21 +1262,32 @@ export function createView(canvas) {
         const bg = im.geometry.userData.cards;
         if (bg && quality >= 1) { const cm = new THREE.InstancedMesh(bg, leafCardMaterial(0.03), bushes.length); cm.instanceMatrix.copy(im.instanceMatrix); cm.instanceColor = im.instanceColor; cm.frustumCulled = false; holeGroup.add(cm); }
       }
-      // heather on a Scottish links: low purple mounds in the rough and the long grass
+      // heather on the links: soft, irregular drifts, thick in a few patches out in the dunes and the long grass, well off
+      // the line of play, with plain grass between them (a plant here and a plant there read as litter)
       if (st.heather) {
-        const want = quality >= 2 ? 1800 : quality >= 1 ? 1000 : 260, spots = [];
-        for (let i = 0; i < want * 10 && spots.length < want; i++) {
-          const x = b.x0 + hash(i, 13.1) * (b.x1 - b.x0), d = b.d0 + hash(17.3, i) * (b.d1 - b.d0), s2 = surf(x, d);
-          if (s2 !== 'rough' && s2 !== 'native') continue;
-          if (-H.fwInside(x, d) < 8 || Math.abs(H.project(x, d).l) > H.corridor - 2) continue;
-          // in drifts on the dune sides, not dotted evenly over the rough (an even scatter read as purple spots)
-          const pn = Math.sin(x * 0.031 + 1.1 + Math.sin(d * 0.013)) * Math.sin(d * 0.027 + 0.4) + 0.45 * Math.sin((x + d) * 0.071 + 2.0);
-          if (pn < 0.6 + 0.3 * hash(x * 0.7, d * 0.7)) continue;
-          spots.push([x, d, 0.2 + 0.26 * hash(x, d)]);
+        const want = quality >= 2 ? 520 : quality >= 1 ? 380 : 140, spots = [];
+        const nP = quality >= 2 ? 14 : quality >= 1 ? 10 : 4;
+        let patches = 0;
+        const offLine = (x, d, m) => { const s2 = surf(x, d); return (s2 === 'rough' || s2 === 'native') && -H.fwInside(x, d) > m && Math.abs(H.project(x, d).l) < H.corridor - 2; };
+        for (let k = 0; k < nP * 14 && patches < nP && spots.length < want; k++) {
+          const cx = b.x0 + hash(k, 41.7) * (b.x1 - b.x0), cd = b.d0 + hash(23.9, k) * (b.d1 - b.d0);
+          if (!offLine(cx, cd, 14)) continue;
+          patches++;
+          const R = 2.2 + 3.6 * hash(cx, cd * 1.3), ar = 0.5 + 0.45 * hash(cd, cx), rot = hash(cx * 0.3, cd) * 6.28, ph = hash(cd * 0.7, cx) * 6.28;
+          const n = Math.round(Math.PI * R * R * ar * (1.2 + 0.5 * hash(cx + 3, cd)));
+          for (let j = 0; j < n && spots.length < want; j++) {
+            const th = hash(j, cx) * 6.28, edge = R * (1 + 0.28 * Math.sin(3 * th + ph) + 0.16 * Math.sin(5 * th + ph * 1.7));
+            const rr2 = Math.sqrt(hash(cd, j)) * edge, lx = Math.cos(th) * rr2, lz = Math.sin(th) * rr2 * ar;
+            const x = cx + lx * Math.cos(rot) - lz * Math.sin(rot), d = cd + lx * Math.sin(rot) + lz * Math.cos(rot);
+            if (!offLine(x, d, 8)) continue;
+            const f = rr2 / edge; if (hash(x * 1.7, d * 1.3) < f * f * 0.6) continue;   // thinner toward the edges
+            spots.push([x, d, (0.6 + 0.35 * hash(x, d)) * (1 - 0.3 * f)]);
+          }
         }
+        H.heatherAt = spots.length ? spots[Math.floor(spots.length / 2)] : null;   // (for test pictures)
         if (spots.length) {
-          const hm = new THREE.InstancedMesh(MODELS.heather, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.02, flat: false }), spots.length);
-          spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - 0.04, -d); sc.set(r * 1.35, r * 1.0, r * 1.2); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(d, x) * 6.28); m4.compose(ps, q, sc); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(x, 7))); });
+          const hm = new THREE.InstancedMesh(MODELS.heather, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.05, flat: false }), spots.length);
+          spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - 0.03, -d); sc.set(r * 1.3, r * 1.0, r * 1.3); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(d, x) * 6.28); m4.compose(ps, q, sc); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(x, 7))); });
           hm.receiveShadow = true; holeGroup.add(hm);
         }
       }
@@ -1467,8 +1489,8 @@ export function createView(canvas) {
     ball.scale.setScalar(r);
     ballGroup.position.set(ballAt.x, ballAt.surfY + ballAt.above + r, ballAt.z);
     shadow.scale.setScalar(r / 0.055 * Math.max(0.3, 1 - ballAt.above / 60));
-    glow.material.opacity = Math.min(0.7, Math.max(0, (dist - 18) / 50)) * (ballGroup.visible ? 1 : 0);
-    glow.scale.setScalar(dist * 0.016);
+    glow.material.opacity = Math.min(0.85, Math.max(0, (dist - 9) / 26)) * (ballGroup.visible ? 1 : 0);
+    glow.scale.setScalar(dist * 0.03);
     // the hole: only drawn open when you are near enough to see into it
     for (const c of cups) {
       const cd = camera.position.distanceTo(c.position);
@@ -1485,7 +1507,7 @@ export function createView(canvas) {
     const a = trailGeo.attributes.position.array;
     const m = Math.min(MAXP, n != null ? n : pts.length);
     for (let i = 0; i < m; i++) { a[i * 3] = pts[i].x; a[i * 3 + 1] = pts[i].y + 0.05; a[i * 3 + 2] = pts[i].z; }
-    trailGeo.attributes.position.needsUpdate = true; trailGeo.setDrawRange(0, m);
+    trail.set(a, m);
   }
   function setAim(from, heading, dist, visible = true, putting = false) {
     // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
@@ -2333,7 +2355,7 @@ function buildMask(H, b, extras) {
   };
   // the tee is drawn with rounded corners (its square corner, right under the camera, read as a sharp point); play
   // still goes by the course's own tee
-  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
+  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 === 'ob' && H.nativePaint) return H.nativePaint(x, d) ? 'native' : 'rough'; if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
     const qx = Math.max(0, Math.abs(x) - (hx - r)), qd = Math.max(0, d < (d0 + d1) / 2 ? (d0 + r) - d : d - (d1 - r)); return qx * qx + qd * qd > r * r ? 'rough' : 'tee'; };
   const N = 3, SUB = [];   // 3 x 3 points in each texel along an edge
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) SUB.push([(u + 0.5) / N - 0.5, (v + 0.5) / N - 0.5]);
@@ -2342,7 +2364,8 @@ function buildMask(H, b, extras) {
   const C = 4, cw = Math.ceil(tw / C), ch = Math.ceil(th / C);
   const KIND = { fairway: 1, tee: 2, green: 3, fringe: 4, sand: 5, first: 6, native: 7, path: 8 }, NAME = ['rough', 'fairway', 'tee', 'green', 'fringe', 'sand', 'first', 'native', 'path'];
   const kOf = s2 => KIND[s2] || 0;
-  const coarse = new Uint8Array(cw * ch), cen = new Uint8Array(tw * th), blockSame = new Uint8Array(cw * ch);
+  const coarse = new Uint8Array(cw * ch), cen = new Uint8Array(tw * th), blockSame = new Uint8Array(cw * ch), nearFw = new Uint8Array(cw * ch);
+  if (H.teeSdf) for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) { const f = -H.fwInside(b.x0 + (ci + 0.5) * C * sx, b.d0 + (cj + 0.5) * C * sd); nearFw[cj * cw + ci] = f > -2 && f < 14 ? 1 : 0; }
   for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) coarse[cj * cw + ci] = kOf(surfM(b.x0 + (ci + 0.5) * C * sx, b.d0 + (cj + 0.5) * C * sd));
   for (let cj = 0; cj < ch; cj++) for (let ci = 0; ci < cw; ci++) {
     const me = coarse[cj * cw + ci];
@@ -2368,6 +2391,12 @@ function buildMask(H, b, extras) {
       else if (m > 0.5 && m < STRIPE - 0.5) acc[4] = (Math.floor(ps / STRIPE) % 2) ? 0 : 1;
       else { let l = 0; for (const [u, v] of SUB) l += light(x + u * sx, d + v * sd); acc[4] = l / SUB.length; }
     } else addKind(NAME[me], x, d, 1);
+    // the first cut fades out into the rough over a few metres, along an uneven line, instead of stopping at a ruled
+    // edge (paint only: the ball still plays off the first cut where the course says it is)
+    if (H.teeSdf && (me === 0 || me === 6 || me === 7) && nearFw[Math.floor(j / C) * cw + Math.floor(i / C)] && acc[0] + acc[1] + acc[2] + acc[3] + acc[7] < 0.02) {
+      const f = -H.fwInside(x, d), n = 1.4 * Math.sin(x * 0.37 + d * 0.11) + 1.1 * Math.sin(d * 0.29 - x * 0.13 + 1.7);
+      if (f > 0 && f < 12) { const k = Math.max(0, Math.min(1, (8 + n - f) / 5.5)); acc[5] = Math.max(acc[5], k * k * (3 - 2 * k) * 0.9 * (1 - acc[6])); }
+    }
     store((j * tw + i) * 4);
   }
   // practice-range targets: round greens with a fringe
