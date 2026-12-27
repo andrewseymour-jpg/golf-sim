@@ -55,7 +55,7 @@ function rampSoft() {
     const v = 0.58 + 0.27 * s(0.3, 0.62, x) + 0.15 * s(0.6, 1.0, x);
     d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.round(v * 255); d[i * 4 + 3] = 255;
   }
-  rampSoftTex = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat);
+  rampSoftTex = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat); rampSoftTex.userData.keep = true;   // shared by every hole: never freed with one
   rampSoftTex.minFilter = rampSoftTex.magFilter = THREE.LinearFilter; rampSoftTex.generateMipmaps = false; rampSoftTex.needsUpdate = true;
   return rampSoftTex;
 }
@@ -68,7 +68,7 @@ function ramp() {
     const v = 0.4 + 0.42 * s(0.4, 0.56, x) + 0.18 * s(0.62, 1.0, x);
     d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.round(v * 255); d[i * 4 + 3] = 255;
   }
-  rampTex = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat);
+  rampTex = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat); rampTex.userData.keep = true;
   rampTex.minFilter = rampTex.magFilter = THREE.LinearFilter; rampTex.generateMipmaps = false; rampTex.needsUpdate = true;
   return rampTex;
 }
@@ -190,6 +190,7 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
 
 // Turns a plain material into a painted one: pattern, sway, rim light and distance haze
 export function paint(mat, kind = 0, opts = {}) {
+  if (opts.uniforms) mat.userData.uniforms = opts.uniforms;   // kept so freeing a hole can let go of its textures (the ground's masks)
   const sway = opts.sway || 0;
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, { uSway: { value: sway }, uWhite: { value: 0 }, uUnder: { value: opts.under ? 1 : 0 } }, opts.uniforms || {});
@@ -579,7 +580,7 @@ function dabTexture() {
     }
     g.restore();
   }
-  const t = new THREE.CanvasTexture(cv); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 2;
+  const t = new THREE.CanvasTexture(cv); t.userData.keep = true; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 2;
   DAB_TEX = t; return t;
 }
 // the material for the strokes (one for all trees; sway as the trees' own)
@@ -1034,6 +1035,9 @@ export function treeModels() {
     for (let i = 0; i < 3; i++) { const u = i / 3, tp = tier(0.18 + u * 0.62, 0.36 - u * 0.1, (1 - u * 0.75) * 0.5, i * 2.1, 8); for (let j = 0; j < tp.col.length; j++) tp.col[j] *= 0.86 + 0.24 * u; parts.push(tp); }
     models.farPine = joinParts(parts);
   }
+  // the tree, bush and rock models are shared by every hole: marked so freeing a hole never frees them
+  const keep = v => { if (!v) return; if (Array.isArray(v)) v.forEach(keep); else if (v.isBufferGeometry) { v.userData.keep = true; if (v.userData.cards) v.userData.cards.userData.keep = true; } };
+  for (const k in models) keep(models[k]);
   return models;
 }
 
@@ -1182,6 +1186,6 @@ export function createPost(renderer) {
       }
       comp.uniforms.tSrc.value = main.texture; comp.uniforms.tBloom.value = a.texture; pass(comp, null);
     },
-    dispose() { [main, a, b].forEach(t => t && t.dispose()); main = null; }
+    dispose() { [main, a, b].forEach(t => t && t.dispose()); main = a = b = null; w = h = 0; }
   };
 }

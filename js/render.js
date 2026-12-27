@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1826';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1826';
-import { DEER_LEGS } from './deer.js?v=1227.1826';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1826';
-import { createThemeFx } from './themefx.js?v=1227.1826';
-import { moodWith } from './weather.js?v=1227.1826';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1826';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1826';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.2036';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.2036';
+import { DEER_LEGS } from './deer.js?v=1227.2036';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.2036';
+import { createThemeFx } from './themefx.js?v=1227.2036';
+import { moodWith } from './weather.js?v=1227.2036';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.2036';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.2036';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -15,8 +15,12 @@ const rich = c => new THREE.Color(c).offsetHSL(0, 0.06, -0.05);
 
 function hash(i, j) { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); }
 
-export function createView(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+export function createView(canvas, opts = {}) {
+  // edges are smoothed once: by the picture effects' own 4-sample target on Normal and Best, so the page's canvas
+  // only smooths them itself when the game starts on Fast (smoothing both ways cost a second full-size buffer).
+  // Switching to Fast later still draws through the effects' smoothed target, so edges stay smooth and colours right.
+  const canvasAA = opts.antialias !== false;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: canvasAA, alpha: false, powerPreference: 'high-performance' });
   let quality = 1;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   const scene = new THREE.Scene();
@@ -36,8 +40,23 @@ export function createView(canvas) {
   const fx = createThemeFx(scene);
   let hemiBase = 1.1;
   const MODELS = treeModels(), TUFT = grassTuft(), LONG = longGrassTuft(), FLOWER = flowerGeo();
+  for (const g of [TUFT, LONG, FLOWER]) g.userData.keep = true;
+  // free everything a hole made when the next one is built: geometry, materials, the textures they use (the ground's
+  // masks, signs, labels) and instanced meshes' own buffers. Shared models and textures carry userData.keep and stay.
+  const freeTex = v => { if (v && v.isTexture && !v.userData.keep) v.dispose(); };
+  const freeObj = root => root.traverse(o => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose();
+    if (o.material) for (const m of [].concat(o.material)) {
+      for (const k of ['map', 'emissiveMap', 'alphaMap', 'normalMap', 'bumpMap', 'aoMap', 'lightMap', 'specularMap', 'gradientMap']) freeTex(m[k]);
+      if (m.uniforms) for (const k in m.uniforms) freeTex(m.uniforms[k] && m.uniforms[k].value);
+      if (m.userData.uniforms) for (const k in m.userData.uniforms) freeTex(m.userData.uniforms[k] && m.userData.uniforms[k].value);
+      m.dispose();
+    }
+  });
   // a rounded boulder: a squashed, lumpy sphere
   const ROCK = (() => { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const k = 0.82 + 0.3 * Math.abs(Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.3 - y)); p.setXYZ(i, x * k, Math.max(-0.35, y) * k, z * k); } g.computeVertexNormals(); return g; })();
+  ROCK.userData.keep = true;
   let usePost = true;
   // the round's light and sky (weather.js); null is the course's own bright midday
   let weatherNow = null;
@@ -166,10 +185,10 @@ export function createView(canvas) {
     SHD.dirty = true;
     seaLevel = null; mooseModels = [];
     setMarks(null); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
-    if (holeGroup) { scene.remove(holeGroup); holeGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
+    if (holeGroup) { scene.remove(holeGroup); freeObj(holeGroup); }
     H = hole; Hcur = hole;
     const st = H.style;
-    holeGroup = new THREE.Group(); cups.length = 0; if (window.__debugScene) window.__holeGroup = holeGroup;
+    holeGroup = new THREE.Group(); cups.length = 0; grassTiles.length = 0; if (window.__debugScene) window.__holeGroup = holeGroup;
     const seaView = course && course.backdrop === 'sea';
     // light and air for this course
     const mood = moodWith(moodFor(H.styleName || (course && course.style)), weatherNow);
@@ -1131,10 +1150,13 @@ export function createView(canvas) {
     // grass tufts and wild flowers in the rough, thickest near the fairway edges
     const nGrass = st.noGrass ? 0 : quality >= 2 ? 80000 : quality >= 1 ? 24000 : 0;
     if (nGrass) {
-      const im = new THREE.InstancedMesh(TUFT, toon(0xffffff, K.grass, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 0.25, flat: false }), nGrass);
-      const fl = new THREE.InstancedMesh(FLOWER, toon(0xffffff, 0, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 2, flat: false }), Math.round(nGrass / 8));
+      const im = { material: toon(0xffffff, K.grass, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 0.25, flat: false }) };
+      const fl = { material: toon(0xffffff, 0, { mat: { vertexColors: true, side: THREE.DoubleSide }, sway: 2, flat: false }) };
       const rc = st.tuft ? C(st.tuft) : C(st.rough).lerp(C('#7fb24a'), 0.25), yc = st.tuft ? C(st.nativeCol || st.tuft) : C('#d8c97a'), nc = st.tuft ? C(st.nativeCol || st.tuft) : C('#a9a85e').lerp(C(st.rough), 0.3), fc = (st.flowers || ['#ffffff', '#ffe25a', '#c9a8f0', '#ffb0c8']).map(C);
       const windQ = new THREE.Quaternion(), WIND_AX = new THREE.Vector3(Math.cos(0.6), 0, Math.sin(0.6));
+      const gTiles = new Map(), fTiles = new Map(), TILE = 70;
+      // each strip keeps its tufts in packed number lists that grow as needed (no small list per tuft)
+      const tileOf = (tm, sAt, nat) => { const k = Math.floor(sAt / TILE) * 2 + (nat ? 1 : 0); let t = tm.get(k); if (!t) { t = { m: new Float32Array(16 * 256), c: new Float32Array(3 * 256), n: 0, nat, push(e, col) { if (this.n * 16 >= this.m.length) { const m2 = new Float32Array(this.m.length * 2); m2.set(this.m); this.m = m2; const c2 = new Float32Array(this.c.length * 2); c2.set(this.c); this.c = c2; } this.m.set(e, this.n * 16); this.c[this.n * 3] = col.r; this.c[this.n * 3 + 1] = col.g; this.c[this.n * 3 + 2] = col.b; this.n++; } }; tm.set(k, t); } return t; };
       let n = 0, nf = 0, tries = 0;
       while (n < nGrass && tries++ < nGrass * 6) {
         const x = b.x0 + hash(tries, 1.3) * (b.x1 - b.x0), d = b.d0 + hash(1.7, tries) * (b.d1 - b.d0);
@@ -1150,16 +1172,22 @@ export function createView(canvas) {
         ps.set(x, hgt(x, d) - 0.03, -d); sc.set(hgtT * (1.4 + hash(x, 9)), hgtT, hgtT * (1.4 + hash(9, d))); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(x, d) * 6.28);
         // a windswept coast: the grass lies flatter and combed one way, away from the sea
         if (st.windswept) { sc.y *= 1 - 0.35 * st.windswept; q.premultiply(windQ.setFromAxisAngle(WIND_AX, st.windswept * (0.7 + 0.5 * hash(d, x)))); }
-        m4.compose(ps, q, sc); im.setMatrixAt(n, m4);
+        m4.compose(ps, q, sc);
         if (nat) cc.copy(nc).lerp(yc, 0.35 + 0.4 * hash(d * 0.05, x * 0.05)).multiplyScalar(0.9 + 0.25 * hash(x * 0.11, d * 0.13));
         else cc.copy(rc).multiplyScalar(0.92 + 0.16 * hash(x * 0.11, d * 0.13));
-        im.setColorAt(n, cc); n++;
-        if (!st.snow && !st.life && nf < fl.count && edge > 5 && hash(x * 7.7, d * 5.3) < 0.13) {
-          sc.setScalar(0.8 + 0.6 * hash(x, 2)); m4.compose(ps, q, sc); fl.setMatrixAt(nf, m4); fl.setColorAt(nf, fc[Math.floor(hash(d * 0.02, x * 0.03) * 4) % 4]); nf++;
+        tileOf(gTiles, p.s, nat).push(m4.elements, cc); n++;
+        if (!st.snow && !st.life && nf < nGrass / 8 && edge > 5 && hash(x * 7.7, d * 5.3) < 0.13) {
+          sc.setScalar(0.8 + 0.6 * hash(x, 2)); m4.compose(ps, q, sc); tileOf(fTiles, p.s, false).push(m4.elements, fc[Math.floor(hash(d * 0.02, x * 0.03) * 4) % 4]); nf++;
         }
       }
-      im.count = n; fl.count = nf; im.receiveShadow = true; im.frustumCulled = fl.frustumCulled = false;
-      holeGroup.add(im, fl);
+      // planted in strips of the hole, each its own small batch, so only the strips in view are drawn, and short
+      // tufts and flowers only within the distance they can still be made out (they are under a pixel past it; the
+      // tall long grass shows much further). The same grass as before, nothing thinned out.
+      const mk = (geo, mat, tiles, far, far2, shadow) => { for (const t of tiles.values()) {
+        const m = new THREE.InstancedMesh(geo, mat, 0);
+        m.count = t.n; m.instanceMatrix = new THREE.InstancedBufferAttribute(t.m.slice(0, t.n * 16), 16); m.instanceColor = new THREE.InstancedBufferAttribute(t.c.slice(0, t.n * 3), 3);
+        m.receiveShadow = shadow; m.computeBoundingSphere(); m.userData.far = t.nat ? far2 : far; grassTiles.push(m); holeGroup.add(m); } };
+      mk(TUFT, im.material, gTiles, 190, 420, true); mk(FLOWER, fl.material, fTiles, 130, 130, false);
     }
     // rocks (from the course, so the ball can hit them)
     if (H.rocks && H.rocks.length) {
@@ -1428,7 +1456,7 @@ export function createView(canvas) {
   let marks = null;
   function setMarks(list) {
     SHD.dirty = true;
-    if (marks) { scene.remove(marks); marks.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); marks = null; }
+    if (marks) { scene.remove(marks); freeObj(marks); marks = null; }
     if (!list || !list.length || !H) return;
     marks = new THREE.Group();
     for (const m of list) {
@@ -1722,7 +1750,7 @@ void main(){
     g.computeVertexNormals(); return g;
   }
   function makeLife(st, styleName, course) {
-    life.clear(); birds = []; flutter = []; whales = []; dolphins = []; turtles = []; deer = []; seals = []; gulls = [];
+    freeObj(life); life.clear(); birds = []; flutter = []; whales = []; dolphins = []; turtles = []; deer = []; seals = []; gulls = [];
     for (const r of ripples) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); } ripples = [];
     const fauna = st.fauna;
     const sea = styleName === 'links' || styleName === 'coastal' || st.life === 'pirate';
@@ -1872,7 +1900,7 @@ void main(){
       flutter.push({ g: b, pl, pr, x: 0, y: 0.6, z: 0, tx: 0, ty: 0.6, tz: 0, ph: Math.random() * 6, t: 0 });
     }
     // autumn leaves drifting down, and motes in the sunlight
-    if (leaves) { scene.remove(leaves); leaves = null; }
+    if (leaves) { scene.remove(leaves); freeObj(leaves); leaves = null; }
     if ((st.fall || st.snow) && quality >= 1) {
       const nL = st.snow ? 260 : 70;
       leaves = new THREE.InstancedMesh(st.snow ? new THREE.IcosahedronGeometry(0.035, 0) : new THREE.PlaneGeometry(0.08, 0.06), st.snow ? new THREE.MeshBasicMaterial({ color: 0xffffff }) : toon(0xffffff, 0, { mat: { side: THREE.DoubleSide } }), nL);
@@ -1881,7 +1909,7 @@ void main(){
       for (let i = 0; i < nL; i++) { leaves.userData.p.push({ x: 0, y: -99, z: 0, s: Math.random() * 6, r: Math.random() * 6 }); leaves.setColorAt(i, pcol.set(lc[i % 4])); }
       leaves.frustumCulled = false; scene.add(leaves);
     }
-    if (motes) { scene.remove(motes); motes = null; }
+    if (motes) { scene.remove(motes); freeObj(motes); motes = null; }
     if (quality >= 1) {
       const n = 160, pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 40; pos[i * 3 + 1] = -99; pos[i * 3 + 2] = (Math.random() - 0.5) * 40; }
@@ -2246,7 +2274,15 @@ void main(){
     return false;
   }
   function resBase() { return quality >= 2 ? Math.min(window.devicePixelRatio || 1, 2) : quality >= 1 ? Math.min(window.devicePixelRatio || 1, 1.5) : 0.75; }
+  // grass strips past the distance their tufts can be made out are not drawn (checked a few times a second)
+  const grassTiles = []; let grassT = 0;
+  function cullGrass(dt) {
+    if ((grassT -= dt) > 0 && !snap) return; grassT = 0.2;
+    const c = camera.position;
+    for (const m of grassTiles) { const sp = m.boundingSphere; m.visible = !sp || c.distanceTo(sp.center) - sp.radius < m.userData.far; }
+  }
   function update(dt, noDraw) {
+    cullGrass(dt);
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
     { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
@@ -2296,7 +2332,7 @@ void main(){
       MOV.speed = dt > 0 ? (turn + slide) / dt : 0; MOV.pos.copy(camPos); MOV.dir.copy(dir);
     }
     if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o.x, o.y, o.z); camera.lookAt(o.tx, o.ty, o.tz); }   // test pictures only
-    if (!noDraw) { if (usePost && quality >= 1) post.render(scene, camera); else renderer.render(scene, camera); }
+    if (!noDraw) { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera); else renderer.render(scene, camera); }
   }
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
@@ -2332,7 +2368,9 @@ void main(){
     setQuality(qv) {
       quality = qv; SHD.dirty = true;
       renderer.setPixelRatio(resBase() * resScale);
-      renderer.toneMapping = qv >= 1 && usePost ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+      renderer.toneMapping = (qv >= 1 && usePost) || !canvasAA ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+      // on Fast with the canvas smoothing its own edges, the effects' full-size targets are not used: let them go
+      if (!(qv >= 1 && usePost) && canvasAA) post.dispose();
       resize();
     },
     renderer, camera

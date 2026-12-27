@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1826';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1826';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1826';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1826';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1826';
-import { createView } from './render.js?v=1227.1826';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.1826';
-import { BUILD } from './build.js?v=1227.1826';
-import { openRoom, newCode, online } from './net.js?v=1227.1826';
-import * as SND from './sound.js?v=1227.1826';
-import * as CLOUD from './cloud.js?v=1227.1826';
-import * as BOARD from './board.js?v=1227.1826';
-import * as MATCH from './match.js?v=1227.1826';
-import * as CH from './challenge.js?v=1227.1826';
-import * as WX from './weather.js?v=1227.1826';
-import { PAD_COL } from './props.js?v=1227.1826';
-import { THUMBS } from './thumbs.js?v=1227.1826';
-import { coverStart, coverStop } from './cover.js?v=1227.1826';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1826';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2036';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2036';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2036';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2036';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2036';
+import { createView } from './render.js?v=1227.2036';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.2036';
+import { BUILD } from './build.js?v=1227.2036';
+import { openRoom, newCode, online } from './net.js?v=1227.2036';
+import * as SND from './sound.js?v=1227.2036';
+import * as CLOUD from './cloud.js?v=1227.2036';
+import * as BOARD from './board.js?v=1227.2036';
+import * as MATCH from './match.js?v=1227.2036';
+import * as CH from './challenge.js?v=1227.2036';
+import * as WX from './weather.js?v=1227.2036';
+import { PAD_COL } from './props.js?v=1227.2036';
+import { THUMBS } from './thumbs.js?v=1227.2036';
+import { coverStart, coverStop } from './cover.js?v=1227.2036';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2036';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -96,7 +96,7 @@ document.addEventListener('touchend', unlockAudio, { passive: true });
 function sound(kind) { if (kind === 'cup') SND.cup(); else if (kind === 'splash') SND.splash(); }
 
 // ---------------- 3D view ----------------
-const view = createView($('view'));
+const view = createView($('view'), { antialias: S.quality < 1 });   // edges smoothed once (see createView)
 view.setQuality(S.quality);
 
 // ---------------- tracker (solo and phone camera) ----------------
@@ -107,13 +107,25 @@ function ensureTracker() {
   if (S.ball) tracker.ball = S.ball;
   return tracker;
 }
+// playing on the keyboard: the camera and everything swing reading holds in memory are let go (not between shots or
+// on a pause, only once the player has gone over to the keyboard); choosing the camera again loads it all afresh
+function cameraIdle() { if (tracker && S.input === 'keyboard' && S.device === 'solo') { tracker.unload(); trackerStarted = false; } }
 // start the camera again from scratch (the Restart camera button)
 async function restartCamera(previewCanvas, msgEl) {
   ensureTracker(); trackerStarted = false; tracker.stop();
   if (msgEl) msgEl.textContent = 'Starting camera...';
   return startCamera(previewCanvas, msgEl);
 }
-{ const b = document.getElementById('build-no'); if (b) b.innerHTML = 'Build ' + BUILD + ' · <a href="camtest.html" style="color:inherit">camera test</a>'; }
+// which graphics chip draws the game, to read out if it runs slowly or uses a lot of memory (a computer drawing
+// without its graphics chip does all of it in ordinary memory)
+function gpuName() {
+  try { const gl = view.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); let r = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    r = String(r || '').replace(/^ANGLE \((.*)\)$/, '$1').replace(/\s*\(0x[0-9a-f]+\)/ig, '').replace(/,?\s*(Direct3D|D3D)\S*.*$/i, '').replace(/^[A-Za-z. ]{2,30},\s*(?=\S)/, '').replace(/^ANGLE Metal Renderer: /, '').replace(/, Unspecified Version$/, '');
+    if (/swiftshader|llvmpipe|software|basic render/i.test(r)) return 'no graphics chip in use (drawn in software)';
+    return r.slice(0, 60);
+  } catch (e) { return ''; }
+}
+{ const b = document.getElementById('build-no'), g = gpuName(); if (b) b.innerHTML = 'Build ' + BUILD + (g ? ' · ' + g.replace(/[<>&]/g, '') : '') + ' · <a href="camtest.html" style="color:inherit">camera test</a>'; }
 // the page and its scripts must be from the same build: a cached mix of old and new files shows here, with a way out
 { const m = document.querySelector('meta[name="build"]'), page = m && m.content;
   if (page && page !== BUILD) { const b = document.getElementById('build-no'); if (b) b.innerHTML = `Old files are cached (page ${page}, scripts ${BUILD}). <a href="?r=${Date.now()}" style="color:#ffd34d">Reload</a>`; console.warn('build mismatch', page, BUILD); } }
@@ -2601,7 +2613,7 @@ $('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr
 $('btn-range').onclick = () => { backTo = 'scr-menu'; show('scr-range'); };
 document.querySelectorAll('[data-game]').forEach(b => b.onclick = () => playVia(async () => { await camForPlay(); startRound(RANGE, 'all', b.dataset.game); hud(); }, 'Driving range · ' + b.querySelector('b').textContent));
 $('btn-setup').onclick = () => openSetup();
-$('btn-input').onclick = () => { S.input = S.input === 'keyboard' ? 'camera' : 'keyboard'; save(); renderMenu(); };
+$('btn-input').onclick = () => { S.input = S.input === 'keyboard' ? 'camera' : 'keyboard'; save(); cameraIdle(); renderMenu(); };
 $('btn-settings').onclick = () => openSettings();
 
 let selCourse = null, randomSeed = Math.floor(Math.random() * 900) + 100;
@@ -2761,6 +2773,7 @@ function applySetting(k) {
   if (k === 'view' && tracker) tracker.setView(S.view);
   if (k === 'wind' && G) { G.wind = makeWind(); applyWind(); if (G.phase === 'ready') showPreview(); hud(); }
   if ((k === 'firm' || k === 'greens') && G && !lockedSetup()) { applyConditions(); if (G.phase === 'ready') showPreview(); hud(); }
+  if (k === 'input') { cameraIdle(); if (G && S.input !== 'keyboard') camForPlay(); }   // back to the camera mid-round: start it again
   if ((k === 'input' || k === 'units' || k === 'hand') && G) { if (G.phase === 'ready') showPreview(); hud(); }
 }
 function bindCtrls(root, redraw) {
@@ -2934,7 +2947,7 @@ function renderHow() {
 }
 function chooseHow(k) {
   S.how = k; syncLead();
-  if (k === 'keys' || k === 'touch') { S.input = 'keyboard'; save(); setDevice('solo'); runHow(); return; }
+  if (k === 'keys' || k === 'touch') { S.input = 'keyboard'; save(); setDevice('solo'); cameraIdle(); runHow(); return; }
   S.input = 'camera'; save();
   if (k === 'phone') { setDevice('screen'); if (phoneLinked()) openCheck(); else openPair(); return; }
   setDevice('solo'); openCheck();
@@ -2997,7 +3010,7 @@ function renderPair() {
   el.className = 'pair-status' + (bad ? ' bad' : '');
   el.textContent = bad || (linkState === 'open' ? 'Waiting for your phone...' : 'Getting the room ready...');
 }
-$('pair-keys').onclick = () => { S.how = ON_PHONE ? 'touch' : 'keys'; S.input = 'keyboard'; save(); setDevice('solo'); if (pairNext) { pairNext = null; show('scr-players'); return; } runHow(); };
+$('pair-keys').onclick = () => { S.how = ON_PHONE ? 'touch' : 'keys'; S.input = 'keyboard'; save(); setDevice('solo'); cameraIdle(); if (pairNext) { pairNext = null; show('scr-players'); return; } runHow(); };
 
 // ---- a quick look that the camera sees you (this device's camera, or the phone's) ----
 let checkTimer2 = null, checkGood = 0, phoneFraming = null, phoneFramingAt = 0, calibThen = null;
@@ -3462,15 +3475,8 @@ async function drawBoard() {
 $('btn-board').onclick = () => openBoard(null, null, null);
 
 // ---------------- start ----------------
-// a starter scene behind the menus
-{
-  const H = buildHole(COURSES[0].holes[13], 'parkland', 14, 14);
-  view.build(H, COURSES[0]);
-  view.aimCamera({ x: 0, y: H.height(0, 0), z: 0 }, 0, false);
-  view.snapCamera();
-  view.setAim(null, 0, 0, false);
-  view.setBall(0, H.height(0, 0), 0, true);
-}
+// No hole is built at opening: the painted cover stands behind the menus and the 3D view isn't drawn until a
+// round starts, so a hidden starter hole only held memory (its grass, ground and colour maps).
 // ---------------- online matches: play with people in other places ----------------
 // A match is one course, its holes, wind and conditions, shared by code or link. Everyone plays their own round on
 // their own device under a nickname. Live: shots and scores go to the others as they happen (match.js). In your

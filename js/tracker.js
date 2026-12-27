@@ -1,9 +1,9 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1227.1826';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1227.1826';
-import { createZoneReader, zoneMarks } from './zones.js?v=1227.1826';
-import { BUILD } from './build.js?v=1227.1826';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1227.2036';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1227.2036';
+import { createZoneReader, zoneMarks } from './zones.js?v=1227.2036';
+import { BUILD } from './build.js?v=1227.2036';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -83,7 +83,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
 
   let delegate = settings.delegate || (/[?&]cpu=1/.test(location.search) ? 'CPU' : 'GPU');
   let slowSince = 0, switching = false;
+  let loadGen = 0;
   async function loadModel(name) {
+    const lg = loadGen;
     onStatus && onStatus('Loading body tracking...');
     const vision = await import('../vendor/mediapipe/vision_bundle.mjs');
     const fileset = await vision.FilesetResolver.forVisionTasks(MP_BASE + 'wasm');
@@ -95,6 +97,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     let made;
     if (delegate === 'GPU') { try { made = await make('GPU'); } catch (err) { console.warn('GPU tracking failed, using CPU', err); lastError = 'GPU tracking failed: ' + (err && err.message || err); delegate = 'CPU'; made = await make('CPU'); } }
     else made = await make('CPU');
+    if (lg !== loadGen) { try { made.close(); } catch (e) { } return; }   // unloaded while it was loading
     landmarker = made; detFails = 0;
     if (old && old !== landmarker) try { old.close(); } catch (e) { }
     modelName = name;
@@ -143,6 +146,16 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   function stop() {
     running = false; gen++;
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  }
+  // the player went over to the keyboard: stop the camera and let go of everything swing reading keeps in memory (the
+  // body tracking model, the grey frames for the ball reader, the swing replay pictures). start() loads it all again.
+  function unload() {
+    stop();
+    loadGen++; loading = null;
+    if (landmarker) { try { landmarker.close(); } catch (e) { } landmarker = null; }
+    frames.length = 0; refFrame = null; replayFrames.length = 0; pool.length = 0; lastClip = null; pendingSwing = null;
+    work.width = work.height = 1;
+    try { video.srcObject = null; } catch (e) { }
   }
   // back from another app or a locked phone: get the camera going again
   document.addEventListener('visibilitychange', () => {
@@ -352,7 +365,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   }
 
   return {
-    start, stop, loadModel,
+    start, stop, unload, loadModel,
     // one line for the setup screen: frames a second, engine, model, and the last problem
     diag() { return { build: BUILD, playing: !video.paused, vt: +video.currentTime.toFixed(1), fps: Math.round(fps), engine: landmarker ? delegate : 'loading', model: modelName, loop: loopMode, detMs: Math.round(detMs), size: video.videoWidth ? video.videoWidth + 'x' + video.videoHeight : '-', stale: running && lastFrameAt ? Math.round(performance.now() - lastFrameAt) : null, drawn, error: lastError, running }; },
     get lastError() { return lastError; },

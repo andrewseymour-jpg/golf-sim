@@ -6,9 +6,9 @@
 // has ledges, cracks, wet dark streaks, moss, ferns and hanging vines. Three kinds (fallsShape.js) so the falls on a
 // course differ. Scenery only. Prop-local metres; +z faces the hole.
 import * as THREE from '../vendor/three.module.min.js';
-import { U } from './look.js?v=1227.1826';
-import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.1826';
-import { FALLS, kindOf, cliffH, notchK, topY, hillY, streamX, backY, halfW } from './fallsShape.js?v=1227.1826';
+import { U } from './look.js?v=1227.2036';
+import { paintMat, vnoise, hash3, C, lumpy } from './propkit.js?v=1227.2036';
+import { FALLS, kindOf, cliffH, notchK, topY, hillY, streamX, backY, halfW } from './fallsShape.js?v=1227.2036';
 
 const G = 9.8;
 const TAPER = 0.55;   // how far the rock's ends come down, so they run into the hill
@@ -163,7 +163,7 @@ function mistTexture() {
   if (mistTex) return mistTex;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
   const gr = x.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); mistTex = new THREE.CanvasTexture(cv); return mistTex;
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); mistTex = new THREE.CanvasTexture(cv); mistTex.userData.keep = true; return mistTex;
 }
 // a ribbon through points [x, y, z, foam], width w
 function ribbon(pts, w) {

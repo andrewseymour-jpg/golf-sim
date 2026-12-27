@@ -4,7 +4,7 @@
 // a body with the legs tucked and wings in two parts that bend at the wrist. Sizes are a real gull's, in metres:
 // about 0.58 long and 0.33 tall standing.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge } from './look.js?v=1227.1826';
+import { merge } from './look.js?v=1227.2036';
 
 const WHITE = '#f6f6f2', GREY = '#a6b0b8', DARK = '#26272b', BILL = '#efc23a', SPOT = '#d2442f', LEG = '#e6a8a0', EYE = '#f2e6a0';
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -185,7 +185,7 @@ function bakeColored(parts) {
 // a soft round shadow under a bird
 let shadowTex = null;
 export function softShadow() {
-  if (!shadowTex) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const gr = x.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); shadowTex = new THREE.CanvasTexture(cv); }
+  if (!shadowTex) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const gr = x.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); shadowTex = new THREE.CanvasTexture(cv); shadowTex.userData.keep = true; }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.5), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.6 }));
   m.rotation.x = -Math.PI / 2; m.renderOrder = 2; return m;
 }
