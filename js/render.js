@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0947';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0947';
-import { DEER_LEGS } from './deer.js?v=1227.0947';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0947';
-import { createThemeFx } from './themefx.js?v=1227.0947';
-import { moodWith } from './weather.js?v=1227.0947';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0947';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0947';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1012';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1012';
+import { DEER_LEGS } from './deer.js?v=1227.1012';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1012';
+import { createThemeFx } from './themefx.js?v=1227.1012';
+import { moodWith } from './weather.js?v=1227.1012';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1012';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1012';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -210,6 +210,7 @@ export function createView(canvas) {
     const tmp = new THREE.Color(), cc2 = new THREE.Color(), rockC = C(st.rock || '#8c7466');
     // bare banded rock only on real sea cliffs; a pond bank or a gentle slope just darkens a little
     const seaCliff = H.sides.some(z => z.kind === 'ocean' && z.cliff);
+    const shoreOK = H.sides.some(z => z.kind === 'ocean' || z.kind === 'water') && !st.snow;   // (ponds have their own sand ring)
     const isleW = H.ponds.find(w => w.island), isleRocky = /pirate|hawaii|lava/.test(H.styleName || ''), isleBeachy = !!(isleW && isleW.beach);
     const dW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
     const deepRatio = { r: cols.deep.r / Math.max(0.01, cols.rough.r), g: cols.deep.g / Math.max(0.01, cols.rough.g), b: cols.deep.b / Math.max(0.01, cols.rough.b) };
@@ -228,11 +229,24 @@ export function createView(canvas) {
       return lv;
     };
     const bW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
+    // how dark the bed is at a corner: by the depth of the water over it, so the shallows pale off smoothly along the
+    // shore's own curve (by a yes or no per triangle it drew a jagged dark patch inside every shore)
     const bedW = q => {
       if (bW[q] >= 0) return bW[q];
-      const x = vx[q], d = vd[q], R2 = cell * 1.2;
-      const wet = surf(x, d) === 'water' && surf(x + R2, d) === 'water' && surf(x - R2, d) === 'water' && surf(x, d + R2) === 'water' && surf(x, d - R2) === 'water';
-      return (bW[q] = wet ? 1 : 0);
+      const x = vx[q], d = vd[q], lv = waterLvl(x, d, H.project(x, d));
+      if (lv == null) return (bW[q] = surf(x, d) === 'water' ? 1 : 0);
+      const t = Math.max(0, Math.min(1, (lv - vy[q] - 0.25) / 2.6));
+      return (bW[q] = t * t * (3 - 2 * t));
+    };
+    // how sandy the ground is at a corner next to water: wet sand just above the water's line, fading to grass about
+    // 2 m up (a lava coast has no sand: its shore is black rock)
+    const sS = new Float32Array((nx + 1) * (nd + 1)).fill(-1), tmpR = new THREE.Color();
+    const shoreSand = q => {
+      if (sS[q] >= 0) return sS[q];
+      const x = vx[q], d = vd[q], lv = waterLvl(x, d, H.project(x, d));
+      if (lv == null) return (sS[q] = 0);
+      const up = vy[q] - lv, t = Math.max(0, Math.min(1, (up - 0.5) / 1.8));
+      return (sS[q] = up < -1.5 ? 0 : 1 - t * t * (3 - 2 * t));
     };
     // how much bare rock shows at a corner: smooth patches, fading in over a few metres
     const rW = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
@@ -247,7 +261,11 @@ export function createView(canvas) {
     // a perched tee's knoll is drawn on its own finer patch of ground (below): the coarse ground is tucked a little
     // under it there, so the knoll's edge doesn't show the big triangles as a sharp point beside the tee
     const knollR = H.perch ? 17 : 0;
-    const vyD = q => { if (!knollR) return vy[q]; const t = Math.max(0, Math.min(1, (Math.hypot(vx[q], vd[q]) - (knollR - 4)) / 4)); return vy[q] - 0.5 * (1 - t * t * (3 - 2 * t)); };
+    // round an island green the coarse ground sinks a little where it is water, so it never pokes up through the rock
+    // shoulder drawn over the island's edge as dark spikes at the waterline
+    const isleSink = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
+    const vyI = q => { if (!H.ponds.some(w => w.island)) return vy[q]; if (isleSink[q] < 0) { const wI = H.ponds.find(w => w.island); isleSink[q] = pondK(vx[q], vd[q], wI) < 2.2 && surf(vx[q], vd[q]) === 'water' ? 1.4 : 0; } return vy[q] - isleSink[q]; };
+    const vyD = q => { if (!knollR) return vyI(q); const t = Math.max(0, Math.min(1, (Math.hypot(vx[q], vd[q]) - (knollR - 4)) / 4)); return vyI(q) - 0.5 * (1 - t * t * (3 - 2 * t)); };
     const tri = (a, c2, e) => {
       const cx = (vx[a] + vx[c2] + vx[e]) / 3, cd = (vd[a] + vd[c2] + vd[e]) / 3;
       let s = surf(cx, cd);
@@ -256,14 +274,20 @@ export function createView(canvas) {
       // ground inside a water outline that stands above that water's own level is its bank, not its bed: coloured as
       // the bank, so a steep shore or an island's edge never shows the dark water colour poking up as a row of teeth
       if (s === 'water' && !(seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6)) { const lv = waterLvl(cx, cd, p); if (lv != null && Math.max(vy[a], vy[c2], vy[e]) > lv + 0.3) { s = 'bank'; bankLv = lv; } }
-      const bed = s === 'water' && !oceanHole;   // the dark bed of a pond or lake: blended per corner too, and only well inside the shore
-      if (bed) s = 'rough';                       // (the sea keeps its bed by triangle: its shore is a cliff or a beach)
+      const bed = s === 'water' && !(seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6);   // the bed of the water, blended per corner by depth (a cove's steep wall stays rock)
+      if (bed) s = 'rough';
       // a bank: wet sand or shingle just above the water, rock where it is steep, grass again higher up (black rock on a lava coast)
       if (s === 'bank') { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, yy = (vy[a] + vy[c2] + vy[e]) / 3, up = yy - bankLv;
         tmp.copy(bankSand).lerp(cols.rough, Math.min(1, Math.max(0, (up - 1.2) / 2.5))).lerp(cc2.copy(rockC).offsetHSL(0, -0.02, Math.sin(yy * 1.5) * 0.05), st.lavaOut ? 1 : Math.min(0.85, Math.max(0, (0.85 - ny) / 0.3)));
         // round an island green the bank is the island's own edge: dark wet timber under a bulkhead, dark rock on a rock
         if (isleW && H.green && pondK(cx, cd, isleW) < 1.3) tmp.set('#4a4540').offsetHSL(0, 0, Math.sin(yy * 2.1 + cx * 0.3) * 0.03);
-        for (const q of [a, c2, e]) { pos.push(vx[q], vyD(q), -vd[q]); col.push(tmp.r, tmp.g, tmp.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); } return; }
+        // per corner: sand at the water's edge fading to grass up the bank by each corner's own height, so the beach
+        // follows the shore's curve and blends into the grass beside it (one colour per triangle drew it as torn shards)
+        const isleBank = isleW && H.green && pondK(cx, cd, isleW) < 1.3, steepW = st.lavaOut ? 1 : Math.min(0.85, Math.max(0, (0.85 - ny) / 0.3));
+        for (const q of [a, c2, e]) {
+          if (isleBank) cc2.copy(tmp); else { const ws = shoreSand(q); cc2.copy(cols.rough).lerp(bankSand, ws).lerp(tmpR.copy(rockC).offsetHSL(0, -0.02, Math.sin(vy[q] * 1.5) * 0.05), steepW); }
+          pos.push(vx[q], vyD(q), -vd[q]); col.push(cc2.r, cc2.g, cc2.b); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
+        } return; }
       tmp.copy(cols[s] || cols.rough);
       // (a steep face inside the sea's outline is the wall of a cove or chasm: bare rock, not the colour of the sea bed)
       const steepWet = s === 'water' && seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6;
@@ -284,11 +308,12 @@ export function createView(canvas) {
       const rockable = st.bareRock && !kept && s !== 'sand';
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
-        if (bed) { const bw = bedW(q); pos.push(vx[q], vyD(q), -vd[q]); col.push(tmp.r + (cols.water.r - tmp.r) * bw, tmp.g + (cols.water.g - tmp.g) * bw, tmp.b + (cols.water.b - tmp.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
+        if (bed) { const bw = bedW(q), sr = st.lavaOut ? rockC : st.snow ? tmp : bankSand; pos.push(vx[q], vyD(q), -vd[q]); col.push(sr.r + (cols.water.r - sr.r) * bw, sr.g + (cols.water.g - sr.g) * bw, sr.b + (cols.water.b - sr.b) * bw); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]); continue; }
         const w = s === 'lava' ? 0 : deepW(q), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
         let r0 = tmp.r, g0 = tmp.g, b0 = tmp.b;
         if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
         if (rockable) { const rk = rockW(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
+        if (shoreOK && (s === 'rough' || s === 'deep' || s === 'native' || s === 'first')) { const ws = shoreSand(q); if (ws > 0) { const sc = st.lavaOut ? rockC : bankSand; r0 += (sc.r - r0) * ws; g0 += (sc.g - g0) * ws; b0 += (sc.b - b0) * ws; } }
         pos.push(vx[q], vyD(q), -vd[q]); col.push(r0 * fr, g0 * fg, b0 * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
       }
     };
@@ -546,7 +571,7 @@ export function createView(canvas) {
         const sm = (arr, f) => arr.map((e, k) => (f(arr[(k + NA - 2) % NA]) + 2 * f(arr[(k + NA - 1) % NA]) + 3 * f(e) + 2 * f(arr[(k + 1) % NA]) + f(arr[(k + 2) % NA])) / 9);
         const er = sm(edge, e => e.r), et = sm(edge, e => e.top);
         // the profile, top to bottom: out from the lip (m) and down (share of the drop)
-        const PROF = [[0, 0], [0.05, 0.004], [0.35, 0.05], [0.7, 0.16], [1.0, 0.3], [1.25, 0.46], [1.45, 0.62], [1.7, 0.78], [2.05, 0.92], [2.6, 1.0], [3.4, 1.08]];
+        const PROF = [[0, 0], [0.05, 0.004], [0.35, 0.05], [0.7, 0.16], [1.0, 0.3], [1.25, 0.46], [1.45, 0.62], [1.7, 0.78], [2.05, 0.92], [2.6, 1.0], [3.4, 1.08], [4.6, 1.25]];
         const NP = PROF.length, grass = rich(st.rough), sandC = C(st.sand), tc = new THREE.Color();
         const bands = ['#6f685f', '#615a52', '#7a7268', '#58524b', '#6a6259', '#544e48'].map(c => C(c)), wet = C('#37332f');
         const P = [], Cc = [], idx = [];
