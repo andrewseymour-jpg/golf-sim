@@ -13,12 +13,12 @@ const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 21
 
 export function createThemeFx(scene) {
   const group = new THREE.Group(); scene.add(group);
-  let twisters = [], steamers = [], spinners = [], smokers = [], cannons = [], ghosts = [], rain = null, flash = 0, nextBolt = 6, bolt = null, swayers = [], socks = [], flows = [], wags = [], life = null;
+  let twisters = [], steamers = [], spinners = [], smokers = [], cannons = [], ghosts = [], rain = null, flash = 0, nextBolt = 6, bolt = null, swayers = [], socks = [], flows = [], wags = [], ticks = [], life = null;
   const sprite = (color, opacity) => new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color, transparent: true, opacity, depthWrite: false }));
 
   function clear() {
     while (group.children.length) group.remove(group.children[0]);
-    twisters = []; steamers = []; spinners = []; smokers = []; cannons = []; ghosts = []; swayers = []; socks = []; flows = []; wags = []; rain = null; bolt = null; flash = 0;
+    twisters = []; steamers = []; spinners = []; smokers = []; cannons = []; ghosts = []; swayers = []; socks = []; flows = []; wags = []; ticks = []; rain = null; bolt = null; flash = 0;
   }
   // H: the hole; hgt(x, d): ground height; quality: 0 low, 1, 2
   // clear() runs before the hole's props are placed (they adopt() their smoke, steam and sway); build() then adds the rest
@@ -71,6 +71,7 @@ export function createThemeFx(scene) {
       if (o.userData.wag) wags.push({ o, base: o.rotation[o.userData.wag.ax], w: o.userData.wag, ph: rnd() * 6 });
       if (o.userData.sock) socks.push(o.userData.sock);
       if (o.userData.flow) flows.push(o.userData.flow);
+      if (o.userData.tick) ticks.push(o.userData.tick);
     });
   }
   const v = new THREE.Vector3();
@@ -96,6 +97,7 @@ export function createThemeFx(scene) {
     for (const w of wags) w.o.rotation[w.w.ax] = w.base + Math.sin(t * w.w.sp + w.ph) * w.w.a + (w.w.a2 ? Math.sin(t * w.w.sp * 2.3 + w.ph * 1.7) * w.w.a2 : 0);
     // falling water: its streaks slide down
     for (const f of flows) f.tex.offset.y += dt * f.speed;
+    for (const k of ticks) k(dt, t);
     for (const s of smokers) {
       if (s.parts.length < 26 && rnd() < dt * 3) {
         const sp = sprite('#8a8488', 0.6); s.o.getWorldPosition(v); sp.position.set(v.x + (rnd() - 0.5) * 20, v.y + s.sm.y * s.o.scale.y, v.z + (rnd() - 0.5) * 20); sp.userData = { age: 0 }; sp.scale.setScalar(30); group.add(sp); s.parts.push(sp);

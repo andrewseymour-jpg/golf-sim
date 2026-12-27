@@ -545,18 +545,33 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a high tee stands on its own bluff that falls away in front, so you see down to the landing area
     // a perched tee (the cliff-top tees at Margaree): a small knoll whose ground falls away close in front, so you look down on what's ahead
     if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.perch ? smooth(4.5, 9 + spec.teeUp * 1.2, Math.hypot(x, d * (d > 0 ? 1 : 0.6))) : spec.teeUp >= 8 ? smooth(6.5, 7 + spec.teeUp * 0.6, r) : smooth(11, 24, r))); }
-    for (const w of ponds) { const kk = pondK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
+    for (const w of ponds) { if (w.bed) continue; const kk = pondK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
     // lava rock stands a little proud of the grass, broken and lumpy
     if (lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) { const lk = lavaIn(x, d, p); if (lk > 0) h += lk * (1.0 + 0.6 * Math.sin(x * 0.9 + 1.3 * Math.sin(d * 0.7)) * Math.sin(d * 1.1 + 0.8 * Math.sin(x * 0.6)) + 0.3 * Math.sin(x * 2.3 - d * 1.9)); }   // an old flow stands up as a rough black ridge
+    // a shaped pond has a level surface, and its bed is held under that level right out to the bank, so the water
+    // meets the ground in one clean line round its outline (a carve of set depth left the ground on the high side
+    // above the water, which broke the surface into stepped patches short of the bank)
+    if (!H._dry) for (const w of ponds) if (w.bed && w.level != null) {
+      const kk = pondK(x, d, w); if (kk >= 1.32) continue;
+      // a soft cap (a smooth minimum), so the bank has no crease, rising gently to the ground round about
+      const cap = w.level - 0.12 - 1.3 * (1 - smooth(0.5, 1.0, kk)) + 2.2 * smooth(1.0, 1.32, kk), sk = 0.35;
+      const lo = Math.min(h, cap), hi = Math.max(h, cap), sm = lo - sk * Math.log(1 + Math.exp((lo - hi) / sk)); h = sm + (h - sm) * smooth(1.18, 1.32, kk);
+    }
     return h;
   };
+  // each shaped pond's water level: a little under the lowest point of the ground just outside its bank
+  for (const w of ponds) if (w.sh && !w.ice && !w.island && !w.quick && !w.bounce && !hasIsle) {   // (on an island-green hole the old carve stays, so the island's own water and the pond meet as before)
+    w.bed = true; H._dry = true; let lo = Infinity; const c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0);
+    for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, r = pondR(w, a) * 1.12, u = Math.cos(a) * w.rx * r, v = Math.sin(a) * w.rd * r; lo = Math.min(lo, H.height(w.x + u * c + v * sn, w.d - u * sn + v * c)); }
+    H._dry = false; w.level = lo - 0.22;
+  }
   H.waterY = (x, d) => {
     // level of water at a point: a bit under the surrounding ground
     const p = project(line, x, d);
-    for (const w of ponds) if (pondK(x, d, w) < 1.2) return Math.min(undul(w.x, w.d) + elev * smooth(0, total, project(line, w.x, w.d).s), greenH) - 0.9;
+    for (const w of ponds) if (pondK(x, d, w) < 1.2) return w.level != null ? w.level : Math.min(undul(w.x, w.d) + elev * smooth(0, total, project(line, w.x, w.d).s), greenH) - 0.9;
     return undul(x, d) + elev * smooth(0, total, Math.max(0, Math.min(total, p.s))) - 1.0;
   };
   H.project = (x, d) => project(line, x, d);
@@ -588,7 +603,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.box = box;
   // the water levels the picture uses, kept here so a test can check them against the ground (tests/water.test.mjs)
   // a pond: a flat sheet a little under its lowest bank
-  H.pondLevel = w => Math.min(H.height(w.x + w.rx * 1.05, w.d), H.height(w.x - w.rx * 1.05, w.d), H.height(w.x, w.d + w.rd * 1.05), H.height(w.x, w.d - w.rd * 1.05)) - 0.25;
+  H.pondLevel = w => w.level != null ? w.level : Math.min(H.height(w.x + w.rx * 1.05, w.d), H.height(w.x - w.rx * 1.05, w.d), H.height(w.x, w.d + w.rd * 1.05), H.height(w.x, w.d - w.rd * 1.05)) - 0.25;
   // water or sea beside the hole, at a point s along it: read from the bank (under a rugged cliff, from the ground
   // behind the broken edge, unless that ground is itself over the far side's sea, out on a narrow point)
   H.sideLevel = (z, s) => {

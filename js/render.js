@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0113';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0113';
-import { DEER_LEGS } from './deer.js?v=1227.0113';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0113';
-import { createThemeFx } from './themefx.js?v=1227.0113';
-import { moodWith } from './weather.js?v=1227.0113';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0113';
-import { MOOSE_SCALE, pondR } from './course.js?v=1227.0113';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0320';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0320';
+import { DEER_LEGS } from './deer.js?v=1227.0320';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0320';
+import { createThemeFx } from './themefx.js?v=1227.0320';
+import { moodWith } from './weather.js?v=1227.0320';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0320';
+import { MOOSE_SCALE, pondR } from './course.js?v=1227.0320';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -323,6 +323,39 @@ export function createView(canvas) {
       gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx); gg.computeVertexNormals();
       const m = new THREE.Mesh(gg, mat); m.material.side = THREE.DoubleSide; m.receiveShadow = true; holeGroup.add(m); return m;
     }
+    // how wide the sand is at an angle round a shaped pond, 0 (none: grass to the water) to 1, varying smoothly
+    const bankWidth = (w, a) => { const q = 0.5 + 0.32 * Math.sin(a * 2 + w.x * 0.37) + 0.22 * Math.sin(a * 3 - w.d * 0.21 + 1.3) + 0.14 * Math.sin(a * 5 + 2.1);
+      return Math.max(0, Math.min(1, (q - 0.32) * 1.9)); };
+    // reeds where the grass runs down to the water on a parkland or wetland pond, rocks on a links, coastal or
+    // rocky course (a few clumps per pond, one instanced mesh each)
+    const REED = (() => { const g = new THREE.ConeGeometry(0.035, 1, 4, 1); g.translate(0, 0.5, 0); return g; })();
+    function pondEdge(w, c, sn) {
+      const rocky = /links|coastal|capebreton|pirate|mars|lava|hawaii/.test(H.styleName || '') || st.rocky, reeds = !rocky && !/winter|haunted/.test(H.styleName || '');
+      const spots = [];
+      for (let k = 0; k < 64; k++) { const a = k / 64 * Math.PI * 2; if (bankWidth(w, a) < 0.12 && hash(k, w.x) < 0.55) spots.push(a); }
+      if (!spots.length) return;
+      const near = (x, d) => H.green && Math.hypot(x - H.green.x, d - H.green.d) < Math.max(H.green.rx, H.green.rd) + 6;
+      if (reeds) {
+        const n = Math.min(260, spots.length * 14), m = new THREE.InstancedMesh(REED, toon('#7d8c3f', K.foliage || 0, { flat: false }), n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let used = 0;
+        for (const a of spots) for (let j = 0; j < 14 && used < n; j++) {
+          const rr = pondR(w, a) * (0.96 + 0.08 * hash(j, a)), aa = a + (hash(a, j) - 0.5) * 0.08, u = Math.cos(aa) * w.rx * rr, v = Math.sin(aa) * w.rd * rr, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
+          if (near(x, d)) continue;
+          e.set((hash(j, 3) - 0.5) * 0.35, hash(j, a) * 6, (hash(a, 7) - 0.5) * 0.35); q.setFromEuler(e);
+          const hgtR = 0.7 + 0.8 * hash(j * 1.3, a); M4.compose(new THREE.Vector3(x, Math.max(H.pondLevel(w), groundY(x, d)) - 0.05, -d), q, new THREE.Vector3(1, hgtR, 1)); m.setMatrixAt(used++, M4);
+          m.setColorAt(used - 1, new THREE.Color().setHSL(0.18 + 0.04 * hash(j, a), 0.45, 0.32 + 0.12 * hash(a, j)));
+        }
+        m.count = used; if (used) holeGroup.add(m);
+      } else {
+        const n = Math.min(40, spots.length * 2), m = new THREE.InstancedMesh(ROCK, toon('#9c988c', K.rock, { flat: true }), n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(); let used = 0;
+        for (const a of spots) for (let j = 0; j < 2 && used < n; j++) {
+          const rr = pondR(w, a) * (0.98 + 0.05 * hash(j, a)), u = Math.cos(a) * w.rx * rr, v = Math.sin(a) * w.rd * rr, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
+          if (near(x, d)) continue;
+          const sc = 0.25 + 0.45 * hash(a, j); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(j, a) * 6);
+          M4.compose(new THREE.Vector3(x, Math.max(H.pondLevel(w), groundY(x, d)) - sc * 0.3, -d), q, new THREE.Vector3(sc * 1.3, sc * 0.7, sc)); m.setMatrixAt(used++, M4);
+        }
+        m.count = used; if (used) holeGroup.add(m);
+      }
+    }
     function blob(cx, cd, rx, rd, rot, lift, mat, segs = 28, wobble = 0.07, yFn = null, shp = null) {
       const P = [], idx = [];
       const rings = 3;
@@ -405,13 +438,36 @@ export function createView(canvas) {
         continue;
       }
       const lvl = H.pondLevel(w);
-      blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, w.rot, 0, waterMat, 96, 0.0, () => lvl, w);
+      blob(w.x, w.d, w.rx * (w.sh ? 1.0 : 1.02), w.rd * (w.sh ? 1.0 : 1.02), w.rot, 0, waterMat, 96, 0.0, () => lvl, w);   // a shaped pond's water ends right at its bank line, where the bed is held under it
       // a clean bank: a smooth ring of damp sand that follows the ground round the edge, so the water meets the
       // grass on an even curve instead of the ground's triangles
-      if (!w.island) {
+      if (!w.island && w.sh) {
+        // a shaped pond's bank: one smooth strip round the water that hides where the ground's triangles cross the
+        // water line. It's damp sand on some stretches and grass on others (the grass fades into the ground around
+        // it), so the rim comes and goes instead of reading as a drawn ring.
+        const P = [], Cc = [], idx = [], N = 140, R = 6, c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0);
+        const sandC = C(st.sand).lerp(C(st.rough), 0.35), grassC = rich(st.rough).clone().multiplyScalar(0.96), tmp = new THREE.Color();
+        for (let k = 0; k < N; k++) for (let r = 0; r <= R; r++) {
+          const a = k / N * Math.PI * 2, wv = bankWidth(w, a), t = r / R;
+          const sandOut = 1.0 + 0.02 + 0.08 * wv, outF = Math.max(sandOut, 1.12), f = (0.9 + (outF - 0.9) * t) * pondR(w, a);
+          const u = Math.cos(a) * w.rx * f, v = Math.sin(a) * w.rd * f, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
+          P.push(x, Math.max(hgt(x, d), groundY(x, d)) + 0.05, -d);
+          const ff = 0.9 + (outF - 0.9) * t, inSand = wv > 0.05 && ff < sandOut ? 1 - smooth01((ff - (sandOut - 0.02)) / 0.02) : 0;
+          tmp.copy(grassC).lerp(sandC, inSand);
+          const alpha = inSand > 0.5 ? 1 : 1 - smooth01((ff - 1.05) / 0.07);
+          Cc.push(tmp.r, tmp.g, tmp.b, alpha);
+        }
+        for (let k = 0; k < N; k++) for (let r = 0; r < R; r++) { const a = k * (R + 1) + r, b2 = ((k + 1) % N) * (R + 1) + r; idx.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
+        const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); gg.setIndex(idx); gg.computeVertexNormals();
+        if (gg.attributes.normal.getY(0) < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } gg.setIndex(idx); gg.computeVertexNormals(); }
+        const bank = new THREE.Mesh(gg, toon(0xffffff, K.sand, { flat: false, mat: { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } })); bank.receiveShadow = true; bank.renderOrder = 1; holeGroup.add(bank);
+        pondEdge(w, c, sn);
+      } else if (!w.island) {
         const P = [], idx = [], N = 120, R = 5, c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0);
         for (let k = 0; k < N; k++) for (let r = 0; r <= R; r++) {
-          const a = k / N * Math.PI * 2, f = (0.9 + 0.17 * r / R) * pondR(w, a), u = Math.cos(a) * w.rx * f, v = Math.sin(a) * w.rd * f, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
+          // the strip of damp sand comes and goes round the pond: wide on some stretches, gone on others, where the
+          // grass runs right down to the water (w.sh ponds; the old plain ponds keep their even ring)
+          const a = k / N * Math.PI * 2, wv = w.sh ? bankWidth(w, a) : 1, f = (0.9 + (0.1 + 0.07 * wv) * (w.sh ? wv : 1) * r / R + (w.sh ? 0.12 * r / R * (1 - wv) * 0.0 : 0)) * pondR(w, a), u = Math.cos(a) * w.rx * f, v = Math.sin(a) * w.rd * f, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
           P.push(x, Math.max(hgt(x, d), groundY(x, d)) + 0.05, -d);   // on the ground as drawn, so no triangle pokes through
         }
         for (let k = 0; k < N; k++) for (let r = 0; r < R; r++) { const a = k * (R + 1) + r, b2 = ((k + 1) % N) * (R + 1) + r; idx.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
@@ -425,7 +481,7 @@ export function createView(canvas) {
           const a = k / 96 * Math.PI * 2, pr = pondR(w, a);
           for (const [arr, kr] of [[o, 1.0], [i, 1.0]]) {
             const rx = kr === 1.0 && arr === o ? w.rx : w.rx - band, rd = arr === o ? w.rd : w.rd - band;
-            const u = Math.cos(a) * rx * pr, v = Math.sin(a) * rd * pr;
+            const u = Math.cos(a) * rx * pr * (w.sh ? 0.995 : 1), v = Math.sin(a) * rd * pr * (w.sh ? 0.995 : 1);
             arr.push([w.x + u * c + v * sn, w.d - u * sn + v * c]);
           }
         }
