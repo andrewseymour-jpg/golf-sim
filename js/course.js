@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1735';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1759';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -488,8 +488,13 @@ export function buildHole(spec, styleName, holeNo, seed) {
   function lavaIn(x, d, p) {
     let k = 0;
     for (const v of lavas) k = Math.max(k, 1 - smooth(0.72, 1.0, ellipseK(x, d, v)));
-    for (const z of sides) if (z.kind === 'lava' && p.s > z.s0 - 6 && p.s < z.s1 + 6) k = Math.max(k, smooth(z.off, z.off + 5, p.l * z.side) * (1 - smooth(z.s1, z.s1 + 6, p.s)) * smooth(z.s0 - 6, z.s0, p.s));
-    if (st.lavaOut && p.s > -20 && p.s < total + 40) k = Math.max(k, smooth(corridor - 2, corridor + 4, Math.abs(p.l)));
+    for (const z of sides) if (z.kind === 'lava' && p.s > z.s0 - 6 && p.s < z.s1 + 6) k = Math.max(k, smooth(z.off + lavaWob(p.s, z.side, x, d), z.off + 5 + lavaWob(p.s, z.side, x, d), p.l * z.side) * (fwV && !st.lavaOut ? 1 - smooth(corridor - 7 + lavaWob(p.s * 0.8, -z.side, d, x), corridor - 3 + lavaWob(p.s * 0.8, -z.side, d, x), p.l * z.side) : 1) * (1 - smooth(z.s1, z.s1 + 6, p.s)) * smooth(z.s0 - 6, z.s0, p.s));
+    if (st.lavaOut && p.s > -20 && p.s < total + 40) {
+      // the old flows beyond the edge of play: a lobed edge on both sides, then it runs out into grass again in tongues,
+      // so neither edge is a ruled line from a raised camera
+      const sd = p.l < 0 ? -1 : 1, wi = fwV ? lavaWob(p.s, sd, x, d) - 1 : 0, wo = fwV ? 3 * lavaWob(p.s * 0.6, -sd, d, x) : 1e4;
+      k = Math.max(k, smooth(corridor - 2 + wi, corridor + 4 + wi, Math.abs(p.l)) * (1 - smooth(corridor + 12 + wo, corridor + 20 + wo, Math.abs(p.l))));
+    }
     return k;
   }
   function sideHit(p, kinds) {
@@ -550,6 +555,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const du = spec.dunes ? 9 * (duneAt(x, d, p, -1e9) / spec.dunes - 0.35) : 0;
     return Math.abs(p.l) - (corridor - (st.gorse ? 24 : 16)) + wob + 8 * n2 + du;
   };
+  // a flow of lava along the side of a hole has an uneven, lobed edge that only ever pulls back from the fairway
+  // (a band of one width read as a ruled strip from above)
+  const lavaWob = (sAt, side, x, d) => 3 + 2.6 * Math.sin(sAt / 17 + side * 1.9 + fph) + 1.6 * Math.sin(sAt / 6.1 + side * 0.7) + 1.2 * Math.sin(x * 0.21 + d * 0.13);
   const fallsAt = props.filter(q => q.kind === 'waterfall').map(q => ({ x: q.x, d: q.d, s: q.s, c: Math.cos(q.rot), sn: Math.sin(q.rot), V: FALLS[kindOf(q.fall)], reach: FALLS_REACH * 1.2 * q.s }));
   // the dune field's own height at a point (0 off a links), also used to paint the dunes golden with marram
   let sights = null;

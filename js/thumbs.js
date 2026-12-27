@@ -15,8 +15,8 @@ export const THUMBS = {
   "lavapoint": 'thumbs/lavapoint.webp?v=0e2b91b4',
   "margaree": 'thumbs/margaree.webp?v=538e4962',
   "mars": 'thumbs/mars.webp?v=4b6e6610',
-  "oldcourse": 'thumbs/oldcourse.webp?v=e5ea9dc4',
-  "pebble": 'thumbs/pebble.webp?v=d67afc63',
+  "oldcourse": 'thumbs/oldcourse.webp?v=a54329c9',
+  "pebble": 'thumbs/pebble.webp?v=ce36e9fb',
   "skull": 'thumbs/skull.webp?v=5bcec8c3',
   "twister": 'thumbs/twister.webp?v=16a65faa',
 };
