@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1320';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1320';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1320';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1320';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1320';
-import { createView } from './render.js?v=1227.1320';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.1320';
-import { BUILD } from './build.js?v=1227.1320';
-import { openRoom, newCode, online } from './net.js?v=1227.1320';
-import * as SND from './sound.js?v=1227.1320';
-import * as CLOUD from './cloud.js?v=1227.1320';
-import * as BOARD from './board.js?v=1227.1320';
-import * as MATCH from './match.js?v=1227.1320';
-import * as CH from './challenge.js?v=1227.1320';
-import * as WX from './weather.js?v=1227.1320';
-import { PAD_COL } from './props.js?v=1227.1320';
-import { THUMBS } from './thumbs.js?v=1227.1320';
-import { coverStart, coverStop } from './cover.js?v=1227.1320';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1320';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.1341';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.1341';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.1341';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.1341';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1227.1341';
+import { createView } from './render.js?v=1227.1341';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.1341';
+import { BUILD } from './build.js?v=1227.1341';
+import { openRoom, newCode, online } from './net.js?v=1227.1341';
+import * as SND from './sound.js?v=1227.1341';
+import * as CLOUD from './cloud.js?v=1227.1341';
+import * as BOARD from './board.js?v=1227.1341';
+import * as MATCH from './match.js?v=1227.1341';
+import * as CH from './challenge.js?v=1227.1341';
+import * as WX from './weather.js?v=1227.1341';
+import { PAD_COL } from './props.js?v=1227.1341';
+import { THUMBS } from './thumbs.js?v=1227.1341';
+import { coverStart, coverStop } from './cover.js?v=1227.1341';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.1341';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -195,7 +195,7 @@ function playersList() { return S.players.length ? S.players : ['Player 1']; }
 
 const FORMATS = { stroke: 'Stroke play', stableford: 'Stableford', match: 'Match play', skins: 'Skins' };
 function specsFor(c, which) {
-  let specs = c.holes.map((h, i) => ({ ...h, _no: i + 1 }));
+  let specs = c.holes.map((h, i) => ({ ...h, _no: i + 1, _teeVar: !['holly', 'margaree'].includes(c.id) }));   // (each tee its own shape; the two challenge courses keep theirs, so they play as they did)
   if (which === 'front' && specs.length >= 18) specs = specs.slice(0, 9);
   if (which === 'back' && specs.length >= 18) specs = specs.slice(9);
   return specs;

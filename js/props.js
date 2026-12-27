@@ -1,10 +1,10 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.1320';
-import { buildFalls } from './falls.js?v=1227.1320';
-import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.1320';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.1320';
+import { toon } from './look.js?v=1227.1341';
+import { buildFalls } from './falls.js?v=1227.1341';
+import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1227.1341';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1227.1341';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -314,6 +314,30 @@ const BUILD = {
     parts.push({ g: new THREE.CylinderGeometry(0.08, 0.1, 5.5, 6), m: mat(-0.6, 3.8, 0), color: '#6a4a30' });
     parts.push({ g: new THREE.CylinderGeometry(0.35, 0.35, 3.2, 8), m: mat(0.4, 2.6, 0, 0, 0, Math.PI / 2 - 0.25), color: '#c9a978' });
     const m = new THREE.Mesh(join(parts), paintMat('boat', { flat: true, side: THREE.DoubleSide })); m.rotation.z = 0.12; m.castShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
+  },
+  driftwood() {
+    // big bleached logs washed up on the sand, one with its root plate still on, the course's namesake
+    const parts = [];
+    const logs = [[0, 0, 0.1, 11, 0.55], [2.6, 1.8, -0.5, 8, 0.45], [-3.2, -1.5, 0.7, 7, 0.38], [1.0, -2.6, 1.4, 5.5, 0.32]];
+    logs.forEach(([x, z, ry, L, r], k) => {
+      const g = new THREE.CylinderGeometry(r * 0.75, r, L, 9, 4); lumpy(g, 0.06, 4 + k);
+      parts.push({ g: g.toNonIndexed ? g.toNonIndexed() : g, m: mat(x, r * 0.85, z, 0, ry, Math.PI / 2), color: k % 2 ? '#d9d0bd' : '#cfc4ae' });
+      if (k === 0) { const rp = new THREE.DodecahedronGeometry(1.5, 1); lumpy(rp, 0.35, 9); parts.push({ g: rp, m: mat(x + Math.cos(ry) * L * 0.5, 1.1, z - Math.sin(ry) * L * 0.5, 0.3, ry, 0, 0.55, 1, 1), color: '#b8ab92' }); }
+    });
+    const m = new THREE.Mesh(join(parts), paintMat('driftwood', { flat: true })); m.castShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
+  },
+  pier() {
+    // a long wooden pier on posts out over the water, a little shed at its end
+    const parts = [], L = 46;
+    parts.push({ g: new THREE.BoxGeometry(3.2, 0.35, L), m: mat(0, 3.2, -L / 2), color: '#9a7a56' });
+    for (let k = 0; k <= 9; k++) for (const sx of [-1.4, 1.4]) parts.push({ g: new THREE.CylinderGeometry(0.22, 0.26, 7, 6), m: mat(sx, 0, -k * L / 9), color: '#5e4630' });
+    for (let k = 0; k <= 9; k++) for (const sx of [-1.5, 1.5]) parts.push({ g: new THREE.BoxGeometry(0.12, 1.0, 0.12), m: mat(sx, 3.9, -k * L / 9), color: '#7a5e40' });
+    for (const sx of [-1.5, 1.5]) parts.push({ g: new THREE.BoxGeometry(0.1, 0.1, L), m: mat(sx, 4.4, -L / 2), color: '#7a5e40' });
+    parts.push({ g: new THREE.BoxGeometry(4.2, 3, 4), m: mat(0, 4.9, -L + 1.6), color: '#c95b3c' });
+    { const sh = new THREE.Shape(); sh.moveTo(-2.5, 0); sh.lineTo(2.5, 0); sh.lineTo(0, 1.6); sh.closePath(); const rg = new THREE.ExtrudeGeometry(sh, { depth: 4.6, bevelEnabled: false }); rg.translate(0, 0, -2.3); parts.push({ g: rg, m: mat(0, 6.4, -L + 1.6, 0, Math.PI / 2), color: '#3e4448' }); }
+    const m = new THREE.Mesh(join(parts), paintMat('pier', { flat: true })); m.castShadow = true;
     const g = new THREE.Group(); g.add(m); return g;
   },
   ruin() {
@@ -795,8 +819,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1227.1320';
-export { buildMoose } from './moose.js?v=1227.1320';
+export { buildDeer, animateDeer } from './deer.js?v=1227.1341';
+export { buildMoose } from './moose.js?v=1227.1341';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {

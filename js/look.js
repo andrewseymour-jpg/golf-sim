@@ -26,7 +26,7 @@ export const U = {
 export const MOODS = {
   parkland: { mtnShape: 'ridge', mtnScale: 0.75, sunEl: 34, sunAz: -38, sun: '#fff0d2', sunI: 2.2, sky: '#2a78d0', horizon: '#cfe3ef', haze: '#b7d0e2', hemiSky: '#bfdcf5', hemiGround: '#5c7a3a', hemiI: 0.72, hazeDist: 1500, cloud: 0.5, mtn: ['#5f7f8f', '#7b98aa', '#9db4c4'] },
   autumn:   { sunEl: 17, sunAz: -55, sun: '#ffcf8f', sunI: 2.1, sky: '#3f7cc0', horizon: '#f2d6b0', haze: '#d9c8b4', hemiSky: '#e8d2b8', hemiGround: '#6e5a32', hemiI: 0.75, hazeDist: 1200, cloud: 0.55, mtn: ['#6d6f80', '#8a8a98', '#aaa6ae'] },
-  links:    { mtnShape: 'rolling', mtnScale: 0.28, sunEl: 40, sunAz: 30, sun: '#fff3d8', sunI: 2.15, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#6f8442', hemiI: 0.85, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
+  links:    { mtnShape: 'rolling', mtnScale: 0.28, sunEl: 29, sunAz: -68, sun: '#fff1d4', sunI: 2.35, sky: '#3a88d0', horizon: '#dcebf2', haze: '#c0d8e6', hemiSky: '#cfe3f0', hemiGround: '#566b32', hemiI: 0.68, hazeDist: 1600, cloud: 0.6, mtn: ['#7a8c90', '#93a4aa', '#b2c0c5'] },
   capebreton: { mtnShape: 'highland', mtnScale: 0.7, sunEl: 26, sunAz: -62, sun: '#fff0d2', sunI: 2.25, sky: '#3a82c8', horizon: '#dbe8ef', haze: '#bcd2df', hemiSky: '#cfe2ef', hemiGround: '#5e6e3c', hemiI: 0.8, hazeDist: 1500, cloud: 0.66, cloudSpd: 6, cloudLow: 0.55, mtn: ['#46644f', '#64806c', '#8ea292'] },
   winter:   { sunEl: 20, sunAz: -42, sun: '#ffe2c0', sunI: 2.0, sky: '#4c88c8', horizon: '#e6eff6', haze: '#d6e3ee', hemiSky: '#dbe8f6', hemiGround: '#b9c9cc', hemiI: 0.95, hazeDist: 1300, cloud: 0.62, mtn: ['#b8c8d8', '#cfdbe6', '#e8eff5'] },
   jurassic: { sunEl: 30, sunAz: -30, sun: '#fff0c8', sunI: 2.2, sky: '#3f88c8', horizon: '#e8e6c8', haze: '#c8d8b0', hemiSky: '#d4e8c4', hemiGround: '#4f7a32', hemiI: 0.85, hazeDist: 1000, cloud: 0.55, mtn: ['#5f7a6a', '#7a9484', '#9ab0a0'] },
@@ -1123,8 +1123,8 @@ export function createPost(renderer) {
     fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uDir; void main(){ vec3 s = texture2D(tSrc, vUv).rgb * 0.227;
       s += (texture2D(tSrc, vUv + uDir * 1.38).rgb + texture2D(tSrc, vUv - uDir * 1.38).rgb) * 0.316;
       s += (texture2D(tSrc, vUv + uDir * 3.23).rgb + texture2D(tSrc, vUv - uDir * 3.23).rgb) * 0.07; gl_FragColor = vec4(min(s, vec3(60.0)), 1.0); }` });
-  const comp = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, tBloom: { value: null }, uExpo: { value: 0.92 }, uSat: { value: 1.28 }, uBloom: { value: 0.45 } }, vertexShader: vs, depthTest: false, depthWrite: false,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform sampler2D tBloom; uniform float uExpo; uniform float uSat; uniform float uBloom;
+  const comp = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, tBloom: { value: null }, uExpo: { value: 0.9 }, uSat: { value: 1.34 }, uBloom: { value: 0.45 }, uCon: { value: 1.14 } }, vertexShader: vs, depthTest: false, depthWrite: false,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform sampler2D tBloom; uniform float uExpo; uniform float uSat; uniform float uBloom; uniform float uCon;
       vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
       vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
       void main(){
@@ -1132,6 +1132,7 @@ export function createPost(renderer) {
         c = aces(c * uExpo);
         float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, uSat);
         c = toSRGB(c);
+        c = clamp((c - 0.46) * uCon + 0.46, 0.0, 1.0);   // a little more contrast: the shaded sides of the ground and the trees read deeper
         vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.38;
         c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
         gl_FragColor = vec4(c, 1.0);

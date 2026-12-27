@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1320';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.1341';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -46,9 +46,9 @@ export const STYLES = {
   // Nova Scotia parkland: maples, red oaks, white pines and a few spruce-like pines, with deer at the edge of the woods
   parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false,
               kinds: [['maple', 0.34], ['whitepine', 0.26], ['oak', 0.16], ['pine', 0.24]], fauna: 'woods' },
-  links:    { amp: 0.9, trees: 0.12, rough: '#839f48', fairway: '#9fc25d', fringe: '#a6c766', green: '#98d65c', sand: '#ecdca6', tee: '#9fc25d', deep: '#6f8a40', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true, heather: true },
+  links:    { amp: 0.9, trees: 0.12, rough: '#6f9238', fairway: '#80c249', fringe: '#92c957', green: '#86d452', sand: '#ecdca6', tee: '#7db647', deep: '#5f7c30', marram: '#d4b452', nativeCol: '#b5a95a', water: '#3f8cc2', sky: ['#b8cfdf', '#eef3f6'], hills: '#8a9a6a', gorse: true, heather: true },
   // a Pacific coast: Monterey cypress and pines on the bluffs, harbour seals on the shore
-  coastal:  { shoreRock: { strata: ['#6e6458', '#7a6e60', '#645a50', '#82745f', '#5a5249'], band: 1.4, ledge: '#5f8a42', wet: '#2e2a27', stacks: 0, outScale: 0.22, jit: 0.45, smooth: true, blocks: 0.45, grassTop: true, ledges: [{ at: 0.4, out: 0.8 }, { at: 0.72, out: 0.6 }] }, amp: 1.2, trees: 0.45, rough: '#679b40', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#8ccd5c', deep: '#4f8233', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false,
+  coastal:  { shoreRock: { strata: ['#6e6458', '#7a6e60', '#645a50', '#82745f', '#5a5249'], band: 1.4, ledge: '#5f8a42', wet: '#2e2a27', stacks: 0, outScale: 0.22, jit: 0.45, smooth: true, blocks: 0.45, grassTop: true, ledges: [{ at: 0.4, out: 0.8 }, { at: 0.72, out: 0.6 }] }, amp: 1.2, trees: 0.45, rough: '#6a8f3a', fairway: '#84c850', fringe: '#8ccd5c', green: '#95df60', sand: '#efe0ad', tee: '#7fbd50', deep: '#4f7230', marram: '#c9b062', nativeCol: '#b9a55a', water: '#2b86c6', sky: ['#8ccaf2', '#e6f3fb'], hills: '#6d9a63', gorse: false,
               kinds: [['cypress', 0.5], ['pine', 0.35], ['oak', 0.15]], fauna: 'seals' },
   // a snowy Christmas course: green fairways and greens, snow in the rough, snowdrifts for bunkers, frozen ponds
   winter:   { amp: 1.3, trees: 0.75, rough: '#dbe6ea', fairway: '#7fbf5e', fringe: '#88c766', green: '#8fd468', sand: '#c9dcea', tee: '#88c766', deep: '#eef3f6', water: '#2d6aa0', sky: ['#a9cbe8', '#eef4f8'], hills: '#dfe8ee', gorse: false, snow: true,
@@ -108,7 +108,7 @@ export const PROPS = {
   waterfall: { br: 10, deco: true },
   // the town behind a links' last green (scenery, out of play)
   town: { br: 0, deco: true },
-  lighthouse: { br: 0, deco: true }, boat: { br: 0, deco: true }, ruin: { br: 0, deco: true }, lofts: { br: 0, deco: true },
+  lighthouse: { br: 0, deco: true }, boat: { br: 0, deco: true }, ruin: { br: 0, deco: true }, lofts: { br: 0, deco: true }, driftwood: { br: 5, box: [[0, 0.5, 0, 5.5, 0.5, 2.5]] }, pier: { br: 0, deco: true },
   // haunted hills: crooked dead trees, gravestones, an iron fence, pumpkins
   deadtree: { br: 1.2, sph: [[0, 1, 0, 0.55], [0.15, 2.2, 0, 0.48], [0.35, 3.4, 0, 0.42], [0.6, 4.5, 0, 0.36], [0.9, 5.5, 0, 0.3]] },
   grave:   { br: 0.9, box: [[0, 0.65, 0, 0.45, 0.65, 0.14]] },
@@ -307,6 +307,18 @@ export function buildHole(spec, styleName, holeNo, seed) {
   };
   const corridor = (spec.width || st.width || 58) + fwW / 2;   // a style can bring its out-of-bounds edge in (lava close on both sides)     // how far either side play stays in bounds
   const elev = spec.elev || 0;
+  // each hole's own tee: a size, a shape (a long box or a near-oval), a slight turn off the line, and how high it stands
+  // above the ground round it (a striped pad the same on every hole filled the bottom of every tee view)
+  const TB = spec._teeVar && !spec.perch ? (() => {
+    const r = k => { const v = Math.sin(holeNo * 12.9898 + spec.yd * 0.0137 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const hw = 2.6 + 2.2 * r(1), hd = 3.4 + 2.6 * r(2);
+    return { hw, hd, yaw: (r(3) - 0.5) * 0.42, lift: (0.25 + 0.75 * r(4)) * (spec.teeUp ? 0.4 : 1), rr: (r(5) > 0.6 ? 0.95 : 0.45) * Math.min(hw, hd), cd: -1 };
+  })() : null;
+  const teeSdf = TB ? (x, d) => {
+    const c = Math.cos(TB.yaw), sn = Math.sin(TB.yaw), u = x * c - (d - TB.cd) * sn, v = x * sn + (d - TB.cd) * c;
+    const qx = Math.abs(u) - (TB.hw - TB.rr), qv = Math.abs(v) - (TB.hd - TB.rr);
+    return Math.hypot(Math.max(qx, 0), Math.max(qv, 0)) + Math.min(Math.max(qx, qv), 0) - TB.rr;
+  } : null;
 
   // hazards in map units
   const bunkers = [], ponds = [], sides = [], creeks = [], trees = [], hollows = [], paths = [];
@@ -507,7 +519,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const q of paths) if (polyDist(q.line, x, d) < q.w / 2) return 'path';
     if (gk < 1 + 2.4 / Math.min(green.rx, green.rd)) return 'fringe';
     if (isleBeach > 0 && gk < 1 + (isleBeach + 0.6) / gMin) return 'sand';
-    if (spec.perch ? Math.abs(x) < 3.2 && d > -4 && d < 3.5 : Math.abs(x) < 6 && d > -8 && d < 6) return 'tee';
+    if (TB ? teeSdf(x, d) < 0.9 : spec.perch ? Math.abs(x) < 3.2 && d > -4 && d < 3.5 : Math.abs(x) < 6 && d > -8 && d < 6) return 'tee';
     // fairway, then a first cut a couple of metres wide, then rough, then long native grass at the edges
     // an island of trees in the middle of the fairway, splitting it into two routes
     for (const q of stands) if (q.isle && Math.hypot(x - q.x, d - q.d) < q.r + 3 + 1.5 * Math.sin(Math.atan2(x - q.x, d - q.d) * 3 + q.x)) return 'rough';
@@ -520,6 +532,22 @@ export function buildHole(spec, styleName, holeNo, seed) {
     return 'rough';
   };
   const fallsAt = props.filter(q => q.kind === 'waterfall').map(q => ({ x: q.x, d: q.d, s: q.s, c: Math.cos(q.rot), sn: Math.sin(q.rot), V: FALLS[kindOf(q.fall)], reach: FALLS_REACH * 1.2 * q.s }));
+  // the dune field's own height at a point (0 off a links), also used to paint the dunes golden with marram
+  let sights = null;
+  const duneAt = (x, d, p, seaIn) => {
+      const out = Math.min(-fwInside(p), Math.abs(p.l) - (spec.par === 3 ? 13 : 17)), gk = ellipseK(x, d, green);
+      let w = smooth(5, 24, out) * smooth(1.5, 3.2, gk) * smooth(18, 50, Math.hypot(x, d)) * (1 - smooth(-34, -10, seaIn));
+      for (const pw of ponds) w *= smooth(1.15, 1.9, pondK(x, d, pw));
+      for (const c of creeks) w *= smooth(c.w, c.w + 14, polyDist(c.line, x, d));
+      // the dunes stay low across the sight lines from the tee to the far part of the hole, so the bend and the
+      // fairway beyond it show from the tee (tall dunes on the inside of every corner hid the second leg)
+      if (!sights) sights = [0.5, 0.68, 0.84, 1].map(f => { const q = along(line, total * f); return [[0, 0], [q.x, q.d]]; });
+      if (w > 0.001 && Math.hypot(x, d) > 30) { let sd = Infinity; for (const sg of sights) sd = Math.min(sd, polyDist(sg, x, d)); w *= 0.22 + 0.78 * smooth(12, 30, sd); }
+      if (w <= 0.001) return 0;
+      const r1 = 1 - Math.abs(Math.sin(0.043 * (x * 0.8 + d * 0.6) + ph * 1.7 + 0.6 * Math.sin(0.021 * d + ph)));
+      const r2 = 1 - Math.abs(Math.sin(0.029 * (d - x * 0.55) + ph * 0.7 + 0.8 * Math.sin(0.017 * x)));
+      return spec.dunes * w * (0.6 * r1 * r1 + 0.55 * r2 * r2 + 0.15);
+  };
   H.height = (x, d) => {
     const p = project(line, x, d);
     const s = Math.max(0, Math.min(total, p.s));
@@ -543,21 +571,10 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a dune field (a links): ridges and hollows of marram-grass dunes rising either side of the fairway, so a hole is
     // framed and its bends read from the tee. They rise from the edge of the rough, never on the fairway, the green
     // or the tee, and fall away before the sea, a lake or a burn
-    if (spec.dunes) {
-      const out = Math.min(-fwInside(p), Math.abs(p.l) - (spec.par === 3 ? 13 : 17)), gk = ellipseK(x, d, green);   // (the line of play stays open, also before the fairway starts and on a par 3)
-      let w = smooth(5, 24, out) * smooth(1.5, 3.2, gk) * smooth(18, 50, Math.hypot(x, d)) * (1 - smooth(-34, -10, seaIn));
-      for (const pw of ponds) w *= smooth(1.15, 1.9, pondK(x, d, pw));
-      for (const c of creeks) w *= smooth(c.w, c.w + 14, polyDist(c.line, x, d));
-      if (w > 0.001) {
-        const r1 = 1 - Math.abs(Math.sin(0.043 * (x * 0.8 + d * 0.6) + ph * 1.7 + 0.6 * Math.sin(0.021 * d + ph)));
-        const r2 = 1 - Math.abs(Math.sin(0.029 * (d - x * 0.55) + ph * 0.7 + 0.8 * Math.sin(0.017 * x)));
-        h += spec.dunes * w * (0.6 * r1 * r1 + 0.55 * r2 * r2 + 0.15);
-      }
-    }
+    if (spec.dunes) h += duneAt(x, d, p, seaIn);
     // tee box
-    const td = Math.hypot(x / 7, d / 9);
-    const teeH = undul(0, 0) + 0.4;
-    h = h * smooth(0.8, 1.7, td) + teeH * (1 - smooth(0.8, 1.7, td));
+    if (TB) { const w = smooth(0.4, 2.2 + TB.lift * 2.2, teeSdf(x, d)), teeH = undul(0, 0) + 0.4 + TB.lift; h = h * w + teeH * (1 - w); }
+    else { const td = Math.hypot(x / 7, d / 9), teeH = undul(0, 0) + 0.4; h = h * smooth(0.8, 1.7, td) + teeH * (1 - smooth(0.8, 1.7, td)); }
     // green plane
     const k = ellipseK(x, d, green);
     // tilt in the hole's own frame: tilt[0] > 0 falls to the right, tilt[1] < 0 falls toward the player (back to front)
@@ -781,7 +798,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.twisters = twisters;
   H.pads = pads;
   H.moose = moose;
-  H.perch = !!spec.perch;
+  H.perch = !!spec.perch; H.dunes = spec.dunes || 0; H.duneAt = (x, d) => spec.dunes ? duneAt(x, d, project(line, x, d), -1e9) : 0; H.teeBox = TB; H.teeSdf = teeSdf;
   H.mooseAt = T => moose.map(m => mooseAt(m, T));
   // where the moose is at course time T: across one way, a rest in the rough, back the other way, a rest
   function mooseAt(m, T) {

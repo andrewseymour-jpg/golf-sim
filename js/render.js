@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1320';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1320';
-import { DEER_LEGS } from './deer.js?v=1227.1320';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1320';
-import { createThemeFx } from './themefx.js?v=1227.1320';
-import { moodWith } from './weather.js?v=1227.1320';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1320';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1320';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.1341';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.1341';
+import { DEER_LEGS } from './deer.js?v=1227.1341';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.1341';
+import { createThemeFx } from './themefx.js?v=1227.1341';
+import { moodWith } from './weather.js?v=1227.1341';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.1341';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.1341';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -266,6 +266,23 @@ export function createView(canvas) {
     const isleSink = new Float32Array((nx + 1) * (nd + 1)).fill(-1);
     const vyI = q => { if (!H.ponds.some(w => w.island)) return vy[q]; if (isleSink[q] < 0) { const wI = H.ponds.find(w => w.island); isleSink[q] = pondK(vx[q], vd[q], wI) < 2.2 && surf(vx[q], vd[q]) === 'water' ? 1.4 : 0; } return vy[q] - isleSink[q]; };
     const vyD = q => { if (!knollR) return vyI(q); const t = Math.max(0, Math.min(1, (Math.hypot(vx[q], vd[q]) - (knollR - 4)) / 4)); return vyI(q) - 0.5 * (1 - t * t * (3 - 2 * t)); };
+    // the shape of the ground, painted in: hollows and the far side of a dune a little darker, crests a little lighter
+    // (on a links, crests go golden with marram grass), steep faces darker still, so ridges and hollows read from the
+    // tee under any light rather than one flat tone. From the height grid blurred over about 10 m.
+    const relief = new Float32Array((nx + 1) * (nd + 1)), crestA = new Float32Array((nx + 1) * (nd + 1));
+    { const R = Math.max(2, Math.round(10 / cell)), W = nx + 1, Hh = nd + 1, t1 = new Float32Array(W * Hh), t2 = new Float32Array(W * Hh);
+      for (let j = 0; j < Hh; j++) { let acc = 0, n = 0; for (let i = -R; i <= R; i++) if (i >= 0 && i < W) { acc += vy[j * W + i]; n++; }
+        for (let i = 0; i < W; i++) { t1[j * W + i] = acc / n; const o = i - R, ni = i + R + 1; if (o >= 0) { acc -= vy[j * W + o]; n--; } if (ni < W) { acc += vy[j * W + ni]; n++; } } }
+      for (let i = 0; i < W; i++) { let acc = 0, n = 0; for (let j = -R; j <= R; j++) if (j >= 0 && j < Hh) { acc += t1[j * W + i]; n++; }
+        for (let j = 0; j < Hh; j++) { t2[j * W + i] = acc / n; const o = j - R, nj = j + R + 1; if (o >= 0) { acc -= t1[o * W + i]; n--; } if (nj < Hh) { acc += t1[nj * W + i]; n++; } } }
+      for (let q = 0; q < W * Hh; q++) { const cav = vy[q] - t2[q], ny = vn[q * 3 + 1], sl = Math.max(0, Math.min(1, (0.97 - ny) / 0.42));
+        // (and a painter's light from up and to the left, so the far side of every rise falls into shade)
+        // (the light and the post grade soften these about by half, so they are set strong here)
+        const pl = -0.5 * vn[q * 3] + 0.8 * ny + 0.33 * vn[q * 3 + 2], side = Math.max(0.55, Math.min(1.15, 1 + 1.3 * (pl - 0.8)));
+        relief[q] = Math.max(0.5, Math.min(1.2, 1 + 0.12 * cav)) * (1 - 0.4 * sl * sl * (3 - 2 * sl)) * side; crestA[q] = st.marram ? Math.max(0, Math.min(0.55, (cav - 0.6) * 0.22)) : 0;
+        // on a links, the dunes themselves are golden marram and fescue, the green rough only in the hollows between
+        if (st.marram && H.dunes) { const dn = H.duneAt(vx[q], vd[q]) / H.dunes; if (dn > 0.2) crestA[q] = Math.max(crestA[q], Math.min(0.92, (dn - 0.15) * 1.6) * (0.72 + 0.28 * Math.sin(vx[q] * 0.11 + Math.sin(vd[q] * 0.07) * 2))); } } }
+    const marramC = C(st.marram || '#c2b46a');
     const tri = (a, c2, e) => {
       const cx = (vx[a] + vx[c2] + vx[e]) / 3, cd = (vd[a] + vd[c2] + vd[e]) / 3;
       let s = surf(cx, cd);
@@ -314,7 +331,9 @@ export function createView(canvas) {
         if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
         if (rockable) { const rk = rockW(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
         if (shoreOK && (s === 'rough' || s === 'deep' || s === 'native' || s === 'first')) { const ws = shoreSand(q); if (ws > 0) { const sc = st.lavaOut ? rockC : bankSand; r0 += (sc.r - r0) * ws; g0 += (sc.g - g0) * ws; b0 += (sc.b - b0) * ws; } }
-        pos.push(vx[q], vyD(q), -vd[q]); col.push(r0 * fr, g0 * fg, b0 * fb); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
+        if (!kept && crestA[q] > 0 && s !== 'sand') { const m = crestA[q]; r0 += (marramC.r - r0) * m; g0 += (marramC.g - g0) * m; b0 += (marramC.b - b0) * m; }
+        const rl = relief[q];
+        pos.push(vx[q], vyD(q), -vd[q]); col.push(r0 * fr * rl, g0 * fg * rl, b0 * fb * rl); nrm.push(vn[q * 3], vn[q * 3 + 1], vn[q * 3 + 2]);
       }
     };
     for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
@@ -332,7 +351,7 @@ export function createView(canvas) {
       uColRough: { value: rich(st.rough) }, uColFair: { value: st.snow ? rich(st.fairway) : C(st.fairway).lerp(C(st.rough), 0.3).offsetHSL(0, -0.04, -0.02) },
       uColFringe: { value: rich(st.fringe) }, uColGreen: { value: rich(st.green) }, uColSand: { value: C(st.sand) }, uColPath: { value: C('#c9b48c') }, uColFirst: { value: C(st.fairway).lerp(C(st.rough), st.snow ? 0.25 : 0.5).offsetHSL(0, 0, -0.03) }, uColNative: { value: st.nativeCol ? C(st.nativeCol) : C('#a4a658').lerp(C(st.rough), 0.45) }
     } }));
-    groundGrid = { b, cell, nx, nd, vx, vd, vy, tee: { x0: -3.5, x1: 3.5, d0: -5.5, d1: 2.5, y: hgt(0, 0) + 0.03 } };
+    groundGrid = { b, cell, nx, nd, vx, vd, vy, tee: H.teeBox ? { x0: -Math.min(H.teeBox.hw, H.teeBox.hd) * 0.6, x1: Math.min(H.teeBox.hw, H.teeBox.hd) * 0.6, d0: -2.2, d1: 1.6, y: hgt(0, 0) + 0.03 } : { x0: -3.5, x1: 3.5, d0: -5.5, d1: 2.5, y: hgt(0, 0) + 0.03 } };
     groundMesh.receiveShadow = true;
     holeGroup.add(groundMesh);
     if (knollR) {
@@ -452,13 +471,13 @@ export function createView(canvas) {
       for (let i = 0; i < tp.count; i++) { const a = Math.atan2(tp.getZ(i), tp.getX(i)), k = 0.86 + 0.1 * Math.sin(a * 3 + 1.3) + 0.04 * Math.sin(a * 5 + 0.4); tp.setX(i, tp.getX(i) * k * 3.3); tp.setZ(i, tp.getZ(i) * k * 3.8); if (tp.getY(i) > 0) tp.setY(i, tp.getY(i) + 0.05 * Math.sin(a * 5)); }
       tg.computeVertexNormals(); teeMesh = new THREE.Mesh(tg, toon(C(st.tee).multiplyScalar(0.84), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, 0.2); }
     else {   // a tee box with rounded corners (a plain box's corner, close under the camera, read as a sharp point)
-      const sh = new THREE.Shape(), W = 3.5, D = 4, r = 1.5; sh.moveTo(-W + r, -D); sh.lineTo(W - r, -D); sh.quadraticCurveTo(W, -D, W, -D + r); sh.lineTo(W, D - r); sh.quadraticCurveTo(W, D, W - r, D); sh.lineTo(-W + r, D); sh.quadraticCurveTo(-W, D, -W, D - r); sh.lineTo(-W, -D + r); sh.quadraticCurveTo(-W, -D, -W + r, -D);
+      const TBx = H.teeBox, sh = new THREE.Shape(), W = TBx ? TBx.hw : 3.5, D = TBx ? TBx.hd : 4, r = TBx ? Math.min(TBx.rr, Math.min(W, D) - 0.05) : 1.5; sh.moveTo(-W + r, -D); sh.lineTo(W - r, -D); sh.quadraticCurveTo(W, -D, W, -D + r); sh.lineTo(W, D - r); sh.quadraticCurveTo(W, D, W - r, D); sh.lineTo(-W + r, D); sh.quadraticCurveTo(-W, D, -W, D - r); sh.lineTo(-W, -D + r); sh.quadraticCurveTo(-W, -D, -W + r, -D);
       const tg = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 6 }); tg.rotateX(-Math.PI / 2); tg.translate(0, -0.15, 0);
-      teeMesh = new THREE.Mesh(tg, toon(C(st.tee).multiplyScalar(0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, 1.5); }
+      teeMesh = new THREE.Mesh(tg, toon(C(st.tee).multiplyScalar(TBx ? 0.8 : 0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, TBx ? -TBx.cd : 1.5); if (TBx) teeMesh.rotation.y = -TBx.yaw; }
     teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
     // tee markers: two simple painted blocks
     // tee markers: a pair of small painted balls either side, a stride ahead (a big box near the camera read as a glitch)
-    for (const sx of H.perch ? [-2.2, 2.2] : [-3.2, 3.2]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), toon('#2f7be0')); m.position.set(sx, hgt(sx, 1.4) + 0.07, -1.4); m.castShadow = quality >= 1; holeGroup.add(m); }
+    for (const sx of H.perch ? [-2.2, 2.2] : H.teeBox ? [-Math.min(3.2, H.teeBox.hw - 0.5), Math.min(3.2, H.teeBox.hw - 0.5)] : [-3.2, 3.2]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), toon('#2f7be0')); const yw = H.teeBox ? H.teeBox.yaw : 0, mx = sx * Math.cos(yw) + 2.4 * Math.sin(yw) * (H.teeBox ? 1 : 0), md = H.teeBox ? H.teeBox.cd - sx * Math.sin(yw) + 2.4 * Math.cos(yw) : 1.4; m.position.set(mx, hgt(mx, md) + 0.07, -md); m.castShadow = quality >= 1; holeGroup.add(m); }
 
     // ---------- water ----------
     const waterMat = toon(st.water, K.water, { flat: false, mat: { transparent: true, opacity: 0.94, side: THREE.DoubleSide } });
@@ -1234,17 +1253,19 @@ export function createView(canvas) {
       }
       // heather on a Scottish links: low purple mounds in the rough and the long grass
       if (st.heather) {
-        const want = quality >= 2 ? 3000 : quality >= 1 ? 1600 : 400, spots = [];
+        const want = quality >= 2 ? 1800 : quality >= 1 ? 1000 : 260, spots = [];
         for (let i = 0; i < want * 10 && spots.length < want; i++) {
           const x = b.x0 + hash(i, 13.1) * (b.x1 - b.x0), d = b.d0 + hash(17.3, i) * (b.d1 - b.d0), s2 = surf(x, d);
           if (s2 !== 'rough' && s2 !== 'native') continue;
           if (-H.fwInside(x, d) < 8 || Math.abs(H.project(x, d).l) > H.corridor - 2) continue;
-          if (Math.sin(x * 0.05 + 1.1) + Math.sin(d * 0.043 + 0.4) < -0.3) continue;
-          spots.push([x, d, 0.22 + 0.3 * hash(x, d)]);
+          // in drifts on the dune sides, not dotted evenly over the rough (an even scatter read as purple spots)
+          const pn = Math.sin(x * 0.031 + 1.1 + Math.sin(d * 0.013)) * Math.sin(d * 0.027 + 0.4) + 0.45 * Math.sin((x + d) * 0.071 + 2.0);
+          if (pn < 0.6 + 0.3 * hash(x * 0.7, d * 0.7)) continue;
+          spots.push([x, d, 0.2 + 0.26 * hash(x, d)]);
         }
         if (spots.length) {
           const hm = new THREE.InstancedMesh(MODELS.heather, toon(0xffffff, K.foliage, { mat: { vertexColors: true }, sway: 0.02, flat: false }), spots.length);
-          spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - 0.04, -d); sc.set(r * 1.3, r * 0.8, r * 1.1); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(d, x) * 6.28); m4.compose(ps, q, sc); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(x, 7))); });
+          spots.forEach(([x, d, r], i) => { ps.set(x, hgt(x, d) - 0.04, -d); sc.set(r * 1.4, r * 0.6, r * 1.2); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(d, x) * 6.28); m4.compose(ps, q, sc); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(x, 7))); });
           hm.receiveShadow = true; holeGroup.add(hm);
         }
       }
@@ -1252,22 +1273,22 @@ export function createView(canvas) {
       const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = quality >= 1; holeGroup.add(m); return m; };
       if (!extras.range) {
         // tee sign, a bench and a ball washer beside the tee
-        const ty = hgt(-6, 0);
+        const fx = H.teeBox ? Math.max(0, H.teeBox.hw + H.teeBox.hd * Math.abs(Math.sin(H.teeBox.yaw)) - 3) : 0, ty = hgt(-6 - fx, 0);
         const sign = document.createElement('canvas'); sign.width = 256; sign.height = 160;
         const g2 = sign.getContext('2d'); g2.fillStyle = '#1f3d2b'; g2.fillRect(0, 0, 256, 160); g2.strokeStyle = '#e8d9a8'; g2.lineWidth = 6; g2.strokeRect(6, 6, 244, 148);
         g2.fillStyle = '#e8d9a8'; g2.font = 'bold 64px serif'; g2.textAlign = 'center'; g2.fillText(String(H.no || 1), 128, 78);
         g2.font = 'bold 26px sans-serif'; g2.fillText(`PAR ${H.par}  ·  ${H.yd} YDS`, 128, 128);
         const tex = new THREE.CanvasTexture(sign); tex.colorSpace = THREE.SRGBColorSpace;
-        add(new THREE.BoxGeometry(0.08, 1.1, 0.08), wood, -6.2, ty + 0.55, 2.2);
-        const board = add(new THREE.BoxGeometry(0.06, 0.62, 0.98), [wood, wood, wood, wood, new THREE.MeshLambertMaterial({ map: tex }), wood], -6.2, ty + 1.25, 2.2);
+        add(new THREE.BoxGeometry(0.08, 1.1, 0.08), wood, (-6.2 - fx), ty + 0.55, 2.2);
+        const board = add(new THREE.BoxGeometry(0.06, 0.62, 0.98), [wood, wood, wood, wood, new THREE.MeshLambertMaterial({ map: tex }), wood], (-6.2 - fx), ty + 1.25, 2.2);
         board.rotation.y = -Math.PI / 2 + 0.35;
-        const by = hgt(-7.5, 5);
-        add(new THREE.BoxGeometry(1.6, 0.06, 0.4), wood, -7.5, by + 0.45, 5, 0.3);
-        add(new THREE.BoxGeometry(1.6, 0.4, 0.05), wood, -7.6, by + 0.72, 5.2, 0.3);
-        for (const sx of [-0.7, 0.7]) add(new THREE.BoxGeometry(0.06, 0.45, 0.36), metal, -7.5 + sx * Math.cos(0.3), by + 0.22, 5 - sx * Math.sin(0.3), 0.3);
-        const wy = hgt(5.5, 3);
-        add(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), metal, 5.5, wy + 0.45, 3);
-        add(new THREE.BoxGeometry(0.22, 0.26, 0.14), toon('#2f6fd6'), 5.5, wy + 1.0, 3);
+        const by = hgt((-7.5 - fx), 5);
+        add(new THREE.BoxGeometry(1.6, 0.06, 0.4), wood, (-7.5 - fx), by + 0.45, 5, 0.3);
+        add(new THREE.BoxGeometry(1.6, 0.4, 0.05), wood, (-7.6 - fx), by + 0.72, 5.2, 0.3);
+        for (const sx of [-0.7, 0.7]) add(new THREE.BoxGeometry(0.06, 0.45, 0.36), metal, -7.5 - fx + sx * Math.cos(0.3), by + 0.22, 5 - sx * Math.sin(0.3), 0.3);
+        const wy = hgt(5.5 + fx, 3);
+        add(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), metal, 5.5 + fx, wy + 0.45, 3);
+        add(new THREE.BoxGeometry(0.22, 0.26, 0.14), toon('#2f6fd6'), 5.5 + fx, wy + 1.0, 3);
         // yardage posts: red 100, white 150, blue 200 from the middle of the green
         const gx = H.green.x, gd = H.green.d;
         for (const [yd, col] of [[100, '#d83a2e'], [150, '#f2f2f2'], [200, '#2f6fd6']]) {
@@ -2051,17 +2072,20 @@ void main(){
     // on a perched cliff-top tee the camera stands a little higher and looks further down, over the drop to the sea
     const perched = !putting && H.perch && Math.hypot(ball.x, ball.z) < 6;
     // a putt: close behind the ball, and a little higher on a long putt, so you see down into the hole rather than a sliver
-    const back = putting ? 2.5 : perched ? 5.6 : 4.8, up = putting ? 1.25 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.08 : perched ? 3.0 : 1.9, side = 0;
+    // on the tee itself the camera stands a little higher and looks further out, so the hole ahead fills the view
+    // rather than the tee and the ground just in front of it
+    const onTee = !putting && !perched && Math.hypot(ball.x, ball.z) < 3;
+    const back = putting ? 2.5 : perched ? 5.6 : onTee ? 5.4 : 4.8, up = putting ? 1.25 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.08 : perched ? 3.0 : onTee ? 2.7 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const pd = lookDist || 6;
     // a putt: look between the ball and the hole, and on a longer putt narrow the view a little, so the hole is bigger
     // on screen with the ball still in the picture
-    const L = putting ? Math.min(pd, 12) * (pd > 3 ? 0.6 : 1) : 70;
+    const L = putting ? Math.min(pd, 12) * (pd > 3 ? 0.6 : 1) : onTee ? 95 : 70;
     zoomWant = putting && pd > 3 ? Math.max(0.7, 1 - (Math.min(pd, 12) - 3) * 0.05) : 1;
     // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
     // the aim buttons on a laptop screen) and a little more of the fairway shows
-    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : -2.5), ball.z - Math.cos(heading) * L);
+    wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : onTee ? -3.6 : -2.5), ball.z - Math.cos(heading) * L);
     camMode = 'aim'; look = null;
   }
   // ---------- looking around before a shot: drag to move over the ground, pinch or scroll to zoom, twist to turn ----------
@@ -2299,7 +2323,7 @@ function buildMask(H, b, extras) {
   const STRIPE = 11, acc = new Float32Array(8);
   const light = (x, d) => (Math.floor(H.project(x, d).s / STRIPE) % 2) ? 0 : 1;
   const addKind = (s2, x, d, w) => {
-    if (s2 === 'fairway' || s2 === 'tee') { acc[0] += w; if (s2 === 'tee' || light(x, d)) acc[4] += w; }
+    if (s2 === 'fairway' || s2 === 'tee') { acc[0] += w; if ((s2 === 'tee' && !H.teeSdf) || light(x, d)) acc[4] += w; }
     else if (s2 === 'green') acc[1] += w; else if (s2 === 'fringe') acc[2] += w; else if (s2 === 'sand') acc[3] += w;
     else if (s2 === 'first') acc[5] += w; else if (s2 === 'native') acc[6] += w; else if (s2 === 'path') acc[7] += w;
   };
@@ -2309,7 +2333,7 @@ function buildMask(H, b, extras) {
   };
   // the tee is drawn with rounded corners (its square corner, right under the camera, read as a sharp point); play
   // still goes by the course's own tee
-  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 !== 'tee') return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
+  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
     const qx = Math.max(0, Math.abs(x) - (hx - r)), qd = Math.max(0, d < (d0 + d1) / 2 ? (d0 + r) - d : d - (d1 - r)); return qx * qx + qd * qd > r * r ? 'rough' : 'tee'; };
   const N = 3, SUB = [];   // 3 x 3 points in each texel along an edge
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) SUB.push([(u + 0.5) / N - 0.5, (v + 0.5) / N - 0.5]);
