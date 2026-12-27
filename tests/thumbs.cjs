@@ -10,27 +10,27 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'thumbs');
 // each course's most telling hole (index from 0) and how the camera stands to it:
 // back = metres back from the green along the hole, side = metres to the right (negative is left), up = metres above the ground
 const SHOTS = {
-  eaglecrest: { hole: 17, subj: [245, -4, 7], dist: 38, az: 15, up: 3 },
-  kenwo: { hole: 1, back: 70, side: -20, up: 8 },
-  oldcourse: { hole: 10, back: 26, side: 8, up: 1.6 },
-  pebble: { hole: 6, back: 100, side: -45, up: 38 },
-  famous: { hole: 0, back: 95, side: 25, up: 22 },
-  margaree: { hole: 8, subj: [250, -20, -10], dist: 85, az: -60, up: 30 },
-  lavapoint: { hole: 5, back: 100, side: -40, up: 20 },
-  corallagoon: { hole: 8, back: 130, side: -55, up: 18 },
-  hiddencove: { hole: 4, back: 48, side: -8, up: 4 },
-  holly: { hole: 0, subj: [240, -8, 1.9], dist: 13, az: 15, up: 2.2 },
-  fossil: { hole: 0, subj: [240, 34, 6.5], dist: 30, az: -35, up: 2.5 },
-  skull: { hole: 0, subj: [205, -32, 4], dist: 45, az: -25, up: 6 },
-  hollow: { hole: 2, subj: [122, 3, 0.8], dist: 13, az: 15, up: 2.2, bright: 1.6 },
+  eaglecrest: { hole: 17, subj: [245, -4, 7], dist: 38, az: 15, up: 3, time: 'morning' },
+  kenwo: { hole: 1, back: 70, side: -20, up: 8, time: 'morning' },
+  oldcourse: { hole: 17, back: 55, side: 10, up: 4, time: 'golden' },
+  pebble: { hole: 6, back: 100, side: -45, up: 38, time: 'golden' },
+  famous: { hole: 0, back: 95, side: 25, up: 22, time: 'midday' },
+  margaree: { hole: 16, back: 175, side: -20, up: 18, time: 'morning' },
+  lavapoint: { hole: 4, back: 120, side: -30, up: 22, time: 'sunset' },
+  corallagoon: { hole: 8, back: 130, side: -55, up: 18, time: 'morning' },
+  hiddencove: { hole: 0, back: 70, side: -10, up: 7, time: 'morning' },
+  holly: { hole: 0, subj: [240, -8, 1.9], dist: 13, az: 15, up: 2.2, time: 'golden' },
+  fossil: { hole: 0, subj: [240, 34, 6.5], dist: 34, az: 30, up: 3, time: 'midday' },
+  skull: { hole: 2, back: 115, side: -25, up: 16, time: 'midday' },
+  hollow: { hole: 0, back: 230, side: 0, up: 2.4, bright: 1.35 },
   mars: { hole: 6, back: 28, side: 6, up: 3 },
-  twister: { hole: 0, subj: [232, -11, 6], dist: 45, az: 10, up: 10 },
+  twister: { hole: 4, back: 230, side: 0, up: 3 },
 };
 // to frame one thing, subj is [yards along the hole, metres to the side, height to look at], seen from dist metres away,
 // az degrees round from straight behind it; bright lifts a dark course so it reads at card size
 // the made-up courses: one picture for each style, from a seed that comes out in that style
 const GEN = { 'gen-parkland': 2, 'gen-autumn': 1, 'gen-links': 0, 'gen-coastal': 0 };
-const GENSHOT = { 'gen-links': { hole: 2, back: 35, side: 12, up: 3 } };
+const GENSHOT = { 'gen-links': { hole: 2, back: 35, side: 12, up: 3, time: 'golden' }, 'gen-autumn': { time: 'golden' }, 'gen-coastal': { time: 'morning' }, 'gen-parkland': { time: 'morning' } };
 const DEF = { hole: 0, back: 115, side: 28, up: 22 };
 (async () => {
   const only = process.argv.slice(2);
@@ -53,7 +53,7 @@ const DEF = { hole: 0, back: 115, side: 28, up: 22 };
   for (const j of jobs) {
     const file = path.join(OUT, j.id + '.webp');
     if (only.length && !only.includes(j.id)) { if (fs.existsSync(file)) list[j.id] = file; continue; }
-    await page.evaluate(j => { const c = j.gen ? __golf.generateCourse(j.gen, 18) : __golf.COURSES[j.course]; __golf.startRound(c, 'all'); __golf.goHole(Math.min(j.hole, c.holes.length - 1)); }, j);
+    await page.evaluate(j => { const c = j.gen ? __golf.generateCourse(j.gen, 18) : __golf.COURSES[j.course]; __golf.startRound(c, 'all'); if (j.time) { const cond = { time: j.time, sky: 'clear' }; __golf.view.setWeather(cond); __golf.G.cond = cond; } __golf.goHole(Math.min(j.hole, c.holes.length - 1)); }, j);   // time: the light it's shown in, so the cards differ
     for (let k = 0; k < 200; k++) { await page.waitForTimeout(400); const ph = await page.evaluate(() => __golf.G.phase); if (ph === 'intro') await page.keyboard.press('Space'); if (ph === 'ready') break; }
     await page.evaluate(j => {
       const v = __golf.view, H = __golf.G.H;

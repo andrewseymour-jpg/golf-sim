@@ -1,21 +1,22 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.0905';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.0905';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.0905';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.0905';
-import { createView } from './render.js?v=1227.0905';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.0905';
-import { BUILD } from './build.js?v=1227.0905';
-import { openRoom, newCode, online } from './net.js?v=1227.0905';
-import * as SND from './sound.js?v=1227.0905';
-import * as CLOUD from './cloud.js?v=1227.0905';
-import * as BOARD from './board.js?v=1227.0905';
-import * as MATCH from './match.js?v=1227.0905';
-import * as CH from './challenge.js?v=1227.0905';
-import * as WX from './weather.js?v=1227.0905';
-import { PAD_COL } from './props.js?v=1227.0905';
-import { THUMBS } from './thumbs.js?v=1227.0905';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.0905';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.0947';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.0947';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.0947';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.0947';
+import { createView } from './render.js?v=1227.0947';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.0947';
+import { BUILD } from './build.js?v=1227.0947';
+import { openRoom, newCode, online } from './net.js?v=1227.0947';
+import * as SND from './sound.js?v=1227.0947';
+import * as CLOUD from './cloud.js?v=1227.0947';
+import * as BOARD from './board.js?v=1227.0947';
+import * as MATCH from './match.js?v=1227.0947';
+import * as CH from './challenge.js?v=1227.0947';
+import * as WX from './weather.js?v=1227.0947';
+import { PAD_COL } from './props.js?v=1227.0947';
+import { THUMBS } from './thumbs.js?v=1227.0947';
+import { coverStart, coverStop } from './cover.js?v=1227.0947';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.0947';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -2098,6 +2099,11 @@ function frame(now) {
   // the ball, the camera, looking around, or just after you aim or change club; 30 a second while you line up or in
   // a menu, which keeps grass, flags, water and animals moving smoothly; 15 when paused. The game itself, the meter
   // and the controls still run every frame. Hard-working computers draw less (see PERF).
+  // between rounds the painted cover stands behind the menus, and the 3D view isn't drawn at all
+  const covered = !G && S.device !== 'camera';
+  if (covered !== frame.covered) { frame.covered = covered; document.body.classList.toggle('covered', covered); }
+  if (covered && current === 'scr-menu' && !document.hidden) coverStart(); else coverStop();
+  if (covered) { requestAnimationFrame(frame); return; }
   const fast = G && (G.anim || G.replay || view.look.on || view.flying || view.motion > 0.05 || now - lastPoke < 450);
   const rate = Math.min(PERF.cap, !G ? 30 : G.paused ? 15 : fast ? 60 : PERF.still);
   viewDt += dt;

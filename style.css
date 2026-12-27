@@ -630,3 +630,52 @@ body.phone .hud-dist .big { padding: 0; min-height: 0; }
 .mc-lead { white-space: nowrap; }
 .bd-group { margin: 14px 0 6px; font-size: 16px; }
 #hud-banner .lock { display: inline-block; margin-top: 6px; font-size: 0.9em; color: #ffe39a; }
+
+/* ---------- the cover between rounds: a painted scene behind the menus (js/cover.js) ---------- */
+#cover { position: fixed; inset: 0; display: none; background: #9fb4b8 url('cover/cover-wide.webp') 62% 50% / cover no-repeat; }
+#cover canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (orientation: portrait) { #cover { background-image: url('cover/cover-tall.webp'); background-position: 50% 50%; } }
+body.covered #cover { display: block; }
+body.covered canvas#view { visibility: hidden; }
+body.covered .screen { background: radial-gradient(ellipse at 30% 40%, rgba(6,22,30,0.05) 30%, rgba(6,22,30,0.4) 100%); }
+/* the menu over the cover: the title on the sky, the buttons on a clear card to the left, the cliffs and the sea in view */
+body.covered #scr-menu { justify-content: flex-start; padding-left: max(16px, 4vw); }
+body.covered #scr-menu > .panel { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; max-width: 720px; }
+body.covered #scr-menu .menu-card { background: rgba(14, 38, 44, 0.72); border: 2px solid rgba(255,255,255,0.18); border-radius: 24px; padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+body.covered #scr-menu .menu-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+body.covered #scr-menu .menu-grid button.big { min-height: 62px; padding: 10px 12px; font-size: 19px; }
+body.covered #scr-menu > .panel { max-height: calc(100vh - 24px); overflow: auto; }
+body.covered #scr-menu .logo .word, body.covered #scr-menu .logo .flag { font-size: clamp(44px, 6.4vw, 96px); }
+body.covered #scr-menu .logo .word { -webkit-text-stroke-color: #1d4a3a; text-shadow: 0 0.06em 0 #1d4a3a, 0 0.12em 0.25em rgba(10,30,30,0.45); }
+body.covered #scr-menu .logo .word .l { -webkit-text-stroke-color: #6d4a06; text-shadow: 0 0.06em 0 #5a3c06, 0 0.12em 0.25em rgba(10,30,30,0.45); }
+body.covered #scr-menu .lead { color: #fffef4; text-shadow: 0 1px 2px rgba(0,0,0,0.6), 0 0 14px rgba(10,30,30,0.5); margin-bottom: 14px; }
+body.covered #scr-menu .mc { margin-top: 0; }
+@media (max-width: 760px), (orientation: portrait) {
+  body.covered #scr-menu { justify-content: center; padding-left: 16px; }
+  body.covered #scr-menu > .panel { max-width: 560px; }
+  body.covered #scr-menu .menu-grid { grid-template-columns: 1fr 1fr; }
+}
+/* a phone: the title up on the sky, the card at the foot of the screen, scrolling if it needs to */
+body.phone.covered #scr-menu { align-items: flex-end; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
+body.phone.covered #scr-menu > .panel { width: 100%; max-width: 640px; max-height: 100%; overflow: auto; border-radius: 0; display: flex; flex-direction: column; min-height: 100%; }
+body.phone.covered #scr-menu > .panel .menu-card { margin-top: auto; padding: 14px; }
+body.phone.covered.port #scr-menu .logo { margin-top: 6vh; }
+body.phone.covered:not(.port) #scr-menu > .panel { max-width: 720px; }
+body.phone.covered:not(.port) #scr-menu .menu-grid { grid-template-columns: 1fr 1fr 1fr; }
+/* a phone over the cover: no keyboard help, the challenge on one short row, more of the picture showing */
+body.phone.covered #menu-note { display: none; }
+body.phone.covered #scr-menu .mc { padding: 10px 12px; }
+body.phone.covered #scr-menu .mc .acts { flex-wrap: nowrap; }
+body.phone.covered #scr-menu .mc-what b { font-size: 18px; }
+body.phone.covered #scr-menu .menu-grid button.big { min-height: 54px; font-size: 17px; padding: 8px 10px; }
+body.phone.covered:not(.port) #scr-menu .logo .word, body.phone.covered:not(.port) #scr-menu .logo .flag { font-size: 34px; }
+body.phone.covered:not(.port) #scr-menu .lead { font-size: 14px; margin: 0 0 6px; }
+body.phone.covered:not(.port) #scr-menu .menu-card { padding: 10px; }
+body.phone.covered:not(.port) #scr-menu .mc { margin: 0 0 8px; padding: 8px 12px; }
+body.phone.covered:not(.port) #scr-menu .mc-left { display: inline; margin-left: 8px; }
+body.phone.covered:not(.port) #scr-menu .mc-what b { display: inline; font-size: 16px; }
+body.phone.covered:not(.port) #scr-menu .menu-grid button.big { min-height: 46px; font-size: 16px; }
+body.phone.covered:not(.port) #scr-menu > .panel .menu-card { margin-top: 0; }
+body.phone.covered:not(.port) #scr-menu { align-items: center; }
+body.phone.covered:not(.port) #scr-menu > .panel { min-height: 0; }
+body.phone.covered:not(.port) #scr-menu .mc-tag { margin-right: 8px; }

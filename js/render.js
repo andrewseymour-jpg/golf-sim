@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0905';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0905';
-import { DEER_LEGS } from './deer.js?v=1227.0905';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0905';
-import { createThemeFx } from './themefx.js?v=1227.0905';
-import { moodWith } from './weather.js?v=1227.0905';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0905';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0905';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0947';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0947';
+import { DEER_LEGS } from './deer.js?v=1227.0947';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0947';
+import { createThemeFx } from './themefx.js?v=1227.0947';
+import { moodWith } from './weather.js?v=1227.0947';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0947';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1227.0947';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -531,7 +531,7 @@ export function createView(canvas) {
             arr.push([w.x + u * c + v * sn, w.d - u * sn + v * c]);
           }
         }
-        shallows(o, i, () => lvl + 0.03);
+        if (!w.island) shallows(o, i, () => lvl + 0.03);   // (an island's moat has rock round it, no shallow beach; its band crossed the lake in front as stray lines)
       }
       if (w.island && H.green) {
         // the island's edge, where the ground falls to the water: a rounded shoulder of layered rock with a clean grass
