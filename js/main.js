@@ -1,21 +1,21 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.0023';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.0023';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.0023';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.0023';
-import { createView } from './render.js?v=1227.0023';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.0023';
-import { BUILD } from './build.js?v=1227.0023';
-import { openRoom, newCode, online } from './net.js?v=1227.0023';
-import * as SND from './sound.js?v=1227.0023';
-import * as CLOUD from './cloud.js?v=1227.0023';
-import * as BOARD from './board.js?v=1227.0023';
-import * as MATCH from './match.js?v=1227.0023';
-import * as CH from './challenge.js?v=1227.0023';
-import * as WX from './weather.js?v=1227.0023';
-import { PAD_COL } from './props.js?v=1227.0023';
-import { THUMBS } from './thumbs.js?v=1227.0023';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.0023';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.0113';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.0113';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.0113';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, learnSwing, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.0113';
+import { createView } from './render.js?v=1227.0113';
+import { createTracker, listCameras, errText } from './tracker.js?v=1227.0113';
+import { BUILD } from './build.js?v=1227.0113';
+import { openRoom, newCode, online } from './net.js?v=1227.0113';
+import * as SND from './sound.js?v=1227.0113';
+import * as CLOUD from './cloud.js?v=1227.0113';
+import * as BOARD from './board.js?v=1227.0113';
+import * as MATCH from './match.js?v=1227.0113';
+import * as CH from './challenge.js?v=1227.0113';
+import * as WX from './weather.js?v=1227.0113';
+import { PAD_COL } from './props.js?v=1227.0113';
+import { THUMBS } from './thumbs.js?v=1227.0113';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.0113';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -261,7 +261,7 @@ function curPlayer() { return G.players[G.turn]; }
 function loadHole(i) {
   G.hole = i;
   const spec = holeSpecs[i];
-  const H = buildHole(spec, course.style, spec._no, (course.seed || 1) * 1000 + spec._no);
+  const H = buildHole(CH.keepsOldWater(course.id) ? { ...spec, _keepWater: true } : spec, course.style, spec._no, (course.seed || 1) * 1000 + spec._no);
   G.wind = makeWind();
   if (resuming && resuming.wind && typeof resuming.wind === 'object' && isFinite(resuming.wind.speed)) G.wind = resuming.wind;
   if (course.range) {

@@ -211,6 +211,40 @@ function ellipseK(px, pd, e) {
   const u = dx * c - dd * s, v = dx * s + dd * c;
   return Math.sqrt((u / e.rx) ** 2 + (v / e.rd) ** 2);
 }
+// A pond's own outline. Real ponds aren't ellipses: each gets a shape of its own (a kidney with a bite out of one
+// side, a bent bean, a peanut pinched at a narrow neck, a cove with a few inlets, or an egg), with an uneven bank on
+// top. The shape is a radius at each angle round the pond, in the pond's own stretched frame, scaled so the pond
+// keeps its area. pondK is ellipseK for a shaped pond: under 1 inside the water.
+const angD = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+export function pondR(w, a) {
+  const S = w.sh; if (!S) return 1;
+  let r = 1;
+  for (const [amp, f, ph] of S.terms) r += amp * Math.cos(f * a + ph);
+  for (const [ang, dep, wid] of S.bites) { const q = angD(a, ang) / wid; r -= dep * Math.exp(-q * q); }
+  r = Math.max(0.35, r) * S.sc;
+  if (S.cap) { const n = S.cap.length, f = ((a / (Math.PI * 2)) % 1 + 1) % 1 * n, i = Math.floor(f), t = f - i; r = Math.min(r, S.cap[i % n] * (1 - t) + S.cap[(i + 1) % n] * t); }
+  return r;
+}
+export function pondK(px, pd, w) {
+  const c = Math.cos(w.rot || 0), s = Math.sin(w.rot || 0), dx = px - w.x, dd = pd - w.d;
+  const u = (dx * c - dd * s) / w.rx, v = (dx * s + dd * c) / w.rd, q = Math.sqrt(u * u + v * v);
+  return w.sh ? q / pondR(w, Math.atan2(v, u)) : q;
+}
+const POND_KINDS = ['kidney', 'bean', 'neck', 'cove', 'egg'];
+function shapePond(w, kind, R, toward) {
+  const terms = [[0.03, 4, R() * 6.3], [0.022, 6, R() * 6.3], [0.01, 9, R() * 6.3]], bites = [];
+  const long = w.rx >= w.rd ? 0 : Math.PI / 2;   // the long axis, in the pond's own frame
+  if (kind === 'kidney') { bites.push([toward, 0.42 + R() * 0.06, 0.5 + R() * 0.12]); terms.push([0.1, 2, -2 * long]); }
+  else if (kind === 'bean') { bites.push([toward, 0.3 + R() * 0.06, 0.85]); terms.push([0.16, 1, -(toward + Math.PI)], [0.12, 2, -2 * long]); }
+  else if (kind === 'neck') { const sd = R() < 0.5 ? 0.2 : -0.2; bites.push([long + Math.PI / 2 + sd, 0.36, 0.42], [long - Math.PI / 2 + sd, 0.3, 0.42]); terms.push([0.1, 1, -long - (R() < 0.5 ? 0 : Math.PI)], [0.12, 2, -2 * long]); }
+  else if (kind === 'cove') { const n = 2 + (R() < 0.5 ? 1 : 0), a0 = R() * 6.3; for (let k = 0; k < n; k++) bites.push([a0 + k * (2.1 + R() * 0.6), 0.18 + R() * 0.08, 0.3 + R() * 0.1]); terms.push([0.1, 1, R() * 6.3]); }
+  else { const a0 = toward + Math.PI, sd = R() < 0.5 ? 1 : -1; terms.push([0.24, 1, -a0], [0.1, 2, -2 * a0]); bites.push([a0 + sd * 1.3, 0.2, 0.5]); }   // an egg, drawn out to a point, with one soft inlet
+  w.sh = { kind, terms, bites, sc: 1 };
+  // keep the area the same as the plain ellipse (the mean of r squared round the pond is 1)
+  let m = 0; for (let k = 0; k < 90; k++) { const r = pondR(w, k / 90 * Math.PI * 2); m += r * r; }
+  w.sh.sc = 1 / Math.sqrt(m / 90);
+}
+
 function subLine(line, s0, s1) {
   const out = [];
   const a = along(line, s0); out.push([a.x, a.d]);
@@ -351,6 +385,35 @@ export function buildHole(spec, styleName, holeNo, seed) {
     else if (z.t === 'path') { const p0 = at(z.from, z.side), p1 = at(z.to, z.side); paths.push({ line: [[p0.x, p0.d], [p1.x, p1.d]], w: z.w || 4 }); }
   }
 
+  // give each pond (and frozen pond) an outline of its own, unless this round keeps the old water (spec._keepWater:
+  // a challenge month that started before the change plays to the end as it began). Kinds turn over round the
+  // course so neighbouring holes differ, and each is checked against the green, the tee, bunkers and trees: where its
+  // bank would push into one of them, the bulges are pulled in until it's clear.
+  if (!spec._keepWater) {
+    let pk = Math.floor(R() * 5) + (holeNo || 0) * 2;
+    for (const w of ponds) {
+      if (w.island || w.bounce || w.quick) continue;
+      const pr = project(line, w.x, w.d), q = at(Math.max(0, Math.min(total, pr.s)), 0), c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0);
+      // the side facing the line of play (or the tee, for a pond across the line), in the pond's own frame
+      let tx = q.x - w.x, td = q.d - w.d;
+      if (pr.dist < Math.min(w.rx, w.rd) * 0.6) { tx = -q.hx; td = -q.hd; }
+      const u = (tx * c - td * sn) / w.rx, v = (tx * sn + td * c) / w.rd, toward = Math.atan2(v, u);
+      shapePond(w, POND_KINDS[pk++ % 5], R, toward);
+      // keep the new bank off the green and its fringe, the tee and bunkers: at each angle round the pond, the bank
+      // may reach no further than the plain ellipse did or the first point that would touch one of them, whichever is
+      // further (blurred round the pond so the bank bends smoothly where it's held back)
+      const inZone = (x, d) => ellipseK(x, d, { x: green.x, d: green.d, rx: green.rx + 4.5, rd: green.rd + 4.5, rot: green.rot }) < 1 || Math.hypot(x, d) < 12
+        || bunkers.some(b => Math.hypot(x - b.x, d - b.d) < (b.r || 5) + 2) || trees.some(t => t.special && Math.hypot(x - t.x, d - t.d) < (t.r || 3) + 1);
+      const NC = 72, cap = new Float32Array(NC);
+      for (let k = 0; k < NC; k++) {
+        const a = k / NC * Math.PI * 2; let lim = 1.4;
+        for (let r = 0.5; r <= 1.4; r += 0.02) { const uu = Math.cos(a) * w.rx * r, vv = Math.sin(a) * w.rd * r; if (inZone(w.x + uu * c + vv * sn, w.d - uu * sn + vv * c)) { lim = r - 0.02; break; } }
+        cap[k] = Math.max(1, lim);   // never pulled inside the old ellipse, so carries and hazards stay as they were
+      }
+      const cap2 = new Float32Array(NC); for (let k = 0; k < NC; k++) { let m = Infinity; for (let j = -3; j <= 3; j++) m = Math.min(m, cap[(k + j + NC) % NC] + Math.abs(j) * 0.015); cap2[k] = m; }
+      w.sh.cap = cap2;
+    }
+  }
   const baseAmp = (spec.amp != null ? spec.amp : st.amp);
   const ph = R() * 10;
   const undul = (x, d) => baseAmp * (1.1 * Math.sin(0.027 * x + ph) * Math.sin(0.019 * d + 1.3 + ph) + 0.6 * Math.sin(0.011 * (x + 0.6 * d) + 2 + ph) + 0.35 * Math.sin(0.05 * x - 0.043 * d + ph)) + (st.gorse ? 0.35 * Math.sin(0.11 * x + ph) * Math.sin(0.09 * d) : 0)
@@ -418,7 +481,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (p.s < -30 || p.s > total + 45) return 'ob';
     const gk = ellipseK(x, d, green);
     if (gk < 1) return 'green';
-    for (const w of ponds) if (ellipseK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return w.ice ? 'ice' : w.bounce ? 'bounce' : 'water';
+    for (const w of ponds) if (pondK(x, d, w) < 1 && !(hasIsle && isleDry(x, d, 1.2))) return w.ice ? 'ice' : w.bounce ? 'bounce' : 'water';
     for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
     if (sideHit(p, ['water', 'ocean'])) return 'water';
     // a sandy beach along the sea
@@ -482,7 +545,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a high tee stands on its own bluff that falls away in front, so you see down to the landing area
     // a perched tee (the cliff-top tees at Margaree): a small knoll whose ground falls away close in front, so you look down on what's ahead
     if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.perch ? smooth(4.5, 9 + spec.teeUp * 1.2, Math.hypot(x, d * (d > 0 ? 1 : 0.6))) : spec.teeUp >= 8 ? smooth(6.5, 7 + spec.teeUp * 0.6, r) : smooth(11, 24, r))); }
-    for (const w of ponds) { const kk = ellipseK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
+    for (const w of ponds) { const kk = pondK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle && (k < 1.35 || isleDry(x, d, 2.5)) ? 0 : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
     for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
     for (const b of bunkers) { const r = Math.hypot(x - b.x, d - b.d) / b.r; h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
@@ -493,7 +556,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.waterY = (x, d) => {
     // level of water at a point: a bit under the surrounding ground
     const p = project(line, x, d);
-    for (const w of ponds) if (ellipseK(x, d, w) < 1.2) return Math.min(undul(w.x, w.d) + elev * smooth(0, total, project(line, w.x, w.d).s), greenH) - 0.9;
+    for (const w of ponds) if (pondK(x, d, w) < 1.2) return Math.min(undul(w.x, w.d) + elev * smooth(0, total, project(line, w.x, w.d).s), greenH) - 0.9;
     return undul(x, d) + elev * smooth(0, total, Math.max(0, Math.min(total, p.s))) - 1.0;
   };
   H.project = (x, d) => project(line, x, d);
@@ -505,7 +568,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.lavas = lavas;
 
   // no bunker may sit in water: slide it toward the green (or the line of play) until it is dry, or drop it
-  const wetAt = (x, d) => ponds.some(w => ellipseK(x, d, w) < 1.08 && !(hasIsle && isleDry(x, d, 1.2))) || creeks.some(c => polyDist(c.line, x, d) < c.w / 2 + 1) || !!sideHit(project(line, x, d), ['water', 'ocean']);
+  const wetAt = (x, d) => ponds.some(w => pondK(x, d, w) < 1.08 && !(hasIsle && isleDry(x, d, 1.2))) || creeks.some(c => polyDist(c.line, x, d) < c.w / 2 + 1) || !!sideHit(project(line, x, d), ['water', 'ocean']);
   const wetBunker = b => [[0, 0], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k * 0.785) * b.r, Math.sin(k * 0.785) * b.r])].some(([ox, od]) => wetAt(b.x + ox, b.d + od));
   for (let i = bunkers.length - 1; i >= 0; i--) {
     const b = bunkers[i];

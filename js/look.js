@@ -9,6 +9,9 @@ export const U = {
   uSunCol: { value: new THREE.Color('#ffe2b0') },
   uHazeCol: { value: new THREE.Color('#b9d3e6') },
   uHazeDen: { value: 1 / 900 },
+  // sea fog: 0 for none, 1 for a thick fog lying low over the sea and the land, in drifting banks (uFogY: the height
+  // it sits on, uFogCol: its colour)
+  uFog: { value: 0 }, uFogY: { value: 0 }, uFogCol: { value: new THREE.Color('#e4eaec') },
   uRim: { value: 0.28 },
   // how much the sky shows in water seen at a low angle (less in a clear tropical lagoon, so its colour comes through)
   uWaterRefl: { value: 0.85 },
@@ -74,6 +77,19 @@ float lh21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 float lvn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(lh21(i), lh21(i + vec2(1.0, 0.0)), u.x), mix(lh21(i + vec2(0.0, 1.0)), lh21(i + vec2(1.0, 1.0)), u.x), u.y); }
 float lfbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * lvn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+uniform float uFog; uniform float uFogY; uniform vec3 uFogCol;
+
+float seaFog(vec3 w, float dist, float t) {
+  if (uFog <= 0.0) return 0.0;
+  // banks of fog drift in off the sea: thick in patches, thinner between, and densest low down
+  vec2 q = w.xz * 0.009 + vec2(t * 0.012, t * 0.005);
+  float bank = 0.45 + 1.1 * smoothstep(0.25, 0.75, lfbm(q));
+  float hp = max(0.0, w.y - uFogY), hc = max(0.0, cameraPosition.y - uFogY);
+  float den = uFog * 0.026 * bank * 0.5 * (exp(-hp / 16.0) + exp(-hc / 16.0));
+  // clear round the player, so the ball and a short putt stay plain to see
+  float near = smoothstep(5.0, 38.0, dist);
+  return clamp((1.0 - exp(-den * dist)) * near, 0.0, 0.97);
+}
 // noise in three dimensions, from two slices of the flat noise (round blots on any side of a crown, no smears)
 float lvn3(vec3 p){ float k = floor(p.z), f = fract(p.z); f = f * f * (3.0 - 2.0 * f); return mix(lvn(p.xy + k * 37.13), lvn(p.xy + (k + 1.0) * 37.13), f); }
 `;
@@ -114,11 +130,18 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   vec4 mk = texture2D(uMask, muv), mk2 = texture2D(uMask2, muv);
   float shade = dot(c / max(uColRough, vec3(0.02)), vec3(0.3333));
   vec3 base = patRough(c, p, big, mid, fine);
-  // each channel is a share of turf: full at a half share, so two kinds that meet leave no gap of rough between them
-  float fwW = smoothstep(0.3, 0.5, mk.r), stripe = smoothstep(0.3, 0.7, mk2.r / max(mk.r, 0.02));
-  float fcW = smoothstep(0.3, 0.5, mk2.g) * (1.0 - fwW);
-  float grW = smoothstep(0.3, 0.5, mk.g), frW = smoothstep(0.3, 0.5, mk.b) * (1.0 - grW);
-  float sdW = smoothstep(0.3, 0.5, mk.a), naW = smoothstep(0.3, 0.5, mk2.b) * (1.0 - sdW), ptW = smoothstep(0.3, 0.5, mk2.a);
+  // each channel is a share of turf. The kinds that touch are drawn nested (green inside fringe inside fairway inside
+  // first cut), each over the share of itself and everything inside it, so where two meet there's never a sliver of
+  // rough showing between them (that left a thin dark seam along edges). Each edge is as soft as one screen pixel
+  // needs (fwidth), so it doesn't break into steps far away, and a touch of grain keeps it from tracing the mask's
+  // grid close up.
+  float eg = (fine - 0.5) * 0.06;
+  #define EDGE(v) smoothstep(0.4 - max(0.1, fwidth(v) * 0.8), 0.4 + max(0.1, fwidth(v) * 0.8), (v) + eg)
+  float cGr = mk.g, cFr = cGr + mk.b, cFw = cFr + mk.r, cFc = cFw + mk2.g;
+  float fwW = EDGE(cFw), stripe = smoothstep(0.3, 0.7, mk2.r / max(mk.r, 0.02));
+  float fcW = EDGE(cFc);
+  float grW = EDGE(cGr), frW = EDGE(cFr);
+  float sdW = EDGE(mk.a), naW = EDGE(mk2.b) * (1.0 - sdW), ptW = EDGE(mk2.a);
   // long native grass: golden, patchy
   base = mix(base, uColNative * shade * (0.82 + 0.3 * mid) * (0.9 + 0.15 * fine), naW);
   // first cut: a slightly longer, darker band hugging the fairway
@@ -328,6 +351,7 @@ ${PATTERN}`)
 #endif
   f *= mix(1.0, 0.7, clamp((vLookW.y - 40.0) / 600.0, 0.0, 1.0));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, clamp(f, 0.0, 0.97));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogCol, uSunCol, sunAmt * 0.15), seaFog(vLookW, dist, uTime));
 }`);
   };
   mat.customProgramCacheKey = () => 'look' + (opts.under ? 'u' : '') + kind + (sway ? 's' : '') + mat.type + (mat.vertexColors ? 'v' : '') + (mat.flatShading ? 'f' : '') + (mat.transparent ? 't' : '');
@@ -366,6 +390,7 @@ void main(){
     float fade = smoothstep(0.0, 0.25 * uCloudLow, y);
     c = mix(c, cc, cov * fade * 0.92);
   }
+  c = mix(c, uFogCol, uFog * smoothstep(0.32, -0.03, y) * 0.92);   // sea fog hides the horizon
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -637,6 +662,7 @@ void main() {
   float f = 1.0 - exp(-pow(dist * uHazeDen, 2.1));
   f *= mix(1.0, 0.7, clamp((vW.y - 40.0) / 600.0, 0.0, 1.0));
   gl_FragColor = vec4(mix(c, haze, clamp(f, 0.0, 0.97)), 1.0);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogCol, uSunCol, sunAmt * 0.15), seaFog(vW, dist, uTime));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`

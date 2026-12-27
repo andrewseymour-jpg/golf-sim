@@ -3,7 +3,7 @@
 // help, putting), any number of times, and their best round counts on that month's leaderboard, grouped by how it
 // was played (keyboard, stick, club and ball). The month runs by Halifax time, so everyone switches on the 1st together.
 // It uses the normal leaderboard (one board a month), so it needs nothing new on the server.
-import { COURSES } from './courses.js?v=1227.0023';
+import { COURSES } from './courses.js?v=1227.0113';
 
 const TZ = 'America/Halifax';
 // what everyone plays with; the player's own calibration and hand still apply
@@ -34,6 +34,10 @@ export function halifaxNow(now = new Date()) {
   return { y: +p.year, m: +p.month, d: +p.day };
 }
 const ymKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
+// Holly Hills is December's challenge course, so it keeps its old ponds until the month is over: the new pond
+// shapes reach it on January 1 (Halifax), and everyone plays December on the same water to the end.
+export const NEW_WATER_FROM = { holly: '2027-01' };
+export function keepsOldWater(courseId, now = new Date()) { const f = NEW_WATER_FROM[courseId]; if (!f) return false; const t = halifaxNow(now); return ymKey(t.y, t.m) < f; }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // the challenge for a month (offset 0 = this month, -1 = last month); null before the first one
 export function challenge(offset = 0, now = new Date()) {

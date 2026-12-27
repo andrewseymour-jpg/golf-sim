@@ -72,6 +72,7 @@ export function moodWith(base, c) {
   if (c.sky === 'fog') {
     m.hazeDist = 300; m.haze = mix(m.haze, '#dfe6ea', 0.7); m.horizon = mix(m.horizon, '#e6ecee', 0.7); m.sky = mix(m.sky, '#c8d4dc', 0.6);
     m.sunI *= 0.62; m.cloud = 0.85; m.hemiI *= 1.12; m.mtn = (m.mtn || []).map(x => mix(x, '#dfe6ea', 0.7));
+    m.fog = 1; m.fogCol = mix(m.haze, '#eef2f3', 0.5);   // banks of thick fog lying low (look.js seaFog)
   }
   return m;
 }

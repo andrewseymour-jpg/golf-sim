@@ -8,8 +8,8 @@
 // really moved), stops to graze with its nose in the grass, lifts its head to look round, flicks its ears and tail,
 // and now and then raises the white flag of its tail.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1227.0023';
-import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1227.0023';
+import { toon } from './look.js?v=1227.0113';
+import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1227.0113';
 
 const mats = {};
 const solid = c => mats[c] || (mats[c] = toon(c, 0, {}));
@@ -89,10 +89,14 @@ export function buildDeer(opts = {}) {
     const lo = sweep([[0, 0.01, 0], [0, -L.l2 * 0.4, 0.0], [0, -L.l2 * 0.82, 0.0], [0, -L.l2 + 0.06, -0.005]], radii([[0.026, 0.03], [0.019, 0.022], [0.018, 0.021], [0.022, 0.026]]), lowCol, { uniform: true, seg: 6, steps: 8, capLen: 0.3 });
     knee.add(M(lo, fur));
     // the hoof: two small pointed dark toes, and the dewclaws just above them at the back
-    const hoof = new THREE.Group(); hoof.position.set(0, -L.l2, 0); knee.add(hoof);
-    for (const sx of [-1, 1]) { const tg = new THREE.ConeGeometry(0.016, 0.06, 4); tg.rotateX(-1.15); const t = M(tg, solid('#211812'), sx * 0.011, 0.022, -0.018); hoof.add(t); }
-    for (const sx of [-1, 1]) hoof.add(M(new THREE.IcosahedronGeometry(0.009, 0), solid('#211812'), sx * 0.014, 0.075, 0.022));
-    legs.push({ L, hip, knee, hoof });
+    // It turns at the fetlock, where the leg ends, with a short pastern joining the two, so the toes stay on the leg
+    // as they fold back in a stride (turning about the ground point swung them off the end of the leg)
+    const FET = 0.06, foot = new THREE.Group(); foot.position.set(0, -L.l2, 0); knee.add(foot);   // the point on the ground
+    const hoof = new THREE.Group(); hoof.position.set(0, -L.l2 + FET, 0); knee.add(hoof);
+    { const pg = new THREE.CylinderGeometry(0.021, 0.019, 0.06, 7); hoof.add(M(pg, solid('#7a5434'), 0, -0.022, -0.004)); hoof.add(M(new THREE.SphereGeometry(0.022, 7, 5), solid('#7a5434'), 0, 0, -0.004)); }
+    for (const sx of [-1, 1]) { const tg = new THREE.ConeGeometry(0.016, 0.06, 4); tg.rotateX(-1.15); const t = M(tg, solid('#211812'), sx * 0.011, 0.022 - FET, -0.018); hoof.add(t); }
+    for (const sx of [-1, 1]) hoof.add(M(new THREE.IcosahedronGeometry(0.009, 0), solid('#211812'), sx * 0.014, 0.075 - FET, 0.022));
+    legs.push({ L, hip, knee, hoof: foot, fet: hoof });
   }
 
   // the neck: slim, rising up and forward from the chest; the head sits on its end
@@ -164,7 +168,7 @@ function poseLegs(g, ph, w, ground, bob, low, run) {
     else { const s = (u - duty) / (1 - duty), e = s * s * (3 - 2 * s); z = A / 2 - A * e; y = lift * (L.front ? 1.2 : 0.9) * Math.sin(Math.PI * s); flex = Math.sin(Math.PI * s); }
     const fz = L.z + z * w + (L.front ? -0.03 : 0.1) * (1 - w), fy = (ground[i] || 0) + y * w;
     const ang = reach(leg, fy, fz, L.y + bob - (L.front ? low : low * 0.25));
-    leg.hoof.rotation.x = -ang + flex * w * (L.front ? 1.1 : -0.5);   // flat on the ground when planted, curled up as it swings forward
+    leg.fet.rotation.x = -ang + flex * w * (L.front ? 1.1 : -0.5);   // flat on the ground when planted, curled up as it swings forward
   });
 }
 

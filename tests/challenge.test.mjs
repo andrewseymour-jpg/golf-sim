@@ -8,7 +8,7 @@
 import fs from 'fs';
 import { buildHole, worldEnv } from '../js/course.js';
 import { flight, bounceRoll, setConditions, putt } from '../js/physics.js';
-import { challenge, LOCK } from '../js/challenge.js';
+import { challenge, LOCK, keepsOldWater } from '../js/challenge.js';
 import { isWet, wetConditions } from '../js/weather.js';
 const FILE = new URL('./challenge-lock.json', import.meta.url);
 const saved = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
@@ -21,7 +21,9 @@ function fingerprint(ch) {
   setConditions(isWet(ch.cond) ? wetConditions(LOCK.firm, LOCK.greens) : { firm: LOCK.firm, greens: LOCK.greens });
   const parts = [JSON.stringify({ lock: LOCK, wet: isWet(ch.cond), seed: ch.setup.seed, specs })];
   for (const spec of specs) {
-    const H = buildHole(spec, c.style, spec._no, (c.seed || 1) * 1000 + spec._no), env = worldEnv(H);
+    // the game keeps a course's old ponds through a month it's the challenge for (keepsOldWater), so do the same
+    const mid = new Date(`${ch.ym}-15T16:00:00Z`), keep = keepsOldWater(c.id, mid);
+    const H = buildHole(keep ? { ...spec, _keepWater: true } : spec, c.style, spec._no, (c.seed || 1) * 1000 + spec._no), env = worldEnv(H);
     const out = [r3(H.pin.x), r3(H.pin.d)];
     // the ground and what it is, on a band either side of the line from the tee to the pin
     const L = Math.hypot(H.pin.x, H.pin.d);

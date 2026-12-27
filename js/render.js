@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0023';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0023';
-import { DEER_LEGS } from './deer.js?v=1227.0023';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0023';
-import { createThemeFx } from './themefx.js?v=1227.0023';
-import { moodWith } from './weather.js?v=1227.0023';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0023';
-import { MOOSE_SCALE } from './course.js?v=1227.0023';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1227.0113';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1227.0113';
+import { DEER_LEGS } from './deer.js?v=1227.0113';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1227.0113';
+import { createThemeFx } from './themefx.js?v=1227.0113';
+import { moodWith } from './weather.js?v=1227.0113';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1227.0113';
+import { MOOSE_SCALE, pondR } from './course.js?v=1227.0113';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -171,6 +171,10 @@ export function createView(canvas) {
     sky.material.uniforms.uTop.value.set(mood.sky); sky.material.uniforms.uHor.value.set(mood.horizon); sky.material.uniforms.uCloud.value = mood.cloud; U.uCloudSpd.value = mood.cloudSpd || 1; U.uCloudLow.value = mood.cloudLow || 1; U.uBreeze.value = st.windswept ? 1 : 0;
     sun.color.set(mood.sun); sun.intensity = mood.sunI; hemi.color.set(mood.hemiSky); hemi.groundColor.set(mood.hemiGround); hemi.intensity = mood.hemiI; hemiBase = mood.hemiI;
     scene.background = null; scene.fog = null;
+    // sea fog: the painted materials draw it themselves (look.js seaFog); plain ones, like the aim line and the
+    // flag's marker, take the scene's own fog, so the fog hides them too when they're far off
+    U.uFog.value = mood.fog || 0; U.uFogCol.value.set(mood.fogCol || '#e4eaec'); U.uFogY.value = Math.min(H.height(0, 0), H.waterY ? H.waterY(0, 0) : 0) - 2;
+    if (mood.fog) scene.fog = new THREE.FogExp2(mood.fogCol, 0.012);
     const hi = quality >= 1;
     sun.castShadow = hi;
     const sm = quality >= 2 ? 2048 : 1024;
@@ -319,12 +323,12 @@ export function createView(canvas) {
       gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx); gg.computeVertexNormals();
       const m = new THREE.Mesh(gg, mat); m.material.side = THREE.DoubleSide; m.receiveShadow = true; holeGroup.add(m); return m;
     }
-    function blob(cx, cd, rx, rd, rot, lift, mat, segs = 28, wobble = 0.07, yFn = null) {
+    function blob(cx, cd, rx, rd, rot, lift, mat, segs = 28, wobble = 0.07, yFn = null, shp = null) {
       const P = [], idx = [];
       const rings = 3;
       P.push(cx, (yFn || hgt)(cx, cd) + lift, -cd);
       for (let r = 1; r <= rings; r++) for (let k = 0; k < segs; k++) {
-        const a = k / segs * Math.PI * 2, w = 1 + (r === rings ? (hash(k, cx) - 0.5) * wobble * 2 : 0);
+        const a = k / segs * Math.PI * 2, w = (shp ? pondR(shp, a) : 1) * (1 + (r === rings ? (hash(k, cx) - 0.5) * wobble * 2 : 0));
         const u = Math.cos(a) * rx * r / rings * w, v = Math.sin(a) * rd * r / rings * w;
         const c = Math.cos(rot || 0), s = Math.sin(rot || 0);
         const x = cx + u * c + v * s, d = cd - u * s + v * c;
@@ -396,18 +400,18 @@ export function createView(canvas) {
       }
       if (w.ice) {
         // a frozen pond: a sheet of pale ice that follows the ground, with a frosty rim
-        blob(w.x, w.d, w.rx * 1.01, w.rd * 1.01, w.rot, 0.06, iceMat(), 40, 0.03);
-        blob(w.x, w.d, w.rx * 0.78, w.rd * 0.78, w.rot, 0.075, toon('#7fbde2', 0, { flat: false }), 32, 0.12);
+        blob(w.x, w.d, w.rx * 1.01, w.rd * 1.01, w.rot, 0.06, iceMat(), 72, 0.0, null, w);
+        blob(w.x, w.d, w.rx * 0.78, w.rd * 0.78, w.rot, 0.075, toon('#7fbde2', 0, { flat: false }), 48, 0.06, null, w);
         continue;
       }
       const lvl = H.pondLevel(w);
-      blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, w.rot, 0, waterMat, 36, 0.03, () => lvl);
+      blob(w.x, w.d, w.rx * 1.02, w.rd * 1.02, w.rot, 0, waterMat, 96, 0.0, () => lvl, w);
       // a clean bank: a smooth ring of damp sand that follows the ground round the edge, so the water meets the
       // grass on an even curve instead of the ground's triangles
       if (!w.island) {
-        const P = [], idx = [], N = 72, R = 5, c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0);
+        const P = [], idx = [], N = 120, R = 5, c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0);
         for (let k = 0; k < N; k++) for (let r = 0; r <= R; r++) {
-          const a = k / N * Math.PI * 2, f = 0.9 + 0.17 * r / R, u = Math.cos(a) * w.rx * f, v = Math.sin(a) * w.rd * f, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
+          const a = k / N * Math.PI * 2, f = (0.9 + 0.17 * r / R) * pondR(w, a), u = Math.cos(a) * w.rx * f, v = Math.sin(a) * w.rd * f, x = w.x + u * c + v * sn, d = w.d - u * sn + v * c;
           P.push(x, Math.max(hgt(x, d), groundY(x, d)) + 0.05, -d);   // on the ground as drawn, so no triangle pokes through
         }
         for (let k = 0; k < N; k++) for (let r = 0; r < R; r++) { const a = k * (R + 1) + r, b2 = ((k + 1) % N) * (R + 1) + r; idx.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
@@ -417,11 +421,11 @@ export function createView(canvas) {
       }
       {
         const o = [], i = [], c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0), band = Math.min(9, Math.min(w.rx, w.rd) * 0.4);
-        for (let k = 0; k <= 48; k++) {
-          const a = k / 48 * Math.PI * 2;
+        for (let k = 0; k <= 96; k++) {
+          const a = k / 96 * Math.PI * 2, pr = pondR(w, a);
           for (const [arr, kr] of [[o, 1.0], [i, 1.0]]) {
             const rx = kr === 1.0 && arr === o ? w.rx : w.rx - band, rd = arr === o ? w.rd : w.rd - band;
-            const u = Math.cos(a) * rx, v = Math.sin(a) * rd;
+            const u = Math.cos(a) * rx * pr, v = Math.sin(a) * rd * pr;
             arr.push([w.x + u * c + v * sn, w.d - u * sn + v * c]);
           }
         }
