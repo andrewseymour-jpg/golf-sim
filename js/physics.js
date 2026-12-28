@@ -70,12 +70,26 @@ function coeffs(v, w) {
 // shot: { speed (m/s), launch (deg up), dir (deg, + right), back (rpm), side (rpm, + curves right) }
 // start: {x,y,z}, heading: radians of the aim line (0 = -z, + turns right)
 // env.wind: {x, z} in m/s, the way the air moves (measured about 10 m up; it is lighter near the ground)
+// the kick a curling ball takes on landing: the sidespin left on it, as a sideways speed at the grass (m/s, + = to
+// the right of travel). A keyboard shape counts its steady curl the same way. Small sidespin (what a camera reading
+// can wobble by) and short shots get none, so chips by the hole are not thrown about.
+export const KICK = { k: 1.5, max: 6 };
+function landKick(sideRpm, curlA, carry) {
+  const K = globalThis.__kick || KICK;
+  const reach = Math.max(0, Math.min(1, (carry - 30) / 80));
+  if (curlA) return Math.sign(curlA) * Math.min(K.max, Math.abs(curlA) * K.k) * reach;
+  const s = Math.abs(sideRpm) - 400;
+  return s > 0 ? Math.sign(sideRpm) * Math.min(K.max, s * 0.0011 * K.k / 1.5) * reach : 0;
+}
+// how much of that kick each surface takes: firm fairways the most, soft greens and long grass much less, sand none
+const KICK_SURF = { tee: 1, fairway: 1, path: 1, ice: 1, first: 0.7, fringe: 0.45, green: 0.3, rough: 0.45, native: 0.25, sand: 0, bounce: 0.6, lava: 0.4, ob: 0.4 };
+
 export function flight(shot, start, heading, env) {
   const la = shot.launch * Math.PI / 180, az = heading + (shot.dir || 0) * Math.PI / 180;
   const fx = Math.sin(az), fz = -Math.cos(az);          // horizontal unit vector of travel
   let vx = shot.speed * Math.cos(la) * fx, vz = shot.speed * Math.cos(la) * fz, vy = shot.speed * Math.sin(la);
   let x = start.x, y = start.y, z = start.z;
-  const back = shot.back || 0, side = shot.side || 0;
+  const back = shot.back || 0, side = shot.side || 0, curlA = shot.curlA || 0;
   let w = rpmToRad(Math.hypot(back, side));
   const tilt = Math.atan2(side, back);
   const dt = 1 / 240;
@@ -103,6 +117,9 @@ export function flight(shot, start, heading, env) {
     const ay = -g - q * cd * ry / (v || 1) + q * cl * ly;
     const az2 = -q * cd * rz / (v || 1) + q * cl * lz;
     vx += ax * dt; vy += ay * dt; vz += az2 * dt;
+    // a keyboard shot shape (curlA, m/s², + = toward the right of travel): the ball bends across its line at a
+    // steady rate, so it can start well out and curl right back, as big as an arcade game wants it
+    if (curlA) { vx += curlA * -dz * dt; vz += curlA * dx * dt; }
     // a whirlwind on the course: it lifts and swings the ball round as it passes through
     if (env.gust) { const gu = env.gust(x, y, z); if (gu) { vx += gu.x * dt; vy += gu.y * dt; vz += gu.z * dt; twisted = true; } }
     x += vx * dt; y += vy * dt; z += vz * dt;
@@ -173,7 +190,7 @@ export function flight(shot, start, heading, env) {
     if (y <= gh && vy < 0) {
       y = gh;
       pts.push({ x, y, z, t });
-      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), t, apex: apex - start.y, treeHits, treeT, rockT, twisted, mooseT };
+      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), kick: treeHits ? 0 : landKick(side * Math.exp(-t / 22), curlA, Math.hypot(x - start.x, z - start.z)), t, apex: apex - start.y, treeHits, treeT, rockT, twisted, mooseT };
     }
     if (!env.inBounds(x, z) && y < gh + 40) {
       return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, out: true, t, apex: apex - start.y };
@@ -361,6 +378,8 @@ export function bounceRoll(f, env) {
         const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
         const vinN = -(vx * nx + vy * ny + vz * nz);
         if (Q.plug && vinN > Q.plug) { plugged = true; events.push({ t, kind: 'bounce', surf: s2, speed: vinN }); push(); break; }
+        // sidespin: the first bounce (and a little of the second) kicks it on the way it was curling
+        if (f.kick && !env.noKick && bounces < 2) { const hv = Math.hypot(vx, vz) || 1, kk = f.kick * (KICK_SURF[s2] != null ? KICK_SURF[s2] : 0.6) * (bounces ? 0.5 : 1); Sx += kk * -vz / hv; Sz += kk * vx / hv; }
         const b = turfBounce({ x: vx, y: vy, z: vz }, { x: Sx, z: Sz }, { x: nx, y: ny, z: nz }, Q);
         vx = b.v.x; vy = b.v.y; vz = b.v.z; Sx = b.S.x; Sz = b.S.z;
         events.push({ t, kind: 'bounce', surf: s2, speed: b.vin });

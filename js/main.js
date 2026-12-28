@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.1414';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.1414';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1414';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1414';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1414';
-import { createView } from './render.js?v=1228.1414';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.1414';
-import { BUILD } from './build.js?v=1228.1414';
-import { openRoom, newCode, online } from './net.js?v=1228.1414';
-import * as SND from './sound.js?v=1228.1414';
-import * as CLOUD from './cloud.js?v=1228.1414';
-import * as BOARD from './board.js?v=1228.1414';
-import * as MATCH from './match.js?v=1228.1414';
-import * as CH from './challenge.js?v=1228.1414';
-import * as WX from './weather.js?v=1228.1414';
-import { PAD_COL } from './props.js?v=1228.1414';
-import { THUMBS } from './thumbs.js?v=1228.1414';
-import { coverStart, coverStop } from './cover.js?v=1228.1414';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1414';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1534';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.1534';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1534';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1534';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1534';
+import { createView } from './render.js?v=1228.1534';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.1534';
+import { BUILD } from './build.js?v=1228.1534';
+import { openRoom, newCode, online } from './net.js?v=1228.1534';
+import * as SND from './sound.js?v=1228.1534';
+import * as CLOUD from './cloud.js?v=1228.1534';
+import * as BOARD from './board.js?v=1228.1534';
+import * as MATCH from './match.js?v=1228.1534';
+import * as CH from './challenge.js?v=1228.1534';
+import * as WX from './weather.js?v=1228.1534';
+import { PAD_COL } from './props.js?v=1228.1534';
+import { THUMBS } from './thumbs.js?v=1228.1534';
+import { coverStart, coverStop } from './cover.js?v=1228.1534';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1534';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -293,6 +293,7 @@ function loadHole(i) {
   // with no flyover card, the tide is said once a round, on the first hole with a beach
   if (H.tideBeach && !S.flyover && !G.tideSaid && G.mode === 'course') { G.tideSaid = true; const t = WX.tideWords(H.tide); setTimeout(() => toast(t.charAt(0).toUpperCase() + t.slice(1)), 1200); }
   G.H = H; G.env = worldEnv(H);
+  if (CH.keepsOldWater(course.id)) G.env.noKick = true;   // (this month's challenge keeps the bounce it opened with)
   // a course can change the air (the Mars course: lower gravity, thinner air)
   if (course && course.air) { G.env.g = 9.81 * course.air.g; G.env.rho = 1.2 * course.air.rho; }
   G.turn = 0;
@@ -690,8 +691,17 @@ function takeShot(sw, reading) {
     // a perfect keyboard strike: extra distance when the pin is out of reach; in reach, a 1 in 10 chance it drops
     const inReach = sw.keyboard && G.mode === 'course' && H.pin && distToPin() < clubCarry(club.id) * 0.97;
     if (sw.kbPerfect && !inReach) shot.ballSpeed *= 1.05;
-    f = flight({ speed: shot.ballSpeed, launch: shot.launch, dir: shot.dir, back: shot.back, side: shot.side }, start, h, env);
+    // a shape from the keyboard meter: the ball starts out to one side and curls back in at a steady rate, sized from
+    // this shot's own flight so it lands back on the line (Pf: how far out it swings at most, as a share of the
+    // carry, + = to the right), or for a slice keeps going (Ef: how far off it finishes, as a share of the carry)
+    const curl = sw.keyboard && sw.kb && sw.kb.curl;
+    if (curl) shapeCurl(shot, curl, start, h, env);
+    f = flight({ speed: shot.ballSpeed, launch: shot.launch, dir: shot.dir, back: shot.back, side: shot.side, curlA: shot.curlA || 0 }, start, h, env);
     r = f.out ? { pts: [], end: f.land, result: 'ob' } : bounceRoll(f, env);
+    // a ball that comes to rest in a creek's water as it is drawn (its edge, where the bank is under water) is in it
+    if (r.result === 'stop' && !CH.keepsOldWater(course && course.id) && (G.H.creeks || []).some(c => creekDist(c, r.end.x, -r.end.z) < c.w * 0.62)) {
+      r.result = 'water'; const tEnd = r.pts.length ? r.pts[r.pts.length - 1].t : 0; (r.events = r.events || []).push({ t: tEnd, kind: 'splash', surf: 'water', speed: 1 });
+    }
     // a launch pad (a cannon, a geyser, a rocket...) fires a ball that stops in it on toward the green
     { const pl = padLaunch(r, env); if (pl) { r = pl; shot.launched = pl.launched; } }
     if (sw.kbPerfect && inReach && r.result !== 'holed' && Math.random() < (window.__golfLucky != null ? window.__golfLucky : 0.1)) {
@@ -972,8 +982,8 @@ function finishShot(A) {
   else if (holed && !(r.events || []).some(e => e.kind === 'drop')) sound('cup');
   if (r.plugged && shot.notes) shot.notes.push('Plugged in the bunker');
   if (r.result === 'water' || r.result === 'lava') {
-    G.strokes += 1; msg = r.result === 'lava' ? 'Lost in the lava rock: one stroke penalty' : 'In the water: one stroke penalty';
-    G.ball = dropSpot(A);
+    G.strokes += 1; msg = r.result === 'lava' ? 'Lost in the lava rock: one stroke penalty. Dropped clear of it' : 'In the water: one stroke penalty. Dropped on dry ground';
+    G.ball = dropSpot(A); showDrop(G.ball);
   } else if (r.result === 'ob' || shot.out) {
     G.strokes += 1; msg = 'Out of bounds: stroke and distance';
     G.ball = { ...G.prev };
@@ -1230,15 +1240,17 @@ function finishMeter(ms) {
   $('hud-touch').classList.remove('meter-on');
   // ms: - early (the marker still right of the line), + late (past it, to the left)
   const a = Math.abs(ms), side = ms < 0 ? -1 : 1;   // +1 curves right on screen, -1 left: early (the right of the bar) curves left
-  let pw = Math.min(1.1, M.power), grade = 'perfect', bend = 0, startK = 1, big = false, shank = 0; M.miss = null;
+  let pw = Math.min(1.1, M.power), grade = 'perfect', bend = 0, startK = 1, big = false, shank = 0, curl = null; M.miss = null;
   if (a <= MID_MS) grade = 'perfect';
-  else if (a <= ZONE_MS) { grade = 'shape'; const t = (a - MID_MS) / SIDE_MS; bend = side * (3 + 7 * t); startK = 0.8; big = t > 0.55; }   // (it starts out less far than it bends, so it curls right back to the line)
+  // in a zone the curl starts small by the middle and grows faster toward the end (Andrew, Dec 28): at most it swings
+  // out about a ninth of the carry (15 m on a 150-yard shot) and lands back on the line
+  else if (a <= ZONE_MS) { grade = 'shape'; const t = (a - MID_MS) / SIDE_MS; curl = { Pf: -side * (0.004 + 0.104 * t * t) }; big = t > 0.55; }
   else {
     // outside the zones a mishit (Andrew, Dec 28): past the zone that curls the ball the golfer's open way (the left one
     // for a right-hander), a slice that heads off that way and keeps going; past the other, a shank off the hosel
     grade = 'miss'; big = true; const k = Math.min(1, (a - ZONE_MS) / (MISS_MS - ZONE_MS)), hand = handOf() === 'left' ? -1 : 1;
     const slice = (side > 0) === (hand > 0);
-    if (slice) { M.miss = 'Slice'; bend = hand * (9 + 5 * k); startK = 0; pw *= 0.86 - 0.2 * k; }
+    if (slice) { M.miss = 'Slice'; curl = { Ef: hand * (0.24 + 0.12 * k) }; pw *= 0.86 - 0.2 * k; }
     else { M.miss = 'Shank'; bend = 0; shank = 24 + 12 * k; pw *= 0.7 - 0.15 * k; }
   }
   M.perfect = grade === 'perfect'; M.grade = grade;
@@ -1248,7 +1260,7 @@ function finishMeter(ms) {
   setTimeout(() => { el.classList.remove('res-perfect', 'res-good', 'res-miss'); el.classList.add('hidden'); idleMeter(); }, 900);
   if (grade !== 'miss' && SND.chime) SND.chime();
   SND.whoosh(pw, G ? G.clubId : '7i');
-  swingThenShoot(() => keyboardSwing(pw, 0, grade, bend, startK, shank), false);
+  swingThenShoot(() => keyboardSwing(pw, 0, grade, bend, startK, shank, curl), false);
 }
 // what a golfer reads on the green: uphill or down, and which way it breaks, from the slope at the ball
 function greenSlopeText() {
@@ -1454,6 +1466,49 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#club-pic
 
 // shot shapes on the keyboard: degrees of bend, - = curves left on screen
 const BEND = { '-2': -4.6, '-1': -2.8, 0: 0, 1: 2.8, 2: 4.6 };
+// a shape from the keyboard meter, sized from this shot's own flight. Pf: the ball starts out to one side and curls
+// back at a steady rate, landing back on the line, with its widest swing Pf of the carry (+ = out to the right);
+// Ef: a slice that keeps curling and lands Ef of the carry off the line. Three quick trial flights (straight, turned
+// a little, pushed a little) say how this ball answers, and the start and the curl are solved from them; the ball is
+// then given back what the curved path costs it in distance along the line.
+function shapeCurl(shot, curl, start, h, env) {
+  const E = { ...env, tree: null, gust: null }, ch = Math.cos(h), sh = Math.sin(h);
+  const fl = (dir, a, sp) => flight({ speed: sp || shot.ballSpeed, launch: shot.launch, dir, back: shot.back, side: shot.side, curlA: a }, start, h, E);
+  const N = 24, samp = f => { const P = f.pts, T = P[P.length - 1].t || 1, out = []; let j = 0;
+    for (let i = 1; i <= N; i++) { const t = T * i / N; while (j < P.length - 2 && P[j + 1].t < t) j++; const q0 = P[j], q1 = P[j + 1] || q0, u = q1.t > q0.t ? Math.min(1, (t - q0.t) / (q1.t - q0.t)) : 0;
+      out.push(((q0.x + (q1.x - q0.x) * u) - start.x) * ch + ((q0.z + (q1.z - q0.z) * u) - start.z) * sh); }
+    return out; };
+  const along = f => (f.land.x - start.x) * sh - (f.land.z - start.z) * ch;
+  const f0 = fl(shot.dir, 0), y0 = samp(f0), carry0 = Math.max(10, along(f0));
+  const D1 = 3, A1 = 2, y1 = samp(fl(shot.dir + D1, 0)), y2 = samp(fl(shot.dir, A1));
+  const d1 = y1.map((v, i) => v - y0[i]), d2 = y2.map((v, i) => v - y0[i]);
+  let dDir = 0, a = 0;
+  // y = k*d1 + m*d2, landing L off the line: m = (L - k*d1(T))/d2(T); k (found by halving) sets the widest swing
+  const solve = L => {
+    const T1 = d1[N - 1], T2 = d2[N - 1] || 1, peak = k => { let pk = 0; for (let i = 0; i < N; i++) { const v = k * d1[i] + (L - k * T1) / T2 * d2[i]; if (Math.abs(v) > Math.abs(pk)) pk = v; } return pk; };
+    const want = curl.Pf * carry0; let lo = 0, hi = Math.sign(want) * 40 * Math.sign(T1 - T2 * d1[N >> 1] / (d2[N >> 1] || 1) || 1);
+    // the swing grows with k one way only: find the sign that heads toward the wanted side, then halve
+    if (Math.sign(peak(hi)) !== Math.sign(want)) hi = -hi;
+    for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2; if (Math.abs(peak(mid)) < Math.abs(want)) lo = mid; else hi = mid; }
+    const k = (lo + hi) / 2; dDir = k * D1; a = (L - k * T1) / T2 * A1;
+  };
+  if (curl.Pf) {
+    solve(0);
+    // the ball runs on across the line on the ground, so land it short of the line by about that run: it comes
+    // back to the line, and the kick off the first bounce takes it on a little past, the way it was curling
+    const fr = fl(shot.dir + dDir, a); fr.kick = 0;
+    const rr = fr.out ? null : bounceRoll(fr, E);
+    if (rr && rr.result === 'stop') { const latE = (rr.end.x - start.x) * ch + (rr.end.z - start.z) * sh, latL = (fr.land.x - start.x) * ch + (fr.land.z - start.z) * sh;
+      const run = latE - latL; if (Math.abs(run) > 0.5) solve(-run * 0.9); }
+  } else if (curl.Ef) a = curl.Ef * carry0 / (d2[N - 1] || 1) * A1;
+  shot.dir += dDir; shot.curlA = a;
+  // the curved path is longer than the line: a little more ball speed keeps the carry along the line (at most 12%)
+  if (curl.Pf) { const c1 = along(fl(shot.dir, a)); if (c1 > 1 && c1 < carry0) shot.ballSpeed *= Math.min(1.12, Math.pow(carry0 / c1, 0.85)); }
+  const lefty = handOf() === 'left';
+  if (curl.Ef) shot.label = 'Slice';
+  else if (Math.abs(curl.Pf) >= 0.012) shot.label = bendName(-Math.sign(curl.Pf) * (Math.abs(curl.Pf) > 0.05 ? 2 : 1), lefty);
+}
+
 function bendName(b, left) {
   if (!b) return 'Straight';
   // for a right-hander a ball that bends left is a draw
@@ -1484,7 +1539,7 @@ function showPreview() {
 }
 
 // p: power (0 to 1.1 of a full swing), e: timing error (- early, + late, 0 perfect)
-function keyboardSwing(p, e = 0, grade = null, bendDeg = null, startK = 1, shank = 0) {
+function keyboardSwing(p, e = 0, grade = null, bendDeg = null, startK = 1, shank = 0, curl = null) {
   if (!G || G.phase !== 'ready') return;
   const prof = kbProf(profile(curPlayer().name)), club = clubById(G.clubId);
   // swinging past full power makes timing harder
@@ -1500,7 +1555,7 @@ function keyboardSwing(p, e = 0, grade = null, bendDeg = null, startK = 1, shank
     handDip: early * 3 - late * 2.5, lift: late * 1.0, headLift: 0, sway: 0.15, handLead: e * 0.4,
     shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: club.id === 'P', kbPutt: club.id === 'P', keyboard: true, kbPerfect: grade ? grade === 'perfect' : e === 0, kbJolt: grade === 'perfect' || grade === 'shape', kbGrade: grade || (e === 0 ? 'good' : 'miss'),
     // (the meter's last press sets the shape; the old draw and fade buttons are only for the camera now)
-    kb: { face: e * 16, path: -e * 6, bend: bendDeg != null ? bendDeg : S.input === 'keyboard' ? 0 : BEND[G.bend || 0] || 0, startK, shank, spin: G.spin || 0 }
+    kb: { face: e * 16, path: -e * 6, bend: bendDeg != null ? bendDeg : S.input === 'keyboard' ? 0 : BEND[G.bend || 0] || 0, startK, shank, curl, spin: G.spin || 0 }
   };
   takeShot(sw, null);
 }
@@ -2116,13 +2171,30 @@ let resuming = null;
 const holeSig = specs => specs.map(h => `${h._no}:${h.par}:${h.yd}`).join(',');
 // where a ball that went in the water or lava is dropped: where it was last over dry ground, stepped back
 // toward where the shot came from until it's dry and in bounds
+// how far a point is from a creek's middle line
+function creekDist(c, x, d) {
+  let best = 1e9;
+  for (let k = 0; k < c.line.length - 1; k++) { const [x0, d0] = c.line[k], [x1, d1] = c.line[k + 1], ux = x1 - x0, ud = d1 - d0, L2 = ux * ux + ud * ud || 1;
+    const t = Math.max(0, Math.min(1, ((x - x0) * ux + (d - d0) * ud) / L2)); best = Math.min(best, Math.hypot(x - x0 - ux * t, d - d0 - ud * t)); }
+  return best;
+}
+// the penalty drop, seen: once the splash has settled the ball drops onto the grass where it will be played
+function showDrop(b) {
+  const H = G.H, hole = G.hole; if (!b) return;
+  setTimeout(() => {
+    if (!G || G.H !== H || G.hole !== hole || G.phase === 'flight') return;
+    const gy = H.height(b.x, b.d), t0 = performance.now();
+    const step = () => { if (!G || G.H !== H || G.phase === 'flight') return; const u = Math.min(1, (performance.now() - t0) / 380);
+      view.setBall(b.x, gy + 1.1 * (1 - u * u), -b.d); if (u < 1) requestAnimationFrame(step); else view.burst && view.burst('land', { x: b.x, y: gy, z: -b.d }); };
+    step();
+  }, 1100);
+}
 function dropSpot(A) {
-  const H = G.H; let drop = A.start;
-  for (const p of A.path) { const s = H.surface(p.x, -p.z); if (s !== 'water' && s !== 'ob' && s !== 'lava') drop = p; }
-  let dx = drop.x, dd = -drop.z;
-  const back = G.prev || { x: 0, d: 0 };
-  for (let k = 0; k < 40 && ['water', 'ob', 'lava'].includes(H.surface(dx, dd)); k++) { dx += (back.x - dx) * 0.08; dd += (back.d - dd) * 0.08; }
-  return { x: dx, d: dd };
+  // on dry, playable ground a couple of club lengths clear of the water as it is drawn, on the side the ball came
+  // from and never nearer the hole (course.js dropNear); the same spot however the round is picked up again
+  const path = (A.path || []).map(q => ({ x: q.x, d: -q.z }));
+  const dr = dropNear(G.H, path, G.prev || G.ball, G.H.pin);
+  return { x: dr.x, d: dr.d };
 }
 // the round as it will stand once any ball in the air has stopped
 function settledNow() {

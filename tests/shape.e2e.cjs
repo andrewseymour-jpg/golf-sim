@@ -33,13 +33,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
         const t0 = performance.now(); while (performance.now() - t0 < 30000 && !(G.lastShot && G.lastRec)) await new Promise(r => setTimeout(r, 50));
         await new Promise(r => setTimeout(r, 300)); __golf.view.burst = vb;
         const s = G.lastShot, P = G.lastRec.path, lat = q => (q.x - P[0].x) * Math.cos(h) + (q.z - P[0].z) * Math.sin(h);
-        return { grade, power, dir: s.dir, label: s.label, side: s.side, lat: [0.15, 0.4, 0.7].map(f => lat(P[Math.floor((P.length - 1) * f)])), speed: s.ballSpeed / Math.max(0.3, power), bursts, tip: document.getElementById('meter-tip').textContent };
+        return { grade, power, dir: s.dir, label: s.label, side: s.curlA || 0, carry: s.carry, landLat: lat({ x: s.land.x, z: -s.land.d }), lat: [0.15, 0.4, 0.7].map(f => lat(P[Math.floor((P.length - 1) * f)])), speed: s.ballSpeed / Math.max(0.3, power), bursts, tip: document.getElementById('meter-tip').textContent };
       }, off);
     };
     const R = {}; for (const [k, off] of [['mid', 0], ['early', -120], ['late', 120], ['nearEarly', -75], ['farEarly', -175], ['veryEarly', -330], ['veryLate', 330]]) R[k] = await swing(off);
     console.log('      ' + JSON.stringify(R));
     ok(R.mid.grade === 'perfect' && Math.abs(R.mid.side) < 150, `${hand}: middle zone is straight (spin side ${Math.round(R.mid.side)}) despite a leftover shape`);
-    ok(R.early.grade === 'shape' && R.late.grade === 'shape' && Math.sign(R.early.side) === -Math.sign(R.late.side) && Math.abs(R.early.side) > 300, `${hand}: right and left zones curve opposite ways (${Math.round(R.early.side)}, ${Math.round(R.late.side)})`);
+    ok(R.early.grade === 'shape' && R.late.grade === 'shape' && Math.sign(R.early.side) === -Math.sign(R.late.side) && Math.abs(R.early.side) > 0.3, `${hand}: right and left zones curve opposite ways (${Math.round(R.early.side)}, ${Math.round(R.late.side)})`);
+    ok(Math.abs(R.farEarly.landLat) < 4 && Math.max(...R.farEarly.lat.map(Math.abs)) > 6 && R.farEarly.carry > R.mid.carry * 0.92, `${hand}: the widest curl swings well out and lands back by the line, keeping its carry (the middle has its 5% bonus) (out ${Math.max(...R.farEarly.lat.map(Math.abs)).toFixed(1)} m, lands ${R.farEarly.landLat.toFixed(1)} m off, carry ${R.farEarly.carry.toFixed(0)} vs ${R.mid.carry.toFixed(0)} m)`);
     ok(Math.abs(R.farEarly.side) > Math.abs(R.nearEarly.side) * 1.6 && R.nearEarly.grade === 'shape' && R.farEarly.grade === 'shape', `${hand}: inside a zone the curl grows the further out (${Math.round(R.nearEarly.side)} to ${Math.round(R.farEarly.side)})`);
     // a press left of the middle (late) starts left and curls back right; right of it (early) the other way
     ok(R.late.lat[0] < 0 && R.late.lat[2] > R.late.lat[0] + 1 && R.early.lat[0] > 0 && R.early.lat[2] < R.early.lat[0] - 1, `${hand}: left of the middle starts left and curls back right, right of it the reverse (${R.late.lat.map(v => v.toFixed(1))} / ${R.early.lat.map(v => v.toFixed(1))})`);

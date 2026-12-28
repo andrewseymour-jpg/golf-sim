@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.1414';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.1534';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -1016,6 +1016,47 @@ export function worldEnv(H) {
     pads: (H.pads || []).map(p => ({ x: p.x, z: -p.d, r: p.r, kind: p.kind, tx: p.tx, tz: -p.td })),
     gust: H.gust ? (x, y, z) => { const g = H.gust(x, -z, y); return g ? { x: g.x, y: g.y, z: -g.d } : null; } : null
   };
+}
+
+// Water as it is drawn, a little wider than where a ball counts as in it: a creek's ribbon reaches about two thirds of
+// its width out, a pond's shore a touch past its outline. Lava, ice and out of bounds count too.
+export function wetSeen(H, x, d) {
+  const s = H.surface(x, d);
+  if (s === 'water' || s === 'lava' || s === 'ob' || s === 'ice') return true;
+  for (const c of H.creeks || []) if (polyDist(c.line, x, d) < c.w * 0.65 + 0.6) return true;
+  for (const w of H.ponds || []) { const k = pondK(x, d, w); if (k > 0.9 && k < 1.1) return true; }
+  return false;
+}
+// Where a ball that went into water (or lava) is dropped: on dry, playable ground (no sand, green, tree, rock or
+// steep bank), at least a couple of club lengths from the water as it is drawn, on the side the ball came from and
+// never nearer the hole than where it crossed into the hazard. path: the shot's points in hole terms, {x, d}, ending
+// where it went in; from: where it was played from. Falls back to where it was played from.
+export function dropNear(H, path, from, pin) {
+  let E = path[0] || from;
+  for (let i = path.length - 1; i >= 0; i--) if (!wetSeen(H, path[i].x, path[i].d)) { E = path[i]; break; }
+  const P = pin || H.pin || { x: 0, d: H.total || 0 }, eHole = Math.hypot(E.x - P.x, E.d - P.d);
+  let ux = from.x - E.x, ud = from.d - E.d, L = Math.hypot(ux, ud);
+  if (L < 1) { ux = E.x - P.x; ud = E.d - P.d; L = Math.hypot(ux, ud) || 1; }
+  ux /= L; ud /= L;
+  const BAD = new Set(['sand', 'green', 'water', 'lava', 'ob', 'ice', 'bounce', 'path']);
+  const dryAround = (x, d, r) => { if (wetSeen(H, x, d)) return false; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (wetSeen(H, x + Math.cos(a) * r, d + Math.sin(a) * r) || wetSeen(H, x + Math.cos(a) * r * 0.5, d + Math.sin(a) * r * 0.5)) return false; } return true; };
+  const playable = (x, d) => {
+    if (BAD.has(H.surface(x, d))) return false;
+    const h = H.height(x, d);
+    if (Math.abs(H.height(x + 0.7, d) - H.height(x - 0.7, d)) > 0.45 || Math.abs(H.height(x, d + 0.7) - H.height(x, d - 0.7)) > 0.45) return false;
+    for (const [ox, od] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) {
+      if (H.treeAt && (H.treeAt(x + ox, d + od, h + 0.3) || H.treeAt(x + ox, d + od, h + 1.2))) return false;
+      if (H.rockAt && H.rockAt(x + ox, d + od, h + 0.12, null)) return false;
+    }
+    return true;
+  };
+  const far = Math.min(120, L + 2);
+  for (let k = 2; k <= far; k += 0.75) for (const o of [0, 1.5, -1.5, 3, -3, 5, -5, 8, -8]) {
+    const x = E.x + ux * k - ud * o, d = E.d + ud * k + ux * o;
+    if (Math.hypot(x - P.x, d - P.d) < eHole - 0.05) continue;
+    if (dryAround(x, d, 2.2) && playable(x, d)) return { x, d, from: E };
+  }
+  return { x: from.x, d: from.d, from: E, back: true };
 }
 
 // Point on the line of play about `dist` metres ahead of the ball, for auto-aim. It plays the safe line: on a sharp
