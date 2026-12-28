@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0426';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0527';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -320,10 +320,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // above the ground round it (a striped pad the same on every hole filled the bottom of every tee view)
   const TB = spec._teeVar && !spec.perch ? (() => {
     const r = k => { const v = Math.sin(holeNo * 12.9898 + spec.yd * 0.0137 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-    // a framed hole's tee is short and lies ahead of the ball, the ball near its back edge: under the camera is the
-    // rough behind the tee, not a striped pad filling the bottom half of every view
-    const hw = 2.6 + 2.2 * r(1), hd = spec.frame ? 1.9 + 1.0 * r(2) : 3.4 + 2.6 * r(2);
-    return { hw, hd, yaw: (r(3) - 0.5) * 0.42, lift: (0.25 + 0.75 * r(4)) * (spec.teeUp ? (spec.frame ? 0.12 : 0.4) : spec.frame ? 0.35 : 1), rr: (r(5) > 0.6 ? 0.95 : 0.45) * Math.min(hw, hd), cd: spec.frame ? hd - 1.5 : -1 };
+    // a framed hole's tee is a small mown patch round the ball (a long striped pad filled the bottom of every view)
+    const hw = spec.frame ? 1.5 + 0.9 * r(1) : 2.6 + 2.2 * r(1), hd = spec.frame ? 1.5 + 0.6 * r(2) : 3.4 + 2.6 * r(2);
+    return { hw, hd, yaw: (r(3) - 0.5) * 0.42, lift: (0.25 + 0.75 * r(4)) * (spec.teeUp ? (spec.frame ? 0.12 : 0.4) : spec.frame ? 0.35 : 1), rr: (r(5) > 0.6 ? 0.95 : 0.45) * Math.min(hw, hd), cd: spec.frame ? 0.3 : -1 };
   })() : null;
   const teeSdf = TB ? (x, d) => {
     const c = Math.cos(TB.yaw), sn = Math.sin(TB.yaw), u = x * c - (d - TB.cd) * sn, v = x * sn + (d - TB.cd) * c;
@@ -634,7 +633,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // a high tee stands on its own bluff that falls away in front, so you see down to the landing area
     // a perched tee (the cliff-top tees at Margaree): a small knoll whose ground falls away close in front, so you look down on what's ahead
     // (a framed tee's top runs on back past the camera, so no slope falls away under it)
-    if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : fwV && spec.frame ? 0.42 : 0.8)); h += spec.teeUp * (1 - (spec.perch ? smooth(4.5, 9 + spec.teeUp * 1.2, Math.hypot(x, d * (d > 0 ? 1 : 0.6))) : spec.teeUp >= 8 || (fwV && spec.frame) ? smooth(spec.frame ? 5 : 6.5, (spec.frame ? 9 : 7) + spec.teeUp * (spec.frame ? 1.4 : 0.6), r) : smooth(11, 24, r))); }
+    if (spec.teeUp && fwV && spec.frame) { const r = Math.hypot(x * 0.8, d > 0 ? d : d * 0.3); h += spec.teeUp * (1 - smooth(3.4, 7 + spec.teeUp * 1.3, r)); }
+    else if (spec.teeUp) { const r = Math.hypot(x, d * (d > 0 ? 1 : 0.8)); h += spec.teeUp * (1 - (spec.perch ? smooth(4.5, 9 + spec.teeUp * 1.2, Math.hypot(x, d * (d > 0 ? 1 : 0.6))) : spec.teeUp >= 8 || (fwV && spec.frame) ? smooth(spec.frame ? 5 : 6.5, (spec.frame ? 9 : 7) + spec.teeUp * (spec.frame ? 1.4 : 0.6), r) : smooth(11, 24, r))); }
     // an island's moat: the ground falls to one floor all the way round, so the water shows on every side of the
     // green (one depth below uneven ground left the back of the moat dry while play counted it as water)
     for (const w of ponds) if (w.island && isleFloor != null && !H._noMoat) { const t = isleDip(x, d, k) * (1 - smooth(0.95, 1.22, pondK(x, d, w))); if (t > 0) h += (Math.min(h - 2.2, isleFloor) - h) * t; }

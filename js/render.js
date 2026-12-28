@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0426';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0426';
-import { DEER_LEGS } from './deer.js?v=1228.0426';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0426';
-import { createThemeFx } from './themefx.js?v=1228.0426';
-import { moodWith } from './weather.js?v=1228.0426';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0426';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0426';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0527';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0527';
+import { DEER_LEGS } from './deer.js?v=1228.0527';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0527';
+import { createThemeFx } from './themefx.js?v=1228.0527';
+import { moodWith } from './weather.js?v=1228.0527';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0527';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0527';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -338,6 +338,8 @@ export function createView(canvas, opts = {}) {
         relief[q] = Math.max(0.5, Math.min(1.2, 1 + 0.12 * cav)) * (1 - 0.4 * sl * sl * (3 - 2 * sl)) * side; crestA[q] = st.marram ? Math.max(0, Math.min(0.55, (cav - 0.6) * 0.22)) : 0;
         // on a links, the dunes themselves are golden marram and fescue, the green rough only in the hollows between
         if (st.marram && H.dunes) { const dn = H.duneAt(vx[q], vd[q]) / H.dunes; if (dn > 0.2) crestA[q] = Math.max(crestA[q], Math.min(0.92, (dn - 0.15) * 1.6) * (0.72 + 0.28 * Math.sin(vx[q] * 0.11 + Math.sin(vd[q] * 0.07) * 2))); } } }
+    // (a framed hole's raised tee is turf, not a golden dune crest)
+    if (H.frameNo) for (let q = 0; q < crestA.length; q++) { const r = Math.hypot(vx[q], vd[q]); if (r < 16) crestA[q] *= Math.max(0, Math.min(1, (r - 7) / 9)); }
     const marramC = C(st.marram || '#c2b46a');
     // the colour of the land round the hole (the same as the skirt drawn beyond it), on the courses that blend into it
     const edgeCol = H.teeSdf && !st.walls && !st.snow ? (st.gorse ? rich(st.rough) : rich(st.rough).lerp(rich(st.deep), 0.5)).lerp(st.marram ? C(st.marram) : rich(st.rough), st.marram ? 0.3 : 0) : null;
@@ -555,7 +557,7 @@ export function createView(canvas, opts = {}) {
     if (H.teeFront) {
       // along the tee's own front edge, each hole's with its own length, gaps and lean
       const hn = H.frameNo || 1, hr = k => hash(k + hn * 17, hn * 3.1), front = H.teeBox ? H.teeBox.cd + H.teeBox.hd + 1.1 : 5.4;
-      const arcC = 0.6, rad0 = Math.max(5.2 + hr(11) * 0.6, front + 0.6);   // (at the crest of the raised ground, past the tee's front)
+      const arcC = 0.3, rad0 = front + 0.1 + hr(11) * 0.5;   // (at the crest of the raised ground, past the tee's front)
       const arc = (n, rad, spread, f) => { const sk = (hr(1) - 0.5) * 0.6, gap = hr(2) < 0.5 && H.teeFront !== 'timber' ? Math.floor(hr(3) * n) : -9;   /* (a timber edge stays one run) */ for (let k = 0; k < n; k++) { if (Math.abs(k - gap) < 1.5) continue; const u = n > 1 ? k / (n - 1) : 0.5, a = (u - 0.5) * spread + sk + (hash(k, 3.7 + hn) - 0.5) * 0.12, x = Math.sin(a) * rad, d = Math.cos(a) * rad * 0.92 + arcC; f(x, d, a, k); } };
       if (H.teeFront === 'timber') {
         const geo = new THREE.BoxGeometry(1.25, 0.32, 0.26), mat = toon('#7d5c40', K.rock), n = 5 + Math.floor(hr(4) * 4), im2 = new THREE.InstancedMesh(geo, mat, n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion(), e3 = new THREE.Euler();
@@ -1139,6 +1141,10 @@ export function createView(canvas, opts = {}) {
         const rad = (near ? 10 : 18) + (near ? 22 : 40) * hash(ci, 5.5), a = hash(j, 8.8) * 6.283, rr = rad * Math.sqrt(hash(j, 4.1));
         return { x: cx + Math.cos(a) * rr, d: cd + Math.sin(a) * rr, mid: rr < rad * 0.3 };
       };
+      // under the woods, a low dark mass of undergrowth round each tree's foot, so a wood reads as one dark body
+      // meeting the grass, not a row of crowns on bare trunks with the light showing under them
+      const woodland = !st.gorse && !tropFar, nB = woodland ? (quality >= 2 ? 900 : quality >= 1 ? 500 : 200) : 0;
+      const baseIm = nB ? new THREE.InstancedMesh(ROCK, toon(0xffffff, K.foliage, { flat: false }), nB) : null; let nb = 0; const cb = new THREE.Color();
       for (let i = 0; i < nF * 6 && (n1 < nF || n2c < nF); i++) {
         const sp = spot(i); if (!sp) continue;
         const x = sp.x, d = sp.d;
@@ -1148,10 +1154,19 @@ export function createView(canvas, opts = {}) {
         if (oceans.length && r0.h < seaY + 5) { const pp = H.project(x, d); if (oceans.some(z => Math.sign(pp.l) === z.side && Math.abs(pp.l) > z.off - 8)) continue; }
         const h = (st.gorse ? 2.2 : 9) + (st.gorse ? 1.5 : 10) * hash(i, 5) + (sp.mid ? 4 : 0) + (sp.line ? 3 : 0), pine = !st.gorse && hash(i, 9) < farPineShare;
         const hh = tropFar && pine ? h * 1.25 : h, wq = tropFar ? (pine ? 1.0 : 0.8) : 1;
-        pp.set(x, r0.h - 0.8, -d); ss.set(hh * wq * (st.gorse ? 0.9 : pine ? 0.45 : 0.62), hh, hh * wq * (st.gorse ? 0.9 : pine ? 0.45 : 0.62)); qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i, 2) * 6); mm.compose(pp, qq, ss);
+        // (in the woods the trunks stand deeper in the ground and the crowns vary in width, so crowns come down near the
+        // grass and run together)
+        const wide = woodland ? 0.88 + 0.5 * hash(i, 12) : 1, sink = woodland ? hh * (0.13 + 0.12 * hash(i, 13)) : 0.8;
+        pp.set(x, r0.h - sink, -d); ss.set(hh * wq * wide * (st.gorse ? 0.9 : pine ? 0.45 : 0.62), hh, hh * wq * wide * (st.gorse ? 0.9 : pine ? 0.45 : 0.62)); qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i, 2) * 6); mm.compose(pp, qq, ss);
         if (tropFar && pine) co.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(i, 4)); else co.set(pine ? (st.pine || '#2f6a40') : st.gorse ? '#5a7032' : (st.farLeaf || (st.fall ? ['#c8642c', '#d9a23a', '#a8401f', '#6f8a35'][i % 4] : '#4f8f3a'))).offsetHSL(0, 0, (hash(i, 4) - 0.5) * 0.08);
         if (pine && n1 < nF) { im1.setMatrixAt(n1, mm); im1.setColorAt(n1++, co); } else if (!pine && n2c < nF) { im2.setMatrixAt(n2c, mm); im2.setColorAt(n2c++, co); }
+        if (baseIm && nb < nB && hash(i, 14) < 0.7) {
+          const bw = hh * (pine ? 0.42 : 0.55) * wide * (1 + 0.4 * hash(i, 15));
+          pp.set(x + (hash(i, 16) - 0.5) * 2, r0.h - 0.3, -d - (hash(i, 17) - 0.5) * 2); ss.set(bw, hh * (0.16 + 0.1 * hash(i, 18)), bw); qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i, 19) * 6); mm.compose(pp, qq, ss);
+          baseIm.setMatrixAt(nb, mm); baseIm.setColorAt(nb++, cb.copy(co).multiplyScalar(0.62).offsetHSL(0, -0.05, 0));
+        }
       }
+      if (baseIm) { baseIm.count = nb; baseIm.frustumCulled = false; baseIm.receiveShadow = quality >= 2; holeGroup.add(baseIm); }
       im1.count = n1; im2.count = n2c; im1.frustumCulled = im2.frustumCulled = false;
       im1.castShadow = im2.castShadow = quality >= 2;
       holeGroup.add(im1, im2);
@@ -1261,8 +1276,7 @@ export function createView(canvas, opts = {}) {
       let n = 0, nf = 0, tries = 0;
       while (n < nGrass && tries++ < nGrass * 6) {
         const x = b.x0 + hash(tries, 1.3) * (b.x1 - b.x0), d = b.d0 + hash(1.7, tries) * (b.d1 - b.d0);
-        // (on a framed hole's tee too, shorter, clear of the ball: a tee with no tufts at all showed as a bare, bright pad)
-        const s1 = surf(x, d), onTee = s1 === 'tee' && H.frameNo && Math.hypot(x, d) > 0.9, s2 = onTee ? 'rough' : s1; if (s2 !== 'rough' && s2 !== 'native') continue;
+        const s1 = surf(x, d), onTee = false, s2 = s1; if (s2 !== 'rough' && s2 !== 'native') continue;
         const p = H.project(x, d); const edge = -H.fwInside(x, d) - 2.3;
         if (Math.abs(p.l) > H.corridor - 3) continue;
         const gd = H.green ? Math.hypot(x - H.green.x, d - H.green.d) - Math.max(H.green.rx, H.green.rd) - 3 : 99;
@@ -2267,6 +2281,14 @@ void main(){
     kbV.set(ball.x, ball.y + 0.02, ball.z).project(kbCam); return (1 - kbV.y) / 2;
   }
   function keepBallInView(ball) {
+    // on a framed hole's tee, the ball sits low, just clear of the meter, so the hole has the screen: tip the camera
+    // up until the ball comes down to that line
+    const lowTee = H && H.frameNo && camMode === 'aim' && Math.hypot(ball.x, ball.z) < 3, want = ballSafe - 0.03;
+    if (lowTee && ballFrac(ball) < want) {
+      let lo = wantLook.y, hi = wantLook.y + 60;
+      for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; wantLook.y = mid; if (ballFrac(ball) <= want) lo = mid; else hi = mid; }
+      wantLook.y = lo; return;
+    }
     if (ballFrac(ball) <= ballSafe) return;
     let lo = wantLook.y - 400, hi = wantLook.y;   // tip the camera down: find the highest look point that keeps the ball above ballSafe
     for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; wantLook.y = mid; if (ballFrac(ball) <= ballSafe) lo = mid; else hi = mid; }
@@ -2592,7 +2614,7 @@ function buildMask(H, b, extras) {
   const STRIPE = 11, acc = new Float32Array(8);
   const light = (x, d) => (Math.floor(H.project(x, d).s / STRIPE) % 2) ? 0 : 1;
   const addKind = (s2, x, d, w) => {
-    if (s2 === 'tee' && H.frameNo) acc[5] += w * 0.3;   // (a framed hole's tee only a shade off the rough round it, so it doesn't glow in the foreground as a pad)
+    if (s2 === 'tee' && H.frameNo) acc[5] += w * 0.5;
     else if (s2 === 'fairway' || s2 === 'tee') { acc[0] += w; if ((s2 === 'tee' && !H.teeSdf) || light(x, d)) acc[4] += w; }
     else if (s2 === 'green') acc[1] += w; else if (s2 === 'fringe') acc[2] += w; else if (s2 === 'sand') acc[3] += w;
     else if (s2 === 'first') acc[5] += w; else if (s2 === 'native') acc[6] += w; else if (s2 === 'path') acc[7] += w;
@@ -2631,7 +2653,8 @@ function buildMask(H, b, extras) {
     acc.fill(0);
     const edge = !blockSame[Math.floor(j / C) * cw + Math.floor(i / C)] && ((i > 0 && cen[j * tw + i - 1] !== me) || (i < tw - 1 && cen[j * tw + i + 1] !== me) || (j > 0 && cen[(j - 1) * tw + i] !== me) || (j < th - 1 && cen[(j + 1) * tw + i] !== me));
     if (edge) for (const [u, v] of SUB) addKind(surfM(x + u * sx, d + v * sd), x + u * sx, d + v * sd, 1 / SUB.length);
-    else if (me === 1 || (me === 2 && !H.frameNo)) {
+    else if (me === 2 && H.frameNo) { acc[5] = 0.5; }   // (a framed hole's small tee half way to the first cut's mown colour: a tee, not a glowing pad)
+    else if (me === 1 || me === 2) {
       // inside the fairway: only the mowing stripe changes, so look closer only next to a stripe's edge
       const ps = H.project(x, d).s, m = ((ps % STRIPE) + STRIPE) % STRIPE;
       acc[0] = 1;

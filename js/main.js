@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.0426';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.0426';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.0426';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.0426';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.0426';
-import { createView } from './render.js?v=1228.0426';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.0426';
-import { BUILD } from './build.js?v=1228.0426';
-import { openRoom, newCode, online } from './net.js?v=1228.0426';
-import * as SND from './sound.js?v=1228.0426';
-import * as CLOUD from './cloud.js?v=1228.0426';
-import * as BOARD from './board.js?v=1228.0426';
-import * as MATCH from './match.js?v=1228.0426';
-import * as CH from './challenge.js?v=1228.0426';
-import * as WX from './weather.js?v=1228.0426';
-import { PAD_COL } from './props.js?v=1228.0426';
-import { THUMBS } from './thumbs.js?v=1228.0426';
-import { coverStart, coverStop } from './cover.js?v=1228.0426';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.0426';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.0527';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.0527';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.0527';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.0527';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.0527';
+import { createView } from './render.js?v=1228.0527';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.0527';
+import { BUILD } from './build.js?v=1228.0527';
+import { openRoom, newCode, online } from './net.js?v=1228.0527';
+import * as SND from './sound.js?v=1228.0527';
+import * as CLOUD from './cloud.js?v=1228.0527';
+import * as BOARD from './board.js?v=1228.0527';
+import * as MATCH from './match.js?v=1228.0527';
+import * as CH from './challenge.js?v=1228.0527';
+import * as WX from './weather.js?v=1228.0527';
+import { PAD_COL } from './props.js?v=1228.0527';
+import { THUMBS } from './thumbs.js?v=1228.0527';
+import { coverStart, coverStop } from './cover.js?v=1228.0527';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.0527';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -3319,7 +3319,7 @@ function layoutHud() {
       let r; if (el.id === 'hud-meter' && el.classList.contains('hidden')) { el.classList.remove('hidden'); r = el.getBoundingClientRect(); el.classList.add('hidden'); } else { if (el.classList.contains('hidden')) continue; r = el.getBoundingClientRect(); }
       if (!r.width || !r.height) continue;
       if (r.left < W0 / 2 + 30 && r.right > W0 / 2 - 30 && r.top > H0 * 0.35) top = Math.min(top, r.top); }
-    if (top < H0) view.setBallSafe(Math.min(0.66, (top - 22) / H0)); }
+    if (top < H0) view.setBallSafe(Math.min(0.76, (top - 22) / H0)); }
   const seen = el => { if (!el || el.classList.contains('hidden')) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
   const pad = 6, W = innerWidth, Hh = innerHeight;
   const taken = FIXED.map(q => document.querySelector(q)).filter(seen).map(el => el.getBoundingClientRect());
