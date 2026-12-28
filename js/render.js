@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0527';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0527';
-import { DEER_LEGS } from './deer.js?v=1228.0527';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0527';
-import { createThemeFx } from './themefx.js?v=1228.0527';
-import { moodWith } from './weather.js?v=1228.0527';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0527';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0527';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0614';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0614';
+import { DEER_LEGS } from './deer.js?v=1228.0614';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0614';
+import { createThemeFx } from './themefx.js?v=1228.0614';
+import { moodWith } from './weather.js?v=1228.0614';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0614';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0614';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -187,7 +187,7 @@ export function createView(canvas, opts = {}) {
   function build(hole, course, extras = {}) {
     SHD.dirty = true;
     seaLevel = null; mooseModels = [];
-    setMarks(null); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
+    setMarks(null); setGhosts(null); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
     if (holeGroup) { scene.remove(holeGroup); freeObj(holeGroup); }
     H = hole; Hcur = hole;
     const st = H.style;
@@ -340,6 +340,12 @@ export function createView(canvas, opts = {}) {
         if (st.marram && H.dunes) { const dn = H.duneAt(vx[q], vd[q]) / H.dunes; if (dn > 0.2) crestA[q] = Math.max(crestA[q], Math.min(0.92, (dn - 0.15) * 1.6) * (0.72 + 0.28 * Math.sin(vx[q] * 0.11 + Math.sin(vd[q] * 0.07) * 2))); } } }
     // (a framed hole's raised tee is turf, not a golden dune crest)
     if (H.frameNo) for (let q = 0; q < crestA.length; q++) { const r = Math.hypot(vx[q], vd[q]); if (r < 16) crestA[q] *= Math.max(0, Math.min(1, (r - 7) / 9)); }
+    // (golden dune grass and bare rock fade in by each corner's distance out from the fairway, first cut and green,
+    // not by which triangle it belongs to: switched on and off triangle by triangle, they drew a saw along the edge of
+    // the fairway)
+    const pO = new Float32Array((nx + 1) * (nd + 1)).fill(-1), gR = H.green ? Math.max(H.green.rx, H.green.rd) : 0;
+    const playOff = q => { if (pO[q] >= 0) return pO[q]; const x = vx[q], d = vd[q], f = -H.fwInside(x, d) - 2.5, g = H.green ? Math.hypot(x - H.green.x, d - H.green.d) - gR - 3 : 99;
+      const u = Math.max(0, Math.min(1, Math.min(f, g) / 6)); return (pO[q] = u * u * (3 - 2 * u)); };
     const marramC = C(st.marram || '#c2b46a');
     // the colour of the land round the hole (the same as the skirt drawn beyond it), on the courses that blend into it
     const edgeCol = H.teeSdf && !st.walls && !st.snow ? (st.gorse ? rich(st.rough) : rich(st.rough).lerp(rich(st.deep), 0.5)).lerp(st.marram ? C(st.marram) : rich(st.rough), st.marram ? 0.3 : 0) : null;
@@ -390,7 +396,7 @@ export function createView(canvas, opts = {}) {
       }
       // a rugged coast: bare rock showing through the thin grass in patches (blended per corner below, so a patch has a
       // soft painted edge, not a saw of triangles)
-      const rockable = st.bareRock && !kept && s !== 'sand';
+      const rockable = st.bareRock && s !== 'sand' && s !== 'green' && s !== 'fringe' && s !== 'tee' && s !== 'lava';
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
         // (a bed corner up on the dry bank takes the colour of the ground it stands on, like the triangles beside it,
@@ -401,9 +407,10 @@ export function createView(canvas, opts = {}) {
         const w = sq === 'lava' ? 0 : deepW(q) * (1 - 0.65 * crestA[q]), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
         let r0 = base.r, g0 = base.g, b0 = base.b;
         if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
-        if (rockable) { const rk = rockW(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
-        if (shoreOK && (sq === 'rough' || sq === 'deep' || sq === 'native' || sq === 'first')) { const ws = shoreSand(q); if (ws > 0) { const sc = st.lavaOut ? rockC : bankSand; r0 += (sc.r - r0) * ws; g0 += (sc.g - g0) * ws; b0 += (sc.b - b0) * ws; } }
-        if (!kept && crestA[q] > 0 && s !== 'sand') { const m = crestA[q]; r0 += (marramC.r - r0) * m; g0 += (marramC.g - g0) * m; b0 += (marramC.b - b0) * m; }
+        if (rockable) { const rk = rockW(q) * playOff(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
+        // (wet sand by the water, faded out toward the fairway by each corner's distance from it, like the dune grass)
+        if (shoreOK && sq !== 'sand' && sq !== 'lava' && sq !== 'path') { const ws = shoreSand(q) * playOff(q); if (ws > 0) { const sc = st.lavaOut ? rockC : bankSand; r0 += (sc.r - r0) * ws; g0 += (sc.g - g0) * ws; b0 += (sc.b - b0) * ws; } }
+        if (crestA[q] > 0 && s !== 'sand' && s !== 'green' && s !== 'fringe' && s !== 'tee' && s !== 'lava') { const m = crestA[q] * playOff(q); if (m > 0.004) { r0 += (marramC.r - r0) * m; g0 += (marramC.g - g0) * m; b0 += (marramC.b - b0) * m; } }
         const rl = relief[q];
         let cr = r0 * fr * rl, cg = g0 * fg * rl, cb = b0 * fb * rl;
         // the last 35 m before the edge of the drawn hole ease into the colour of the land beyond, so the hole never
@@ -1596,6 +1603,47 @@ export function createView(canvas, opts = {}) {
     }
     scene.add(marks);
   }
+  // ---------- ghosts: a pale ball where each of the best few players left each shot, with their name and the shot ----------
+  // The label keeps one small size on screen whatever the distance, and sits low so it never covers the hole.
+  let ghostG = null, ghostL = [];
+  // labels that would sit on top of one another show only the first (the better player's), the rest keep their ball
+  const gV = new THREE.Vector3();
+  function declutterGhosts() {
+    if (!ghostG || !ghostL.length) return;
+    const P = camera.projectionMatrix.elements, shown = [];
+    for (const sp of ghostL) {
+      gV.copy(sp.position).project(camera);
+      const hw = sp.scale.x * sp.userData.lw * P[0] * 0.5, h = sp.scale.y * P[5], x = gV.x, y = gV.y + h * 0.5;
+      let free = gV.z < 1 && Math.abs(x) < 1.2 && Math.abs(y) < 1.2;
+      if (free) for (const r of shown) if (Math.abs(r.x - x) < r.hw + hw + 0.01 && Math.abs(r.y - y) < h * 0.95) { free = false; break; }
+      if (free) shown.push({ x, y, hw });
+      if (sp.visible !== free) { sp.visible = free; SHD.dirty = true; }
+    }
+  }
+  function setGhosts(list) {
+    SHD.dirty = true;
+    if (ghostG) { scene.remove(ghostG); freeObj(ghostG); ghostG = null; }
+    if (!list || !list.length || !H) return;
+    ghostG = new THREE.Group(); ghostL = [];
+    const ballGeo = new THREE.SphereGeometry(0.11, 12, 8), ringGeo = new THREE.RingGeometry(0.22, 0.3, 24);
+    for (const m of list.slice(0, 48)) {
+      const y = H.height(m.x, m.d);
+      const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
+      b.position.set(m.x, y + 0.11, -m.d); ghostG.add(b);
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+      r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.05, -m.d); ghostG.add(r);
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+      const text = `${String(m.name).slice(0, 12)} ${m.n}`; g.font = '600 34px system-ui, sans-serif';
+      const w = Math.min(248, g.measureText(text).width + 34);
+      g.fillStyle = 'rgba(16,28,22,0.62)'; g.beginPath(); g.roundRect((256 - w) / 2, 8, w, 48, 24); g.fill();
+      g.fillStyle = m.color; g.beginPath(); g.arc((256 - w) / 2 + 17, 32, 7, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, (256 - w) / 2 + 30, 33);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false, fog: false, opacity: 0.95 }));
+      sp.scale.set(0.17, 0.0425, 1); sp.renderOrder = 5; sp.userData.lw = w / 256; ghostL.push(sp); sp.center.set(0.5, 0); sp.position.set(m.x, y + 0.5, -m.d); ghostG.add(sp);
+    }
+    scene.add(ghostG);
+  }
   // flags fly downwind: dir is where the air goes (radians, 0 = toward -z, + to the right), speed in m/s
   let windAng = 0, windSpd = 0;
   function setWind(dir, speed) { windAng = Math.atan2(Math.cos(dir), Math.sin(dir)); windSpd = speed || 0; U.uWind.value.set(Math.sin(dir) * (speed || 0) / 5, -Math.cos(dir) * (speed || 0) / 5); }
@@ -2480,7 +2528,7 @@ void main(){
   function drawNow() { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera); else renderer.render(scene, camera); }
   function update(dt, noDraw) {
     drawsOff = !!noDraw;
-    cullGrass(dt);
+    cullGrass(dt); declutterGhosts();
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
     { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
@@ -2574,7 +2622,7 @@ void main(){
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
-    build, setBall, setFlagIn, setTrail, setAim, setMarks, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
+    build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included
     get motion() { return fly || snap ? 99 : MOV.speed + Math.abs(zoomWant - zoomNow) * 2; },

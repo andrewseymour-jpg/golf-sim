@@ -3,7 +3,7 @@
 // help, putting), any number of times, and their best round counts on that month's leaderboard, grouped by how it
 // was played (keyboard, stick, club and ball). The month runs by Halifax time, so everyone switches on the 1st together.
 // It uses the normal leaderboard (one board a month), so it needs nothing new on the server.
-import { COURSES } from './courses.js?v=1228.0527';
+import { COURSES } from './courses.js?v=1228.0614';
 
 const TZ = 'America/Halifax';
 // what everyone plays with; the player's own calibration and hand still apply

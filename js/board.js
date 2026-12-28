@@ -1,7 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
 // It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
-import { CONFIG } from './config.js?v=1228.0527';
+import { CONFIG } from './config.js?v=1228.0614';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
@@ -44,8 +44,13 @@ export async function rpc(fn, body) {
 // A round with automatic putting goes on its own way of playing's board with an "automatic putts" note, once the
 // server knows about that note (supabase/ghosts-and-auto-putt.sql). Until then it goes with the keyboard rounds,
 // since putting for you is like the keyboard's help. Returns { place, board } (the board it went on).
-export async function postRound({ course, courseName, nickname, input, card, pars, seconds, autoPutt }) {
+export async function postRound({ course, courseName, nickname, input, card, pars, seconds, autoPutt, shots }) {
   const body = { p_course: course, p_course_name: String(courseName).slice(0, 60), p_nickname: cleanNick(nickname), p_input: input, p_card: card, p_pars: pars, p_seconds: Math.round(seconds), p_device: deviceId() };
+  // where each shot came to rest, for the ghosts, once the server knows about them (supabase/ghosts-and-auto-putt.sql)
+  if (Array.isArray(shots) && shots.length === card.length) {
+    try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt && input !== 'keys' })); return { place: +place, board: input, noted: !!autoPutt }; }
+    catch (e) { if (boardState !== 'missing') throw e; }
+  }
   if (autoPutt && input !== 'keys') {
     try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_auto_putt: true })); return { place: +place, board: input, noted: true }; }
     catch (e) { if (boardState !== 'missing') throw e; }
@@ -62,3 +67,8 @@ export async function topRounds(course, holes, input = null, limit = 20) {
 }
 export const toPar = v => v === 0 ? 'E' : v > 0 ? '+' + v : String(v);
 export const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// ghosts: the best few players' resting spots on one hole (1 = the first hole): [{ nickname, input, to_par, shots: [[x, d], ...] }]
+export async function ghosts(course, holes, hole, limit = 4) {
+  const rows = await rpc('hl_board_ghosts', { p_course: course, p_holes: holes, p_hole: hole, p_limit: limit });
+  return Array.isArray(rows) ? rows.filter(r => r && Array.isArray(r.shots) && r.shots.length) : [];
+}

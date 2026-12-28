@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.0527';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.0527';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.0527';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.0527';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.0527';
-import { createView } from './render.js?v=1228.0527';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.0527';
-import { BUILD } from './build.js?v=1228.0527';
-import { openRoom, newCode, online } from './net.js?v=1228.0527';
-import * as SND from './sound.js?v=1228.0527';
-import * as CLOUD from './cloud.js?v=1228.0527';
-import * as BOARD from './board.js?v=1228.0527';
-import * as MATCH from './match.js?v=1228.0527';
-import * as CH from './challenge.js?v=1228.0527';
-import * as WX from './weather.js?v=1228.0527';
-import { PAD_COL } from './props.js?v=1228.0527';
-import { THUMBS } from './thumbs.js?v=1228.0527';
-import { coverStart, coverStop } from './cover.js?v=1228.0527';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.0527';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.0614';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.0614';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.0614';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.0614';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.0614';
+import { createView } from './render.js?v=1228.0614';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.0614';
+import { BUILD } from './build.js?v=1228.0614';
+import { openRoom, newCode, online } from './net.js?v=1228.0614';
+import * as SND from './sound.js?v=1228.0614';
+import * as CLOUD from './cloud.js?v=1228.0614';
+import * as BOARD from './board.js?v=1228.0614';
+import * as MATCH from './match.js?v=1228.0614';
+import * as CH from './challenge.js?v=1228.0614';
+import * as WX from './weather.js?v=1228.0614';
+import { PAD_COL } from './props.js?v=1228.0614';
+import { THUMBS } from './thumbs.js?v=1228.0614';
+import { coverStart, coverStop } from './cover.js?v=1228.0614';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.0614';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -25,7 +25,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1, speed: false };
+const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1, speed: false, ghosts: true };
 let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
@@ -288,7 +288,7 @@ function loadHole(i) {
     H.surface = (x, d) => { for (const t of tg) if (Math.hypot(x - t.x, d - t.d) < t.r) return 'green'; return base(x, d); };
     G.targets = tg;
     view.build(H, course, { range: tg });
-  } else { view.setWeather(WX.onHole(G.cond, i)); view.build(H, course); }
+  } else { view.setWeather(WX.onHole(G.cond, i)); view.build(H, course); showGhosts(i); }
   G.H = H; G.env = worldEnv(H);
   // a course can change the air (the Mars course: lower gravity, thinner air)
   if (course && course.air) { G.env.g = 9.81 * course.air.g; G.env.rho = 1.2 * course.air.rho; }
@@ -299,6 +299,20 @@ function loadHole(i) {
   startTurn(true);
 }
 
+// ---------- ghosts: where the best few players on this course's leaderboard left each shot on this hole ----------
+const GHOST_COLORS = ['#ffd75e', '#8fe3ff', '#ff9fc4', '#b8f28a'], ghostCache = new Map();
+function showGhosts(i) {
+  view.setGhosts(null);
+  if (!G || G.mode !== 'course' || !G.boardKey || S.ghosts === false || !online() || G.match) return;
+  const key = `${G.boardKey}|${holeSpecs.length}|${i}`, draw = rows => {
+    if (!G || G.hole !== i || G.mode !== 'course' || S.ghosts === false) return;
+    const list = [];
+    rows.forEach((r, k) => (r.shots || []).forEach((pt, n) => { if (Array.isArray(pt) && isFinite(pt[0]) && isFinite(pt[1])) list.push({ x: +pt[0], d: +pt[1], name: r.nickname, n: n + 1, color: GHOST_COLORS[k % 4] }); }));
+    view.setGhosts(list);
+  };
+  if (ghostCache.has(key)) { draw(ghostCache.get(key)); return; }
+  BOARD.ghosts(G.boardKey, holeSpecs.length, i + 1, 4).then(rows => { ghostCache.set(key, rows); draw(rows); }).catch(() => { });
+}
 function startTurn(intro) {
   G.ball = { x: 0, d: 0 }; G.prev = null; G.strokes = 0; G.aim = 0; G.bend = 0; G.spin = 0; G.lastShot = null; G.autoClub = true;
   G.done = false;
@@ -963,6 +977,8 @@ function finishShot(A) {
     G.ball = { x: r.end.x, d: -r.end.z };
   }
   if (shot.treeHits) msg = (msg ? msg + '. ' : '') + 'Clipped a tree';
+  // where each shot came to rest, kept with the card, so a posted round can leave ghosts for the next players
+  if (G.mode === 'course' && !holed && G.ball) { const P = curPlayer(); P.shots = P.shots || []; (P.shots[G.hole] = P.shots[G.hole] || []).push([Math.round(G.ball.x * 10) / 10, Math.round(G.ball.d * 10) / 10]); }
   if (G.mode === 'course') { if (holed) G.phase = 'holed'; saveRound(); }
   landingCallout(shot, r, holed, A);
   showResult(shot, msg, holed);
@@ -1132,7 +1148,7 @@ function command(c) {
   if (c === 'mulligan' && G.challenge) { toast('No mulligans in the monthly challenge'); return; }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
     { const n = curPlayer().name, p = profile(n); learnMulligan(p, performance.now() / 1000); S.profiles[n] = p; applyLimits(); }
-    curPlayer().mull = true; G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
+    curPlayer().mull = true; { const sh = curPlayer().shots && curPlayer().shots[G.hole]; if (sh && sh.length) sh.pop(); } G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
   }
 }
 
@@ -2758,6 +2774,7 @@ const SET = {
   units: ['Distances', [['yd', 'Yards'], ['m', 'Metres']]],
   putting: ['Putting', [['auto', 'Putt for me on the green'], ['swing', 'I make the stroke']], null, isCam],
   gimme: ['Gimmes', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']], 'A ball that stops this close is picked up, and the tap-in counts as a stroke. A ball within 6 inches always drops in.'],
+  ghosts: ['Ghosts', 'toggle', 'Small markers where the best few players on the leaderboard left each shot on this hole.'],
   holeReplay: ['Hole-out replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
   device: ['This device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
   view: ['Camera position', [['face-on', 'In front of me'], ['down-the-line', 'Behind me']], 'In front works best: it must see you head to feet, and the club at the top.', isCam],
@@ -2783,7 +2800,7 @@ const SET = {
   speed: ['Speed readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
 };
 const TABS = [
-  ['play', 'Play', ['putting', 'gimme', 'holeReplay']],
+  ['play', 'Play', ['putting', 'gimme', 'holeReplay', 'ghosts']],
   ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
   ['course', 'Course', ['weather', 'wind', 'firm', 'greens']],
   ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
@@ -3407,7 +3424,7 @@ function addPending(P, i) {
   const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
   l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
     courseName: G.challenge ? chBoardName(G.challenge) : course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''),
-    input: roundInput(P), autoPutt: !!(P.used && P.used.autoPutt), card: P.scores.slice(0, holeSpecs.length), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
+    input: roundInput(P), autoPutt: !!(P.used && P.used.autoPutt), card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
   setPending(l); return id;
 }
 const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
@@ -3445,7 +3462,7 @@ function bindPostRows(root, after) {
       if (isDefaultName(nick)) { msg.textContent = 'Use your own name, not a stand-in like Player 1.'; inp.focus(); return; }
       inp.value = nick; btn.disabled = true; no.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
-        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt }), place = res.place;
+        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots }), place = res.place;
         rememberPostName(rec.player, nick); dropPending(id);
         const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
         if (P) P.posted = done;
@@ -3748,7 +3765,7 @@ if (S.device !== 'camera') cloudPull();
 // test hooks (used by the automated browser tests)
 window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
-  get G() { return G; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
+  get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
