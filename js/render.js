@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0642';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0642';
-import { DEER_LEGS } from './deer.js?v=1228.0642';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0642';
-import { createThemeFx } from './themefx.js?v=1228.0642';
-import { moodWith } from './weather.js?v=1228.0642';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0642';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0642';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0714';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0714';
+import { DEER_LEGS } from './deer.js?v=1228.0714';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0714';
+import { createThemeFx } from './themefx.js?v=1228.0714';
+import { moodWith } from './weather.js?v=1228.0714';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0714';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0714';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -297,10 +297,15 @@ export function createView(canvas, opts = {}) {
     // how sandy the ground is at a corner next to water: wet sand just above the water's line, fading to grass about
     // 2 m up (a lava coast has no sand: its shore is black rock)
     const sS = new Float32Array((nx + 1) * (nd + 1)).fill(-1), tmpR = new THREE.Color();
+    const beachSides = H.sides.filter(z => z.kind === 'ocean' && z.beach && !(z.cliff >= 10 && st.cliffs));
     const shoreSand = q => {
       if (sS[q] >= 0) return sS[q];
       const x = vx[q], d = vd[q], lv = waterLvl(x, d, H.project(x, d), true);   // (not beside a creek: its banks stay turf)
       if (lv == null) return (sS[q] = 0);
+      // beside a sandy beach the turf stays turf, and the beach is painted as sand (with its wet edge laid over it):
+      // wet sand washed over the grass turned it yellow-brown, and tinted on some triangles and not others it drew
+      // a row of pale teeth along the top of the beach
+      if (beachSides.length) { const pr = H.project(x, d); if (beachSides.some(z => pr.s > z.s0 - 10 && pr.s < z.s1 + 10 && pr.l * z.side > 0)) { const sv = surf(x, d); if (sv !== 'water') return (sS[q] = 0); } }
       const up = vy[q] - lv, t = Math.max(0, Math.min(1, (up - 0.5) / 1.8));
       return (sS[q] = up < -1.5 ? 0 : 1 - t * t * (3 - 2 * t));
     };
@@ -344,6 +349,10 @@ export function createView(canvas, opts = {}) {
     // not by which triangle it belongs to: switched on and off triangle by triangle, they drew a saw along the edge of
     // the fairway)
     const pO = new Float32Array((nx + 1) * (nd + 1)).fill(-1), gR = H.green ? Math.max(H.green.rx, H.green.rd) : 0;
+    // whether a corner is on sand, by the corner itself: decided by each triangle's middle, the dune grass and rock
+    // stopped on one triangle and not the next, a row of pale teeth along the top of a beach or round a bunker
+    const cSd = new Int8Array((nx + 1) * (nd + 1)).fill(-1);
+    const cornerSand = q => { if (cSd[q] < 0) cSd[q] = surf(vx[q], vd[q]) === 'sand' ? 1 : 0; return cSd[q] === 1; };
     const playOff = q => { if (pO[q] >= 0) return pO[q]; const x = vx[q], d = vd[q], f = -H.fwInside(x, d) - 2.5, g = H.green ? Math.hypot(x - H.green.x, d - H.green.d) - gR - 3 : 99;
       const u = Math.max(0, Math.min(1, Math.min(f, g) / 6)); return (pO[q] = u * u * (3 - 2 * u)); };
     const marramC = C(st.marram || '#c2b46a');
@@ -358,6 +367,9 @@ export function createView(canvas, opts = {}) {
       // ground inside a water outline that stands above that water's own level is its bank, not its bed: coloured as
       // the bank, so a steep shore or an island's edge never shows the dark water colour poking up as a row of teeth
       if (s === 'water' && !(seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6)) { const lv = waterLvl(cx, cd, p, true); if (lv != null && Math.max(vy[a], vy[c2], vy[e]) > lv + 0.3) { s = 'bank'; bankLv = lv; } }
+      // on a sandy beach the bank is just the beach: shaded like the sand beside it, corner for corner (its own wet-sand
+      // colouring left a row of pale teeth where it met the beach and the grass)
+      if (s === 'bank' && beachSides.length && beachSides.some(z => p.s > z.s0 - 10 && p.s < z.s1 + 10 && p.l * z.side > 0)) s = 'sand';
       // under a creek the ground takes the colour of the turf beside it (the water's own ribbon lies over it); coloured
       // as a sandy bed, its triangles showed through the painted fairway as a row of brighter teeth along the bank
       if (s === 'water' && H.creeks.length && waterLvl(cx, cd, p, true) == null && creekLvl(cx, cd) != null) s = creekSide(cx, cd);
@@ -372,7 +384,8 @@ export function createView(canvas, opts = {}) {
         // follows the shore's curve and blends into the grass beside it (one colour per triangle drew it as torn shards)
         const isleBank = isleW && H.green && pondK(cx, cd, isleW) < 1.3, steepW = st.lavaOut ? 1 : Math.min(0.85, Math.max(0, (0.85 - ny) / 0.3));
         for (const q of [a, c2, e]) {
-          if (isleBank) cc2.copy(tmp); else { const ws = shoreSand(q); cc2.copy(cols.rough).lerp(bankSand, ws).lerp(tmpR.copy(rockC).offsetHSL(0, -0.02, Math.sin(vy[q] * 1.5) * 0.05), steepW);
+          // (steepness by corner, not by triangle: one value a triangle drew the beach as pale and dark facets)
+          if (isleBank) cc2.copy(tmp); else { const ws = shoreSand(q), stq = st.lavaOut ? 1 : Math.min(0.85, Math.max(0, (0.85 - vn[q * 3 + 1]) / 0.3)); cc2.copy(cols.rough).lerp(bankSand, ws).lerp(tmpR.copy(rockC).offsetHSL(0, -0.02, Math.sin(vy[q] * 1.5) * 0.05), stq);
             // shaded the same way as the ground beside it (relief, deep rough, the edge of the drawn hole), so the bank's
             // corners match its neighbours' and its edge never steps along the triangles
             const w = deepW(q) * (1 - ws), rl = relief[q]; cc2.r *= (1 + (deepRatio.r - 1) * w) * rl; cc2.g *= (1 + (deepRatio.g - 1) * w) * rl; cc2.b *= (1 + (deepRatio.b - 1) * w) * rl;
@@ -388,7 +401,9 @@ export function createView(canvas, opts = {}) {
       // (faded toward the fairway and green by distance, not cut off where the fairway's triangles begin: that cut drew
       // a row of points along the edge of the first cut)
       const pOff = (kept && s !== 'fairway' && s !== 'first') ? 0 : Math.min(playOff(a), playOff(c2), playOff(e));
-      if (pOff > 0) { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, w = pOff * Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - ny) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, 0, Math.sin(yy * 1.7) * 0.05), w); } }
+      // (steep ground shows rock, blended per corner below: one value a triangle drew a sloping beach or bank as pale
+      // and dark facets)
+      const steepOK = pOff > 0;
       // a rugged cliff: the broken lip of the cliff is bare rock, in uneven bands along the edge
       if (st.cliffs && pOff > 0 && s !== 'sand') for (const z of H.sides) {
         if (z.kind !== 'ocean' || !(z.cliff >= 10) || p.s < z.s0 - 10 || p.s > z.s1 + 10) continue;
@@ -399,7 +414,7 @@ export function createView(canvas, opts = {}) {
       }
       // a rugged coast: bare rock showing through the thin grass in patches (blended per corner below, so a patch has a
       // soft painted edge, not a saw of triangles)
-      const rockable = st.bareRock && s !== 'sand' && s !== 'green' && s !== 'fringe' && s !== 'tee' && s !== 'lava';
+      const rockable = st.bareRock && s !== 'green' && s !== 'fringe' && s !== 'tee' && s !== 'lava';
       for (const q of [a, c2, e]) {
         // deep rough by corner, not by triangle, so its edge is a soft curve rather than a saw of triangles
         // (a bed corner up on the dry bank takes the colour of the ground it stands on, like the triangles beside it,
@@ -410,10 +425,12 @@ export function createView(canvas, opts = {}) {
         const w = sq === 'lava' ? 0 : deepW(q) * (1 - 0.65 * crestA[q]), fr = 1 + (deepRatio.r - 1) * w, fg = 1 + (deepRatio.g - 1) * w, fb = 1 + (deepRatio.b - 1) * w;
         let r0 = base.r, g0 = base.g, b0 = base.b;
         if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
-        if (rockable) { const rk = rockW(q) * playOff(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
+        const onSand = cornerSand(q);
+        if (steepOK && (seaCliff || !onSand)) { const w = playOff(q) * Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - vn[q * 3 + 1]) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { cc2.copy(rockC).offsetHSL(0, 0, Math.sin(vy[q] * 1.7) * 0.05); r0 += (cc2.r - r0) * w; g0 += (cc2.g - g0) * w; b0 += (cc2.b - b0) * w; } }
+        if (rockable && !onSand) { const rk = rockW(q) * playOff(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
         // (wet sand by the water, faded out toward the fairway by each corner's distance from it, like the dune grass)
         if (shoreOK && sq !== 'sand' && sq !== 'lava' && sq !== 'path') { const ws = shoreSand(q) * playOff(q); if (ws > 0) { const sc = st.lavaOut ? rockC : bankSand; r0 += (sc.r - r0) * ws; g0 += (sc.g - g0) * ws; b0 += (sc.b - b0) * ws; } }
-        if (crestA[q] > 0 && s !== 'sand' && s !== 'green' && s !== 'fringe' && s !== 'tee' && s !== 'lava') { const m = crestA[q] * playOff(q); if (m > 0.004) { r0 += (marramC.r - r0) * m; g0 += (marramC.g - g0) * m; b0 += (marramC.b - b0) * m; } }
+        if (crestA[q] > 0 && !onSand && s !== 'green' && s !== 'fringe' && s !== 'tee' && s !== 'lava') { const m = crestA[q] * playOff(q); if (m > 0.004) { r0 += (marramC.r - r0) * m; g0 += (marramC.g - g0) * m; b0 += (marramC.b - b0) * m; } }
         const rl = relief[q];
         let cr = r0 * fr * rl, cg = g0 * fg * rl, cb = b0 * fb * rl;
         // the last 35 m before the edge of the drawn hole ease into the colour of the land beyond, so the hole never
@@ -811,6 +828,59 @@ export function createView(canvas, opts = {}) {
         }
       }
     }
+    // A sandy beach's edge with the sea: the flat sea cut the ground's big triangles in a row of pale teeth. A soft
+    // band laid over the ground hides that cut: clear shallow water fading out to sea, a thin wash of foam at the edge,
+    // then darker wet sand fading up the beach. At low tide the wet sand is wide, rippled, with a few pools left in it.
+    const washMat = toon(0xffffff, K.plain, { flat: false, mat: { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 } });
+    function beachWash(z) {
+      const tOut = H.tideOut ? H.tideOut(z) : 0, low = Math.max(0, tOut), wet = 1.8 + low * 1.2;
+      const sandC = C(st.sand || '#d8c8a0'), wetC = sandC.clone().multiplyScalar(0.72).lerp(C('#6f6650'), 0.18), seaC = C('#bfe9df').lerp(C(st.water), 0.25), foamC = C('#f4f8f4');
+      // across the band (metres seaward of the water's edge, + out to sea)
+      const U = [3.2, 1.8, 0.9, 0.35, 0]; for (let u = -0.35; u > -wet - 0.01; u -= 0.45) U.push(+u.toFixed(2)); U.push(-wet - 0.4);
+      const P = [], Cc = [], idx = []; let rows = 0; const R = U.length;
+      const pools = [];
+      for (let sv = z.s0 + 2; sv <= Math.min(z.s1, H.total + 60) - 2; sv += 1.5) {
+        const e = H.shore(z, sv); if (!e) continue;
+        const a = alongLine(H.line, sv), nxv = a.hd * z.side, ndv = -a.hx * z.side, lvl = seaAt(H.sideLevel(z, sv));
+        if (lvl == null) continue;
+        // where the sea meets the ground: the first point out from the beach that is under the water
+        let w0 = e.a + 2;
+        for (let l = e.a - 6; l < e.a + 12; l += 0.25) { const x = a.x + nxv * l, d = a.d + ndv * l; if (Math.max(hgt(x, d), groundY(x, d)) < lvl) { w0 = l - 0.12; break; } }
+        for (const u of U) {
+          const l = w0 + u, x = a.x + nxv * l, d = a.d + ndv * l, gy = Math.max(hgt(x, d), groundY(x, d));
+          const y = gy > lvl ? gy + 0.06 + 0.1 * Math.min(1, -u / 1.5) : lvl + 0.05;   // (lifted a little more up the beach, so it never dips under a fold in the ground)
+          let c, al;
+          if (u > 0.3) { c = seaC; al = 0.5 * (1 - (u - 0.3) / 2.9); }
+          else if (u > -0.4) { c = foamC; al = 0.55 + 0.25 * Math.sin(sv * 0.41 + Math.sin(sv * 0.13) * 2); }
+          else {
+            const k = (-u - 0.4) / Math.max(0.5, wet - 0.4);   // 0 at the edge, 1 up the beach
+            c = tmpW.copy(wetC);
+            // ripples in the sand the tide left, and the line of the last wave a little darker
+            if (low) c.multiplyScalar(1 - 0.07 * Math.max(0, Math.sin(-u * 4.2 + Math.sin(sv * 0.19) * 1.5)) * Math.min(1, k * 3));
+            al = (u <= -wet - 0.3 ? 0 : 0.7 * (1 - k * k));
+          }
+          P.push(x, y, -d); Cc.push(c.r, c.g, c.b, Math.max(0, al));
+        }
+        // a few pools left in the wet sand at low tide
+        if (low && hash(sv * 0.21, z.ph + 3.3) > 0.86) { const l = w0 - 1.2 - (wet - 2.2) * (0.25 + 0.5 * hash(sv, 7.1)); pools.push({ x: a.x + nxv * l, d: a.d + ndv * l, r: 0.8 + 1.6 * hash(sv, 2.2), ang: Math.atan2(ndv, nxv) }); }
+        rows++;
+      }
+      for (let k = 0; k < rows - 1; k++) for (let r = 0; r < R - 1; r++) { const a2 = k * R + r, b2 = (k + 1) * R + r; idx.push(a2, b2, a2 + 1, a2 + 1, b2, b2 + 1); }
+      if (rows > 1) {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(P.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
+        const mw = new THREE.Mesh(g, washMat); mw.renderOrder = 2; holeGroup.add(mw);
+      }
+      // each pool: a still patch of shallow water with a soft rim, stretched along the shore
+      for (const pl of pools) {
+        const NA = 18, Pp = [pl.x, Math.max(hgt(pl.x, pl.d), groundY(pl.x, pl.d)) + 0.07, -pl.d], Cp = [seaC.r * 0.9, seaC.g * 0.95, seaC.b, 0.7], ip = [];
+        for (let k = 0; k < NA; k++) { const t = k / NA * Math.PI * 2, rr = pl.r * (1 + 0.18 * Math.sin(3 * t + pl.r)), ca = Math.cos(pl.ang), sa = Math.sin(pl.ang);
+          const ux = Math.cos(t) * rr * 0.55, uy = Math.sin(t) * rr * 1.5, x = pl.x + ux * ca - uy * sa, d = pl.d + ux * sa + uy * ca;
+          Pp.push(x, Math.max(hgt(x, d), groundY(x, d)) + 0.07, -d); Cp.push(seaC.r, seaC.g, seaC.b, 0); ip.push(0, 1 + k, 1 + (k + 1) % NA); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Pp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cp, 4)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(Pp.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ip);
+        const mp = new THREE.Mesh(g, washMat); mp.renderOrder = 3; holeGroup.add(mp);
+      }
+    }
+    const tmpW = new THREE.Color();
     let oceanLvl = Infinity;
     const rugged = z => z.kind === 'ocean' && z.cliff >= 10 && !!st.cliffs;
     for (const z of H.sides) {
@@ -912,6 +982,7 @@ export function createView(canvas, opts = {}) {
       const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gg.setIndex(idx); gg.computeVertexNormals();
       { const nm = gg.attributes.normal; let sy = 0; for (let k = 0; k < nm.count; k++) sy += nm.getY(k); if (sy < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } gg.setIndex(idx); gg.computeVertexNormals(); } }
       const m = new THREE.Mesh(gg, waterMat); holeGroup.add(m);
+      if (z.kind === 'ocean' && z.beach && !rugged(z)) beachWash(z);
     }
     // sea cliffs: a wall of layered rock in front of the ground's own drop. Its top follows the ground, which rises,
     // dips and breaks into gullies along the coast (course.js). The face has broken ledges, jutting bands with

@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0642';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0714';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -464,6 +464,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // nothing in play, so only beaches move. tide: +1 low, 0 middle, -1 high
   const tide = Math.max(-1, Math.min(1, +spec._tide || 0));
   const tideOut = z => !tide || !z.beach || z.kind !== 'ocean' || cliffy(z) ? 0 : tide > 0 ? 5 * tide : Math.max(-2.5, -0.5 * z.beach) * -tide;
+  // the shore as the ground is shaped: at low tide the beach runs further out (the sand the sea left), at high tide the
+  // ground stays as it is and the sea rises over the bottom of the beach
+  function shoreGround(z, s) { const e = shore(z, s); if (e && z.kind === 'ocean') { const t = tideOut(z); if (t < 0) return { ...e, a: e.a - t }; } return e; }
   function shore(z, s) {
     // a cove the hole plays across rounds off at each end in a broad curve (its ends cut straight across the line
     // read as a box with a flat brown wall); a coast or a lake keeps its own ends
@@ -604,7 +607,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       // a sea cliff drops sheer to the water; otherwise a bank slopes down to the shore
       const drop = z.cliff ? z.cliff + 4 : z.drop || (z.kind === 'ocean' ? 7 : 1.4);   // under a cliff the sea bed lies well below the water
       if (p.s < z.s0 - 25 || p.s > z.s1 + 25) continue;
-      const e = shore(z, Math.max(z.s0, Math.min(z.s1, p.s))), l = p.l * z.side;
+      const e = shoreGround(z, Math.max(z.s0, Math.min(z.s1, p.s))), l = p.l * z.side;
       if (!e) continue;
       // how far inside the water this point is (negative on land), for a bank that slopes down to it
       const inside = (z.kind === 'ocean' ? l - e.a : Math.min(l - e.a, e.b - l)) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);   // the sea has no far shore
@@ -681,7 +684,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     return undul(x, d) + elev * smooth(0, total, Math.max(0, Math.min(total, p.s))) - 1.0;
   };
   H.project = (x, d) => project(line, x, d);
-  H.shore = shore; H.tide = tide; H.tideBeach = sides.some(z => tideOut(z) !== 0);
+  H.shore = shore; H.shoreGround = shoreGround; H.tideOut = tideOut; H.tide = tide; H.tideBeach = sides.some(z => tideOut(z) !== 0);
   H.along = s => along(line, s);
   H.fwHalf = fwHalf; H.fwInside = (x, d) => fwInside(project(line, x, d));
   H.corridor = corridor;
@@ -716,8 +719,14 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // pulls the whole sea down with it)
   H.sideLevel = (z, s) => { H._noMoat = true; try { return sideLevel0(z, s); } finally { H._noMoat = false; } };
   const sideLevel0 = (z, s) => {
-    const e = shore(z, Math.max(z.s0, Math.min(z.s1, s))); if (!e) return null;
+    const e = shoreGround(z, Math.max(z.s0, Math.min(z.s1, s))); if (!e) return null;
     const a = alongFree(line, s), nxv = a.hd * z.side, ndv = -a.hx * z.side;
+    // high tide: the sea stands as high as the ground where its edge now is, so it laps that far up the beach
+    const t = z.kind === 'ocean' ? tideOut(z) : 0;
+    if (t < 0) { const lv0 = sideLevelAt(z, e, a, nxv, ndv); return lv0 == null ? null : lv0 + Math.max(0, H.height(a.x + nxv * (e.a + 2 + t), a.d + ndv * (e.a + 2 + t)) - H.height(a.x + nxv * (e.a + 2), a.d + ndv * (e.a + 2))); }
+    return sideLevelAt(z, e, a, nxv, ndv);
+  };
+  const sideLevelAt = (z, e, a, nxv, ndv) => {
     const h3 = H.height(a.x + nxv * (e.a - 3), a.d + ndv * (e.a - 3)), h17 = cliffy(z) ? H.height(a.x + nxv * (e.a - 17), a.d + ndv * (e.a - 17)) : h3;
     return (h17 > h3 - 6 ? h17 : h3) - (z.kind === 'ocean' ? (z.cliff ? z.cliff - 1.5 : z.drop ? z.drop * 0.64 : 4.5) : 0.8);
   };
