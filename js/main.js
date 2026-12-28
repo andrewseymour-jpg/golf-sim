@@ -1,23 +1,24 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1534';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.1534';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1534';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1534';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1534';
-import { createView } from './render.js?v=1228.1534';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.1534';
-import { BUILD } from './build.js?v=1228.1534';
-import { openRoom, newCode, online } from './net.js?v=1228.1534';
-import * as SND from './sound.js?v=1228.1534';
-import * as CLOUD from './cloud.js?v=1228.1534';
-import * as BOARD from './board.js?v=1228.1534';
-import * as MATCH from './match.js?v=1228.1534';
-import * as CH from './challenge.js?v=1228.1534';
-import * as WX from './weather.js?v=1228.1534';
-import { PAD_COL } from './props.js?v=1228.1534';
-import { THUMBS } from './thumbs.js?v=1228.1534';
-import { coverStart, coverStop } from './cover.js?v=1228.1534';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1534';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1621';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.1621';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1621';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1621';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1621';
+import { createView } from './render.js?v=1228.1621';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.1621';
+import { BUILD } from './build.js?v=1228.1621';
+import { openRoom, newCode, online } from './net.js?v=1228.1621';
+import * as SND from './sound.js?v=1228.1621';
+import * as CLOUD from './cloud.js?v=1228.1621';
+import * as BOARD from './board.js?v=1228.1621';
+import * as MATCH from './match.js?v=1228.1621';
+import * as CH from './challenge.js?v=1228.1621';
+import * as RB from './replays.js?v=1228.1621';
+import * as WX from './weather.js?v=1228.1621';
+import { PAD_COL } from './props.js?v=1228.1621';
+import { THUMBS } from './thumbs.js?v=1228.1621';
+import { coverStart, coverStop } from './cover.js?v=1228.1621';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1621';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -303,6 +304,161 @@ function loadHole(i) {
   startTurn(true);
 }
 
+// ---------------- the replay bank: replays saved by everyone who plays, to watch from the main menu ----------------
+// A replay keeps only the ball's recorded path and bounces, with the hole's light, weather, wind and tide (js/replays.js);
+// the swing clip and the camera picture never leave the device. Saved from the replay button's bar or during a
+// hole-out replay; watched with the same free camera as the replay button.
+function canSaveReplay() {
+  return !!(G && G.mode === 'course' && online() && G.lastRec && G.lastRec.hole === G.hole && G.lastRec.path && G.lastRec.path.length > 2 && !G.lastRec.auto && (G.shotRP || G.replay));
+}
+function shotInput(shot) { return !shot || !shot.camera ? 'keys' : G.clubBall === true ? 'club' : 'stick'; }
+function replayContext() {
+  const spec = holeSpecs[G.hole], cond = { ...(WX.onHole(G.cond, G.hole) || {}) };
+  delete cond.fog;
+  Object.assign(cond, { tide: (G.H && G.H.tide) || 0, wind: G.wind ? { speed: G.wind.speed, dir: G.wind.dir } : null, cid: course.id, which: G.which || 'all', idx: G.hole });
+  if (course.generated) cond.gen = { seed: course.seed, n: course.holes.length };
+  if (G.challenge) cond.ym = G.challenge.ym;
+  const part = G.boardKey && G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : '';
+  return { course: G.boardKey, courseName: G.challenge ? chBoardName(G.challenge) : course.name + part, hole: G.hole + 1, holeNo: spec._no, par: spec.par, sig: RB.holePrint(spec), build: BUILD, cond };
+}
+// a title to start from, like "Hole 7: holed from 142 yards" or "Hole 3: driver, 251 yards"
+function replayTitle(rec, shot) {
+  const spec = holeSpecs[G.hole], yd = m => S.units === 'yd' ? Math.round(m / YD) + ' yards' : Math.round(m) + ' m';
+  const from = rec.start && G.H.pin ? Math.hypot(rec.start.x - G.H.pin.x, -rec.start.z - G.H.pin.d) : 0;
+  const holed = G.phase === 'replay' || (shot && shot.result === 'holed');
+  const what = holed ? (shot && shot.putt ? `holed a ${feet(from)} putt` : `holed from ${yd(from)}`) : shot && !shot.putt ? `${(clubById(shot.club) || {}).name || 'shot'}, ${yd(shot.carry || 0)}` : 'putt';
+  return RB.cleanTitle(`Hole ${spec._no}: ${what}`);
+}
+let rsFrom = null;
+function openRpSave(from) {
+  if (!canSaveReplay()) return;
+  rsFrom = from;
+  const rec = G.lastRec, shot = G.lastShot, P = curPlayer();
+  if (G.replay) G.replay.hold = true;
+  if (G.shotRP && !G.shotRP.paused && !G.shotRP.ended) { G.shotRP.paused = true; rpBarUi(); }
+  const ttl = $('rs-title'), nm = $('rs-name'), go = $('rs-go'), msg = $('rs-msg');
+  ttl.value = replayTitle(rec, shot); nm.value = postName(P.name); nm.placeholder = 'Your name';
+  msg.className = 'msg'; msg.textContent = isDefaultName(P.name) ? `Saving as ${P.name}? Put your own name, as it shows to everyone.` : '';
+  go.disabled = false; go.textContent = 'Save'; $('rs-cancel').textContent = 'Cancel';
+  $('rpsave').classList.remove('hidden');
+  setTimeout(() => (nm.value ? ttl : nm).focus(), 50);
+  const ctx = replayContext(), input = shotInput(shot), recNow = rec;
+  go.onclick = async () => {
+    const title = RB.cleanTitle(ttl.value), nick = BOARD.cleanNick(nm.value);
+    if (title.length < 2) { msg.textContent = 'Give it a title of 2 to 40 letters or numbers.'; ttl.focus(); return; }
+    if (nick.length < 2) { msg.textContent = 'Names are 2 to 16 letters or numbers.'; nm.focus(); return; }
+    if (isDefaultName(nick)) { msg.textContent = 'Use your own name, not a stand-in like Player 1.'; nm.focus(); return; }
+    ttl.value = title; nm.value = nick; go.disabled = true; msg.className = 'msg'; msg.textContent = 'Saving...';
+    try {
+      await RB.save({ ...ctx, title, nickname: nick, input, rec: recNow });
+      rememberPostName(P.name, nick);
+      msg.className = 'msg good'; msg.textContent = 'Saved. Everyone can watch it in Replays on the main menu.';
+      go.textContent = 'Saved'; $('rs-cancel').textContent = 'Close';
+      if (rsFrom === 'holeout') $('hr-save').classList.add('hidden');
+      setTimeout(() => { if (!$('rpsave').classList.contains('hidden') && go.textContent === 'Saved') closeRpSave(); }, 2200);
+    } catch (err) {
+      go.disabled = false;
+      msg.textContent = RB.boardState === 'missing' || /not set up/i.test(err.message) ? 'The replay bank isn\u2019t set up on the server yet, so this can\u2019t be saved. The game works the same without it.' : err.message.replace(/leaderboard/i, 'replay bank').replace(/\.?$/, '.');
+    }
+  };
+  for (const el of [ttl, nm]) { el.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && !go.disabled) go.click(); if (e.key === 'Escape') closeRpSave(); }; el.onkeyup = e => e.stopPropagation(); }
+  $('rs-cancel').onclick = () => closeRpSave();
+}
+function closeRpSave() {
+  $('rpsave').classList.add('hidden');
+  if (G && G.replay) G.replay.hold = false;
+  rsFrom = null;
+}
+
+let bankSort = 'date', bankCourse = '', bankRows = [], bankBusy = false;
+function bankChoices() {
+  const out = boardChoices().map(x => ({ key: x.key, name: x.name }));
+  return out;
+}
+function openBank() {
+  const ch = bankChoices();
+  $('rb-course').innerHTML = `<option value="">All courses</option>` + ch.map(x => `<option value="${esc(x.key)}"${x.key === bankCourse ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  $('rb-course').onchange = () => { bankCourse = $('rb-course').value; drawBank(); };
+  document.querySelectorAll('#rb-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.sort === bankSort); b.onclick = () => { bankSort = b.dataset.sort; document.querySelectorAll('#rb-tabs button').forEach(x => x.classList.toggle('on', x === b)); drawBank(); }; });
+  $('rb-close').onclick = () => $('bank').classList.add('hidden');
+  $('bank').classList.remove('hidden');
+  drawBank();
+}
+const bankDate = d => { try { return new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: new Date(d).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); } catch (e) { return ''; } };
+async function drawBank(more = false) {
+  const body = $('rb-body'), sort = bankSort, crs = bankCourse || null;
+  if (!online()) { body.innerHTML = '<p class="empty">Replays need the game\u2019s online connection, which isn\u2019t set up here.</p>'; return; }
+  if (!more) { bankRows = []; body.innerHTML = '<p class="empty">Loading...</p>'; }
+  if (bankBusy) return; bankBusy = true;
+  try {
+    const rows = await RB.list({ sort, course: crs, limit: 40, offset: bankRows.length });
+    if (sort !== bankSort || (bankCourse || null) !== crs) return;
+    bankRows = bankRows.concat(rows);
+    const mine = RB.myReplays();
+    if (!bankRows.length) { body.innerHTML = `<p class="empty">No replays saved${crs ? ' on this course' : ''} yet. Press Save on any replay to add one.</p>`; return; }
+    let html = '', group = null;
+    for (const r of bankRows) {
+      const g = sort === 'player' ? r.nickname : sort === 'course' ? r.course_name : null;
+      if (g != null && (group == null || g.toLowerCase() !== group.toLowerCase())) { group = g; html += `<h3 class="rb-g">${esc(g)}</h3>`; }
+      const inp = BOARD.BADGE[r.input] ? r.input : 'keys';
+      html += `<div class="rb-row"><div class="rb-t"><b>${esc(r.title)}</b><span>${esc(r.nickname)} · ${esc(r.course_name)}, hole ${+r.hole_no} · ${esc(bankDate(r.created_at))}</span></div><span class="badge ${inp}">${BOARD.BADGE[inp]}</span><button data-rbwatch="${+r.id}" class="primary">Watch</button>${mine.has(+r.id) ? `<button data-rbdel="${+r.id}">Delete</button>` : ''}</div>`;
+    }
+    if (rows.length === 40) html += '<button class="rb-more" id="rb-more">Show more</button>';
+    body.innerHTML = html;
+    body.querySelectorAll('[data-rbwatch]').forEach(b => b.onclick = () => watchSaved(+b.dataset.rbwatch, b));
+    body.querySelectorAll('[data-rbdel]').forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Delete it?'; return; }
+      b.disabled = true;
+      try { await RB.remove(+b.dataset.rbdel); bankRows = bankRows.filter(r => +r.id !== +b.dataset.rbdel); b.closest('.rb-row').remove(); } catch (e) { b.disabled = false; b.textContent = 'Delete'; toast(e.message); }
+    });
+    const mb = $('rb-more'); if (mb) mb.onclick = () => { mb.disabled = true; drawBank(true); };
+  } catch (e) {
+    body.innerHTML = `<p class="empty">${RB.boardState === 'missing' || /not set up/i.test(e.message) ? 'The replay bank isn\u2019t set up on the server yet.' : esc(e.message.replace(/leaderboard/i, 'replay bank')) + '.'} The game works the same without it.</p>`;
+  } finally { bankBusy = false; }
+}
+// the course a replay was played on, as the game has it now
+function bankCourseFor(c) {
+  if (!c) return null;
+  if (c.gen) return Number.isInteger(c.gen.seed) && Number.isInteger(c.gen.n) ? generateCourse(c.gen.seed, c.gen.n) : null;
+  return COURSES.find(x => x.id === c.cid) || null;
+}
+async function watchSaved(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Loading...'; }
+  let r;
+  try { r = await RB.get(id); }
+  catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Watch'; } toast(e.message); return; }
+  const cond = r.cond || {}, c = bankCourseFor(cond);
+  const specs = c ? specsFor(c, cond.which || 'all') : null, i = Number.isInteger(cond.idx) ? cond.idx : r.hole - 1, spec = specs && specs[i];
+  if (!spec) { if (btn) { btn.disabled = false; btn.textContent = 'Watch'; } toast('That course is no longer in the game'); return; }
+  $('bank').classList.add('hidden');
+  const changed = !!r.sig && RB.holePrint(spec) !== r.sig;
+  course = c; holeSpecs = specs;
+  setConditions({ firm: S.firm, greens: S.greens });
+  G = {
+    mode: 'bank', hole: 0, H: null, env: null, players: [{ name: r.nickname, scores: [] }], turn: 0,
+    ball: { x: 0, d: 0 }, prev: null, strokes: 0, clubId: 'D', autoClub: false, aim: 0, phase: 'intro', anim: null, lastShot: null, paused: false, rangeLog: [],
+    format: 'stroke', game: null, wind: null, boardKey: null, startedAt: Date.now(), which: cond.which || 'all', bank: { id, changed }
+  };
+  G.cond = { time: cond.time || 'midday', sky: cond.sky || 'clear', tide: cond.tide || 0 };
+  view.setWeather(G.cond); applyConditions();
+  show(null); $('hud').classList.remove('hidden');
+  loadHole(i);
+  if (!G || G.mode !== 'bank') return;
+  G.wind = cond.wind ? { speed: cond.wind.speed, dir: cond.wind.dir, base: cond.wind.speed, baseDir: cond.wind.dir } : { speed: 0, dir: 0, base: 0, baseDir: 0 }; applyWind();
+  const rec = r.rec;
+  G.ball = { x: rec.start.x, d: -rec.start.z };
+  G.lastRec = { ...rec, hole: G.hole };
+  G.phase = 'ready';
+  startShotRP();
+  banner(r.title, `${esc(r.nickname)} · ${esc(r.course_name)}, hole ${+r.hole_no} · ${esc(bankDate(r.created_at))}${changed ? '<br>This hole has been changed since; the ball flies as it did then' : ''}`);
+  setTimeout(() => { if (G && G.mode === 'bank') hideBanner(); }, changed ? 5000 : 3500);
+}
+function leaveBankReplay() {
+  if (G && G.shotRP) { G.shotRP = null; if (view.look.on) view.look.end(); view.setTrail([]); document.body.classList.remove('replaying'); $('hud-rpbar').classList.add('hidden'); }
+  hideBanner();
+  quit();
+  openBank();
+}
 // ---------- ghosts: where the best few players on this course's leaderboard left each shot on this hole ----------
 const GHOST_COLORS = ['#ffd75e', '#8fe3ff', '#ff9fc4', '#b8f28a'], ghostCache = new Map();
 function showGhosts(i) {
@@ -857,14 +1013,17 @@ function playHoleReplay(A, done) {
   const tag = $('hud-replay-tag'); if (tag) tag.classList.remove('hidden');
   // a key or a tap skips it; a drag, a pinch or the wheel moves the camera instead (as when looking round the hole)
   let down = null;
-  const skip = e => { if (G && G.replay) { if (e && e.type === 'keydown' && e.key === 'r') return; G.replay.skip = true; } };
-  const pd = e => { down = { x: e.clientX, y: e.clientY }; }, pu = e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && !view.look.on) skip(e); down = null; };
+  const skip = e => { if (G && G.replay && !G.replay.hold) { if (e && e.type === 'keydown' && e.key === 'r') return; G.replay.skip = true; } };
+  const onSave = e => e && e.target && e.target.closest && e.target.closest('#hr-save, #rpsave');
+  const pd = e => { down = onSave(e) ? null : { x: e.clientX, y: e.clientY }; }, pu = e => { if (down && !onSave(e) && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && !view.look.on) skip(e); down = null; };
   G.replay.unhook = () => { window.removeEventListener('keydown', skip, true); window.removeEventListener('pointerdown', pd, true); window.removeEventListener('pointerup', pu, true); if (view.look.on) view.look.end(); };
   setTimeout(() => { if (G && G.replay) { window.addEventListener('keydown', skip, true); window.addEventListener('pointerdown', pd, true); window.addEventListener('pointerup', pu, true); } }, 250);
   view.snapCamera(); view.setTrail([]);
+  $('hr-save').classList.toggle('hidden', !canSaveReplay());
 }
 function stepReplay(dt) {
   const R = G.replay, path = R.path;
+  if (R.hold) return;   // (held while its replay is being saved)
   // real time until the ball is a few feet from the hole, then slow motion
   const near = Math.hypot(path[R.i].x - R.cup.x, path[R.i].z - R.cup.z) < 1.2;
   R.t += dt * (near ? 0.35 : 1);
@@ -879,6 +1038,7 @@ function stepReplay(dt) {
   if (R.skip || R.t >= R.end + 0.6) {
     G.replay = null; R.unhook(); R.A.replayed = true;
     const tag = $('hud-replay-tag'); if (tag) tag.classList.add('hidden');
+    $('hr-save').classList.add('hidden');
     view.setTrail([]); R.done();
   }
 }
@@ -907,6 +1067,7 @@ function rpPause() { const R = G && G.shotRP; if (!R) return; if (R.ended) { rpA
 function rpSlow() { const R = G && G.shotRP; if (!R) return; R.speed = R.speed === 1 ? 0.5 : R.speed === 0.5 ? 0.25 : 1; rpBarUi(); }
 function rpBack() {
   const R = G && G.shotRP; if (!R) return;
+  if (G.mode === 'bank') { leaveBankReplay(); return; }
   G.shotRP = null;
   if (view.look.on) view.look.end();
   view.setTrail([]); document.body.classList.remove('replaying'); $('hud-rpbar').classList.add('hidden');
@@ -922,6 +1083,8 @@ function rpBarUi() {
   const R = G && G.shotRP; if (!R) return;
   $('rp-pause').textContent = R.ended ? 'Again' : R.paused ? 'Play' : 'Pause';
   $('rp-slow').textContent = R.speed === 1 ? 'Slow' : R.speed === 0.5 ? '½ speed' : '¼ speed';
+  $('rp-back').textContent = G.mode === 'bank' ? 'Back to replays' : 'Back to shot';
+  $('rp-save').classList.toggle('hidden', !canSaveReplay());
 }
 function stepShotRP(dt) {
   const R = G.shotRP, path = R.rec.path; if (!path || !path.length) { rpBack(); return; }
@@ -1344,6 +1507,8 @@ function drawMeter() {
   requestAnimationFrame(drawMeter);
 }
 window.addEventListener('keydown', e => {
+  if (!$('rpsave').classList.contains('hidden')) { if (e.key === 'Escape') closeRpSave(); return; }
+  if (!$('bank').classList.contains('hidden')) { if (e.key === 'Escape') $('bank').classList.add('hidden'); return; }
   if (G && G.shotRP && current === null) {
     const k = e.key.toLowerCase(); e.preventDefault(); e.stopPropagation();
     if (k === ' ' || k === 'k') rpPause(); else if (k === 's') rpSlow(); else if (k === 'r' || k === 'a') rpAgain(); else if (k === 'escape' || k === 'v' || k === 'backspace' || k === 'enter') rpBack();
@@ -1973,7 +2138,7 @@ function hud() {
   { const st = $('hud-status').style; if (showTouch) { st.bottom = 'calc(3vh + 104px)'; st.left = 'auto'; st.right = '2vw'; st.transform = 'none'; } else { st.bottom = st.left = st.right = st.transform = ''; } } $('hud-meter').style.bottom = showTouch ? 'calc(6vh + 110px)' : '';
   $('hud-cam').parentElement.classList.toggle('hidden', RP.playing || !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
   document.querySelectorAll('.t-bend').forEach(b => b.classList.toggle('kb-off', S.input === 'keyboard'));
-  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? (G && G.clubId === 'P' ? 'Space: start, power (a putt rolls on the second press)' : (S.input === 'keyboard' ? 'Space: start, power, then the last press: the middle is straight, either side curls it back to the line (more the further out), past the zones a slice or shank' : 'Space: start, power, line')) + ' · drag to look ahead · arrows aim' + (S.input === 'keyboard' ? '' : ' · Shift+left/right draw or fade') + ' · Shift+up/down spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
+  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? (G && G.clubId === 'P' ? 'Space: start, power (a putt rolls on the second press)' : (S.input === 'keyboard' ? 'Space: start, power, last press: middle straight, sides curl, outside a mishit' : 'Space: start, power, line')) + ' · drag to look ahead · arrows aim' + (S.input === 'keyboard' ? '' : ' · Shift+left/right draw or fade') + ' · Shift+up/down spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
   drawMinimap();
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
@@ -2151,7 +2316,9 @@ $('rp-pause').addEventListener('click', e => { e.stopPropagation(); rpPause(); }
 $('rp-slow').addEventListener('click', e => { e.stopPropagation(); rpSlow(); });
 $('rp-again').addEventListener('click', e => { e.stopPropagation(); rpAgain(); });
 $('rp-back').addEventListener('click', e => { e.stopPropagation(); rpBack(); });
-for (const id of ['hud-rp', 'rp-pause', 'rp-slow', 'rp-again', 'rp-back']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
+$('rp-save').addEventListener('click', e => { e.stopPropagation(); openRpSave('shot'); });
+$('hr-save').addEventListener('click', e => { e.stopPropagation(); openRpSave('holeout'); });
+for (const id of ['hud-rp', 'rp-pause', 'rp-slow', 'rp-again', 'rp-back', 'rp-save', 'hr-save']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
 $('hud-wind').addEventListener('click', e => { e.stopPropagation(); togglePop('pop-wind'); });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, #hud-sound, #hud-wind')) closePops(); });
 function renderPauseQuick() { const el = $('p-quick'); const draw = () => { el.innerHTML = ['sound', 'music', 'ambience', 'windNoise', 'wind'].map(ctrlHtml).join(''); bindCtrls(el, draw); }; draw(); }
@@ -2707,7 +2874,7 @@ function renderMenu() {
   const box = $('menu-players');
   box.classList.add('hidden');
   box.innerHTML = '<span class="small">Players:</span>' + playersList().map((n, i) => `<span class="chip">${esc(n)} <button data-del="${i}" title="Remove">×</button></span>`).join('') + '<button id="add-player">Add player</button>';
-  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (S.players.length > 1) { S.players.splice(+b.dataset.del, 1); save(); renderMenu(); } });
+  box.querySelectorAll('[data-rbdel]').forEach(b => b.onclick = () => { if (S.players.length > 1) { S.players.splice(+b.dataset.rbdel, 1); save(); renderMenu(); } });
   $('add-player').onclick = () => {
     const chip = document.createElement('span'); chip.className = 'chip';
     chip.innerHTML = '<input type="text" maxlength="16" placeholder="Name" style="width:140px"> <button>Add</button>';
@@ -3687,6 +3854,7 @@ function matchLine(got) {
   return (all ? 'Final: ' : '') + rows.slice(0, 4).map(r => `${r.nickname} ${BOARD.toPar(r.toPar)}${r.done ? '' : ' thru ' + r.thru}`).join(', ');
 }
 $('btn-online').onclick = () => openOnline();
+$('btn-replays').onclick = () => openBank();
 $('on-new').onclick = () => { if (!saveNick()) return; matchPick = true; renderCourses(); backTo = 'scr-online'; show('scr-courses'); toast('Pick the course for your match'); };
 $('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); });
 $('on-code').addEventListener('keyup', e => e.stopPropagation());

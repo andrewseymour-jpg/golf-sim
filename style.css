@@ -715,3 +715,25 @@ body.phone .hud-rpbar .rp-tip { display: none; }
 
 /* on the keyboard the meter's last press shapes the shot, so the draw and fade buttons go */
 .hud-touch .t-bend.kb-off { display: none; }
+
+/* the replay bank */
+.rb-body .rb-row { display: flex; align-items: center; gap: 0.6em; padding: 0.55em 0.2em; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.rb-body .rb-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15em; }
+.rb-body .rb-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-body .rb-t span { font-size: 0.82em; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-body .rb-row button { flex: none; }
+.rb-body .rb-more { display: block; margin: 0.8em auto; }
+.rb-body .rb-g { margin: 0.9em 0 0.2em; font-size: 0.85em; opacity: 0.7; text-transform: none; }
+#rpsave .panel { max-width: 30em; }
+#rpsave .rs-l { display: flex; flex-direction: column; gap: 0.3em; margin: 0.7em 0; }
+#rpsave .rs-l input { font-size: 1em; padding: 0.45em 0.6em; }
+#rpsave .rs-btns { justify-content: flex-end; gap: 0.6em; }
+#rpsave .msg { min-height: 1.2em; margin: 0.3em 0; }
+#rpsave .msg.good { color: #9be39b; }
+.hud-hr-save { position: absolute; left: 50%; top: calc(2vh + 54px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 30; pointer-events: auto; }
+@media (max-width: 620px) {
+  .rb-body .rb-row { flex-wrap: wrap; row-gap: 0.4em; }
+  .rb-body .rb-t { flex-basis: 100%; }
+  .rb-body .rb-t b, .rb-body .rb-t span { white-space: normal; }
+  .rb-body .rb-row .badge { margin-right: auto; }
+}
