@@ -1,10 +1,10 @@
 // Themed obstacles, drawn to match the shapes the ball hits (PROPS in course.js). Low-poly and bright, like the
 // rest of the course. Each model is built in metres with y up; the model's +z faces back toward the tee.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1228.0735';
-import { buildFalls } from './falls.js?v=1228.0735';
-import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1228.0735';
-import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1228.0735';
+import { toon } from './look.js?v=1228.1234';
+import { buildFalls } from './falls.js?v=1228.1234';
+import { roundCone, chain, smin, surfaceNet } from './sdfmesh.js?v=1228.1234';
+import { paintMat, sweep, radii, join, mat, rod, paint, lumpy, vnoise, hash3, C } from './propkit.js?v=1228.1234';
 
 const mats = {};
 const M = (c, opts) => mats[c + (opts ? JSON.stringify(opts) : '')] || (mats[c + (opts ? JSON.stringify(opts) : '')] = toon(c, 0, opts));
@@ -836,8 +836,8 @@ export function buildSeal() {
   g.userData = { neck };
   return g;
 }
-export { buildDeer, animateDeer } from './deer.js?v=1228.0735';
-export { buildMoose } from './moose.js?v=1228.0735';
+export { buildDeer, animateDeer } from './deer.js?v=1228.1234';
+export { buildMoose } from './moose.js?v=1228.1234';
 
 // launch pads: what stands at a pad and shows what it does. Local -z points at the green.
 const PADS = {

@@ -40,7 +40,7 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
       if (putt) {
         const before = await state();
         await press(); await p.waitForTimeout(300);
-        const zones = await p.evaluate(() => getComputedStyle(document.querySelector('#hud-meter .zone')).display);
+        const zones = await p.evaluate(() => getComputedStyle(document.querySelector('#hud-meter .perfect')).display);
         await p.waitForTimeout(500); await press(); await p.waitForTimeout(400);
         const after = await state();
         ok(zones === 'none' && (after.strokes === before.strokes + 1 || after.phase !== 'ready') && after.meter === 'off', `${how}: a putt rolls on the second press, with no contact zone (zone ${zones}, strokes ${before.strokes} to ${after.strokes}, ${after.phase})`);
