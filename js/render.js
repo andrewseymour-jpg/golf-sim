@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0614';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0614';
-import { DEER_LEGS } from './deer.js?v=1228.0614';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0614';
-import { createThemeFx } from './themefx.js?v=1228.0614';
-import { moodWith } from './weather.js?v=1228.0614';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0614';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0614';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0630';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0630';
+import { DEER_LEGS } from './deer.js?v=1228.0630';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0630';
+import { createThemeFx } from './themefx.js?v=1228.0630';
+import { moodWith } from './weather.js?v=1228.0630';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0630';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0630';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -385,13 +385,16 @@ export function createView(canvas, opts = {}) {
       const kept = s === 'fairway' || s === 'first' || s === 'green' || s === 'fringe' || s === 'tee' || s === 'lava' || (s === 'water' && !steepWet);   // the bed of a pond shows at its edge: keep it one clean colour
       // the steep face of a sea cliff shows bare rock, banded
       // (blended in by steepness, so a bank that is only partly steep doesn't come out in stripes)
-      if (!kept) { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, w = Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - ny) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, 0, Math.sin(yy * 1.7) * 0.05), w); } }
+      // (faded toward the fairway and green by distance, not cut off where the fairway's triangles begin: that cut drew
+      // a row of points along the edge of the first cut)
+      const pOff = (kept && s !== 'fairway' && s !== 'first') ? 0 : Math.min(playOff(a), playOff(c2), playOff(e));
+      if (pOff > 0) { const ny = (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3, w = pOff * Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - ny) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, 0, Math.sin(yy * 1.7) * 0.05), w); } }
       // a rugged cliff: the broken lip of the cliff is bare rock, in uneven bands along the edge
-      if (st.cliffs && !kept && s !== 'sand') for (const z of H.sides) {
+      if (st.cliffs && pOff > 0 && s !== 'sand') for (const z of H.sides) {
         if (z.kind !== 'ocean' || !(z.cliff >= 10) || p.s < z.s0 - 10 || p.s > z.s1 + 10) continue;
         const sh = H.shore(z, Math.max(z.s0, Math.min(z.s1, p.s))); if (!sh) continue;
         const reach = 7 + 6 * hash(Math.floor(p.s / 6), 2.3), u = Math.max(0, Math.min(1, (p.l * z.side - sh.a + reach) / 3));
-        const w = u * u * (3 - 2 * u) * (0.75 + 0.25 * hash(Math.floor(cx / 3), Math.floor(cd / 3)));
+        const w = pOff * u * u * (3 - 2 * u) * (0.75 + 0.25 * hash(Math.floor(cx / 3), Math.floor(cd / 3)));
         if (w > 0) { const yy = (vy[a] + vy[c2] + vy[e]) / 3; tmp.lerp(cc2.copy(rockC).offsetHSL(0, -0.03, Math.sin(yy * 1.3) * 0.06 - 0.04), w); }
       }
       // a rugged coast: bare rock showing through the thin grass in patches (blended per corner below, so a patch has a
@@ -2715,8 +2718,10 @@ function buildMask(H, b, extras) {
     // the long native grass fades in over a few metres instead of stopping at a line (paint only)
     if (H.nativeVal && (me === 0 || me === 7) && acc[0] + acc[1] + acc[2] + acc[3] + acc[5] + acc[7] < 0.02) { const k = Math.max(0, Math.min(1, (H.nativeVal(x, d) + 3.5) / 7)); acc[6] = k * k * (3 - 2 * k); }
     if (H.teeSdf && (me === 0 || me === 6 || me === 7) && nearFw[Math.floor(j / C) * cw + Math.floor(i / C)] && acc[0] + acc[1] + acc[2] + acc[3] + acc[7] < 0.02) {
-      const f = -H.fwInside(x, d), n = 1.4 * Math.sin(x * 0.37 + d * 0.11) + 1.1 * Math.sin(d * 0.29 - x * 0.13 + 1.7);
-      if (f > 0 && f < 12) { const k = Math.max(0, Math.min(1, (8 + n - f) / 5.5)); acc[5] = Math.max(acc[5], k * k * (3 - 2 * k) * 0.9 * (1 - acc[6])); }
+      // (its outer edge swings gently along the hole and fades over 7 m: a quicker wobble across the ground, seen far
+      // off from a low tee, showed as a row of pointed scallops)
+      const f = -H.fwInside(x, d);
+      if (f > 0 && f < 13) { const pr = H.project(x, d), n = 0.9 * Math.sin(pr.s / 7.5 + (pr.l < 0 ? 1.9 : 0) + 0.4) + 0.5 * Math.sin(pr.s / 15 + 1.7), k = Math.max(0, Math.min(1, (8.5 + n - f) / 7)); acc[5] = Math.max(acc[5], k * k * (3 - 2 * k) * 0.9 * (1 - acc[6])); }
     }
     store((j * tw + i) * 4);
   }
