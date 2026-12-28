@@ -28,8 +28,12 @@ export function pickConditions(course, seed, setting = 'changes') {
   // about six rounds in ten, never at sunset or in the rain.
   const fog = [];
   if (time !== 'sunset' && sky !== 'rain') (course.holes || []).forEach((h, i) => { if (h.fog && R() < 0.6) fog.push(i); });
-  return fog.length ? { time, sky, fog } : { time, sky };
+  // the tide on a course by the sea, for the whole round: low, middle or high (it moves the sea's edge on a beach)
+  const tide = SEA.includes(style) || TROPIC.includes(style) || course.backdrop === 'sea' ? pickW(R, [[1, 1], [0, 1], [-1, 1]]) : 0;
+  return Object.assign({ time, sky }, fog.length ? { fog } : {}, tide ? { tide } : {});
 }
+// the tide in a few words for the hole intro, on a hole with a beach
+export const tideWords = t => t > 0 ? 'low tide, a wide beach' : t < 0 ? 'high tide, the sea up close' : '';
 export const isWet = c => !!c && c.sky === 'rain';
 // how rain changes play: one step softer fairways and one step slower greens
 export function wetConditions(firm, greens) {

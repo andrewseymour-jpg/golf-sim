@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.0630';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.0630';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.0630';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.0630';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.0630';
-import { createView } from './render.js?v=1228.0630';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.0630';
-import { BUILD } from './build.js?v=1228.0630';
-import { openRoom, newCode, online } from './net.js?v=1228.0630';
-import * as SND from './sound.js?v=1228.0630';
-import * as CLOUD from './cloud.js?v=1228.0630';
-import * as BOARD from './board.js?v=1228.0630';
-import * as MATCH from './match.js?v=1228.0630';
-import * as CH from './challenge.js?v=1228.0630';
-import * as WX from './weather.js?v=1228.0630';
-import { PAD_COL } from './props.js?v=1228.0630';
-import { THUMBS } from './thumbs.js?v=1228.0630';
-import { coverStart, coverStop } from './cover.js?v=1228.0630';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.0630';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.0642';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.0642';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.0642';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.0642';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.0642';
+import { createView } from './render.js?v=1228.0642';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.0642';
+import { BUILD } from './build.js?v=1228.0642';
+import { openRoom, newCode, online } from './net.js?v=1228.0642';
+import * as SND from './sound.js?v=1228.0642';
+import * as CLOUD from './cloud.js?v=1228.0642';
+import * as BOARD from './board.js?v=1228.0642';
+import * as MATCH from './match.js?v=1228.0642';
+import * as CH from './challenge.js?v=1228.0642';
+import * as WX from './weather.js?v=1228.0642';
+import { PAD_COL } from './props.js?v=1228.0642';
+import { THUMBS } from './thumbs.js?v=1228.0642';
+import { coverStart, coverStop } from './cover.js?v=1228.0642';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.0642';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -277,7 +277,8 @@ function curPlayer() { return G.players[G.turn]; }
 function loadHole(i) {
   G.hole = i; G.lastRec = null;
   const spec = holeSpecs[i];
-  const H = buildHole(CH.keepsOldWater(course.id) ? { ...spec, _keepWater: true } : spec, course.style, spec._no, (course.seed || 1) * 1000 + spec._no);
+  const tide = G.challenge || !G.cond ? 0 : window.__tide != null ? window.__tide : G.cond.tide || 0;   // (none on a monthly challenge; __tide: tests)
+  const H = buildHole({ ...spec, ...(CH.keepsOldWater(course.id) ? { _keepWater: true } : {}), ...(tide ? { _tide: tide } : {}) }, course.style, spec._no, (course.seed || 1) * 1000 + spec._no);
   G.wind = makeWind();
   if (resuming && resuming.wind && typeof resuming.wind === 'object' && isFinite(resuming.wind.speed)) G.wind = resuming.wind;
   if (course.range) {
@@ -289,6 +290,8 @@ function loadHole(i) {
     G.targets = tg;
     view.build(H, course, { range: tg });
   } else { view.setWeather(WX.onHole(G.cond, i)); view.build(H, course); showGhosts(i); }
+  // with no flyover card, the tide is said once a round, on the first hole with a beach
+  if (H.tideBeach && !S.flyover && !G.tideSaid && G.mode === 'course') { G.tideSaid = true; const t = WX.tideWords(H.tide); setTimeout(() => toast(t.charAt(0).toUpperCase() + t.slice(1)), 1200); }
   G.H = H; G.env = worldEnv(H);
   // a course can change the air (the Mars course: lower gravity, thinner air)
   if (course && course.air) { G.env.g = 9.81 * course.air.g; G.env.rho = 1.2 * course.air.rho; }
@@ -323,7 +326,7 @@ function startTurn(intro) {
   if (G.mode === 'course' && intro && S.flyover) {
     G.phase = 'intro';
     // the round's light and sky go on the hole's card, and on a challenge's first hole, what is locked
-    const wx = WX.describe(WX.onHole(G.cond, G.hole)), lockNote = G.challenge && G.hole === 0 ? '<br><span class="lock">' + esc(CH.LOCK_LINE) + '</span>' : '';
+    const wx = [WX.describe(WX.onHole(G.cond, G.hole)), H.tideBeach ? WX.tideWords(H.tide) : ''].filter(Boolean).join(', '), lockNote = G.challenge && G.hole === 0 ? '<br><span class="lock">' + esc(CH.LOCK_LINE) + '</span>' : '';
     banner(`Hole ${spec._no}${spec.name ? ': ' + spec.name : ''}`, `Par ${spec.par} · ${S.units === 'yd' ? spec.yd + ' yards' : Math.round(spec.yd * YD) + ' metres'}${wx ? ' · ' + esc(wx) : ''}${spec.note ? '<br>' + esc(spec.note) : ''}${lockNote}`);
     view.flyover(H, () => { hideBanner(); ready(); });
   } else {

@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0630';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0642';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -459,6 +459,11 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // with cliffs on both sides the green is out on a point: past the green both coasts turn in and meet at a tip
   for (const z of sides) z.point = cliffy(z) && sides.some(o => o !== z && cliffy(o) && o.side === -z.side && o.s1 >= total);
   const crest = (z, s) => Math.max(-1, Math.min(0.4, 0.7 * Math.sin(s / 27 + z.ph) + 0.4 * Math.sin(s / 9.7 + 2 * z.ph) + 0.2 * Math.sin(s / 4.3) - 0.25));   // mostly broken down, so the face shows from the fairway
+  // the tide (one for the round, none on the monthly challenges): on a beach the sea's edge moves out at low tide,
+  // leaving a wide strip of sand to play from, and in at high tide, to about half the beach. A cliff's foot changes
+  // nothing in play, so only beaches move. tide: +1 low, 0 middle, -1 high
+  const tide = Math.max(-1, Math.min(1, +spec._tide || 0));
+  const tideOut = z => !tide || !z.beach || z.kind !== 'ocean' || cliffy(z) ? 0 : tide > 0 ? 5 * tide : Math.max(-2.5, -0.5 * z.beach) * -tide;
   function shore(z, s) {
     // a cove the hole plays across rounds off at each end in a broad curve (its ends cut straight across the line
     // read as a box with a flat brown wall); a coast or a lake keeps its own ends
@@ -469,7 +474,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const wob = 2.6 * Math.sin(s / 19 + z.ph) + 1.5 * Math.sin(s / 7.3 + 2 * z.ph);
     // offTee: the coast comes in close beside the tee and runs out to its usual line by about 90 m
     const zo = z.offTee != null ? z.off + (z.offTee - z.off) * (1 - smooth(25, 95, s)) : z.off;
-    if (z.kind === 'ocean') return { a: zo + wob + (cliffy(z) ? z.shape * (headland(z, s) * (z.point ? 1 - smooth(total - 60, total - 20, s) : 1) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2)) - (z.point ? Math.max(0, s - total - 18) * 1.2 : 0) : 0) + (cove ? (Math.abs(z.off) + 70) * (1 - Math.sqrt(Math.max(0, 1 - u * u))) * (1 + 0.12 * Math.sin(s / 9 + z.ph)) : 260 * u * u * u + 40 * u), b: 1e9 };
+    if (z.kind === 'ocean') return { a: tideOut(z) + zo + wob + (cliffy(z) ? z.shape * (headland(z, s) * (z.point ? 1 - smooth(total - 60, total - 20, s) : 1) - Math.min(6, Math.max(0, z.off - fwW / 2 - 4)) * gully(z, s, 3.2)) - (z.point ? Math.max(0, s - total - 18) * 1.2 : 0) : 0) + (cove ? (Math.abs(z.off) + 70) * (1 - Math.sqrt(Math.max(0, 1 - u * u))) * (1 + 0.12 * Math.sin(s / 9 + z.ph)) : 260 * u * u * u + 40 * u), b: 1e9 };
     const W = z.w || 42, c = z.off + W / 2 + wob * 0.6, hw = W / 2 * Math.sqrt(1 - u * u) + wob * 0.4 * Math.sqrt(1 - u * u);
     return { a: c - hw, b: c + hw * (1.1 + 0.15 * Math.sin(s / 31 + z.ph)) };
   }
@@ -534,7 +539,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
     if (sideHit(p, ['water', 'ocean'])) return 'water';
     // a sandy beach along the sea
-    for (const z of sides) if (z.kind === 'ocean' && z.beach && p.s > z.s0 && p.s < z.s1) { const e = shore(z, p.s); if (e && p.l * z.side > e.a - z.beach) return 'sand'; }
+    for (const z of sides) if (z.kind === 'ocean' && z.beach && p.s > z.s0 && p.s < z.s1) { const e = shore(z, p.s); if (e && p.l * z.side > e.a - z.beach - tideOut(z)) return 'sand'; }
     if ((lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) && lavaIn(x, d, p) > 0.5) return 'lava';
     if (sideHit(p, ['ob'])) return 'ob';
     if (Math.abs(p.l) > corridor + (p.s > total - 30 ? 15 : 0)) return 'ob';
@@ -676,7 +681,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     return undul(x, d) + elev * smooth(0, total, Math.max(0, Math.min(total, p.s))) - 1.0;
   };
   H.project = (x, d) => project(line, x, d);
-  H.shore = shore;
+  H.shore = shore; H.tide = tide; H.tideBeach = sides.some(z => tideOut(z) !== 0);
   H.along = s => along(line, s);
   H.fwHalf = fwHalf; H.fwInside = (x, d) => fwInside(project(line, x, d));
   H.corridor = corridor;
