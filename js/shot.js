@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1228.1234';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1228.1414';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -212,7 +212,11 @@ export function makeShot(swing, club, player, lie, ball) {
   // a shot shape picked on the keyboard: the ball starts out the other side of the line and bends back to it
   // (bend: degrees of curve, - = curves left on screen)
   let shapeStart = 0;
-  if (swing.kb && swing.kb.bend) { const bc = swing.kb.bend * handed * (strike === 'topped' ? 0.3 : 1); curve += bc; shapeStart = -bc * (club.id === 'PW' || club.id === 'GW' || club.id === 'SW' || club.id === 'LW' ? 1 : 1.2); startDir += shapeStart; }
+  if (swing.kb && swing.kb.bend) { const bc = swing.kb.bend * handed * (strike === 'topped' ? 0.3 : 1); curve += bc; shapeStart = -bc * (swing.kb.startK != null ? swing.kb.startK : 1) * (club.id === 'PW' || club.id === 'GW' || club.id === 'SW' || club.id === 'LW' ? 1 : 1.2); startDir += shapeStart; }
+  // a keyboard shank (a press well outside the strike zones): off the hosel, the ball shoots away low and weak to the
+  // golfer's open side and barely curves
+  const shankK = swing.kb && swing.kb.shank ? swing.kb.shank : 0;
+  if (shankK) { startDir += shankK; curve *= 0.25; smash *= 0.62; launch = Math.max(5, launch - 6); spin *= 0.7; }
   // face-to-path tilts the spin axis about two degrees per degree; side spin follows from the tilt
   const tilt = clamp(curve * 2.8, -40, 40) * Math.PI / 180;
   const sideSpin = spin * Math.tan(tilt);
@@ -236,6 +240,7 @@ export function makeShot(swing, club, player, lie, ball) {
     else if (Math.abs(cv) > 2) label = curve > 0 ? "Fade" : "Draw";
     if (Math.abs(sd) > 6) label = (sd * handed > 0 ? 'Push' : 'Pull') + (label ? ' ' + label.toLowerCase() : '');
     if (!label) label = Math.abs(sd) < 2 && Math.abs(cv) < 2 ? 'Pure' : 'Solid';
+    if (shankK) label = 'Shank';
   }
   return {
     club: club.id, clubSpeed, ballSpeed: clubSpeed * smash, launch: clamp(launch, 1, 62),

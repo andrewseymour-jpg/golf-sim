@@ -115,8 +115,8 @@ body.phone .course-jump button, body.phone.port .course-jump button { flex: 0 0 
 .meter.over .fill { animation: over 0.18s linear infinite alternate; }
 @keyframes over { to { filter: brightness(1.35) saturate(1.4); } }
 .meter .zl, .meter .zr { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.meter .zl { background: rgba(86,182,255,0.62); border-left: 2px solid #bfe3ff; }
-.meter .zr { background: rgba(255,138,101,0.62); border-right: 2px solid #ffd2c2; }
+.meter .zl { background: linear-gradient(to left, rgba(86,182,255,0.4), rgba(86,182,255,0.85)); border-left: 2px solid #bfe3ff; }   /* deeper toward the end: more curve */
+.meter .zr { background: linear-gradient(to right, rgba(255,138,101,0.4), rgba(255,138,101,0.85)); border-right: 2px solid #ffd2c2; }
 .meter .zl b, .meter .zr b { font-size: 0.62em; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.55); letter-spacing: 0.02em; white-space: nowrap; pointer-events: none; }
 .meter .perfect { position: absolute; top: 0; bottom: 0; background: #ffd23f; box-shadow: 0 0 12px #ffd23f; }
 .meter .full { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: rgba(255,255,255,0.8); }
