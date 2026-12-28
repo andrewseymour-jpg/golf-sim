@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1228.1621">
+<meta name="build" content="1228.1643">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1228.1621">
+<link rel="stylesheet" href="style.css?v=1228.1643">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -33,6 +33,7 @@
     <div class="menu-grid">
       <button id="btn-play" class="big primary">Play a course</button>
       <button id="btn-range" class="big">Driving range</button>
+      <button id="btn-short" class="big">Short game</button>
       <button id="btn-online" class="big">Play online</button>
       <button id="btn-replays" class="big">Replays</button>
       <button id="btn-players" class="big">Player setup</button>
@@ -143,6 +144,18 @@
       <button class="choice" data-game="bag"><b>Club distances</b><span>A few good shots with each club. The game then picks clubs from your own numbers.</span></button>
     </div>
     <p class="small">With more than one player, you take turns ball by ball.</p>
+  </div>
+</section>
+
+<section id="scr-short" class="screen">
+  <div class="panel wide">
+    <div class="bar"><h2>Short game area</h2><button class="back">Back</button></div>
+    <div class="choices">
+      <button class="choice" data-short="free"><b>Free practice</b><span>Chip, pitch, splash out of the bunker and putt out, from spot after spot round one big green.</span></button>
+      <button class="choice" data-short="updown"><b>Up and down</b><span>6 spots round the green. Get down in two from each: one shot on, one putt.</span></button>
+      <button class="choice" data-short="closest"><b>Closest to the hole</b><span>One shot from each of 5 spots. The closest finishes win.</span></button>
+    </div>
+    <p class="small">The spots are on the fringe, in the rough, in the bunkers and out on the short fairway. With more than one player, everyone plays each spot in turn.</p>
   </div>
 </section>
 
@@ -311,6 +324,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1228.1621"></script>
+<script type="module" src="js/main.js?v=1228.1643"></script>
 </body>
 </html>

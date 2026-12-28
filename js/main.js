@@ -1,24 +1,24 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1621';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.1621';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1621';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1621';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1621';
-import { createView } from './render.js?v=1228.1621';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.1621';
-import { BUILD } from './build.js?v=1228.1621';
-import { openRoom, newCode, online } from './net.js?v=1228.1621';
-import * as SND from './sound.js?v=1228.1621';
-import * as CLOUD from './cloud.js?v=1228.1621';
-import * as BOARD from './board.js?v=1228.1621';
-import * as MATCH from './match.js?v=1228.1621';
-import * as CH from './challenge.js?v=1228.1621';
-import * as RB from './replays.js?v=1228.1621';
-import * as WX from './weather.js?v=1228.1621';
-import { PAD_COL } from './props.js?v=1228.1621';
-import { THUMBS } from './thumbs.js?v=1228.1621';
-import { coverStart, coverStop } from './cover.js?v=1228.1621';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1621';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1643';
+import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1228.1643';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1643';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1643';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1643';
+import { createView } from './render.js?v=1228.1643';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.1643';
+import { BUILD } from './build.js?v=1228.1643';
+import { openRoom, newCode, online } from './net.js?v=1228.1643';
+import * as SND from './sound.js?v=1228.1643';
+import * as CLOUD from './cloud.js?v=1228.1643';
+import * as BOARD from './board.js?v=1228.1643';
+import * as MATCH from './match.js?v=1228.1643';
+import * as CH from './challenge.js?v=1228.1643';
+import * as RB from './replays.js?v=1228.1643';
+import * as WX from './weather.js?v=1228.1643';
+import { PAD_COL } from './props.js?v=1228.1643';
+import { THUMBS } from './thumbs.js?v=1228.1643';
+import { coverStart, coverStop } from './cover.js?v=1228.1643';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1643';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -68,7 +68,7 @@ const feet = m => Math.round(m * 3.281) + ' ft';
 const shortDist = m => S.units === 'yd' ? (m < 9 ? Math.round(m * 3.281) + ' ft' : Math.round(m / YD) + ' yd') : (m < 9 ? m.toFixed(1) + ' m' : Math.round(m) + ' m');
 
 // ---------------- screens ----------------
-const screens = ['scr-menu', 'scr-how', 'scr-pair', 'scr-check', 'scr-players', 'scr-courses', 'scr-range', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online'];
+const screens = ['scr-menu', 'scr-how', 'scr-pair', 'scr-check', 'scr-players', 'scr-courses', 'scr-range', 'scr-short', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online'];
 let current = null, backTo = 'scr-menu';
 function show(id) {
   current = id;
@@ -220,20 +220,21 @@ function startRound(c, which, game, startHole = 0) {
   $('hud-ask').classList.add('hidden');
   setConditions({ firm: S.firm, greens: S.greens });
   holeSpecs = specsFor(c, which);
-  const boardKey = c.range ? null : BOARD.boardKey(c, which);
+  const boardKey = c.range || c.short ? null : BOARD.boardKey(c, which);
   G = {
-    mode: c.range ? 'range' : 'course', hole: 0, H: null, env: null,
+    mode: c.range ? 'range' : c.short ? 'short' : 'course', hole: 0, H: null, env: null,
     players: playersList().map(name => ({ name, scores: [] })), turn: 0,
     ball: { x: 0, d: 0 }, prev: null, strokes: 0, clubId: 'D', autoClub: true, aim: 0, phase: 'intro', anim: null, lastShot: null, paused: false, rangeLog: [],
     format: 'stroke', game: null, wind: null, boardKey, startedAt: Date.now(), which: which || 'all'
   };
-  if (!c.range) {
+  if (c.short) G.short = newShortGame(game || 'free');
+  else if (!c.range) {
     let f = S.format || 'stroke';
     if (f === 'match' && G.players.length !== 2) { toast('Match play needs exactly 2 players, so this is stroke play'); f = 'stroke'; }
     if (f === 'skins' && G.players.length < 2) { toast('Skins needs 2 or more players, so this is stroke play'); f = 'stroke'; }
     G.format = f;
   } else G.game = newRangeGame(game || 'free');
-  if (!c.range && (matchStart || (resuming && resuming.match))) {
+  if (!c.range && !c.short && (matchStart || (resuming && resuming.match))) {
     // an online match: one player on this device, stroke play, the match's own conditions
     const ms = matchStart || resuming.match, set = MATCH.checkSetup(ms.setup);
     if (set) {
@@ -244,7 +245,7 @@ function startRound(c, which, game, startHole = 0) {
     }
     matchStart = null;
   }
-  if (!c.range && !G.match && (challengeStart || (resuming && resuming.challenge))) {
+  if (!c.range && !c.short && !G.match && (challengeStart || (resuming && resuming.challenge))) {
     // the monthly challenge: its own board, stroke play, and every setting that changes a score locked (CH.LOCK)
     const ch = challengeStart || resuming.challenge;
     G.challenge = ch; G.boardKey = ch.key; G.format = 'stroke';
@@ -252,12 +253,12 @@ function startRound(c, which, game, startHole = 0) {
     challengeStart = null;
   }
   // the round's light and sky: the challenge's own, the same for everyone in a match, or picked for this round
-  G.cond = G.challenge ? { ...G.challenge.cond } : c.range ? { time: 'midday', sky: 'clear' }
+  G.cond = G.challenge ? { ...G.challenge.cond } : c.range ? { time: 'midday', sky: 'clear' } : c.short ? { time: 'golden', sky: 'clear' }
     : G.match ? WX.pickConditions(c, (G.match.setup.seed || 1) * 13 + 7, 'changes')
     : resuming && resuming.cond ? resuming.cond : WX.pickConditions(c, Math.floor(Math.random() * 1e9), S.weather);
   view.setWeather(G.cond); applyConditions();
 
-  if (!c.range) {
+  if (!c.range && !c.short) {
     if (resuming) {
       // a saved round: the same players, scores and format, and the round keeps its place on the leaderboard
       const d = resuming;
@@ -304,6 +305,114 @@ function loadHole(i) {
   startTurn(true);
 }
 
+// ---------------- the short game area: chips, pitches, bunker shots and putts round one big green ----------------
+// The ball is put at spots round the green, picked from the ground itself: on the fringe, in the rough, in a bunker or
+// out on the short fairway for a pitch. Free practice plays each spot out and moves on (N for the next one now); Up
+// and down counts how often you get down in two from 6 spots; Closest to the hole is one shot from each of 5 spots.
+const SHORT_GAMES = {
+  free: { name: 'Short game practice', n: 0, intro: () => 'Chip, pitch, splash and putt from all round the green. Hole out, or press N, for the next spot.' },
+  updown: { name: 'Up and down', n: 6, intro: () => '6 spots round the green. Get down in two from each: one shot on, one putt.' },
+  closest: { name: 'Closest to the hole', n: 5, intro: () => 'One shot from each of 5 spots round the green. The closest finishes win; a holed one counts as nothing.' }
+};
+const SPOT_SAY = { fringe: 'from the fringe', rough: 'from the rough', sand: 'from the bunker', pitch: 'a pitch from the fairway' };
+const SPOT_ORDER = { free: ['fringe', 'rough', 'sand', 'pitch'], updown: ['fringe', 'rough', 'sand', 'pitch', 'rough', 'sand'], closest: ['fringe', 'rough', 'sand', 'pitch', 'rough'] };
+function newShortGame(kind) {
+  const k = SHORT_GAMES[kind] ? kind : 'free';
+  return { kind: k, n: SHORT_GAMES[k].n, i: 0, seed: Math.floor(Math.random() * 1e9), used: [], spot: null, state: playersList().map(() => ({ res: [] })) };
+}
+// a spot of one kind: flat enough to stand on, clear of trees and water, at the right distance from the pin
+function pickSpot(kind, R) {
+  const H = G.H, pin = H.pin, want = { fringe: ['fringe'], rough: ['rough', 'first'], sand: ['sand'], pitch: ['fairway'] }[kind];
+  const [r0, r1] = { fringe: [5, 14], rough: [9, 24], sand: [5, 26], pitch: [27, 55] }[kind], cands = [];
+  for (let k = 0; k < 900 && cands.length < 40; k++) {
+    const a = R() * Math.PI * 2, r = r0 + R() * (r1 - r0), x = pin.x + Math.sin(a) * r, d = pin.d + Math.cos(a) * r;
+    if (!want.includes(H.surface(x, d)) || x < H.box.x0 + 4 || x > H.box.x1 - 4 || d < H.box.d0 + 4 || d > H.box.d1 - 4) continue;
+    const h = H.height(x, d);
+    if (Math.abs(H.height(x + 0.8, d) - H.height(x - 0.8, d)) > 0.22 || Math.abs(H.height(x, d + 0.8) - H.height(x, d - 0.8)) > 0.22) continue;
+    if (H.treeAt && (H.treeAt(x, d, h + 0.5) || H.treeAt(x, d, h + 1.5))) continue;
+    if (H.rockAt && H.rockAt(x, d, h + 0.12, null)) continue;
+    // keep away from the spots already played, so each one is new
+    if (G.short.used.some(u => Math.hypot(u.x - x, u.d - d) < 5)) continue;
+    // and a line to the pin that a chip can take (no tree trunk right in the way)
+    cands.push({ x, d, kind });
+  }
+  return cands.length ? cands[Math.floor(R() * cands.length)] : null;
+}
+function shortSpotNow() {
+  const g = G.short, order = SPOT_ORDER[g.kind], R = MATCH.rng(g.seed + g.i * 7919);
+  for (let t = 0; t < order.length; t++) { const sp = pickSpot(order[(g.i + t) % order.length], R); if (sp) return sp; }
+  const H = G.H; return { x: H.pin.x, d: H.pin.d - 20, kind: 'rough' };
+}
+// a player starts at the current spot
+function shortBegin(intro) {
+  const g = G.short;
+  if (!g.spot) { g.spot = shortSpotNow(); g.used.push(g.spot); }
+  G.ball = { x: g.spot.x, d: g.spot.d }; G.prev = { ...G.ball }; G.strokes = 0; G.aim = 0; G.bend = 0; G.spin = 0; G.lastShot = null; G.autoClub = true; G.lastRec = null;
+  hideResult();
+  placeForShot(); view.snapCamera();
+  const say = SPOT_SAY[g.spot.kind], head = intro ? SHORT_GAMES[g.kind].name : (G.players.length > 1 && g.kind !== 'free' ? curPlayer().name + ' to play' : say.charAt(0).toUpperCase() + say.slice(1));
+  banner(head, intro ? esc(SHORT_GAMES[g.kind].intro()) : (G.players.length > 1 && g.kind !== 'free' ? esc(say.charAt(0).toUpperCase() + say.slice(1)) : `${yds(distToPin())} ${U()} to the hole`));
+  setTimeout(hideBanner, intro ? 3600 : 1800);
+  ready();
+  hud();
+}
+// on to the next spot (or, in a game, the next player at this spot)
+function shortNext(skip) {
+  const g = G.short; if (!g) return;
+  if (g.kind === 'free') { g.i++; g.spot = null; shortBegin(false); return; }
+  const n = G.players.length;
+  for (let k = 1; k <= n; k++) { const t = (G.turn + k) % n; if (g.state[t].res.length <= g.i) { if (t > G.turn || k === n) { G.turn = t; shortBegin(false); return; } } }
+  // everyone has played this spot
+  g.i++; g.spot = null;
+  if (g.i >= g.n) { showShortResults(); return; }
+  G.turn = 0; shortBegin(false);
+  void skip;
+}
+function shortAfterShot(shot, r, holed, A) {
+  const g = G.short, st = g.state[G.turn], H = G.H;
+  const left = holed ? 0 : Math.hypot(G.ball.x - H.pin.x, G.ball.d - H.pin.d);
+  const go = (ms, fn) => setTimeout(() => whenFree(() => { if (G && G.mode === 'short' && G.short === g) fn(); }), ms);
+  // a chip-in: watch it again from by the hole first
+  const replayFirst = then => {
+    if (holed && !A.auto && !A.replayed && H.surface(A.start.x, -A.start.z) !== 'green' && S.holeReplay !== false) {
+      G.phase = 'replay'; setTimeout(() => { if (!G || G.phase !== 'replay') return; playHoleReplay(A, () => { if (G && G.phase === 'replay') { G.phase = 'result'; then(); } }); }, 1500);
+    } else then();
+  };
+  G.phase = 'result'; hud();
+  if (g.kind === 'closest') {
+    st.res.push(left);
+    toast(holed ? 'In the hole!' : `${fmtNear(left)} from the hole`, 2400);
+    replayFirst(() => go(2600, () => shortNext()));
+    return;
+  }
+  if (holed) {
+    if (g.kind === 'updown') { st.res[g.i] = G.strokes; callout(G.strokes <= 2 ? (G.strokes === 1 ? 'Holed it!' : 'Up and down!') : `Down in ${G.strokes}`, G.strokes <= 2 ? 'gold' : 'good', 1600); }
+    replayFirst(() => go(2400, () => shortNext()));
+    return;
+  }
+  if (g.kind === 'updown' && G.strokes >= 5) { st.res[g.i] = null; toast('Picked up', 2000); go(2000, () => shortNext()); return; }
+  go(2300, () => { if (G.phase !== 'result') return; G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); ready(); });
+}
+function showShortResults() {
+  const g = G.short, name = SHORT_GAMES[g.kind].name;
+  G.phase = 'card';
+  const n = g.n, score = st => g.kind === 'updown' ? st.res.filter(v => v != null && v <= 2).length : st.res.reduce((a, v) => a + (v || 0), 0);
+  const order = G.players.map((p, i) => i).sort((a, b) => g.kind === 'updown' ? score(g.state[b]) - score(g.state[a]) : score(g.state[a]) - score(g.state[b]));
+  let html = `<h2>${esc(name)}: results</h2><div class="sc-scroll"><table class="card"><tr><th>Player</th>${Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>${g.kind === 'updown' ? 'Up and downs' : 'Total'}</th></tr>`;
+  for (const i of order) {
+    const st = g.state[i];
+    html += `<tr><td class="name">${esc(G.players[i].name)}</td>${Array.from({ length: n }, (_, k) => { const v = st.res[k]; return `<td>${g.kind === 'updown' ? (v == null ? 'x' : v) : v == null ? '-' : v === 0 ? 'In' : fmtNear(v)}</td>`; }).join('')}<td><b>${g.kind === 'updown' ? score(st) + ' of ' + n : fmtNear(score(st))}</b></td></tr>`;
+  }
+  html += '</table></div>';
+  html += `<p class="small">${g.kind === 'updown' ? 'Each number is the strokes to hole out from that spot; 2 or fewer is an up and down. x: picked up at 5.' : 'How far each shot finished from the hole. The total is all five added up; lowest wins.'}</p>`;
+  if (G.players.length > 1) { const a = score(g.state[order[0]]), b = score(g.state[order[1]]); html += `<p class="lead">${Math.abs(a - b) < 1e-6 ? 'A tie at the top' : esc(G.players[order[0]].name) + ' wins'}</p>`; }
+  $('sc-body').innerHTML = html;
+  $('sc-next').textContent = 'Play again';
+  $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); startRound(SHORT, 'all', g.kind); };
+  $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
+  $('scorecard').classList.remove('hidden');
+  sendState();
+}
 // ---------------- the replay bank: replays saved by everyone who plays, to watch from the main menu ----------------
 // A replay keeps only the ball's recorded path and bounces, with the hole's light, weather, wind and tide (js/replays.js);
 // the swing clip and the camera picture never leave the device. Saved from the replay button's bar or during a
@@ -479,6 +588,7 @@ function startTurn(intro) {
   hideResult();
   const H = G.H, spec = holeSpecs[G.hole];
   if (resuming) { applyResume(); return; }
+  if (G.mode === 'short') { shortBegin(true); return; }
   placeForShot();
   if (G.mode === 'course' && intro && S.flyover) {
     G.phase = 'intro';
@@ -574,6 +684,7 @@ function clubStill(id) { const t = clubTable().find(c => c.id === id); return t 
 function baseHeading() {
   const H = G.H, b = G.ball, g = goal();
   if (G.mode === 'range') return g ? Math.atan2(g.x - b.x, g.d - b.d) : 0;
+  if (G.mode === 'short' && H.pin && !(G.clubId === 'P' && handsFree())) return Math.atan2(H.pin.x - b.x, H.pin.d - b.d);
   if (G.clubId === 'P' && H.pin && handsFree()) return puttLine();
   if (G.clubId === 'P' || !H.pin) return Math.atan2(H.pin.x - b.x, H.pin.d - b.d);
   const reach = clubCarry(G.clubId) * 1.1;
@@ -649,7 +760,7 @@ function ready() {
   setTimeout(rpButton, 0);
   G.phase = 'ready';
   applyLimits();
-  if (view.setFlagIn) view.setFlagIn(G.mode !== 'course' || lie() !== 'green');
+  if (view.setFlagIn) view.setFlagIn((G.mode !== 'course' && G.mode !== 'short') || lie() !== 'green');
   $('hud-result').classList.add('mini');
   if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
   saveRound();
@@ -663,7 +774,7 @@ function ready() {
 }
 // on the green, with the putter, in course play and with automatic putting: putt by itself after a short look
 function autoPuttSoon() {
-  if (!G || G.mode !== 'course' || !G.H.pin || G.clubId !== 'P' || lie() !== 'green' || puttMode() !== 'auto') return;
+  if (!G || (G.mode !== 'course' && G.mode !== 'short') || !G.H.pin || G.clubId !== 'P' || lie() !== 'green' || puttMode() !== 'auto') return;
   const at = { x: G.ball.x, d: G.ball.d, hole: G.hole, turn: G.turn };
   setTimeout(() => {
     if (!G || G.phase !== 'ready' || G.paused || G.replay || G.shotRP || current !== null || G.hole !== at.hole || G.turn !== at.turn || G.ball.x !== at.x || G.ball.d !== at.d) return;
@@ -845,7 +956,7 @@ function takeShot(sw, reading) {
     if (!sw.keyboard) S.profiles[P.name] = learnRise(learnSwing(selfCorrect(autoCalibrate(prof, sw, club), sw, club), sw), sw);   // keyboard swings teach nothing about the player
     save();
     // a perfect keyboard strike: extra distance when the pin is out of reach; in reach, a 1 in 10 chance it drops
-    const inReach = sw.keyboard && G.mode === 'course' && H.pin && distToPin() < clubCarry(club.id) * 0.97;
+    const inReach = sw.keyboard && (G.mode === 'course' || G.mode === 'short') && H.pin && distToPin() < clubCarry(club.id) * 0.97;
     if (sw.kbPerfect && !inReach) shot.ballSpeed *= 1.05;
     // a shape from the keyboard meter: the ball starts out to one side and curls back in at a steady rate, sized from
     // this shot's own flight so it lands back on the line (Pf: how far out it swings at most, as a share of the
@@ -894,7 +1005,7 @@ function takeShot(sw, reading) {
   // the gimme distance it is a gimme, and the tap-in counts as a stroke
   // (tests only: make the ball stop at a set spot, rolling there in a straight line)
   if (window.__golfStopAt) { const q = window.__golfStopAt, ex = q.x, ez = -q.d, n = 20, pts = []; for (let k = 0; k <= n; k++) { const u = 1 - (1 - k / n) ** 2, x = start.x + (ex - start.x) * u, z = start.z + (ez - start.z) * u; pts.push({ x, y: H.height(x, -z), z, t: k * 0.08, sx: 0, sz: 0 }); } f = { pts: [start], t: 0, land: start, treeHits: 0 }; r = { pts, end: { x: ex, y: H.height(ex, -ez), z: ez }, result: 'stop', events: [] }; }
-  if (r.result === 'stop' && H.pin && G.mode === 'course') {
+  if (r.result === 'stop' && H.pin && (G.mode === 'course' || G.mode === 'short')) {
     const left = Math.hypot(r.end.x - H.pin.x, -r.end.z - H.pin.d);
     if (left <= ROLL_IN) { r = rollIn(r, H); shot.rolledIn = true; }
     else if (left < setting('gimme')) { shot.gimme = true; shot.gimmeFt = left; }
@@ -1161,6 +1272,7 @@ function finishShot(A) {
   showResult(shot, msg, holed);
   hud();
   sendState();
+  if (G.mode === 'short') { shortAfterShot(shot, r, holed, A); return; }
   if (G.mode === 'range') {
     G.rangeLog.unshift(shot); G.rangeLog = G.rangeLog.slice(0, 8);
     G.phase = 'result';
@@ -1304,7 +1416,8 @@ function command(c) {
   if (c === 'next') {
     if (!$('scorecard').classList.contains('hidden')) { $('sc-next').click(); return; }
     if (G.phase === 'intro') { view.skipFly(); return; }
-    if (G.phase === 'result' && G.mode !== 'range') { G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); ready(); return; }
+    if (G.mode === 'short' && (G.phase === 'ready' || G.phase === 'result') && G.short.kind === 'free') { shortNext(); return; }
+    if (G.phase === 'result' && G.mode !== 'range' && G.mode !== 'short') { G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); ready(); return; }
     if (G.phase === 'ready' && G.game && G.game.kind === 'bag') { bagNextClub(true); return; }
     return;
   }
@@ -1609,7 +1722,7 @@ $('hud-club').addEventListener('pointerdown', e => { e.preventDefault(); e.stopP
 // on a phone the hole map is small; a tap makes it bigger, another tap small again
 $('minimap').addEventListener('pointerdown', e => { if (!document.body.classList.contains('phone')) return; e.preventDefault(); e.stopPropagation(); $('minimap').classList.toggle('big'); miniCache = { key: '', can: null, view: null }; setTimeout(() => { drawMinimap(); layoutHud(); }, 30); });
 function closeClubPick() { $('club-pick').classList.add('hidden'); }
-const H_PIN = () => { try { return G && G.H && G.H.pin && G.mode === 'course' ? 'to the pin ' + $('hud-dist').textContent.match(/\d[\d,.]* ?(yd|m|ft)/)[0] : ''; } catch (e) { return ''; } };
+const H_PIN = () => { try { return G && G.H && G.H.pin && (G.mode === 'course' || G.mode === 'short') ? 'to the pin ' + $('hud-dist').textContent.match(/\d[\d,.]* ?(yd|m|ft)/)[0] : ''; } catch (e) { return ''; } };
 // tapping the dimmed screen closes a small panel (the real club question waits for its answer)
 $('hud-scrim').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); closePops(); });
 function toggleClubPick() {
@@ -2082,6 +2195,11 @@ function hud() {
     $('hud-hole').textContent = RANGE_GAMES[gm.kind].name;
     $('hud-sub').innerHTML = rangeHudLines();
     $('hud-player').textContent = P.name + (G.players.length > 1 ? ' to hit' : '');
+  } else if (G.mode === 'short') {
+    const g = G.short, sp = g.spot;
+    $('hud-hole').textContent = SHORT_GAMES[g.kind].name;
+    $('hud-sub').innerHTML = (g.kind === 'free' ? '' : `Spot ${Math.min(g.n, g.i + 1)} of ${g.n} · `) + (sp ? SPOT_SAY[sp.kind] : '') + ` · Shot ${G.strokes + 1}` + (g.kind === 'updown' && g.state[G.turn].res.length ? `<br>Up and downs: ${g.state[G.turn].res.filter(v => v != null && v <= 2).length} of ${g.state[G.turn].res.length}` : '');
+    $('hud-player').textContent = P.name + (G.players.length > 1 && g.kind !== 'free' ? ' to play' : '');
   } else if (G.mode === 'range') {
     $('hud-hole').textContent = 'Driving range';
     $('hud-sub').innerHTML = G.rangeLog.length ? G.rangeLog.slice(0, 5).map(s => `${clubById(s.club).name}: ${yds(s.carry)} carry, ${s.label}`).join('<br>') : 'Swing away';
@@ -2325,7 +2443,7 @@ function renderPauseQuick() { const el = $('p-quick'); const draw = () => { el.i
 $('p-resume').onclick = resumeGame;
 $('p-card').onclick = () => { $('pause').classList.add('hidden'); showCardPeek(); };
 function showCardPeek() { const ph = G.phase; showCard(false); stopAuto(); $('sc-next').textContent = 'Back to the game'; $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); G.phase = ph; resumeGame(); }; }
-$('p-skip').onclick = () => { $('pause').classList.add('hidden'); G.paused = false; if (G.mode === 'range') { if (G.game.kind === 'bag') { resumeGame(); bagNextClub(true); return; } resumeGame(); return; } G.anim = null; holeSpecs[G.hole] && (G.strokes = Math.max(G.strokes, holeSpecs[G.hole].par + 2)); holeOut(true); };
+$('p-skip').onclick = () => { $('pause').classList.add('hidden'); G.paused = false; if (G.mode === 'short') { resumeGame(); G.anim = null; shortNext(true); return; } if (G.mode === 'range') { if (G.game.kind === 'bag') { resumeGame(); bagNextClub(true); return; } resumeGame(); return; } G.anim = null; holeSpecs[G.hole] && (G.strokes = Math.max(G.strokes, holeSpecs[G.hole].par + 2)); holeOut(true); };
 $('p-setup').onclick = () => { $('pause').classList.add('hidden'); openSetup(); };
 $('p-settings').onclick = () => { $('pause').classList.add('hidden'); openSettings(); };
 $('p-quit').onclick = () => { $('pause').classList.add('hidden'); quit(); };
@@ -2931,6 +3049,8 @@ function renderChallenge() {
 }
 $('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
 $('btn-range').onclick = () => { backTo = 'scr-menu'; show('scr-range'); };
+$('btn-short').onclick = () => { backTo = 'scr-menu'; show('scr-short'); };
+document.querySelectorAll('[data-short]').forEach(b => b.onclick = () => playVia(async () => { await camForPlay(); startRound(SHORT, 'all', b.dataset.short); hud(); }, 'Short game · ' + b.querySelector('b').textContent));
 document.querySelectorAll('[data-game]').forEach(b => b.onclick = () => playVia(async () => { await camForPlay(); startRound(RANGE, 'all', b.dataset.game); hud(); }, 'Driving range · ' + b.querySelector('b').textContent));
 $('btn-setup').onclick = () => openSetup();
 $('btn-input').onclick = () => { S.input = S.input === 'keyboard' ? 'camera' : 'keyboard'; save(); cameraIdle(); renderMenu(); };
@@ -4033,7 +4153,7 @@ if (S.device !== 'camera') cloudPull();
 window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
   get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
-  startRound: (i, which) => startRound(i === 'range' ? RANGE : (typeof i === 'number' ? COURSES[i] : i), which || 'all'),
+  startRound: (i, which, game) => startRound(i === 'range' ? RANGE : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game),
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),

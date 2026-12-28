@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1228.1621';
+import { rng } from './course.js?v=1228.1643';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 // rows of apple trees, evenly spaced as an orchard is planted: from, to (yards), the side of the nearest row (metres,
@@ -442,6 +442,15 @@ function makeHole(type, par, R, style, dir) {
   if ((style === 'coastal' || style === 'links') && par > 3 && type === 'straight') h.hz.push({ t: 'ocean', side: dir < 0 ? 'L' : 'R', from: ri(0, 80), off: Math.round(h.fw / 2 + pick(10, 16)) });
   return h;
 }
+
+// The short game area: one big, gently tilted green with bunkers left, right and behind it, a collar of fringe, rough
+// round it and a short fairway in front for pitches of 30 to 60 yards. The game puts the ball at spots around it.
+export const SHORT = {
+  id: 'short', name: 'Short game area', where: 'Chip, pitch, splash and putt', style: 'parkland', short: true,
+  holes: [{ par: 3, yd: 95, name: 'Short game green', width: 70, fw: 34, fwStart: 20, trees: 0.7, treeGap: 22, amp: 0.7,
+    hz: [GB('FL', 6.5), GB('R', 5.5), GB('BL', 5), { t: 'mound', at: 70, side: 23, r: 7, h: 1.2 }, { t: 'mound', at: 84, side: -26, r: 6, h: 0.9 }],
+    green: { r: 16, shape: 1.15, rot: 0.35, tilt: [0.007, -0.012] } }]
+};
 
 export const RANGE = {
   id: 'range', name: 'Driving range', where: 'Warm up and set your distances', style: 'parkland', range: true,
