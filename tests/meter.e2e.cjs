@@ -24,7 +24,7 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
     for (const putt of [false, true]) {
       await p.evaluate(pt => { const G = __golf.G; if (pt) { G.autoClub = false; G.clubId = 'P'; } G.aim = 0.03; G.bend = 1; }, putt);
       const kind = putt ? 'putt' : 'full shot';
-      const wait2 = putt ? 9000 : 3800, wait3 = 3000;
+      const wait2 = putt ? 9000 : 3800, wait3 = 3700;
       for (const missed of putt ? ['second'] : ['second', 'third']) {
         const before = await state();
         await press();
@@ -40,7 +40,7 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
       if (putt) {
         const before = await state();
         await press(); await p.waitForTimeout(300);
-        const zones = await p.evaluate(() => getComputedStyle(document.querySelector('#hud-meter .perfect')).display);
+        const zones = await p.evaluate(() => getComputedStyle(document.querySelector('#hud-meter .pb-contact')).opacity === '0' ? 'none' : 'shown');
         await p.waitForTimeout(500); await press(); await p.waitForTimeout(400);
         const after = await state();
         ok(zones === 'none' && (after.strokes === before.strokes + 1 || after.phase !== 'ready') && after.meter === 'off', `${how}: a putt rolls on the second press, with no contact zone (zone ${zones}, strokes ${before.strokes} to ${after.strokes}, ${after.phase})`);
@@ -49,9 +49,9 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
       if (!putt) {
         const before = await state();
         await press(); await p.waitForTimeout(800); await press();
-        const tc = await p.evaluate(() => __golf.M.tCross * 1000 - performance.now());
-        await p.waitForTimeout(Math.max(0, tc)); await press();
-        await p.waitForTimeout(500);
+        const tc = await p.evaluate(() => __golf.contactTime(0) * 1000 - performance.now());
+        await p.waitForTimeout(Math.max(150, tc)); await press();
+        await p.waitForFunction(n => __golf.G.strokes > n || __golf.G.phase !== 'ready', before.strokes, { timeout: 6000 }).catch(() => {});
         const after = await state();
         ok(after.strokes === before.strokes + 1 || after.phase !== 'ready', `${how}: a finished swing after that still hits (strokes ${before.strokes} to ${after.strokes}, ${after.phase})`);
         await p.evaluate(() => { window.__golfFast = 8; }); for (let k = 0; k < 200; k++) { const ph = await p.evaluate(() => __golf.G.phase); if (ph === 'ready') break; if (ph === 'result' || ph === 'intro') await (phone ? p.tap('#t-swing', { force: true }) : p.keyboard.press('Space')); await p.waitForTimeout(200); }

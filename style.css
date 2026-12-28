@@ -112,29 +112,25 @@ body.phone .course-jump button, body.phone.port .course-jump button { flex: 0 0 
 .hud-menu { right: 2vw; top: calc(2vh + min(36vh, 360px) + 10px); pointer-events: auto; font-size: 16px; opacity: 0.8; }
 .hud-keys { left: 50%; bottom: 0.6vh; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,0.55); white-space: nowrap; }
 .meter { left: 50%; bottom: max(14vh, 104px); transform: translateX(-50%); width: min(46vw, 600px); font-size: 0.85em; }
-.meter.idle .fill { width: 0 !important; }
 .meter.idle .tip { opacity: 0.85; font-size: 0.95em; }
-.meter.phase-power .zl, .meter.phase-power .zr, .meter.phase-power .perfect { opacity: 0.35; }
-.meter .track { position: relative; height: 1.7em; background: linear-gradient(#123444, #0b2430); border: 3px solid #fffef4; border-radius: 1.05em; overflow: hidden; box-shadow: 0 6px 0 rgba(0,0,0,0.3), inset 0 3px 8px rgba(0,0,0,0.4); }
-.meter .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #5cc8ff 0%, #7ee07e 45%, #ffd23f 82%, #ff7a59 100%); box-shadow: inset 0 -6px 0 rgba(0,0,0,0.12), inset 0 4px 0 rgba(255,255,255,0.35); }
-.meter.over .fill { animation: over 0.18s linear infinite alternate; }
-@keyframes over { to { filter: brightness(1.35) saturate(1.4); } }
-.meter .zl, .meter .zr { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.meter .zl { background: linear-gradient(to left, rgba(86,182,255,0.22), rgba(86,182,255,0.3) 40%, rgba(86,182,255,0.55) 70%, rgba(86,182,255,0.95)); border-left: 2px solid #bfe3ff; }   /* deeper toward the end, faster near it: the curl grows the same way */
-.meter .zr { background: linear-gradient(to right, rgba(255,138,101,0.22), rgba(255,138,101,0.3) 40%, rgba(255,138,101,0.55) 70%, rgba(255,138,101,0.95)); border-right: 2px solid #ffd2c2; }
-.meter .zl b, .meter .zr b { font-size: 0.62em; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.55); letter-spacing: 0.02em; white-space: nowrap; pointer-events: none; }
-.meter .perfect { position: absolute; top: 0; bottom: 0; background: #ffd23f; box-shadow: 0 0 12px #ffd23f; }
-.meter .full { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: rgba(255,255,255,0.8); }
-.meter .ticks i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255,255,255,0.35); }
-.meter .ticks i.q { top: 55%; }
-.meter .ticks b { position: absolute; left: 5px; top: 0.1em; font-size: 0.78em; font-weight: 800; color: rgba(255,255,255,0.85); white-space: nowrap; text-shadow: 0 1px 0 rgba(0,0,0,0.6); }
-.meter .mark { position: absolute; top: -4px; bottom: -4px; width: 10px; margin-left: -5px; background: #fffef4; border: 3px solid #102c38; border-radius: 6px; box-shadow: 0 0 10px rgba(255,255,255,0.8); }
-.meter .tip { text-align: center; font-weight: 900; font-size: 1.1em; margin-top: 0.4em; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
-.meter.res-perfect .track { border-color: #ffd23f; box-shadow: 0 0 28px #ffd23f, 0 6px 0 rgba(0,0,0,0.3); }
-.meter.res-perfect .tip { color: #ffd23f; }
-.meter.res-good .track { border-color: #7ee07e; }
-.meter.res-miss .track { border-color: #ff8a70; }
-.meter.res-miss .tip { color: #ffb4a4; }
+/* the painted bars (Andrew's pick, Dec 28: slim, pastel, a faint wash): canvases painted once; only the fill and the line move */
+.meter .track { position: relative; height: 1.45em; filter: drop-shadow(0 3px 3px rgba(20,45,25,0.28)); }
+.meter .track canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.meter .pb-clip { position: absolute; inset: 0; overflow: hidden; will-change: transform; transform-origin: 0 50%; transition: opacity .12s; }
+.meter .pb-gold { will-change: transform; transform-origin: 0 50%; }
+.meter .pb-paper { transition: opacity .12s; }
+.meter .pb-contact { opacity: 0; transition: opacity .12s; }
+.meter.phase-contact .pb-contact { opacity: 1; }
+.meter.phase-contact .pb-paper, .meter.phase-contact .pb-clip { opacity: 0; }
+.meter.over .pb-clip { animation: over 0.18s linear infinite alternate; }
+.meter .track canvas.mark { left: 0; width: auto; height: auto; will-change: transform; }
+.meter .ticks i { position: absolute; top: 0; bottom: 0; width: 0; }
+.meter .ticks b { position: absolute; left: 4px; bottom: 100%; margin-bottom: 1px; font-size: 0.78em; font-weight: 800; color: #fdf8ea; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,0.55); }
+.meter .tip { text-align: center; font-weight: 900; font-size: 1.1em; margin-top: 0.45em; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+.meter.res-perfect .track { filter: drop-shadow(0 0 8px rgba(248,217,138,0.95)) drop-shadow(0 3px 3px rgba(20,45,25,0.28)); }
+.meter.res-perfect .tip { color: #f8d98a; }
+.meter.res-good .tip { color: #cfe6e8; }
+.meter.res-miss .tip { color: #f3b6a8; }
 .overlay { position: fixed; inset: 0; background: rgba(5,15,10,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .toast { position: fixed; left: 50%; top: 3vh; transform: translateX(-50%); background: #183f2e; border: 1px solid var(--line); border-radius: 999px; padding: 10px 20px; font-weight: 600; z-index: 20; max-width: 90vw; text-align: center; }
 /* in a round the notice sits below the hole box and the map, so it covers neither */
@@ -184,7 +180,8 @@ table.card tr.sub td { color: var(--muted); font-size: 13px; }
 .hud-result .note { font-size: 0.75em; }
 .hud-result .game { font-size: 0.9em; padding: 0.1em 0.7em; }
 .hud-result.mini { padding: 0.25em 0.8em; }
-.hud-result.mini .nums div:nth-child(n+3), .hud-result.mini .note, .hud-result.mini .game { display: none; }
+.hud-result.mini .nums div:nth-child(n+4), .hud-result.mini .note, .hud-result.mini .game { display: none; }
+.hud-result .ev { font-size: 0.85em; font-weight: 800; color: var(--accent); margin-top: 0.1em; }
 .hud-result.mini .lbl { font-size: 1.15em; display: inline-block; margin-right: 0.6em; }
 .hud-result.mini .nums { display: inline-flex; }
 @media (max-width: 760px) { .hud-result { max-width: 60vw; font-size: 0.66em; } .hud-result .nums div:nth-child(n+5) { display: none; } }
@@ -279,7 +276,11 @@ label.inl { border: 0; }
 
 /* ---------- touch controls: two thumb groups ---------- */
 .hud-touch .tg { display: flex; gap: 10px; align-items: center; }
-.hud-touch .t-spin { min-width: 84px; font-size: 16px; font-weight: 800; }
+.hud-touch .t-spin { min-width: 96px; font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 0.35em; }
+.hud-touch .t-spin .spin-ic { width: 1.35em; height: 1.35em; flex: none; }
+.hud-touch .t-spin .sl { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; }
+.hud-touch .t-spin .sl i { font-style: normal; font-size: max(11px, 0.68em); font-weight: 700; opacity: 0.75; }
+.hud-touch .t-spin .sl b { font-size: 0.92em; }
 .hud-touch .t-spin.on { background: #ffd23f; color: #1b2a12; }
 .hud-touch .hidden { display: none; }
 button { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -301,7 +302,7 @@ body.phone .hud-touch { left: calc(8px + env(safe-area-inset-left)); right: calc
 body.phone .hud-touch .tg { gap: 6px; }
 body.phone .hud-touch button { min-width: 50px; min-height: 50px; font-size: 19px; border-radius: 14px; padding: 0 8px; }
 body.phone .hud-touch .t-club { min-width: 88px; font-size: 14px; }
-body.phone .hud-touch .t-spin { min-width: 60px; font-size: 13px; }
+body.phone .hud-touch .t-spin { min-width: 74px; font-size: 13px; gap: 0.25em; padding-left: 6px; padding-right: 6px; }
 body.phone .hud-touch .t-swing { min-width: 96px; min-height: 64px; font-size: 21px; }
 body.phone .meter { width: min(60vw, 420px); font-size: 0.8em; }
 body.phone .hud-result { top: calc(6px + env(safe-area-inset-top)); font-size: 0.62em; min-width: 0; max-width: 46vw; padding: 0.4em 0.8em; }
@@ -746,3 +747,8 @@ body.phone .hud-rpbar .rp-tip { display: none; }
 /* a keyboard shot in a camera round: an asterisk on the score; hover or tap says how many */
 .kbstar { color: var(--accent); font-weight: 900; cursor: help; margin-left: 1px; padding: 0 2px; }
 .kbstar:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+@keyframes over { to { opacity: 0.55; } }
+
+/* the one shot panel stays readable on a phone (it used to open larger for a moment) */
+body.phone .hud-result.mini .last, body.phone .hud-result.mini .nums b { font-size: max(12px, 1.2em); }
+body.phone .hud-result.mini .nums span, body.phone .hud-result .ev { font-size: max(11px, 0.7em); }

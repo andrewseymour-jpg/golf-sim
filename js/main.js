@@ -1,24 +1,25 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1730';
-import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1228.1730';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1730';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1730';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1730';
-import { createView } from './render.js?v=1228.1730';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.1730';
-import { BUILD } from './build.js?v=1228.1730';
-import { openRoom, newCode, online } from './net.js?v=1228.1730';
-import * as SND from './sound.js?v=1228.1730';
-import * as CLOUD from './cloud.js?v=1228.1730';
-import * as BOARD from './board.js?v=1228.1730';
-import * as MATCH from './match.js?v=1228.1730';
-import * as CH from './challenge.js?v=1228.1730';
-import * as RB from './replays.js?v=1228.1730';
-import * as WX from './weather.js?v=1228.1730';
-import { PAD_COL } from './props.js?v=1228.1730';
-import { THUMBS } from './thumbs.js?v=1228.1730';
-import { coverStart, coverStop } from './cover.js?v=1228.1730';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1730';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1858';
+import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1228.1858';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1858';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1858';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1858';
+import { createView } from './render.js?v=1228.1858';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.1858';
+import { BUILD } from './build.js?v=1228.1858';
+import { openRoom, newCode, online } from './net.js?v=1228.1858';
+import * as SND from './sound.js?v=1228.1858';
+import * as CLOUD from './cloud.js?v=1228.1858';
+import * as BOARD from './board.js?v=1228.1858';
+import * as MATCH from './match.js?v=1228.1858';
+import * as CH from './challenge.js?v=1228.1858';
+import * as MP from './meterpaint.js?v=1228.1858';
+import * as RB from './replays.js?v=1228.1858';
+import * as WX from './weather.js?v=1228.1858';
+import { PAD_COL } from './props.js?v=1228.1858';
+import { THUMBS } from './thumbs.js?v=1228.1858';
+import { coverStart, coverStop } from './cover.js?v=1228.1858';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1858';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1217,7 +1218,7 @@ function rpBack() {
   view.setTrail([]); document.body.classList.remove('replaying'); $('hud-rpbar').classList.add('hidden');
   // back exactly as it was: the ball, the aim and the panel; the wind, the score and whose turn it is never changed
   placeForShot();
-  if (G.lastShot) { showResult(G.lastShot, '', false); $('hud-result').classList.add('mini'); }
+  if (G.lastShot) showResult(G.lastShot, '', false);
   const kb = S.input === 'keyboard';
   setStatus(kb ? '' : (G.clubId === 'P' && puttMode() === 'auto') ? 'Putting for you' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
@@ -1289,10 +1290,10 @@ function finishShot(A) {
   else if (holed && !(r.events || []).some(e => e.kind === 'drop')) sound('cup');
   if (r.plugged && shot.notes) shot.notes.push('Plugged in the bunker');
   if (r.result === 'water' || r.result === 'lava') {
-    G.strokes += 1; msg = r.result === 'lava' ? 'Lost in the lava rock: one stroke penalty. Dropped clear of it' : 'In the water: one stroke penalty. Dropped on dry ground';
+    G.strokes += 1; msg = r.result === 'lava' ? 'Lava rock: +1, dropped clear' : 'Water: +1, dropped on dry ground';
     G.ball = dropSpot(A); showDrop(G.ball);
   } else if (r.result === 'ob' || shot.out) {
-    G.strokes += 1; msg = 'Out of bounds: stroke and distance';
+    G.strokes += 1; msg = 'Out of bounds: +1, from the last spot';
     G.ball = { ...G.prev };
   } else if (!holed) {
     G.ball = { x: r.end.x, d: -r.end.z };
@@ -1475,22 +1476,24 @@ function command(c) {
   }
 }
 
-// ---------------- keyboard swing: a forgiving three-press meter (two presses for a putt) ----------------
-// Press Space (or tap Swing) to start, again to set the power as the bar fills, and again as the marker comes
-// back. The last press also shapes the shot (Andrew, Dec 28): three strike zones side by side, measured in time
-// so they feel the same at any power:
-//   middle (within MID_MS of the line): straight, a little extra distance when the pin is out of reach, and in
-//            reach a 1 in 10 chance the ball finds the hole.
-//   right (pressed early, up to SIDE_MS before the middle): curves left; left (late): curves right (Andrew swapped
-//            them, Dec 28). Full power. The curve is a continuum: the further from the middle, the more it bends.
-//   any of the three: the perfect-strike jolt and thwack.
-//   outside them: a mishit, a slice on one side and a shank on the other, with less power.
-// The marker comes back a little slower than it used to, and the line sits further in from the left end, so the
-// left zone and a miss beyond it have room.
-const M = { phase: 'off', t0: 0, power: 0, pos: 0, target: 0, tCross: 0 };
-const POWER_TIME = 1.05, RETURN_SPEED = 0.95, LINE = 0.24, MID_MS = 60, SIDE_MS = 125, ZONE_MS = MID_MS + SIDE_MS, MISS_MS = 420;
+// ---------------- keyboard swing: power, then contact (two presses for a putt) ----------------
+// Andrew's design (Dec 28): press Space (or tap Swing) to start and again to set the power as the bar fills. Then the
+// power bar gives way to a contact bar that stays still, with a thin line sweeping back and forth across it, and the
+// third press locks the contact on the same curl continuum as before:
+//   the butter middle (|u| <= STRAIGHT): straight; only its pale centre (|u| <= PERFECT) is the perfect strike, with a
+//            little extra distance when the pin is out of reach and, in reach, a 1 in 10 chance the ball finds the hole.
+//   the blue sides: curl, small next to the middle and growing toward the ends. Left of the middle starts the ball left
+//            and curls it back right, right of the middle the reverse (Andrew swapped them, Dec 28). Full power.
+//   the light coral ends: a mishit, a slice on one end and a shank on the other, with less power. They sit right next
+//            to the biggest curl, so a greedy press can run into them.
+//   the jolt and thwack on any press that isn't a mishit.
+// It's easy to hit it straight and harder to curl it. If the line crosses the bar three times with no press, the swing
+// is called off with no stroke.
+const M = { phase: 'off', t0: 0, power: 0, tc: 0 };
+const POWER_TIME = 1.05, SWEEP = 0.95, PASSES = 3;
+const CZ = { perfect: 0.075, straight: 0.27, curl: 0.80 };
 // t: when the key or tap actually happened (the event's own time stamp), so a slow frame on a phone or a
-// busy projector laptop can't turn a press on the line into a late miss
+// busy projector laptop can't turn a press in the middle into a late one
 function meterPress(t) {
   if (!G || G.phase !== 'ready' || G.paused || current !== null) return;
   // looking around first: the press brings the camera back to the shot and does not start a swing
@@ -1498,14 +1501,19 @@ function meterPress(t) {
   const now = (t != null && t > 0 && Math.abs(performance.now() - t) < 1000 ? t : performance.now()) / 1000;
   // (two presses closer than 70 ms are one press reported twice, as a touch screen can: no hand is that quick)
   if (M.lastPress && Math.abs(now - M.lastPress) < 0.07) return; M.lastPress = now;
-  if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'idle'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
+  if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'idle', 'phase-contact'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
   // a putt is two presses (Andrew, Dec 25): start, then the power, and the ball rolls on that press
   if (M.phase === 'power' && G.clubId === 'P') { M.power = meterPowerAt(now); finishPutt(); return; }
-  // (the marker starts back from the power set, or from just right of the right zone on a short shot, so the zone
-  // can always be pressed)
-  if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'acc'; M.t0 = now; M.tCross = now + Math.max((ZONE_MS + 110) / 1000, (M.power - LINE) / RETURN_SPEED); return; }
-  if (M.phase === 'acc') { finishMeter((now - M.tCross) * 1000); }
+  if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'contact'; M.tc = now; layoutMeter(); $('hud-meter').classList.add('phase-contact'); $('hud-meter').classList.remove('over', 'phase-power'); return; }
+  if (M.phase === 'contact') finishMeter(contactAt(now));
 }
+// where the line is on the contact bar at a time: -1 the left end, +1 the right; it starts at the right end moving left
+function contactAt(now) {
+  const s = Math.max(0, now - M.tc) / SWEEP, n = Math.floor(s), f = s - n;
+  return n % 2 === 0 ? 1 - 2 * f : -1 + 2 * f;
+}
+// the time at which the line is at u on pass n (0: the first, right to left; 1: back left to right), for tests
+function contactTime(u, n = 0) { return M.tc + n * SWEEP + (n % 2 === 0 ? (1 - u) / 2 : (u + 1) / 2) * SWEEP; }
 // The putter's fill is slower, and slowest at the bottom where the short putts sit: position = (u + u²) / 2 over
 // PUTT_TIME, so it starts at a third of the speed it ends with (Andrew, Dec 24). The feet marks stay true because
 // the marks are placed by position, not by time.
@@ -1524,13 +1532,12 @@ function meterSpent(now) {
   if (G && G.clubId === 'P') { const u = (now - M.t0) / PUTT_TIME; return u > PUTT_TOP && 0.5 * u + 0.5 * u * u >= 2.15; }
   return (now - M.t0) / POWER_TIME >= 2.15;
 }
-function meterAccAt(now) { return M.tCross > M.t0 ? LINE + (M.tCross - now) * RETURN_SPEED : LINE; }
-// a swing left unfinished (the power never set, or the last press never made) is called off, not hit:
+// a swing left unfinished (the power never set, or the contact never locked) is called off, not hit:
 // the meter goes back to rest, the ball stays where it is, no stroke counts, and the club and aim stay (Andrew, Dec 24)
 function cancelMeter() {
   M.phase = 'off';
   $('hud-touch').classList.remove('meter-on');
-  $('hud-meter').classList.remove('over', 'phase-power');
+  $('hud-meter').classList.remove('over', 'phase-power', 'phase-contact');
   toast('No swing: take it again when you\'re ready');
   idleMeter();
 }
@@ -1544,32 +1551,34 @@ function finishPutt() {
   SND.whoosh(Math.min(0.4, pw * 0.4), 'P');
   swingThenShoot(() => keyboardSwing(pw, 0, 'good'), false);
 }
-function finishMeter(ms) {
-  M.phase = 'off';
+// u: where the contact was locked, -1 (left end) .. +1 (right end)
+function finishMeter(u) {
+  M.phase = 'off'; M.u = u;
   $('hud-touch').classList.remove('meter-on');
-  // ms: - early (the marker still right of the line), + late (past it, to the left)
-  const a = Math.abs(ms), side = ms < 0 ? -1 : 1;   // +1 curves right on screen, -1 left: early (the right of the bar) curves left
-  let pw = Math.min(1.1, M.power), grade = 'perfect', bend = 0, startK = 1, big = false, shank = 0, curl = null; M.miss = null;
-  if (a <= MID_MS) grade = 'perfect';
-  // in a zone the curl starts small by the middle and grows faster toward the end (Andrew, Dec 28): at most it swings
+  const a = Math.abs(u), side = u > 0 ? -1 : 1;   // +1 curves right on screen, -1 left: the right of the bar curves left
+  let pw = Math.min(1.1, M.power), grade = 'perfect', shank = 0, curl = null; M.miss = null;
+  if (a <= CZ.perfect) grade = 'perfect';
+  else if (a <= CZ.straight) grade = 'straight';
+  // on the blue the curl starts small by the middle and grows faster toward the end (Andrew, Dec 28): at most it swings
   // out about a ninth of the carry (15 m on a 150-yard shot) and lands back on the line
-  else if (a <= ZONE_MS) { grade = 'shape'; const t = (a - MID_MS) / SIDE_MS; curl = { Pf: -side * (0.004 + 0.104 * t * t) }; big = t > 0.55; }
+  else if (a <= CZ.curl) { grade = 'shape'; const t = (a - CZ.straight) / (CZ.curl - CZ.straight); curl = { Pf: -side * (0.004 + 0.104 * t * t) }; }
   else {
-    // outside the zones a mishit (Andrew, Dec 28): past the zone that curls the ball the golfer's open way (the left one
-    // for a right-hander), a slice that heads off that way and keeps going; past the other, a shank off the hosel
-    grade = 'miss'; big = true; const k = Math.min(1, (a - ZONE_MS) / (MISS_MS - ZONE_MS)), hand = handOf() === 'left' ? -1 : 1;
+    // the coral ends: past the curl that goes the golfer's open way (the left end for a right-hander) a slice that heads
+    // off that way and keeps going; past the other a shank off the hosel
+    grade = 'miss'; const k = Math.min(1, (a - CZ.curl) / (1 - CZ.curl)), hand = handOf() === 'left' ? -1 : 1;
     const slice = (side > 0) === (hand > 0);
     if (slice) { M.miss = 'Slice'; curl = { Ef: hand * (0.24 + 0.12 * k) }; pw *= 0.86 - 0.2 * k; }
-    else { M.miss = 'Shank'; bend = 0; shank = 24 + 12 * k; pw *= 0.7 - 0.15 * k; }
+    else { M.miss = 'Shank'; shank = 24 + 12 * k; pw *= 0.7 - 0.15 * k; }
   }
   M.perfect = grade === 'perfect'; M.grade = grade;
-  const el = $('hud-meter'), lefty = handOf() === 'left';
-  el.classList.add('res-' + (grade === 'miss' ? 'miss' : grade === 'shape' ? 'good' : 'perfect'));
-  $('meter-tip').textContent = grade === 'perfect' ? 'Perfect!' : grade === 'shape' ? 'Good strike' : `${M.miss}: ${Math.round(a - ZONE_MS)} ms ${ms < 0 ? 'early' : 'late'}`;
-  setTimeout(() => { el.classList.remove('res-perfect', 'res-good', 'res-miss'); el.classList.add('hidden'); idleMeter(); }, 900);
+  const el = $('hud-meter');
+  layoutMeter(u);
+  el.classList.add('res-' + (grade === 'miss' ? 'miss' : grade === 'perfect' ? 'perfect' : 'good'));
+  $('meter-tip').textContent = grade === 'perfect' ? 'Perfect!' : grade === 'straight' ? 'Straight' : grade === 'shape' ? 'Curl' : M.miss;
+  setTimeout(() => { el.classList.remove('res-perfect', 'res-good', 'res-miss', 'phase-contact'); el.classList.add('hidden'); idleMeter(); }, 900);
   if (grade !== 'miss' && SND.chime) SND.chime();
   SND.whoosh(pw, G ? G.clubId : '7i');
-  swingThenShoot(() => keyboardSwing(pw, 0, grade, bend, startK, shank, curl), false);
+  swingThenShoot(() => keyboardSwing(pw, 0, grade, 0, 1, shank, curl), false);
 }
 // what a golfer reads on the green: uphill or down, and which way it breaks, from the slope at the ball
 function greenSlopeText() {
@@ -1587,69 +1596,90 @@ function puttScale() {
   const ft = distToPin() / 0.3048;
   return [6, 10, 15, 20, 30, 40, 60, 80, 100, 150].find(v => v >= ft * 1.45) || 200;
 }
-// the meter's layout: the zones and the full mark in their real places, and marks along it (feet for the putter)
-function layoutMeter(pos, fillTo) {
-  const el = $('hud-meter'), W = 1.15;
-  const x = v => (Math.max(-0.1, Math.min(1.1, v)) + 0.1) / (W + 0.1) * 100 + '%';
-  const wpx = ms => (ms / 1000 * RETURN_SPEED) / (W + 0.1) * 100 + '%';
-  // the moving parts slide by transform only (no new layout each frame, which made the meter stutter on a busy
-  // computer); the zones and marks are only rewritten when they change. Same places and sizes as before.
-  const fill = el.querySelector('.fill'), mk = el.querySelector('.mark'), bw = (fill.parentElement && fill.parentElement.clientWidth) || 1;
-  const fr = v => (Math.max(-0.1, Math.min(1.1, v)) + 0.1) / (W + 0.1);
-  if (fill.dataset.tf !== '1') { fill.dataset.tf = '1'; fill.style.width = '100%'; fill.style.transformOrigin = '0 50%'; fill.style.willChange = 'transform'; mk.style.left = '0'; mk.style.willChange = 'transform'; }
-  fill.style.transform = `scaleX(${fr(fillTo).toFixed(4)})`;
-  if (pos != null) mk.style.transform = `translateX(${(fr(pos) * bw).toFixed(1)}px)`;
-  const vis = pos == null ? 'hidden' : 'visible'; if (mk.style.visibility !== vis) mk.style.visibility = vis;
-  const putting0 = !!(G && G.clubId === 'P'), lefty0 = handOf() === 'left', zk = putting0 + ':' + LINE + ':' + lefty0;
-  if (el.dataset.zk !== zk) {
-    el.dataset.zk = zk;
-    // three strike zones side by side: the left one curves the ball left, the middle hits it straight, the right one
-    // curves it right (named draw or fade for the golfer's hand)
-    const tr = el.querySelector('.track'), p = el.querySelector('.perfect');
-    let zl = el.querySelector('.zl'), zr = el.querySelector('.zr');
-    if (!zl) { zl = document.createElement('div'); zl.className = 'zl'; tr.insertBefore(zl, p); zr = document.createElement('div'); zr.className = 'zr'; tr.insertBefore(zr, p); }
-    const old = el.querySelector('.zone'); if (old) old.remove();
-    zl.style.left = `calc(${x(LINE)} - ${wpx(ZONE_MS)})`; zl.style.width = wpx(SIDE_MS);
-    zr.style.left = `calc(${x(LINE)} + ${wpx(MID_MS)})`; zr.style.width = wpx(SIDE_MS);
-    zl.innerHTML = zr.innerHTML = '';   // (no words on the bar, Andrew, Dec 28)
-    p.style.left = `calc(${x(LINE)} - ${wpx(MID_MS)})`; p.style.width = `calc(2 * ${wpx(MID_MS)})`;
-    zl.style.display = zr.style.display = p.style.display = putting0 ? 'none' : '';   // a putt has no contact press
-    el.querySelector('.full').style.left = x(1);
+// the meter's painted bars (js/meterpaint.js): painted once for each size and kind, then only the power fill and the
+// line move, by transform. Positions on the bars: power 0 .. POWER_MAX across the inner part, contact -1 .. 1.
+const POWER_MAX = 1.12;
+function meterParts() {
+  const el = $('hud-meter'), tr = el.querySelector('.track');
+  if (!tr.querySelector('.pb-paper')) {
+    tr.innerHTML = '<canvas class="pb-paper"></canvas><div class="pb-clip"><canvas class="pb-gold"></canvas></div><canvas class="pb-contact"></canvas><div class="ticks"></div><canvas class="mark"></canvas>';
   }
-  const putter = G && G.clubId === 'P', key = putter ? 'P' + puttScale() : 'club';
-  const tk = el.querySelector('.ticks');
-  if (tk.dataset.key !== key) {
-    tk.dataset.key = key;
+  return { el, tr, paper: tr.querySelector('.pb-paper'), clip: tr.querySelector('.pb-clip'), gold: tr.querySelector('.pb-gold'), contact: tr.querySelector('.pb-contact'), mark: tr.querySelector('.mark'), ticks: tr.querySelector('.ticks') };
+}
+// (re)paint the bars when the meter's size or the club kind changes; returns the inner part in CSS pixels
+function paintMeter(P) {
+  const w = P.tr.clientWidth, h = P.tr.clientHeight, putter = !!(G && G.clubId === 'P');
+  if (!w || !h) return null;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), key = `${w}x${h}@${dpr}:${putter}`;
+  const inr = MP.inner(Math.round(w * dpr), Math.round(h * dpr)), geo = { l: inr.l / dpr, r: inr.r / dpr, w, h };
+  if (P.el.dataset.pk === key) return geo;
+  P.el.dataset.pk = key;
+  for (const c of [P.paper, P.gold, P.contact]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const full = 1 / POWER_MAX, marks = putter ? [{ at: full, strong: true }] : [0.25, 0.5, 0.75].map(v => ({ at: v / POWER_MAX })).concat([{ at: full, strong: true }]);
+  MP.paintBar(P.paper, 'paper', { marks });
+  MP.paintBar(P.gold, 'power', { full, marks });
+  MP.paintBar(P.contact, 'contact', { zones: CZ, seed: 5 });
+  const mh = Math.round(h * 1.5), mw = Math.max(8, Math.round(h * 0.42));
+  P.mark.style.width = mw + 'px'; P.mark.style.height = mh + 'px'; P.mark.style.top = Math.round((h - mh) / 2) + 'px'; P.mark.style.marginLeft = -mw / 2 + 'px';
+  P.mark.width = Math.round(mw * dpr); P.mark.height = Math.round(mh * dpr); MP.paintMark(P.mark);
+  P.el.dataset.tk = '';
+  return geo;
+}
+// pos: the line's place (power, or contact -1..1 in the contact phase; null hides it); fillTo: the power fill
+function layoutMeter(pos, fillTo) {
+  const P = meterParts(), geo = paintMeter(P);
+  if (!geo) return;
+  const contact = M.phase === 'contact' || P.el.classList.contains('phase-contact');
+  const xPow = v => geo.l + (geo.r - geo.l) * Math.max(0, Math.min(POWER_MAX, v)) / POWER_MAX;
+  const xCon = u => geo.l + (geo.r - geo.l) * (Math.max(-1, Math.min(1, u)) + 1) / 2;
+  if (fillTo != null) {
+    // the fill shows through a clip over the painted butter bar, scaled from the left with the bar scaled back the
+    // other way inside it: two transforms, no new paint each frame, and the clip never leaves the bar
+    const f = Math.max(0.002, xPow(fillTo) / geo.w);
+    P.clip.style.transform = `scaleX(${f.toFixed(4)})`; P.gold.style.transform = `scaleX(${(1 / f).toFixed(4)})`;
+  }
+  if (pos != null) P.mark.style.transform = `translateX(${(contact ? xCon(pos) : xPow(pos)).toFixed(1)}px)`;
+  const vis = pos == null ? 'hidden' : 'visible'; if (P.mark.style.visibility !== vis) P.mark.style.visibility = vis;
+  // feet along the putter's bar
+  const key = G && G.clubId === 'P' ? 'P' + puttScale() + ':' + geo.w : 'club';
+  if (P.el.dataset.tk !== key) {
+    P.el.dataset.tk = key;
     let html = '';
-    if (putter) {
+    if (G && G.clubId === 'P') {
       const sc = puttScale(), step = sc <= 10 ? 2 : sc <= 20 ? 5 : sc <= 40 ? 10 : sc <= 100 ? 20 : 50;
-      for (let v = step; v <= sc * 1.1 + 0.01; v += step) html += `<i style="left:${x(v / sc)}"><b>${v}${v === step ? ' ft' : ''}</b></i>`;
-    } else for (const v of [0.25, 0.5, 0.75]) html += `<i class="q" style="left:${x(v)}"></i>`;
-    tk.innerHTML = html;
+      for (let v = step; v <= sc * 1.1 + 0.01; v += step) html += `<i style="left:${xPow(v / sc).toFixed(1)}px"><b>${v}${v === step ? ' ft' : ''}</b></i>`;
+    }
+    P.ticks.innerHTML = html;
   }
 }
-// before the swing: the meter waits on screen, empty, with the contact zones and the suggested power showing
+// before the swing: the empty power bar waits on screen
 function idleMeter() {
   const el = $('hud-meter');
   const show = G && G.phase === 'ready' && !G.paused && S.input === 'keyboard' && current === null && M.phase === 'off';
   if (!show) { if (M.phase === 'off' && !el.classList.contains('res-perfect') && !el.classList.contains('res-good') && !el.classList.contains('res-miss')) el.classList.add('hidden'); return; }
-  el.classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'over', 'phase-power'); el.classList.add('idle');
-  layoutMeter(null, -0.1);
+  el.classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'over', 'phase-power', 'phase-contact'); el.classList.add('idle');
+  layoutMeter(null, 0);
   $('meter-tip').textContent = `${TOUCH ? 'Tap Swing' : 'Press Space'} to start`;
 }
 function drawMeter() {
   if (M.phase === 'off') return;
-  const now = performance.now() / 1000;
-  const pos = M.phase === 'power' ? meterPowerAt(now) : meterAccAt(now);
-  if (M.phase === 'acc' && (now - M.tCross) * 1000 > (LINE + 0.1) / RETURN_SPEED * 1000 + 260) { cancelMeter(); return; }   // the last press never came (the marker ran off the left end a moment ago)
+  // (window.__meterFreeze holds the meter that many seconds into its phase, for pictures and tests)
+  const fz = window.__meterFreeze, now = fz != null ? (M.phase === 'contact' ? M.tc : M.t0) + fz : performance.now() / 1000;
+  if (M.phase === 'contact' && (now - M.tc) / SWEEP >= PASSES) { cancelMeter(); return; }   // the line crossed three times with no press
   if (M.phase === 'power' && meterSpent(now)) { cancelMeter(); return; }   // filled, fell all the way back, and the power was never set
   if (M.phase === 'power' && G && G.clubId === 'P' && (now - M.t0) / PUTT_TIME > PUTT_TOP) { cancelMeter(); return; }   // a putt meter that reached the top: no stroke
-  const el = $('hud-meter');
+  const el = $('hud-meter'), how = TOUCH ? 'Tap Swing' : 'Press Space';
   el.classList.remove('idle');
-  layoutMeter(pos, M.phase === 'power' ? pos : M.power);
-  el.classList.toggle('over', M.phase === 'power' && pos > 1); el.classList.toggle('phase-power', M.phase === 'power');
-  const how = TOUCH ? 'Tap Swing' : 'Press Space';
-  $('meter-tip').textContent = M.phase === 'power' ? `${how} to set the power${G && G.clubId === 'P' ? ' and putt' : ''}` : `${how} in a zone: the middle hits it straight, either side curls it back to the line`;
+  if (M.phase === 'power') {
+    const pos = meterPowerAt(now);
+    layoutMeter(pos, pos);
+    el.classList.toggle('over', pos > 1); el.classList.add('phase-power');
+    $('meter-tip').textContent = `${how} to set the power${G && G.clubId === 'P' ? ' and putt' : ''}`;
+  } else {
+    layoutMeter(contactAt(now));
+    el.classList.remove('phase-power');
+    $('meter-tip').textContent = `${how}: butter is straight, blue curls, the ends mishit`;
+  }
   requestAnimationFrame(drawMeter);
 }
 window.addEventListener('keydown', e => {
@@ -1864,7 +1894,7 @@ function keyboardSwing(p, e = 0, grade = null, bendDeg = null, startK = 1, shank
   const sw = {
     handSpeed, full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3,
     handDip: early * 3 - late * 2.5, lift: late * 1.0, headLift: 0, sway: 0.15, handLead: e * 0.4,
-    shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: club.id === 'P', kbPutt: club.id === 'P', keyboard: true, kbPerfect: grade ? grade === 'perfect' : e === 0, kbJolt: grade === 'perfect' || grade === 'shape', kbGrade: grade || (e === 0 ? 'good' : 'miss'),
+    shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: club.id === 'P', kbPutt: club.id === 'P', keyboard: true, kbPerfect: grade ? grade === 'perfect' : e === 0, kbJolt: grade === 'perfect' || grade === 'shape' || grade === 'straight', kbGrade: grade || (e === 0 ? 'good' : 'miss'),
     // (the meter's last press sets the shape; the old draw and fade buttons are only for the camera now)
     kb: { face: e * 16, path: -e * 6, bend: bendDeg != null ? bendDeg : S.input === 'keyboard' ? 0 : BEND[G.bend || 0] || 0, startK, shank, curl, spin: G.spin || 0 }
   };
@@ -2281,7 +2311,10 @@ function hud() {
   $('t-swing').classList.toggle('hidden', S.input !== 'keyboard');
   document.querySelectorAll('.t-bend').forEach(b => b.classList.toggle('hidden', S.input !== 'keyboard' || club.id === 'P'));
   $('t-club').textContent = club.name + (G.autoClub && G.mode !== 'range' ? ' (auto)' : '');
-  $('t-spin').textContent = !G.spin ? 'Spin' : G.spin > 0 ? 'Back spin' : 'Top spin';
+  // the spin button shows the choice at a glance, like the club button (Andrew, Dec 28: it only said Spin, and he thought
+  // spin had gone): a ball with the spin's arrow, and None, Backspin or Topspin under the word Spin
+  { const sp = G.spin > 0 ? 'back' : G.spin < 0 ? 'top' : 'none', b = $('t-spin');
+    if (b.dataset.sp !== sp) { b.dataset.sp = sp; b.innerHTML = `<svg class="spin-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.2" fill="currentColor" opacity="0.9"/>${sp === 'none' ? '' : `<path d="M${sp === 'back' ? '5 6.5 A9 9 0 0 0 5 17.5' : '19 6.5 A9 9 0 0 1 19 17.5'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="${sp === 'back' ? 'M3 15.2 L5 17.8 L7.8 16.4' : 'M21 15.2 L19 17.8 L16.2 16.4'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`}</svg><span class="sl"><i>Spin</i><b>${sp === 'none' ? 'None' : sp === 'back' ? 'Backspin' : 'Topspin'}</b></span>`; b.setAttribute('aria-label', 'Spin: ' + (sp === 'none' ? 'none' : sp + 'spin')); } }
   $('t-spin').classList.toggle('on', !!G.spin); $('t-spin').classList.toggle('hidden', G.clubId === 'P');
   document.querySelectorAll('#hud-touch .t-bend').forEach(b => b.classList.toggle('hidden', G.clubId === 'P'));
   $('hud-keys').classList.toggle('hidden', TOUCH);
@@ -2289,7 +2322,7 @@ function hud() {
   { const st = $('hud-status').style; if (showTouch) { st.bottom = 'calc(3vh + 104px)'; st.left = 'auto'; st.right = '2vw'; st.transform = 'none'; } else { st.bottom = st.left = st.right = st.transform = ''; } } $('hud-meter').style.bottom = showTouch ? 'calc(6vh + 110px)' : '';
   $('hud-cam').parentElement.classList.toggle('hidden', RP.playing || !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
   document.querySelectorAll('.t-bend').forEach(b => b.classList.toggle('kb-off', S.input === 'keyboard'));
-  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? (G && G.clubId === 'P' ? 'Space: start, power (a putt rolls on the second press)' : (S.input === 'keyboard' ? 'Space: start, power, last press: middle straight, sides curl, outside a mishit' : 'Space: start, power, line')) + ' · drag to look ahead · arrows aim' + (S.input === 'keyboard' ? '' : ' · Shift+left/right draw or fade') + ' · Shift+up/down spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
+  $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? (G && G.clubId === 'P' ? 'Space: start, power (a putt rolls on the second press)' : (S.input === 'keyboard' ? 'Space: start, power, then contact: butter straight, blue curls, ends mishit' : 'Space: start, power, line')) + ' · drag to look ahead · arrows aim' + (S.input === 'keyboard' ? '' : ' · Shift+left/right draw or fade') + ' · W/S spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
   drawMinimap();
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
@@ -2331,23 +2364,24 @@ function powerBar(shot) {
   const p = Math.round(shot.power * 100), w = Math.min(100, p / 1.3), tone = p > 115 ? 'hot' : p < 50 ? 'soft' : '';
   return `<div class="pwr ${tone}"><span class="k">${shot.putt ? 'Pace' : 'Power'}</span><span class="bar"><i style="width:${w.toFixed(1)}%"></i><em></em></span><b>${p}%</b></div>`;
 }
+// One small panel from the landing until the next swing (Andrew, Dec 28: it used to open large for a moment and
+// then shrink to "Last Shot:", which read as two screens): "Last Shot:", carry, total and offline (a putt: how far it
+// left), the camera's power bar, and one short line only when something happened (in the hole, water, out of
+// bounds, a tree, a plugged lie, a game's result).
 function showResult(shot, msg, holed) {
   const el = $('hud-result');
+  const inHole = holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : '';
+  const ev = [shot.gameLine, inHole, msg, (shot.notes || []).includes('Plugged in the bunker') ? 'Plugged in the bunker' : ''].filter(Boolean).join('. ');
+  let nums;
   if (shot.putt) {
-    el.innerHTML = `<div class="last">Last Shot:</div><div class="lbl">${holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : esc(shot.label)}</div>${shot.dist != null && !holed ? `<div class="note">${feet(Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d))} left</div>` : ''}${powerBar(shot)}`;
+    const left = G && G.H && G.H.pin ? Math.hypot(G.ball.x - G.H.pin.x, G.ball.d - G.H.pin.d) : 0;
+    nums = holed ? '' : `<div><b>${feet(left)}</b><span>left</span></div>`;
   } else {
     const off = shot.offline || 0;
-    el.innerHTML = `${shot.gameLine ? `<div class="game">${esc(shot.gameLine)}</div>` : ''}<div class="last">Last Shot:</div><div class="lbl">${esc(holed ? (shot.gimme ? 'Good, ' + feet(shot.gimmeFt || 0) + ' gimme' : 'In the hole!') : shot.label)}</div>
-      <div class="nums">
-        <div><b>${yds(shot.carry)}</b><span>carry ${U()}</span></div>
-        <div><b>${yds(shot.total)}</b><span>total ${U()}</span></div>
-        <div><b>${Math.round(shot.ballSpeed * MPH)}</b><span>ball mph</span></div>
-        <div><b>${Math.round(shot.launch)}°</b><span>launch${shot.launchMeasured ? ' (seen)' : ''}</span></div>
-        <div><b>${Math.abs(off) < 1 ? 'Online' : yds(Math.abs(off)) + (off > 0 ? ' R' : ' L')}</b><span>offline</span></div>
-      </div>${powerBar(shot)}
-      ${msg || shot.windNote || shot.notes && shot.notes.length ? `<div class="note">${esc([msg].concat(shot.notes || [], [shot.windNote]).filter(Boolean).join('. '))}</div>` : ''}`;
+    nums = `<div><b>${yds(shot.carry)}</b><span>carry ${U()}</span></div><div><b>${yds(shot.total)}</b><span>total ${U()}</span></div><div><b>${Math.abs(off) < 1 ? 'Online' : yds(Math.abs(off)) + (off > 0 ? ' R' : ' L')}</b><span>offline</span></div>`;
   }
-  el.classList.remove('hidden'); el.classList.remove('mini');
+  el.innerHTML = `<div class="last">Last Shot:</div>${nums ? `<div class="nums">${nums}</div>` : ''}${powerBar(shot)}${ev ? `<div class="ev">${esc(ev)}</div>` : ''}`;
+  el.classList.remove('hidden'); el.classList.add('mini');
 }
 // the hole map: a painted plan of the hole (fairway, green, sand, water, paths, trees and the lie of the land),
 // drawn once per hole, with the ball, the aim and yardage rings over it
@@ -4187,7 +4221,7 @@ window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
   get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which, game) => startRound(i === 'range' ? RANGE : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game),
-  BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, command, skip: () => view.skipFly(),
+  BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   MATCH, openOnline, openLobby, newMatch, teeOff, matchHudHtml, myCard, roundInput, kbShots, showCard, openBoard,
