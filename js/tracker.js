@@ -1,14 +1,20 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1228.1958';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1228.1958';
-import { createZoneReader, zoneMarks } from './zones.js?v=1228.1958';
-import { BUILD } from './build.js?v=1228.1958';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1228.2241';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1228.2241';
+import { createZoneReader, zoneMarks } from './zones.js?v=1228.2241';
+import { BUILD } from './build.js?v=1228.2241';
+import { createPosePicker } from './pose.js?v=1228.2241';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
 
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [0, 11], [0, 12]];
+
+// paint the covers (js/pose.js) on a copy of the picture: a soft grey disc over each, in picture fractions
+export function paintCovers(ctx, covers, w, h) {
+  for (const c of covers) { ctx.fillStyle = '#7f7f7f'; ctx.beginPath(); ctx.arc(c.x * w, c.y * h, c.r * w, 0, Math.PI * 2); ctx.fill(); }
+}
 
 export function createTracker({ video, preview: preview0, onSwing, onState, onReject, onStatus, settings }) {
   let preview = null;
@@ -30,6 +36,20 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   // what the camera is doing, for the line on the setup screen and the messages there
   let paused = false, pausedFrames = 0, dets = 0, relaxed = false, lastDetAt = 0, lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
   let lastLm = null, lastSeenAt = 0;
+  // which body is the player: only someone standing, and the same one from look to look; a body lying down (a bed
+  // behind the player, Andrew, Dec 28) has its head covered in the picture the tracker reads, so the tracker can't
+  // lock on to it (js/pose.js)
+  const picker = createPosePicker();
+  let coverCan = null, coverCtx = null;
+  // the picture for the tracker: the camera's own, or a copy with the covers painted on
+  function trackerSource() {
+    const cv = picker.covers; if (!cv.length) return video;
+    const vw = video.videoWidth, vh = video.videoHeight, w = Math.min(960, vw), h = Math.round(w * vh / vw);
+    if (!coverCan) { coverCan = document.createElement('canvas'); coverCtx = coverCan.getContext('2d'); }
+    if (coverCan.width !== w || coverCan.height !== h) { coverCan.width = w; coverCan.height = h; }
+    coverCtx.drawImage(video, 0, 0, w, h); paintCovers(coverCtx, cv, w, h);
+    return coverCan;
+  }
   const det = createSwingDetector(handle, { view: settings.view || 'face-on' });
   // hand controls: one hand held up at a marked spot round the body (zones.js)
   let onZone = null, onZoneProgress = null, zoneLabels = null;
@@ -154,12 +174,13 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     wBusy = false;
     if (m.type === 'error') { detFails++; lastError = 'Tracking: ' + m.error; if (detFails >= 5) fallBack(); return; }
     detFails = 0; dets++; wDets++; detMs = detMs * 0.8 + m.ms * 0.2;
-    lookResult(m.t, m.lm, m.wl);
+    lookResult(m.t, m.list || (m.lm ? [{ lm: m.lm, wl: m.wl }] : []));
   }
   // what a look found, at the time the camera took the picture (not when the answer came back), so swing timing
   // reads the same however long the look took
-  function lookResult(t, lm, wl) {
+  function lookResult(t, list) {
     const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    const chosen = picker.pick(list || [], t, vw / vh), lm = chosen ? chosen.lm : null, wl = chosen ? chosen.wl : null;
     if (lm) { lastLm = lm; lastSeenAt = t; }
     const rf = rfByT.get(t); if (rf) { if (lm) rf.lm = packLm(lm); rfByT.delete(t); }
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
@@ -170,7 +191,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
 
   async function start(deviceId) {
     stop();
-    const my = ++gen; lastDevice = deviceId || null; lastError = '';
+    const my = ++gen; lastDevice = deviceId || null; lastError = ''; picker.reset();
     const cons = { audio: false, video: PHONE ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } };
     if (deviceId) cons.video.deviceId = { exact: deviceId };
     else if (settings.facing) cons.video.facingMode = settings.facing;
@@ -291,7 +312,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
         const ts = Math.max(lastTs + 1, Math.round(t * 1000)); lastTs = ts;
         wBusy = true; wBusyAt = now; const n = ++wN;
         if (rf) { rfByT.set(t, rf); if (rfByT.size > 30) rfByT.delete(rfByT.keys().next().value); }
-        createImageBitmap(video).then(bmp => { if (!worker || n !== wN) { bmp.close(); return; } worker.postMessage({ type: 'detect', bmp, ts, t, n }, [bmp]); })
+        createImageBitmap(video).then(bmp => { if (!worker || n !== wN) { bmp.close(); return; } worker.postMessage({ type: 'detect', bmp, ts, t, n, covers: picker.covers.slice() }, [bmp]); })
           .catch(err => { if (n === wN) wBusy = false; lastError = 'Tracking picture: ' + (err && err.message || err); });
       }
       if (now - wDetsT > 1000) { wRate = wDets * 1000 / Math.max(1, now - wDetsT); wDets = 0; wDetsT = now; }
@@ -302,14 +323,16 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     // tracking times must always go up, also across a restart of the camera
     const ts = Math.max(lastTs + 1, Math.round(t * 1000)); lastTs = ts;
     let res = null; const d0 = performance.now();
-    try { res = (window.__trackerTest && window.__trackerTest.detect) ? window.__trackerTest.detect(landmarker, video, ts) : landmarker.detectForVideo(video, ts); detFails = 0; }
+    const src = trackerSource();
+    try { res = (window.__trackerTest && window.__trackerTest.detect) ? window.__trackerTest.detect(landmarker, src, ts) : landmarker.detectForVideo(src, ts); detFails = 0; }
     catch (err) {
       // a tracking failure never stops the picture: note it, and after a few in a row try the other engine
       detFails++; lastError = 'Tracking: ' + (err && err.message || err);
       if (detFails === 5 && !switching) { switching = true; let next = modelName; if (delegate === 'GPU') delegate = 'CPU'; else if (modelName === 'full') next = 'lite'; onStatus && onStatus('Body tracking hit a problem. Restarting it...'); loadModel(next).catch(e => { lastError = 'Body tracking could not restart: ' + (e && e.message || e); }).finally(() => { switching = false; }); }
     }
     detMs = detMs * 0.8 + (performance.now() - d0) * 0.2; dets++;
-    const lm = res && res.landmarks && res.landmarks[0], wl = res && res.worldLandmarks && res.worldLandmarks[0];
+    const list = res && res.landmarks ? res.landmarks.map((l, k) => ({ lm: l, wl: res.worldLandmarks && res.worldLandmarks[k] })) : [];
+    const chosen = picker.pick(list, t, vw / vh), lm = chosen ? chosen.lm : null, wl = chosen ? chosen.wl : null;
     if (lm) { lastLm = lm; lastSeenAt = t; }
     keepReplayFrame(t, lm);
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
@@ -369,6 +392,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     const vw = video.videoWidth || 640, vh = video.videoHeight || 360;
     const cw = c.clientWidth || 320, ch = Math.round(cw * vh / vw);
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    // the picture's shape, for the page to size it so it fits the screen whole (style.css .cam-wrap)
+    { const ar = (vw / vh).toFixed(4), wrap = c.parentElement; if (wrap && wrap.dataset.ar !== ar) { wrap.dataset.ar = ar; wrap.style.setProperty('--cam-ar', ar); } }
     g.save();
     g.clearRect(0, 0, cw, ch);
     if (settings.mirror) { g.translate(cw, 0); g.scale(-1, 1); }

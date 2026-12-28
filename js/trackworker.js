@@ -6,7 +6,7 @@
   // (a module worker has importScripts, but it only throws)
   self.importScripts = (...urls) => { for (const u of urls) { const x = new XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status && x.status >= 400) throw new Error('could not load ' + u); (0, eval)(x.responseText + '\n//# sourceURL=' + u); } };
 }
-let vision = null, lm = null;
+let vision = null, lm = null, cov = null, covCtx = null;
 self.onmessage = async e => {
   const m = e.data;
   if (m.type === 'load') {
@@ -27,9 +27,19 @@ self.onmessage = async e => {
     const t0 = performance.now();
     try {
       if (!lm) throw new Error('not loaded');
-      const r = lm.detectForVideo(m.bmp, m.ts);
-      const pick = a => a && a[0] ? a[0].map(p => ({ x: p.x, y: p.y, z: p.z, visibility: p.visibility })) : null;
-      self.postMessage({ type: 'result', t: m.t, n: m.n, lm: pick(r.landmarks), wl: pick(r.worldLandmarks), ms: performance.now() - t0 });
+      // covers over bodies that aren't the player (a bed taken for someone lying down: js/pose.js) are painted on a copy
+      let src = m.bmp;
+      if (m.covers && m.covers.length) {
+        const w = Math.min(960, m.bmp.width), h = Math.round(w * m.bmp.height / m.bmp.width);
+        if (!cov || cov.width !== w || cov.height !== h) { cov = new OffscreenCanvas(w, h); covCtx = cov.getContext('2d'); }
+        covCtx.drawImage(m.bmp, 0, 0, w, h);
+        for (const c of m.covers) { covCtx.fillStyle = '#7f7f7f'; covCtx.beginPath(); covCtx.arc(c.x * w, c.y * h, c.r * w, 0, Math.PI * 2); covCtx.fill(); }
+        src = cov;
+      }
+      const r = lm.detectForVideo(src, m.ts);
+      const pts = a => a.map(p => ({ x: p.x, y: p.y, z: p.z, visibility: p.visibility }));
+      const list = (r.landmarks || []).map((l, k) => ({ lm: pts(l), wl: r.worldLandmarks && r.worldLandmarks[k] ? pts(r.worldLandmarks[k]) : null }));
+      self.postMessage({ type: 'result', t: m.t, n: m.n, list, ms: performance.now() - t0 });
     } catch (err) { self.postMessage({ type: 'error', t: m.t, n: m.n, error: String(err && err.message || err) }); }
     try { m.bmp.close(); } catch (err) { }
   } else if (m.type === 'close') { try { if (lm) lm.close(); } catch (err) { } lm = null; }

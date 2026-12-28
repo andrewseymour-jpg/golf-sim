@@ -48,6 +48,27 @@ const clubHead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.05), new THRE
 const thL = limb(0.075, pants), thR = limb(0.075, pants), shnL = limb(0.06, pants), shnR = limb(0.06, pants);
 const fL2 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.26), shoe), fR2 = fL2.clone(); scene.add(fL2, fR2);
 const ball = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x666666 })); scene.add(ball);
+// ?bed=1: a bed behind the golfer with a second body lying on it, on its side facing the camera (bed=2: nearer and
+// bigger than the golfer, so the tracker likes it more)
+if (params.get('bed')) {
+  const near = params.get('bed') === '2', g = new THREE.Group();
+  const sheet = new THREE.MeshLambertMaterial({ color: 0xe9e4da }), top2 = new THREE.MeshLambertMaterial({ color: 0x7d4a8c }), skin2 = new THREE.MeshLambertMaterial({ color: 0xc99572 });
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.5, 1.0), sheet); bed.position.set(0, 0.25, 0); g.add(bed);
+  const body = new THREE.Group(); body.position.set(0.15, 0.62, 0.1); body.rotation.z = Math.PI / 2 * 0.98; g.add(body);
+  const cap = (r, a, b, m) => { const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, 1, 6, 10), m); const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b); c.position.copy(A.clone().add(B).multiplyScalar(0.5)); c.scale.set(1, A.distanceTo(B), 1); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); body.add(c); };
+  // a standing body built in its own frame (y up), then laid down on its side
+  const tor = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.36, 6, 12), top2); tor.position.set(0, 0.3, 0); tor.scale.set(1.15, 1, 0.75); body.add(tor);
+  const hip2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.22), pants); hip2.position.set(0, -0.05, 0); body.add(hip2);
+  const hd = new THREE.Group(); hd.position.set(0, 0.76, 0.02); body.add(hd); hd.add(new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), skin2));
+  for (const sx of [-0.04, 0.04]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), new THREE.MeshBasicMaterial({ color: 0x111111 })); e.position.set(sx, 0.02, 0.1); hd.add(e); }
+  const ns = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 8), skin2); ns.rotation.x = Math.PI / 2; ns.position.set(0, -0.01, 0.115); hd.add(ns);
+  cap(0.05, [0.2, 0.5, 0], [0.24, 0.2, 0.04], top2); cap(0.042, [0.24, 0.2, 0.04], [0.26, -0.08, 0.06], skin2);
+  cap(0.05, [-0.2, 0.5, 0], [-0.24, 0.2, 0.04], top2); cap(0.042, [-0.24, 0.2, 0.04], [-0.26, -0.08, 0.06], skin2);
+  cap(0.075, [0.12, -0.1, 0], [0.14, -0.5, 0.04], pants); cap(0.06, [0.14, -0.5, 0.04], [0.15, -0.92, 0], pants);
+  cap(0.075, [-0.12, -0.1, 0], [-0.14, -0.5, 0.04], pants); cap(0.06, [-0.14, -0.5, 0.04], [-0.15, -0.92, 0], pants);
+  if (near) { g.position.set(-1.45, 0, -0.1); g.scale.setScalar(1.2); } else g.position.set(-1.3, 0, -1.4);
+  scene.add(g);
+}
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = k => k * k * (3 - 2 * k);
@@ -106,9 +127,12 @@ function ballAt(t) {
   return V(0.06, 0.036, 0.42);
 }
 const tmp = new THREE.Vector3();
+// ?away=T: the golfer is out of the picture until T seconds in (walks in), so the tracker first sees only the room
+const AWAY = +(params.get('away') || 0);
 window.renderAt = (t) => {
   const p = poseAt(t);
   pelvis.position.set(p.slide, 0.95 + p.rise, 0);
+  for (const m of [pelvis, uL, uR, fL, fR, handM, club, clubHead, thL, thR, shnL, shnR, fL2, fR2]) m.visible = t >= AWAY;
   pelvis.rotation.set(0, p.hipT, 0);
   chest.rotation.set(0.45, p.shT - p.hipT, 0, 'YXZ');
   head.rotation.set(-0.35, -(p.shT) * 0.6, 0);
@@ -142,8 +166,11 @@ if (params.get('detect')) (async () => {
   const { readLaunch } = await import('../js/ball.js');
   const vision = await import('../vendor/mediapipe/vision_bundle.mjs');
   const fileset = await vision.FilesetResolver.forVisionTasks('../vendor/mediapipe/wasm');
-  const lmk = await vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: '../vendor/models/pose_landmarker_' + (params.get('model') || 'full') + '.task', delegate: 'CPU' }, runningMode: 'VIDEO', numPoses: 1 });
-  const fps = +(params.get('fps') || 30);
+  const lmk = await vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: '../vendor/models/pose_landmarker_' + (params.get('model') || 'full') + '.task', delegate: 'CPU' }, runningMode: 'VIDEO', numPoses: +(params.get('poses') || 1) });
+  // pick=1: the game's own body picker and covers (js/pose.js, as js/tracker.js uses them)
+  const { upright, createPosePicker } = await import('../js/pose.js'); const picker = createPosePicker(), usePicker = params.get('pick') === '1';
+  let mk = null, mctx = null;
+  const fps = +(params.get('fps') || 30); const T_START = performance.now();
   const events = [], seen = { frames: 0, found: 0, wrists: 0 };
   let ref = null; const grey = [];
   const work = document.createElement('canvas'); work.width = 320; work.height = Math.round(320 * Hh / W);
@@ -162,11 +189,24 @@ if (params.get('detect')) (async () => {
     const px = wctx.getImageData(0, 0, work.width, work.height).data; const g = new Uint8Array(work.width * work.height);
     for (let k = 0, j = 0; k < g.length; k++, j += 4) g[k] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) >> 8;
     grey.push({ w: work.width, h: work.height, data: g, t }); if (grey.length > 90) grey.shift();
-    const r = lmk.detectForVideo(canvas, Math.round(i * 1000 / fps) + 1);
+    let src = canvas;
+    if (usePicker && picker.covers.length) {
+      if (!mk) { mk = document.createElement('canvas'); mk.width = W; mk.height = Hh; mctx = mk.getContext('2d'); }
+      mctx.drawImage(canvas, 0, 0);
+      for (const c of picker.covers) { mctx.fillStyle = '#7f7f7f'; mctx.beginPath(); mctx.arc(c.x * W, c.y * Hh, c.r * W, 0, Math.PI * 2); mctx.fill(); }
+      src = mk;
+    }
+    const r = lmk.detectForVideo(src, Math.round(i * 1000 / fps) + 1);
+
     seen.frames++;
-    const lm = r.landmarks && r.landmarks[0];
+    const list = (r.landmarks || []).map((l, k) => ({ lm: l, wl: r.worldLandmarks && r.worldLandmarks[k] }));
+    seen.bodies = (seen.bodies || 0) + list.length; seen.lying = (seen.lying || 0) + list.filter(q => !upright(q.lm, W / Hh)).length;
+    if (list[0] && !upright(list[0].lm, W / Hh)) seen.firstLying = (seen.firstLying || 0) + 1;
+    let pick = list[0] || null;
+    if (usePicker) { pick = picker.pick(list, t, W / Hh); seen.covers = picker.covers.length; }
+    const lm = pick && pick.lm;
     if (lm) { seen.found++; if (lm[15].visibility > 0.4 && lm[16].visibility > 0.4) seen.wrists++; }
-    det.feed({ t, lm: lm || null, wl: r.worldLandmarks && r.worldLandmarks[0] || null, aspect: W / Hh });
+    det.feed({ t, lm: lm || null, wl: pick && pick.wl || null, aspect: W / Hh });
   }
   // ball reading for each swing (ball sits at a known spot in this scene)
   const out = events.filter(e => e.type !== 'state' || true).map(e => {
@@ -181,7 +221,7 @@ if (params.get('detect')) (async () => {
     }
     const c = { ...e }; delete c.ref; delete c.grey; c.reading = reading; return c;
   });
-  window.RESULT = { seen, events: out, impacts: IMPACTS };
+  seen.ms = Math.round(performance.now() - T_START); window.RESULT = { seen, events: out, impacts: IMPACTS };
 })().catch(err => { window.RESULT = { error: String(err && err.stack || err) }; });
 </script>
 </body></html>

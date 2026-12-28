@@ -14,6 +14,9 @@
 
 const NOSE = 0, LS = 11, RS = 12, LE = 13, RE = 14, LW = 15, RW = 16, LH = 23, RH = 24, LA = 27, RA = 28;
 
+// hands moving faster than this on the way down (torso lengths a second) were a real downswing, whatever the clock says
+const FAST_IMG = 9;
+
 export const STATES = { NOBODY: 'nobody', IDLE: 'idle', ADDRESS: 'address', BACK: 'backswing', DOWN: 'downswing', FOLLOW: 'follow', COOL: 'cooldown' };
 
 export const DEFAULTS = {
@@ -158,6 +161,16 @@ export function createSwingDetector(onEvent, opts = {}) {
 
     if (swing && swing.frames[swing.frames.length - 1] !== fr) swing.frames.push(fr);
 
+    if (state === STATES.BACK && !o.putt && fr.handVis >= 0.7) {
+      // the hands lost from the top of a fast swing and seen again already through the ball, up on the target side:
+      // a short gap is read across (the downswing and impact happened in it); a long one is lost sight of the hands
+      const A = swing.addr, ts = Math.sign(A.x - swing.top.x) || 1, past = (fr.hx - A.x) * ts / A.s, was = (prev.hx - A.x) * ts / A.s;
+      const rise0 = (A.y - swing.top.y) / A.s;
+      if (rise0 > o.minRiseChip && past > 0.25 && was < 0 && fr.t - prev.t > 0.1) {
+        if (fr.t - prev.t <= 0.36) { swing.rise = rise0; swing.side = Math.abs(swing.top.x - A.x) / A.s; swing.topEnd = lastAtTop(swing); set(STATES.DOWN); }
+        else { reject('blur', f.t, { backswing: topStart(swing) - swing.t0, rise: rise0 }); return; }
+      }
+    }
     if (state === STATES.BACK) {
       const A = swing.addr;
       if (o.putt ? Math.abs(fr.hx - A.x) > Math.abs(swing.top.x - A.x) : fr.hy < swing.top.y) swing.top = { t: f.t, y: fr.hy, x: fr.hx };
@@ -165,7 +178,7 @@ export function createSwingDetector(onEvent, opts = {}) {
       const side = Math.abs(swing.top.x - A.x) / A.s;
       const fallen = (fr.hy - swing.top.y) / A.s;
       if (!o.putt) {
-        if (rise > o.minRiseChip && fallen > Math.max(0.08, rise * 0.2) && fr.vy > Math.min(0.8, 0.3 + 0.5 * rise)) { swing.rise = rise; swing.side = side; set(STATES.DOWN); }
+        if (rise > o.minRiseChip && fallen > Math.max(0.08, rise * 0.2) && fr.vy > Math.min(0.8, 0.3 + 0.5 * rise)) { swing.rise = rise; swing.side = side; swing.topEnd = lastAtTop(swing); set(STATES.DOWN); }
       } else {
         // putts: back and through, mostly sideways
         const back = Math.max(rise, side);
@@ -179,13 +192,17 @@ export function createSwingDetector(onEvent, opts = {}) {
       if (!o.putt && rise < o.minRiseChip && (away < 0.1 || sAway < 0.12) && f.t - swing.t0 > 0.15) { swing = null; addr = A; waggles++; set(STATES.ADDRESS); return; }
       // a re-grip or shuffle: the hands moved a little and settled again without going back: settle in afresh
       if (!o.putt && rise < o.minRiseChip && f.t - swing.t0 > 0.6 && sAway < 0.6) { swing = null; addr = null; set(STATES.IDLE); return; }
-      if (f.t - swing.t0 > o.maxBack) { swing = null; addr = null; stillSince = null; set(STATES.IDLE); }
+      // too long going back: timed to when the hands reached the top, so a pause up there doesn't count against it
+      // (Andrew, Dec 28: a pause at the top or a slow takeaway shouldn't cost a hard swing); a long hold still lets go
+      if (topStart(swing) - swing.t0 > o.maxBack + 0.6 || f.t - swing.t0 > o.maxBack + 3) { swing = null; addr = null; stillSince = null; set(STATES.IDLE); }
       return;
     }
 
     if (state === STATES.DOWN) {
       const A = swing.addr;
       let hit = false, tImp = f.t;
+      if (fr.hy <= swing.top.y + 0.1 * A.s) swing.topEnd = f.t;
+      if (fr.handVis >= 0.7 && fr.vImg) swing.vPeak = Math.max(swing.vPeak || 0, fr.vImg);
       if (o.putt) {
         const sNow = Math.sign(fr.hx - A.x), sTop = Math.sign(swing.top.x - A.x);
         if (sNow !== sTop || Math.abs(fr.hx - A.x) / A.s < 0.02) { hit = true; tImp = lerpT(prev, fr, (A.x - prev.hx) / ((fr.hx - prev.hx) || 1e-6)); }
@@ -193,17 +210,33 @@ export function createSwingDetector(onEvent, opts = {}) {
         const line = A.y - 0.15 * A.s;
         if (fr.hy >= line) { hit = true; tImp = lerpT(prev, fr, (line - prev.hy) / ((fr.hy - prev.hy) || 1e-6)); }
         else {
+          const rise = (A.y - swing.top.y) / A.s;
+          // the hands, lost or blurred through the bottom of a fast swing, show again already past the ball on the target
+          // side: the impact was in the gap, where they crossed the address spot (Andrew, Dec 28: hard swings read as "too slow")
+          const ts = Math.sign(A.x - swing.top.x) || 1, past = (fr.hx - A.x) * ts / A.s, was = (prev.hx - A.x) * ts / A.s;
+          if (fr.handVis >= 0.7 && past > 0.25 && was < past && rise > 0.4 && fr.t - prev.t > 0.06 && fr.t - prev.t <= 0.36) {
+            hit = true; swing.gapHit = true;
+            tImp = lerpT(prev, fr, was < 0 ? -was / (past - was) : 0);
+          }
           // the hands bottomed out short of the address height (standing up through the ball): once they have
           // clearly started back up from their lowest point, that low point was impact, if they came most of the way down
           if (!swing.low || fr.hy > swing.low.hy) swing.low = fr;
-          const rise = (A.y - swing.top.y) / A.s, fellLow = (swing.low.hy - swing.top.y) / A.s;
+          const fellLow = (swing.low.hy - swing.top.y) / A.s;
           const back = (swing.low.hy - fr.hy) / A.s;
           const towardTarget = (swing.low.hx - A.x) * Math.sign(A.x - swing.top.x) > -0.35 * A.s;
-          if (back > 0.1 && towardTarget && rise > 0.6 && fellLow > rise - 0.6) { hit = true; tImp = swing.low.t; }
+          if (!hit && back > 0.1 && towardTarget && rise > 0.6 && fellLow > rise - 0.6) { hit = true; tImp = swing.low.t; }
         }
       }
-      if (hit) { swing.tImp = tImp; swing.followUntil = tImp + o.followTime; set(STATES.FOLLOW); return; }
-      if (f.t - swing.top.t > o.maxDown + 0.4) reject('slow', f.t, { backswing: swing.top.t - swing.t0, downswing: f.t - swing.top.t, rise: swing.rise, slowDown: true });
+      if (hit) { if (fr.t - prev.t > 0.06) swing.gapHit = true; swing.tImp = tImp; swing.followUntil = tImp + o.followTime; set(STATES.FOLLOW); return; }
+      // the downswing never reached the ball: timed from when the hands left the top. If the hands were moving fast or
+      // were lost on the way down, it was the tracking that lost the swing, so say that, not "too slow"
+      const leftTop = swing.topEnd || swing.top.t;
+      if (f.t - leftTop > o.maxDown + 0.4) {
+        const lost = swing.frames.filter(q => q.t > leftTop), seenK = lost.length ? lost.filter(q => q.handVis >= 0.7).length / lost.length : 0;
+        let gap = 0; for (let i = 1; i < lost.length; i++) gap = Math.max(gap, lost[i].t - lost[i - 1].t);
+        const why = (swing.vPeak || 0) > FAST_IMG || seenK < 0.6 || gap > 0.25 ? 'blur' : 'slow';
+        reject(why, f.t, { backswing: topStart(swing) - swing.t0, downswing: f.t - leftTop, rise: swing.rise, slowDown: true });
+      }
       return;
     }
 
@@ -218,6 +251,15 @@ export function createSwingDetector(onEvent, opts = {}) {
     }
   }
 
+  // when the hands first reached the top, and the last time they were still up there (before t)
+  function topStart(sw) { const A = sw.addr, f = sw.frames.find(q => q.t >= sw.t0 && q.t <= sw.top.t && q.hy <= sw.top.y + 0.06 * A.s); return f ? f.t : sw.top.t; }
+  function lastAtTop(sw, before = Infinity) { const A = sw.addr; let t = sw.top.t; for (const q of sw.frames) if (q.t >= sw.top.t && q.t < before && q.hy <= sw.top.y + 0.1 * A.s) t = q.t; return t; }
+  // the hands' pace on the way down: the best of the frames seen clearly, steadied over two frames
+  function downPace(down) {
+    let best = 0; const seenF = down.filter(q => q.handVis >= 0.7);
+    for (let i = 2; i < seenF.length; i++) { const a = seenF[i - 2], b = seenF[i]; best = Math.max(best, Math.hypot(b.hx - a.hx, b.hy - a.hy) / b.s / Math.max(0.02, b.t - a.t)); }
+    return best;
+  }
   // a follow-through: after impact the hands carry on toward the target, or up
   function followOk(sw) {
     const A = sw.addr, targetSide = Math.sign(A.x - sw.top.x) || 1, after = sw.frames.filter(q => q.t > sw.tImp);
@@ -238,19 +280,26 @@ export function createSwingDetector(onEvent, opts = {}) {
   function summarize(sw) {
     const fr = sw.frames, A = sw.addr;
     const tBack = Math.max(0.05, sw.top.t - sw.t0), tDown = Math.max(0.03, sw.tImp - sw.top.t);
+    // a real pause at the top (the hands held up there a while after reaching it, Andrew, Dec 28) is left out of the
+    // hands' pace on the way down, which reads from when they left the top
+    const held = o.putt ? 0 : lastAtTop(sw, sw.tImp) - sw.top.t, tTop1 = held > 0.15 ? Math.min(sw.tImp - 0.03, sw.top.t + held) : sw.top.t;
     const targetSide = Math.sign(A.x - sw.top.x) || 1;     // target is opposite the way the hands went back
-    const down = fr.filter(q => q.t >= sw.top.t && q.t <= sw.tImp + 0.05);
+    const down = fr.filter(q => q.t >= tTop1 && q.t <= sw.tImp + 0.05);
     const after = fr.filter(q => q.t > sw.tImp);
     // ---- gates: is this a real swing? ----
-    const m = (reason) => ({ reject: reason, backswing: tBack, downswing: tDown, tempo: tBack / tDown, rise: sw.rise, follow: sw.follow });
+    const m = (reason) => ({ reject: reason, backswing: tBack, downswing: tDown, tempo: tBack / tDown, rise: sw.rise, follow: sw.follow, downPace: downPace(fr.filter(q => q.t >= tTop1 && q.t <= sw.tImp + 0.05)) });
+    // how fast the hands came down (torso lengths a second, the most seen over a few frames): "too slow" is only ever
+    // said of hands that really were slow (Andrew, Dec 28: hard swings were turned down as too slow)
+    const pace = downPace(down), fastDown = pace > FAST_IMG;
     if (!o.putt) {
       followOk(sw);
       if (tBack < o.minBack) return { reject: 'jerky' };
-      if (tBack > o.maxBack) return m('slow');
+      if (tBack > o.maxBack && !fastDown) return m('slow');
       // a part swing (a chip) never takes a long time to go back: that is waggling, or standing up from address
-      if (sw.rise < o.minRiseFull && tBack > 1.5) return { reject: 'slow' };
+      if (sw.rise < o.minRiseFull && tBack > 1.5 && !fastDown) return { reject: 'slow' };
       if (tDown < o.minDown) return { reject: 'jerky' };
-      if (tDown > o.maxDown) return m('slow');
+      // (a pause at the top, or a slow takeaway, never turns down hands that then came down fast)
+      if (tDown > o.maxDown && !fastDown) return m('slow');
       if (tBack / tDown < (sw.rise < 0.9 ? Math.min(0.5, o.minTempo) : o.minTempo)) return m('tempo');   // a little chip can come down as slowly as it went back
       if (sw.rise >= 0.6 && sw.side < 0.12) return { reject: 'not-a-swing' };   // straight up and down: stretching, tee-ing up
       const fwd = after.length ? Math.max(...after.map(q => (q.hx - A.x) * targetSide)) / A.s : 0;
@@ -264,7 +313,8 @@ export function createSwingDetector(onEvent, opts = {}) {
     const seen = down.length ? down.reduce((m, q) => m + q.handVis, 0) / down.length : 0;
     if (seen < o.minVis) return { reject: 'blur' };
     let gap = 0; for (let i = 1; i < down.length; i++) gap = Math.max(gap, down[i].t - down[i - 1].t);
-    if (gap > 0.2) return { reject: 'blur' };
+    // a short gap where the hands blurred is read across (the hands seen on both sides of it); a long one is lost
+    if (gap > (sw.gapHit ? 0.36 : 0.2)) return { reject: 'blur' };
 
     // ---- speed ----
     const peakImg = down.reduce((m, q) => Math.max(m, q.vImg || 0), 0);
@@ -317,7 +367,7 @@ export function createSwingDetector(onEvent, opts = {}) {
       tStart: sw.t0, tTop: sw.top.t, tImpact: sw.tImp,
       backswing: tBack, downswing: tDown, tempo: tBack / tDown,
       rise: sw.rise, full: sw.rise >= o.minRiseFull, view, targetSide,
-      handSpeed, leverScale, peakImg: peakImg * 0.5, meanImg: meanImg * 0.5, peakWorld: peakW, early, shWAddr: A.shW,
+      handSpeed, leverScale, downPace: pace, peakImg: peakImg * 0.5, meanImg: meanImg * 0.5, peakWorld: peakW, early, shWAddr: A.shW,
       handDip, lift, headLift, sway, handLead, shOpen, hipOpen, pathDeg, seen, follow: sw.follow,
       // body proportions at address (they don't change with distance), to tell one player from another
       shape: A.s > 0 ? A.shW / A.s : null, legs: A.ankY != null && A.s > 0 ? (A.ankY - A.shY) / A.s : null,

@@ -63,11 +63,13 @@ export function learnAccepted(p, e, t) {
   for (const n of h.pending) if (t - n.t < 25 && t >= n.t && similar(n, s)) { h.near.push(n); h.caught++; n.used = true; }
   h.pending = h.pending.filter(n => !n.used && t - n.t < 25);
   h.near = h.near.slice(-NEAR_KEEP);
-  if (!likeThem(h, s)) { h.out++; return p; }
+  if (!likeThem(h, s) || lyingDown(s)) { h.out++; return p; }
   h.recent.push(s); h.recent = h.recent.slice(-KEEP);
   h.lastT = t;
   return p;
 }
+// read from a body that wasn't standing (a bed taken for a person, Andrew, Dec 28): never the player's swing
+const lyingDown = s => s.legs != null && s.legs < 1.0;
 // two swings alike: the same sort of backswing length, and timing within half again of each other
 function similar(a, b) {
   if (!a.tBack || !b.tBack) return false;
@@ -77,6 +79,7 @@ function similar(a, b) {
 // a swing the detector turned down (reason: slow, tempo, no-follow); only near misses, a little past a limit, are kept
 export function learnRejected(p, e, t, lim = STD) {
   if (!e || !(e.backswing > 0) || !['slow', 'tempo', 'no-follow'].includes(e.reason)) return p;
+  if (e.legs != null && e.legs < 1.0) return p;
   const h = habitsOf(p), s = sample(e, t);
   h.missed++;
   const near = (e.reason === 'slow' && ((e.downswing && e.downswing < BOUND.maxDown * 1.05 && e.downswing > lim.maxDown) || (e.backswing > lim.maxBack && e.backswing < BOUND.maxBack * 1.05)))
@@ -106,7 +109,8 @@ export function limitsFor(p) {
   const h = p && p.habits && p.habits.v === 1 ? p.habits : null;
   const L = { ...STD };
   if (!h) return L;
-  const r = h.recent, all = r.concat(h.near);
+  // (swings read from a body lying down, kept before that was checked, are left out)
+  const r = h.recent.filter(s => !lyingDown(s)), all = r.concat(h.near.filter(s => !lyingDown(s)));
   if (r.length + h.near.length < NEED) return L;
   // false reads close the opened limits back toward the standard: each recent one by a quarter
   const k = clamp(1 - 0.25 * h.falseN, 0, 1);
