@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1227.2315';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0236';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -322,7 +322,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     const r = k => { const v = Math.sin(holeNo * 12.9898 + spec.yd * 0.0137 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
     // a framed hole's tee is shorter and lies mostly behind the ball, so little of it fills the bottom of the view
     const hw = 2.6 + 2.2 * r(1), hd = spec.frame ? 2.4 + 1.2 * r(2) : 3.4 + 2.6 * r(2);
-    return { hw, hd, yaw: (r(3) - 0.5) * 0.42, lift: (0.25 + 0.75 * r(4)) * (spec.teeUp ? (spec.frame ? 0.12 : 0.4) : 1), rr: (r(5) > 0.6 ? 0.95 : 0.45) * Math.min(hw, hd), cd: spec.frame ? -hd + 1.4 : -1 };
+    return { hw, hd, yaw: (r(3) - 0.5) * 0.42, lift: (0.25 + 0.75 * r(4)) * (spec.teeUp ? (spec.frame ? 0.12 : 0.4) : spec.frame ? 0.35 : 1), rr: (r(5) > 0.6 ? 0.95 : 0.45) * Math.min(hw, hd), cd: spec.frame ? -hd + 1.4 : -1 };
   })() : null;
   const teeSdf = TB ? (x, d) => {
     const c = Math.cos(TB.yaw), sn = Math.sin(TB.yaw), u = x * c - (d - TB.cd) * sn, v = x * sn + (d - TB.cd) * c;
@@ -637,7 +637,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
     // green (one depth below uneven ground left the back of the moat dry while play counted it as water)
     for (const w of ponds) if (w.island && isleFloor != null && !H._noMoat) { const t = isleDip(x, d, k) * (1 - smooth(0.95, 1.22, pondK(x, d, w))); if (t > 0) h += (Math.min(h - 2.2, isleFloor) - h) * t; }
     for (const w of ponds) { if (w.bed || (w.island && isleFloor != null && !H._noMoat)) continue; const kk = pondK(x, d, w); h -= (w.island ? 2.2 : w.ice ? 0.35 : w.quick ? 0.45 : w.bounce ? -0.25 : 1.5) * (1 - smooth(0.75, 1.12, kk)) * (hasIsle ? isleDip(x, d, k) : 1) * (w.island ? 1 : smooth(1.0, 1.5, k)); }   // a pond never dips the green's own edge under its water (Hidden Cove 8)
-    for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - smooth(c.w * 0.3, c.w * 0.9, dd)); }
+    // the channel: its banks slope away over a few metres, so the ground's triangles follow them smoothly (a steep cut
+    // read as a row of pale teeth along the far bank); the two challenge courses keep their old cut
+    for (const c of creeks) { const dd = polyDist(c.line, x, d); h -= 1.6 * (1 - (fwV ? smooth(c.w * 0.2, c.w * 0.5 + 6, dd) : smooth(c.w * 0.3, c.w * 0.9, dd))); }
     for (const b of bunkers) { const r = bkK(b, x, d); h -= b.deep * (1 - smooth(0.55, 1.05, r)); }
     for (const o of hollows) { const r = Math.hypot(x - o.x, d - o.d) / o.r; h += o.h * (1 - smooth(0, 1, r)); }
     // the jungle hillside a waterfall is cut into (fallsShape.js), so the water comes off higher ground with its
@@ -730,7 +732,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // out further away (they were scattered evenly over the whole area, so from the tee they read as a thin far line;
   // fewer far trees also keep the drawing lighter)
   const frame = fwV && !!spec.frame;
-  const n = Math.round(area / 420 * dens * (frame ? 0.42 : 1));
+  const n = Math.round(area / 420 * dens * (frame ? (st.gorse ? 0.8 : 0.42) : 1));
   let tries = 0;
   while (trees.length < n + (spec.hz || []).filter(z => z.t === 'tree').length && tries++ < n * 30) {
     const x = box.x0 + R() * (box.x1 - box.x0), d = box.d0 + R() * (box.d1 - box.d0);
@@ -753,7 +755,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   }
   // a framed hole: a few tall trees close by on each side of the tee, starting at different distances left and right,
   // so the shot is played out of the trees
-  if (frame) for (const side of [-1, 1]) {
+  if (frame && !st.gorse) for (const side of [-1, 1]) {
     const s0 = 6 + R() * 26, k0 = 3 + Math.floor(R() * 3);
     for (let k = 0, sA = s0, tries2 = 0; k < k0 && tries2 < 40; tries2++, sA += 7 + R() * 9) {
       const a = along(line, sA), off = Math.max(fwSide(Math.max(fwS0, sA), side), 9) + 4 + R() * 9;
@@ -835,7 +837,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     rocks.push({ x, d, r, rot: R() * 6.28, tilt: R(), gy: H.height(x, d) });
   }
   // outcrops: clusters of bare rock breaking through the rough, the first one beside the tee
-  for (let c = 0, tries = 0; c < (spec.outcrops != null ? spec.outcrops : st.outcrops || 0) && tries < 200; tries++) {
+  for (let c = 0, tries = 0; c < (spec.outcrops != null ? spec.outcrops : frame && holeNo % 3 !== 0 ? Math.max(1, st.outcrops || 0) : st.outcrops || 0) && tries < 200; tries++) {
     const sA = c === 0 ? 14 + R() * 30 : 40 + R() * Math.max(10, total - 60), a = along(line, sA), side = R() < 0.5 ? -1 : 1;
     const off = fwW / 2 + 7 + R() * Math.max(4, corridor - fwW / 2 - 12);
     const cx = a.x + a.hd * off * side, cd = a.d - a.hx * off * side;
@@ -861,7 +863,10 @@ export function buildHole(spec, styleName, holeNo, seed) {
   H.nativeVal = fwV ? (x, d) => { const p = project(line, x, d), wob = 4 * Math.sin(p.s / 23 + fph) + 3 * Math.sin(p.s / 9.3 + fph * 1.7), far = Math.abs(p.l) - corridor;
     return Math.min(nativeK(x, d, p, wob), -fwInside(p) - 14, 26 + 18 * (vn2(x / 40, d / 40 + 5) - 0.5) + 6 * Math.sin(d * 0.13 - x * 0.07) - far); } : null;
   H.nativePaint = fwV ? (x, d) => H.nativeVal(x, d) > 0 : null;
-  H.teeCam = spec.teeCam || null;   // a hole's own camera on the tee: { up, back, look } (see render aimCamera)
+  // a framed hole's raised tee gets a front of its own (look only): long grass, a line of stones or a timber edge
+  H.teeFront = fwV && spec.frame && (spec.teeUp || 0) >= 3 ? (spec.teeFront || ['grass', 'stones', 'timber'][Math.floor(((Math.sin(holeNo * 7.31 + spec.yd * 0.013) * 43758.5) % 1 + 1) % 1 * 3)]) : null;
+  H.teeCam = spec.teeCam || null;
+  H.frameNo = fwV && spec.frame ? holeNo + 1 : 0;   // a hole's own camera on the tee: { up, back, look } (see render aimCamera)
   H.perch = !!spec.perch; H.dunes = spec.dunes || 0; H.duneAt = (x, d) => spec.dunes ? duneAt(x, d, project(line, x, d), -1e9) : 0; H.teeBox = TB; H.teeSdf = teeSdf;
   H.mooseAt = T => moose.map(m => mooseAt(m, T));
   // where the moose is at course time T: across one way, a rest in the rough, back the other way, a rest

@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1227.2315';
-import { COURSES, generateCourse, RANGE } from './courses.js?v=1227.2315';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1227.2315';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1227.2315';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1227.2315';
-import { createView } from './render.js?v=1227.2315';
-import { createTracker, listCameras, errText } from './tracker.js?v=1227.2315';
-import { BUILD } from './build.js?v=1227.2315';
-import { openRoom, newCode, online } from './net.js?v=1227.2315';
-import * as SND from './sound.js?v=1227.2315';
-import * as CLOUD from './cloud.js?v=1227.2315';
-import * as BOARD from './board.js?v=1227.2315';
-import * as MATCH from './match.js?v=1227.2315';
-import * as CH from './challenge.js?v=1227.2315';
-import * as WX from './weather.js?v=1227.2315';
-import { PAD_COL } from './props.js?v=1227.2315';
-import { THUMBS } from './thumbs.js?v=1227.2315';
-import { coverStart, coverStop } from './cover.js?v=1227.2315';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1227.2315';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES } from './course.js?v=1228.0236';
+import { COURSES, generateCourse, RANGE } from './courses.js?v=1228.0236';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.0236';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.0236';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.0236';
+import { createView } from './render.js?v=1228.0236';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.0236';
+import { BUILD } from './build.js?v=1228.0236';
+import { openRoom, newCode, online } from './net.js?v=1228.0236';
+import * as SND from './sound.js?v=1228.0236';
+import * as CLOUD from './cloud.js?v=1228.0236';
+import * as BOARD from './board.js?v=1228.0236';
+import * as MATCH from './match.js?v=1228.0236';
+import * as CH from './challenge.js?v=1228.0236';
+import * as WX from './weather.js?v=1228.0236';
+import { PAD_COL } from './props.js?v=1228.0236';
+import { THUMBS } from './thumbs.js?v=1228.0236';
+import { coverStart, coverStop } from './cover.js?v=1228.0236';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.0236';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -25,7 +25,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1 };
+const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1, speed: false };
 let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
@@ -207,7 +207,9 @@ function playersList() { return S.players.length ? S.players : ['Player 1']; }
 
 const FORMATS = { stroke: 'Stroke play', stableford: 'Stableford', match: 'Match play', skins: 'Skins' };
 function specsFor(c, which) {
-  let specs = c.holes.map((h, i) => ({ ...h, _no: i + 1, _teeVar: !['holly', 'margaree'].includes(c.id) }));   // (each tee its own shape; the two challenge courses keep theirs, so they play as they did)
+  // a course marked frame: its holes are framed (see course.js), or only its inland ones ('inland': no sea beside them)
+  const framed = h => h.frame != null ? h.frame : c.frame === 'inland' ? !(h.hz || []).some(z => z.t === 'ocean') : !!c.frame;
+  let specs = c.holes.map((h, i) => ({ ...h, _no: i + 1, _teeVar: !['holly', 'margaree'].includes(c.id), frame: framed(h) }));   // (each tee its own shape; the two challenge courses keep theirs, so they play as they did)
   if (which === 'front' && specs.length >= 18) specs = specs.slice(0, 9);
   if (which === 'back' && specs.length >= 18) specs = specs.slice(9);
   return specs;
@@ -853,7 +855,7 @@ function stepReplay(dt) {
   }
 }
 // ---- the replay button: the last shot again, from its own record (bounces, roll, water and all), with the camera free:
-// drag to look round, pinch or the wheel to zoom, two fingers or the right button to turn. Pause, slow motion and
+// drag to circle the ball all the way round, pinch or the wheel to zoom; the camera keeps with the ball. Pause, slow motion and
 // watch again; Back (or Esc) returns to the shot exactly as it was. Nothing in the game changes while it plays.
 function canReplayShot() { return !!(G && G.lastRec && G.lastRec.hole === G.hole && G.phase === 'ready' && !G.shotRP && !G.paused && !G.anim && !G.replay && current === null && M.phase === 'off'); }
 let rpShown = null;
@@ -1235,13 +1237,23 @@ function layoutMeter(pos, fillTo) {
   const el = $('hud-meter'), W = 1.15;
   const x = v => (Math.max(-0.1, Math.min(1.1, v)) + 0.1) / (W + 0.1) * 100 + '%';
   const wpx = ms => (ms / 1000 * RETURN_SPEED) / (W + 0.1) * 100 + '%';
-  el.querySelector('.fill').style.width = x(fillTo);
-  const mk = el.querySelector('.mark'); mk.style.left = x(pos); mk.style.visibility = pos == null ? 'hidden' : 'visible';
-  const z = el.querySelector('.zone'), p = el.querySelector('.perfect');
-  z.style.left = `calc(${x(LINE)} - ${wpx(GOOD_MS)})`; z.style.width = `calc(2 * ${wpx(GOOD_MS)})`;
-  p.style.left = `calc(${x(LINE)} - ${wpx(PERFECT_MS)})`; p.style.width = `calc(2 * ${wpx(PERFECT_MS)})`;
-  { const putting = G && G.clubId === 'P'; z.style.display = p.style.display = putting ? 'none' : ''; }   // a putt has no contact press
-  el.querySelector('.full').style.left = x(1);
+  // the moving parts slide by transform only (no new layout each frame, which made the meter stutter on a busy
+  // computer); the zones and marks are only rewritten when they change. Same places and sizes as before.
+  const fill = el.querySelector('.fill'), mk = el.querySelector('.mark'), bw = (fill.parentElement && fill.parentElement.clientWidth) || 1;
+  const fr = v => (Math.max(-0.1, Math.min(1.1, v)) + 0.1) / (W + 0.1);
+  if (fill.dataset.tf !== '1') { fill.dataset.tf = '1'; fill.style.width = '100%'; fill.style.transformOrigin = '0 50%'; fill.style.willChange = 'transform'; mk.style.left = '0'; mk.style.willChange = 'transform'; }
+  fill.style.transform = `scaleX(${fr(fillTo).toFixed(4)})`;
+  if (pos != null) mk.style.transform = `translateX(${(fr(pos) * bw).toFixed(1)}px)`;
+  const vis = pos == null ? 'hidden' : 'visible'; if (mk.style.visibility !== vis) mk.style.visibility = vis;
+  const putting0 = !!(G && G.clubId === 'P'), zk = putting0 + ':' + LINE;
+  if (el.dataset.zk !== zk) {
+    el.dataset.zk = zk;
+    const z = el.querySelector('.zone'), p = el.querySelector('.perfect');
+    z.style.left = `calc(${x(LINE)} - ${wpx(GOOD_MS)})`; z.style.width = `calc(2 * ${wpx(GOOD_MS)})`;
+    p.style.left = `calc(${x(LINE)} - ${wpx(PERFECT_MS)})`; p.style.width = `calc(2 * ${wpx(PERFECT_MS)})`;
+    z.style.display = p.style.display = putting0 ? 'none' : '';   // a putt has no contact press
+    el.querySelector('.full').style.left = x(1);
+  }
   const putter = G && G.clubId === 'P', key = putter ? 'P' + puttScale() : 'club';
   const tk = el.querySelector('.ticks');
   if (tk.dataset.key !== key) {
@@ -1328,6 +1340,7 @@ function lookUi() { const on = view.look.on && G && G.phase === 'ready' && !G.sh
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
     if (!canLook()) return;
+    view.look.orbit = !!(G.shotRP || G.replay);   // a replay's camera circles the ball; the aiming look moves over the ground
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button, shift: e.shiftKey });
     try { cv.setPointerCapture(e.pointerId); } catch (_) { }
     last = pts.size === 2 ? two() : null; moved = 0;
@@ -1350,6 +1363,7 @@ function lookUi() { const on = view.look.on && G && G.phase === 'ready' && !G.sh
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => {
     if (!canLook()) return; e.preventDefault();
+    if (!view.look.on) view.look.orbit = !!(G.shotRP || G.replay);
     // trackpad pinch arrives as a wheel with ctrl held; a mouse wheel or two-finger scroll zooms too
     view.look.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.012 : 0.0015))); lookUi();
   }, { passive: false });
@@ -2232,6 +2246,7 @@ function frame(now) {
   // swing is awaited it gets the time it needs to read the swing
   const sharing = S.device === 'solo' && S.input !== 'keyboard' && trackerStarted && tracker && tracker.running;
   if (tracker && tracker.setRelaxed) tracker.setRelaxed(sharing && !(G && current === null && G.phase === 'ready' && !G.paused) && !TRACK_SCREENS.has(current));
+  if (tracker && tracker.setPaused) tracker.setPaused(!!(sharing && G && current === null && (G.anim || G.replay || G.shotRP || view.flying)));
   // How often the picture is drawn: smoothly (up to 60 a second, also on faster screens) while anything moves fast,
   // the ball, the camera, looking around, or just after you aim or change club; 30 a second while you line up or in
   // a menu, which keeps grass, flags, water and animals moving smoothly; 15 when paused. The game itself, the meter
@@ -2241,6 +2256,9 @@ function frame(now) {
   if (covered !== frame.covered) { frame.covered = covered; document.body.classList.toggle('covered', covered); }
   if (covered && current === 'scr-menu' && !document.hidden) coverStart(); else coverStop();
   if (covered) { requestAnimationFrame(frame); return; }
+  // while the meter runs, nothing extra is drawn in some pictures and not others (shadow redraws for an animal walking
+  // nearby made a picture now and then much slower, and the meter's bar stuttered)
+  view.calm = !!(G && M.phase !== 'off');
   const fast = G && (G.anim || G.replay || view.look.on || view.flying || view.motion > 0.05 || now - lastPoke < 450);
   const rate = Math.min(PERF.cap, !G ? 30 : G.paused ? 15 : fast ? 60 : PERF.still);
   viewDt += dt;
@@ -2252,6 +2270,7 @@ function frame(now) {
     PERF.wantRate = (PERF.wantRate || 0) + rate;
     perfNote(now, performance.now() - t0, rate);
   }
+  speedReadout(now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -2284,6 +2303,38 @@ function perfPoll() {
 function setRes(k) {
   PERF.res = k; if (view.setResScale) view.setResScale(k);
 }
+// the speed readout (Settings, Display): pictures drawn a second, the longest gap between two of them, and the body
+// tracking's own time per look and looks a second, or that it is resting while the ball flies
+
+const SPD = { at: 0, n: 0, worst: 0, last: 0, dets: 0, el: null, rafLast: 0, seg: null, fly: null, shot: null };
+// every frame of a flyover and of a shot: the longest gap between two and how many were over 25 ms (on all
+// computers, whether or not the readout is showing, so it is ready when turned on)
+window.__speed = SPD;
+function speedSegments(now) {
+  const gap = SPD.rafLast ? now - SPD.rafLast : 0; SPD.rafLast = now;
+  const kind = !G ? null : view.flying && !view.flyHeld ? 'fly' : (G.anim || G.phase === 'flight') ? 'shot' : null;
+  if (SPD.seg && SPD.seg.kind !== kind) { const g = SPD.seg; SPD[g.kind] = { worst: Math.round(g.worst), slow: g.slow, n: g.n, ms: Math.round(now - g.t0) }; SPD.seg = null; }
+  if (kind && !SPD.seg) { SPD.seg = { kind, worst: 0, slow: 0, n: 0, t0: now }; return; }
+  if (SPD.seg && gap) { SPD.seg.n++; SPD.seg.worst = Math.max(SPD.seg.worst, gap); if (gap > 25) SPD.seg.slow++; }
+}
+function speedReadout(now) {
+  speedSegments(now);
+  if (S.speed !== true || !G) { if (SPD.el && !SPD.el.classList.contains('hidden')) SPD.el.classList.add('hidden'); SPD.at = 0; return; }
+  if (!SPD.el) { SPD.el = document.createElement('div'); SPD.el.id = 'hud-speed'; SPD.el.className = 'hud-speed'; document.body.appendChild(SPD.el); }
+  SPD.el.classList.remove('hidden');
+  if (frame.drawn === now) { if (SPD.last) SPD.worst = Math.max(SPD.worst, now - SPD.last); SPD.last = now; SPD.n++; }
+  if (!SPD.at) { SPD.at = now; SPD.n = 0; SPD.worst = 0; SPD.dets = tracker && tracker.dets || 0; return; }
+  if (now - SPD.at < 1000) return;
+  const fps = SPD.n * 1000 / (now - SPD.at);
+  let cam = '';
+  if (tracker && S.input !== 'keyboard' && tracker.running) {
+    const d = (tracker.dets || 0) - SPD.dets, lps = d * 1000 / (now - SPD.at);
+    cam = tracker.paused && d === 0 ? ' · tracking resting' : ` · tracking ${Math.round(tracker.detMs || 0)} ms a look, ${Math.round(lps)} looks a second`;
+  }
+  const seg = (name, r) => r ? ` · last ${name}: slowest ${r.worst} ms, ${r.slow} over 25 ms` : '';
+  SPD.el.textContent = `${Math.round(fps)} pictures a second · slowest ${Math.round(SPD.worst)} ms${cam}${seg('flyover', SPD.fly)}${seg('shot', SPD.shot)}`;
+  SPD.at = now; SPD.n = 0; SPD.worst = 0; SPD.dets = tracker && tracker.dets || 0;
+}
 function perfNote(now, cpuMs, rate) {
   if (!PERF.win) { PERF.win = now; PERF.draws = 0; PERF.want = 0; PERF.gpu = 0; PERF.gpuN = 0; PERF.drawsTimed = 0; return; }
   PERF.draws++; PERF.want += 0;
@@ -2298,6 +2349,9 @@ function perfNote(now, cpuMs, rate) {
   const roomy = got >= wanted * 0.97 && (busy == null ? true : busy < 0.35);
   PERF.log.push({ t: Math.round(now), got: +got.toFixed(1), wanted: +wanted.toFixed(1), busy: busy == null ? null : +busy.toFixed(2), res: PERF.res, still: PERF.still });
   if (PERF.log.length > 40) PERF.log.shift();
+  // changing the picture's size or the graphics in the middle of a flyover or a shot makes a hitch of its own: such
+  // a change waits until the view is still (the window it measured still counts)
+  if ((strained || roomy) && (view.flying || G.anim || G.replay || G.shotRP || view.motion > 0.05 || M.phase !== 'off')) { if (strained) PERF.calm = 0; PERF.held = (PERF.held || 0) + 1; return; }
   if (strained) {
     PERF.calm = 0;
     const i = RES_STEPS.indexOf(PERF.res), next = RES_STEPS[i + 1];
@@ -2725,14 +2779,15 @@ const SET = {
   windNoise: ['Wind noise', 'toggle', 'Turn the wind off and keep the birds.'],
   quality: ['Graphics', [[0.6, 'Fast'], [1, 'Normal'], [2, 'Best']], 'Fast suits older laptops and projectors.'],
   flyover: ['Hole flyover', 'toggle', 'A look down each hole before you tee off.'],
-  jolt: ['Perfect-strike jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.']
+  jolt: ['Perfect-strike jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.'],
+  speed: ['Speed readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
 };
 const TABS = [
   ['play', 'Play', ['putting', 'gimme', 'holeReplay']],
   ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
   ['course', 'Course', ['weather', 'wind', 'firm', 'greens']],
   ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
-  ['display', 'Display', ['quality', 'flyover', 'jolt']]
+  ['display', 'Display', ['quality', 'flyover', 'jolt', 'speed']]
 ];
 const ON = k => S[k] !== false;
 function ctrlHtml(k) {
@@ -3256,6 +3311,15 @@ const FIXED = ['.hud-tl', '#minimap', '.hud-quick', '.hud-bl', '#hud-touch', '.h
 const FLOATS = ['#hud-meter', '#hud-status', '#hud-lookback', '#hud-result', '#hud-banner'];
 function layoutHud() {
   const hud = $('hud'); if (!hud || hud.classList.contains('hidden')) return;
+  // the lowest the ball may sit on screen: above whatever stands across the middle of the bottom (the power meter,
+  // the swing buttons, the boxes), so the camera keeps it in clear view (render keepBallInView)
+  { const W0 = innerWidth, H0 = innerHeight; let top = H0;
+    for (const q of ['#hud-meter', '#hud-bl', '#hud-touch button', '#hud-status', '#hud-result']) for (const el of document.querySelectorAll(q)) {
+      // the meter is measured where it shows even while it is hidden, so the ball is placed clear of it from the start
+      let r; if (el.id === 'hud-meter' && el.classList.contains('hidden')) { el.classList.remove('hidden'); r = el.getBoundingClientRect(); el.classList.add('hidden'); } else { if (el.classList.contains('hidden')) continue; r = el.getBoundingClientRect(); }
+      if (!r.width || !r.height) continue;
+      if (r.left < W0 / 2 + 30 && r.right > W0 / 2 - 30 && r.top > H0 * 0.35) top = Math.min(top, r.top); }
+    if (top < H0) view.setBallSafe(Math.min(0.66, (top - 22) / H0)); }
   const seen = el => { if (!el || el.classList.contains('hidden')) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
   const pad = 6, W = innerWidth, Hh = innerHeight;
   const taken = FIXED.map(q => document.querySelector(q)).filter(seen).map(el => el.getBoundingClientRect());

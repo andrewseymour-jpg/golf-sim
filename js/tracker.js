@@ -1,9 +1,9 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1227.2315';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1227.2315';
-import { createZoneReader, zoneMarks } from './zones.js?v=1227.2315';
-import { BUILD } from './build.js?v=1227.2315';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1228.0236';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1228.0236';
+import { createZoneReader, zoneMarks } from './zones.js?v=1228.0236';
+import { BUILD } from './build.js?v=1228.0236';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -28,7 +28,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   let modelName = settings.model === 'lite' || PHONE ? 'lite' : (settings.model || 'full');
   // what the camera is doing, for the line on the setup screen and the messages there
-  let relaxed = false, lastDetAt = 0, lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
+  let paused = false, pausedFrames = 0, dets = 0, relaxed = false, lastDetAt = 0, lastError = '', loopMode = '', gen = 0, lastFrameAt = 0, detMs = 0, detFails = 0, loading = null, lastDevice = null, drawn = 0, lastTs = 0;
   let lastLm = null, lastSeenAt = 0;
   const det = createSwingDetector(handle, { view: settings.view || 'face-on' });
   // hand controls: one hand held up at a marked spot round the body (zones.js)
@@ -55,9 +55,12 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (!c) c = document.createElement('canvas');
     if (c.width !== RW || c.height !== rh) { c.width = RW; c.height = rh; }
     c.getContext('2d').drawImage(video, 0, 0, RW, rh);
-    replayFrames.push({ t, img: c, lm: lm ? KEEP.map(i => [Math.round(lm[i].x * 1000), Math.round(lm[i].y * 1000), lm[i].visibility > 0.4 ? 1 : 0]) : null });
+    const rf = { t, img: c, lm: packLm(lm) };
+    replayFrames.push(rf);
     while (replayFrames.length && t - replayFrames[0].t > 3.2) pool.push(replayFrames.shift().img);
+    return rf;
   }
+  const packLm = lm => lm ? KEEP.map(i => [Math.round(lm[i].x * 1000), Math.round(lm[i].y * 1000), lm[i].visibility > 0.4 ? 1 : 0]) : null;
   function cutClip(e) {
     const from = e.tStart - 0.35, to = e.tImpact + 0.6;
     const picked = replayFrames.filter(f => f.t >= from && f.t <= to);
@@ -87,6 +90,18 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   async function loadModel(name) {
     const lg = loadGen;
     onStatus && onStatus('Loading body tracking...');
+    // in the background where the browser can (the game then never waits for a look); otherwise as before
+    if (canWorker()) {
+      const ok = await loadInWorker(name);
+      if (lg !== loadGen) return;
+      if (ok) {
+        const old = landmarker;
+        landmarker = { inWorker: true, close() { if (worker) worker.postMessage({ type: 'close' }); } };
+        if (old && !old.inWorker) try { old.close(); } catch (e) { }
+        detFails = 0; modelName = name; onStatus && onStatus(''); return;
+      }
+      workerBroken = true; stopWorker();
+    }
     const vision = await import('../vendor/mediapipe/vision_bundle.mjs');
     const fileset = await vision.FilesetResolver.forVisionTasks(MP_BASE + 'wasm');
     const make = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, {
@@ -102,6 +117,55 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (old && old !== landmarker) try { old.close(); } catch (e) { }
     modelName = name;
     onStatus && onStatus('');
+  }
+
+  // ---- the background worker for body tracking
+  let worker = null, workerBroken = false, wBusy = false, wBusyAt = 0, wN = 0, wLoad = null, wGen = 0, wDets = 0, wDetsT = 0, wRate = 0;
+  const rfByT = new Map();
+  function canWorker() {
+    return !workerBroken && !PHONE && typeof Worker === 'function' && typeof createImageBitmap === 'function' && typeof OffscreenCanvas !== 'undefined'
+      && !/[?&]noworker=1/.test(location.search) && !window.__trackerTest;
+  }
+  function stopWorker() { if (worker) { try { worker.terminate(); } catch (e) { } } worker = null; wBusy = false; rfByT.clear(); if (wLoad) { const cb = wLoad; wLoad = null; cb(false); } }
+  function loadInWorker(name) {
+    return new Promise(res => {
+      try {
+        if (!worker) {
+          worker = new Worker(new URL('./trackworker.js?v=' + BUILD, import.meta.url), { type: 'module' });
+          worker.onmessage = onWorkerMsg;
+          worker.onerror = ev => { console.warn('Tracking worker failed', ev && ev.message); lastError = 'Background tracking failed: ' + (ev && ev.message || 'error'); fallBack(); };
+        }
+      } catch (err) { console.warn('No tracking worker', err); res(false); return; }
+      const g = ++wGen, to = setTimeout(() => { if (wLoad) { wLoad = null; res(false); } }, 30000);
+      wLoad = (ok, d) => { clearTimeout(to); wLoad = null; if (ok && d) delegate = d; res(ok); };
+      worker.postMessage({ type: 'load', gen: g, bundle: new URL('../vendor/mediapipe/vision_bundle.mjs', import.meta.url).href, wasm: MP_BASE + 'wasm', model: MODELS[name] || MODELS.full, delegate });
+    });
+  }
+  // something went wrong in the background: carry on the old way, on the page itself
+  function fallBack() {
+    if (workerBroken) return;
+    workerBroken = true; stopWorker();
+    if (landmarker && landmarker.inWorker) { landmarker = null; loadModel(modelName).catch(err => { lastError = 'Tracking: ' + (err && err.message || err); }); }
+  }
+  function onWorkerMsg(e) {
+    const m = e.data;
+    if (m.type === 'loaded' || m.type === 'loadError') { if (m.type === 'loadError') { console.warn('Background tracking could not load:', m.error); lastError = 'Background tracking: ' + m.error; } if (wLoad && m.gen === wGen) wLoad(m.type === 'loaded', m.delegate); return; }
+    if (m.n !== wN) return;   // an answer to a look from before a restart
+    wBusy = false;
+    if (m.type === 'error') { detFails++; lastError = 'Tracking: ' + m.error; if (detFails >= 5) fallBack(); return; }
+    detFails = 0; dets++; wDets++; detMs = detMs * 0.8 + m.ms * 0.2;
+    lookResult(m.t, m.lm, m.wl);
+  }
+  // what a look found, at the time the camera took the picture (not when the answer came back), so swing timing
+  // reads the same however long the look took
+  function lookResult(t, lm, wl) {
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    if (lm) { lastLm = lm; lastSeenAt = t; }
+    const rf = rfByT.get(t); if (rf) { if (lm) rf.lm = packLm(lm); rfByT.delete(t); }
+    det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
+    zones.feed(t, lm || null, vw / vh, det.state);
+    if (pendingSwing && t >= pendingSwing.at) finishSwing();
+    clipStep(t);
   }
 
   async function start(deviceId) {
@@ -153,6 +217,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     stop();
     loadGen++; loading = null;
     if (landmarker) { try { landmarker.close(); } catch (e) { } landmarker = null; }
+    stopWorker();
     frames.length = 0; refFrame = null; replayFrames.length = 0; pool.length = 0; lastClip = null; pendingSwing = null;
     work.width = work.height = 1;
     try { video.srcObject = null; } catch (e) { }
@@ -199,6 +264,10 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     placeVideo(preview);
     if (window.__trackerTest && window.__trackerTest.hold) { drawn++; return; }   // a test is feeding made-up frames itself
     if (!landmarker) { draw(null); drawn++; return; }
+    // while the ball flies, a flyover or a replay plays, no swing can be taken and the hands aren't read: body
+    // tracking stops so the game has the computer to itself (it held up the drawing, down to 10 frames a second).
+    // A swing still being read, or its replay clip still being cut, finishes first.
+    if (paused && !pendingSwing && !clipFor) { draw(null); drawn++; pausedFrames++; return; }
     // on a phone, track at most 20 times a second so the page stays responsive
     // on a phone, track at most 20 times a second; and while no swing can be taken (the ball is in the air, a replay,
     // the scorecard), about 11 times a second, which is plenty for the hand controls and leaves the graphics card
@@ -216,6 +285,19 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     for (let i = 0, j = 0; i < grey.length; i++, j += 4) grey[i] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) >> 8;
     frames.push({ w: W, h: H, data: grey, t });
     while (frames.length && t - frames[0].t > 2.5) frames.shift();
+    if (landmarker.inWorker) {
+      const rf = keepReplayFrame(t, null);
+      if (!wBusy || now - wBusyAt > 1500) {
+        const ts = Math.max(lastTs + 1, Math.round(t * 1000)); lastTs = ts;
+        wBusy = true; wBusyAt = now; const n = ++wN;
+        if (rf) { rfByT.set(t, rf); if (rfByT.size > 30) rfByT.delete(rfByT.keys().next().value); }
+        createImageBitmap(video).then(bmp => { if (!worker || n !== wN) { bmp.close(); return; } worker.postMessage({ type: 'detect', bmp, ts, t, n }, [bmp]); })
+          .catch(err => { if (n === wN) wBusy = false; lastError = 'Tracking picture: ' + (err && err.message || err); });
+      }
+      if (now - wDetsT > 1000) { wRate = wDets * 1000 / Math.max(1, now - wDetsT); wDets = 0; wDetsT = now; }
+      draw(lastLm && lastT - lastSeenAt < 0.3 ? lastLm : null); drawn++;
+      return;
+    }
     // body
     // tracking times must always go up, also across a restart of the camera
     const ts = Math.max(lastTs + 1, Math.round(t * 1000)); lastTs = ts;
@@ -226,7 +308,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
       detFails++; lastError = 'Tracking: ' + (err && err.message || err);
       if (detFails === 5 && !switching) { switching = true; let next = modelName; if (delegate === 'GPU') delegate = 'CPU'; else if (modelName === 'full') next = 'lite'; onStatus && onStatus('Body tracking hit a problem. Restarting it...'); loadModel(next).catch(e => { lastError = 'Body tracking could not restart: ' + (e && e.message || e); }).finally(() => { switching = false; }); }
     }
-    detMs = detMs * 0.8 + (performance.now() - d0) * 0.2;
+    detMs = detMs * 0.8 + (performance.now() - d0) * 0.2; dets++;
     const lm = res && res.landmarks && res.landmarks[0], wl = res && res.worldLandmarks && res.worldLandmarks[0];
     if (lm) { lastLm = lm; lastSeenAt = t; }
     keepReplayFrame(t, lm);
@@ -241,7 +323,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   function checkSpeed(now) {
     if (switching) return;
     // very slow tracking (a phone on the full model) switches straight away rather than after five seconds
-    if (fps >= 14 && detMs < 90) { slowSince = 0; return; }
+    const rate = landmarker && landmarker.inWorker ? Math.max(wRate, wDetsT ? 0 : fps) : fps;
+    if (rate >= 14 && detMs < 90) { slowSince = 0; return; }
     if (detMs > 250 && modelName === 'full') { slowSince = 0; switching = true; loadModel('lite').finally(() => { switching = false; }); return; }
     if (!slowSince) { slowSince = now; return; }
     if (now - slowSince < 5000) return;
@@ -367,7 +450,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   return {
     start, stop, unload, loadModel,
     // one line for the setup screen: frames a second, engine, model, and the last problem
-    diag() { return { build: BUILD, playing: !video.paused, vt: +video.currentTime.toFixed(1), fps: Math.round(fps), engine: landmarker ? delegate : 'loading', model: modelName, loop: loopMode, detMs: Math.round(detMs), size: video.videoWidth ? video.videoWidth + 'x' + video.videoHeight : '-', stale: running && lastFrameAt ? Math.round(performance.now() - lastFrameAt) : null, drawn, error: lastError, running }; },
+    diag() { return { build: BUILD, playing: !video.paused, vt: +video.currentTime.toFixed(1), fps: Math.round(fps), engine: landmarker ? delegate + (landmarker.inWorker ? ' in the background' : '') : 'loading', model: modelName, loop: loopMode, detMs: Math.round(detMs), size: video.videoWidth ? video.videoWidth + 'x' + video.videoHeight : '-', stale: running && lastFrameAt ? Math.round(performance.now() - lastFrameAt) : null, drawn, error: lastError, running }; },
     get lastError() { return lastError; },
     get fps() { return fps; },
     get model() { return modelName; },
@@ -380,6 +463,10 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     setView: v => det.setView(v),
     setArmed: v => { armed = v; },
     setRelaxed: v => { relaxed = !!v; },
+    setPaused: v => { paused = !!v; },
+    get paused() { return paused; },
+    get detMs() { return detMs; },
+    get dets() { return dets; },
     setBallAt, autoFindBall, ballStatus, framing,
     get ball() { return ball; }, set ball(b) { ball = b; },
     clearBall() { ball = null; },

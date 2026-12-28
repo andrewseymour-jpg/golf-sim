@@ -142,11 +142,13 @@ vec3 lookPattern(vec3 c, vec3 wp, vec3 nrm) {
   float fwW = EDGE(cFw), stripe = smoothstep(0.3, 0.7, mk2.r / max(mk.r, 0.02));
   float fcW = EDGE(cFc);
   float grW = EDGE(cGr), frW = EDGE(cFr);
+  // (no long grass on a steep face, judged by the ground's smooth normal: by each triangle's own face it switched on
+  // and off triangle by triangle, a row of pale teeth along a creek's far bank)
   // (the long native grass has a soft, uneven edge, and fades out over the last 20 m inside the edge of the painted
   // area, so it never stops in a ruled line down a dune where the mask ends)
   vec2 bdm = min(muv, 1.0 - muv) / vec2(uBox.z, uBox.w);
   float inB = smoothstep(0.0, 20.0, min(bdm.x, bdm.y));
-  float sdW = EDGE(mk.a), naW = smoothstep(0.22, 0.78, mk2.b + 0.55 * (mid - 0.5) + 0.2 * (fine - 0.5)) * (1.0 - sdW) * inB * smoothstep(0.5, 0.75, abs(normalize(cross(dFdx(wp), dFdy(wp))).y)), ptW = EDGE(mk2.a);
+  float sdW = EDGE(mk.a), naW = smoothstep(0.22, 0.78, mk2.b + 0.55 * (mid - 0.5) + 0.2 * (fine - 0.5)) * (1.0 - sdW) * inB * smoothstep(0.45, 0.8, nrm.y), ptW = EDGE(mk2.a);
   // long native grass: golden, patchy
   base = mix(base, uColNative * shade * (0.82 + 0.3 * mid) * (0.9 + 0.15 * fine), naW);
   // first cut: a slightly longer, darker band hugging the fairway
@@ -197,7 +199,7 @@ export function paint(mat, kind = 0, opts = {}) {
     sh.defines = Object.assign(sh.defines || {}, { LOOK_KIND: kind });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-varying vec3 vLookW; varying vec3 vRawCol;
+varying vec3 vLookW; varying vec3 vRawCol; varying float vLookNY;
 uniform float uTime; uniform float uSway; uniform vec2 uWind; uniform float uBreeze;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -242,6 +244,7 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind; uniform float uBre
   }
 #endif
   vLookW = lw.xyz;
+  vLookNY = abs(normalize(mat3(modelMatrix) * objectNormal).y);   // how level the ground is here, smooth across triangles
 #ifdef USE_COLOR
   vRawCol = color.rgb;
 #else
@@ -250,7 +253,7 @@ uniform float uTime; uniform float uSway; uniform vec2 uWind; uniform float uBre
 }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vLookW; varying vec3 vRawCol; uniform float uUnder;
+varying vec3 vLookW; varying vec3 vRawCol; varying float vLookNY; uniform float uUnder;
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uHazeCol; uniform float uHazeDen; uniform float uRim; uniform float uTime; uniform vec2 uWind; uniform float uWaterRefl; uniform float uWhite;
 ${NOISE}
 ${PATTERN}`)
@@ -265,7 +268,7 @@ ${PATTERN}`)
   if (uUnder > 0.5) { float bl = smoothstep(1.2, 1.5, max(vRawCol.r, max(vRawCol.g, vRawCol.b))); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / max(vRawCol, vec3(0.05)) * 0.7, bl); }
 #endif
 #if LOOK_KIND > 0
-  diffuseColor.rgb = lookPattern(diffuseColor.rgb, vLookW, vec3(0.0, 1.0, 0.0));
+  diffuseColor.rgb = lookPattern(diffuseColor.rgb, vLookW, vec3(0.0, vLookNY, 0.0));
 #endif`)
       .replace('#include <opaque_fragment>', `
 {
@@ -865,7 +868,10 @@ export function treeModels() {
         for (const f of [0.3, 0.62, 0.92]) parts.push(clump(Math.cos(a) * rad * f, y + 0.01, Math.sin(a) * rad * f, (0.11 + 0.06 * (1 - u)) * (f > 0.5 ? 1 : 0.85), 0.32, r() * 50, 0, 0.86 + 0.22 * u, true));
       }
     }
-    parts.push(clump(0, 0.97, 0, 0.07, 0.8, r() * 50, 0, 1.05, true));
+    // the leader: a few small upswept sprays close round the top and a soft pointed tuft, so the crown ends in a natural
+    // tip (a lone tuft on a bare stick stood out on trees close to the tee)
+    { const a0 = r() * 6.28; for (let j = 0; j < 3; j++) { const a = a0 + j * 2.09 + (r() - 0.5) * 0.5; parts.push(clump(Math.cos(a) * 0.09, 0.87 + 0.03 * j, Math.sin(a) * 0.09, 0.085, 0.5, r() * 50, 0, 1.0, true)); } }
+    parts.push(clump(0, 0.93, 0, 0.075, 1.25, r() * 50, 0, 1.05, true));
     models.whitepine.push(joinParts(parts));
   }
   // Monterey cypress: a trunk bent by the sea wind and flat, layered pads of dark foliage swept to one side
