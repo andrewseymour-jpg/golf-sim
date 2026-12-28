@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0236';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0236';
-import { DEER_LEGS } from './deer.js?v=1228.0236';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0236';
-import { createThemeFx } from './themefx.js?v=1228.0236';
-import { moodWith } from './weather.js?v=1228.0236';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0236';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0236';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0426';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0426';
+import { DEER_LEGS } from './deer.js?v=1228.0426';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0426';
+import { createThemeFx } from './themefx.js?v=1228.0426';
+import { moodWith } from './weather.js?v=1228.0426';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0426';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0426';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -54,6 +54,9 @@ export function createView(canvas, opts = {}) {
       m.dispose();
     }
   });
+  // the tee cameras of framed holes: standing back over the rough behind the tee at different heights, so what fills
+  // the bottom of the view (grass, the tee's back edge, the drop behind a raised tee) differs from hole to hole
+  const TEE_CAMS = [{ up: 1.7, back: 6.2, look: -2.2 }, { up: 2.1, back: 7.0, look: -3.0 }, { up: 1.6, back: 5.4, look: -1.8 }, { up: 2.3, back: 6.6, look: -3.4 }, { up: 1.9, back: 7.6, look: -2.6 }];
   // a rounded boulder: a squashed, lumpy sphere
   const ROCK = (() => { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const k = 0.82 + 0.3 * Math.abs(Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.3 - y)); p.setXYZ(i, x * k, Math.max(-0.35, y) * k, z * k); } g.computeVertexNormals(); return g; })();
   ROCK.userData.keep = true;
@@ -343,6 +346,7 @@ export function createView(canvas, opts = {}) {
       let s = surf(cx, cd);
       const p = H.project(cx, cd);
       if (s === 'ob') s = 'rough';   // the deep rough at the edge of the corridor is blended per corner below
+      if (s === 'tee' && H.frameNo) s = 'rough';   // (a framed hole's tee shaded like the ground round it: kept one flat colour it showed as a bright, blocky pad)
       // ground inside a water outline that stands above that water's own level is its bank, not its bed: coloured as
       // the bank, so a steep shore or an island's edge never shows the dark water colour poking up as a row of teeth
       if (s === 'water' && !(seaCliff && (vn[a * 3 + 1] + vn[c2 * 3 + 1] + vn[e * 3 + 1]) / 3 < 0.6)) { const lv = waterLvl(cx, cd, p, true); if (lv != null && Math.max(vy[a], vy[c2], vy[e]) > lv + 0.3) { s = 'bank'; bankLv = lv; } }
@@ -545,24 +549,44 @@ export function createView(canvas, opts = {}) {
       const TBx = H.teeBox, sh = new THREE.Shape(), W = TBx ? TBx.hw : 3.5, D = TBx ? TBx.hd : 4, r = TBx ? Math.min(TBx.rr, Math.min(W, D) - 0.05) : 1.5; sh.moveTo(-W + r, -D); sh.lineTo(W - r, -D); sh.quadraticCurveTo(W, -D, W, -D + r); sh.lineTo(W, D - r); sh.quadraticCurveTo(W, D, W - r, D); sh.lineTo(-W + r, D); sh.quadraticCurveTo(-W, D, -W, D - r); sh.lineTo(-W, -D + r); sh.quadraticCurveTo(-W, -D, -W + r, -D);
       const tg = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 6 }); tg.rotateX(-Math.PI / 2); tg.translate(0, -0.15, 0);
       teeMesh = new THREE.Mesh(tg, toon(TBx ? C(st.tee).lerp(C(st.rough), H.frameNo ? 0.55 : 0.35).offsetHSL(0, H.frameNo ? -0.16 : -0.1, -0.03).multiplyScalar(H.frameNo ? 0.66 : 0.74) : C(st.tee).multiplyScalar(0.9), K.tee)); teeMesh.position.set(0, hgt(0, 0) - 0.12, TBx ? -TBx.cd : 1.5); if (TBx) teeMesh.rotation.y = -TBx.yaw; }
-    teeMesh.receiveShadow = true; holeGroup.add(teeMesh);
+    // (a framed hole's tee is the painted ground alone: the raised slab's edge, now in front of the ball, read as a plinth)
+    teeMesh.receiveShadow = true; if (!H.frameNo) holeGroup.add(teeMesh); else { teeMesh.geometry.dispose(); teeMesh.material.dispose(); }
     // a raised tee's front, along the crest just ahead of the tee (look only; nothing here touches the ball)
     if (H.teeFront) {
-      const arc = (n, rad, spread, f) => { for (let k = 0; k < n; k++) { const u = n > 1 ? k / (n - 1) : 0.5, a = (u - 0.5) * spread + (hash(k, 3.7) - 0.5) * 0.08, x = Math.sin(a) * rad, d = Math.cos(a) * rad * 0.92 + 0.6; f(x, d, a, k); } };
+      // along the tee's own front edge, each hole's with its own length, gaps and lean
+      const hn = H.frameNo || 1, hr = k => hash(k + hn * 17, hn * 3.1), front = H.teeBox ? H.teeBox.cd + H.teeBox.hd + 1.1 : 5.4;
+      const arcC = 0.6, rad0 = Math.max(5.2 + hr(11) * 0.6, front + 0.6);   // (at the crest of the raised ground, past the tee's front)
+      const arc = (n, rad, spread, f) => { const sk = (hr(1) - 0.5) * 0.6, gap = hr(2) < 0.5 && H.teeFront !== 'timber' ? Math.floor(hr(3) * n) : -9;   /* (a timber edge stays one run) */ for (let k = 0; k < n; k++) { if (Math.abs(k - gap) < 1.5) continue; const u = n > 1 ? k / (n - 1) : 0.5, a = (u - 0.5) * spread + sk + (hash(k, 3.7 + hn) - 0.5) * 0.12, x = Math.sin(a) * rad, d = Math.cos(a) * rad * 0.92 + arcC; f(x, d, a, k); } };
       if (H.teeFront === 'timber') {
-        const geo = new THREE.BoxGeometry(1.25, 0.32, 0.26), mat = toon('#7d5c40', K.rock), n = 9, im2 = new THREE.InstancedMesh(geo, mat, n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion(), e3 = new THREE.Euler();
-        arc(n, 5.4, 1.9, (x, d, a, k) => { e3.set(0, -a + (hash(k, 9) - 0.5) * 0.06, (hash(k, 5) - 0.5) * 0.08); qb.setFromEuler(e3); m4b.compose(new THREE.Vector3(x, hgt(x, d) + 0.02, -d), qb, new THREE.Vector3(1, 0.9 + 0.2 * hash(k, 2), 1)); im2.setMatrixAt(k, m4b); im2.setColorAt(k, new THREE.Color('#ffffff').multiplyScalar(0.85 + 0.25 * hash(k, 4))); });
+        const geo = new THREE.BoxGeometry(1.25, 0.32, 0.26), mat = toon('#7d5c40', K.rock), n = 5 + Math.floor(hr(4) * 4), im2 = new THREE.InstancedMesh(geo, mat, n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion(), e3 = new THREE.Euler();
+        arc(n, rad0 * 0.98, n * 0.2 + hr(5) * 0.15, (x, d, a, k) => { e3.set(0, -a + (hash(k, 9) - 0.5) * 0.06, (hash(k, 5) - 0.5) * 0.08); qb.setFromEuler(e3); m4b.compose(new THREE.Vector3(x, hgt(x, d) + 0.02, -d), qb, new THREE.Vector3(1, 0.9 + 0.2 * hash(k, 2), 1)); im2.setMatrixAt(k, m4b); im2.setColorAt(k, new THREE.Color('#ffffff').multiplyScalar(0.85 + 0.25 * hash(k, 4))); });
         im2.castShadow = im2.receiveShadow = true; holeGroup.add(im2);
       } else if (H.teeFront === 'stones') {
-        const n = 13, im2 = new THREE.InstancedMesh(ROCK, toon('#a29f94', K.rock, { flat: true }), n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion();
-        arc(n, 5.7, 2.1, (x, d, a, k) => { const r = 0.28 + 0.34 * hash(k, 1.3), xx = x + (hash(k, 6) - 0.5) * 0.7, dd = d + (hash(k, 8) - 0.5) * 0.8; qb.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(k, 2) * 6.28); m4b.compose(new THREE.Vector3(xx, hgt(xx, dd) - r * 0.25, -dd), qb, new THREE.Vector3(r * 1.3, r * 0.75, r)); im2.setMatrixAt(k, m4b); });
+        const n = 6 + Math.floor(hr(6) * 9), im2 = new THREE.InstancedMesh(ROCK, toon('#a29f94', K.rock, { flat: true }), n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion();
+        arc(n, rad0 + 0.3, 1.2 + hr(7) * 1.1, (x, d, a, k) => { const r = 0.28 + 0.34 * hash(k, 1.3), xx = x + (hash(k, 6) - 0.5) * 0.7, dd = d + (hash(k, 8) - 0.5) * 0.8; qb.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(k, 2) * 6.28); m4b.compose(new THREE.Vector3(xx, hgt(xx, dd) - r * 0.25, -dd), qb, new THREE.Vector3(r * 1.3, r * 0.75, r)); im2.setMatrixAt(k, m4b); });
         im2.castShadow = im2.receiveShadow = true; holeGroup.add(im2);
       } else {
-        const n = 90, im2 = new THREE.InstancedMesh(LONG, toon(C(st.nativeCol || st.tuft || '#b9ab62'), K.grass, { mat: { side: THREE.DoubleSide }, sway: 0.4, flat: false }), n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion();
-        for (let k = 0; k < n; k++) { const a = (hash(k, 1.1) - 0.5) * 2.3, rad = 5.4 + hash(k, 2.2) * 2.4, x = Math.sin(a) * rad, d = Math.cos(a) * rad * 0.92 + 0.6, hh = 0.45 + 0.4 * hash(k, 3.3);
+        const n = 45 + Math.floor(hr(8) * 45), im2 = new THREE.InstancedMesh(LONG, toon(C(st.nativeCol || st.tuft || '#b9ab62'), K.grass, { mat: { side: THREE.DoubleSide }, sway: 0.4, flat: false }), n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion();
+        for (let k = 0; k < n; k++) { const a = (hash(k, 1.1 + hn) - 0.5) * (1.4 + hr(9) * 1.2) + (hr(10) - 0.5) * 0.5, rad = rad0 + hash(k, 2.2 + hn) * 2.4, x = Math.sin(a) * rad, d = Math.cos(a) * rad * 0.92 + 0.6, hh = 0.45 + 0.4 * hash(k, 3.3);
           qb.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(k, 4.4) * 6.28); m4b.compose(new THREE.Vector3(x, hgt(x, d) - 0.03, -d), qb, new THREE.Vector3(hh * 1.5, hh, hh * 1.5)); im2.setMatrixAt(k, m4b); }
         holeGroup.add(im2);
       }
+    }
+    // the rough behind a framed hole's tee, under the camera: tufts of long grass and a few flowers in drifts, each
+    // hole its own, kept clear of the camera itself so none stands in front of the lens (look only)
+    if (H.frameNo && H.teeBox) {
+      const hn = H.frameNo, hr = k => hash(k + hn * 23, hn * 5.7), tc = H.teeCam || TEE_CAMS[hn % TEE_CAMS.length], camD = -(tc.back || 6), TBq = H.teeBox;
+      const n = Math.round(50 + hr(1) * 90), im2 = new THREE.InstancedMesh(LONG, toon(C(st.nativeCol || st.tuft || '#b9ab62').lerp(C(st.rough), 0.25 + 0.4 * hr(2)), K.grass, { mat: { side: THREE.DoubleSide }, sway: 0.4, flat: false }), n), m4b = new THREE.Matrix4(), qb = new THREE.Quaternion();
+      const side = hr(3) < 0.5 ? -1 : 1, lean = (hr(4) - 0.5) * 6; let k2 = 0;
+      for (let k = 0; k < n * 4 && k2 < n; k++) {
+        // drifts: mostly to one side and behind, thinning toward the middle line
+        const x = (hash(k, 1.7 + hn) - 0.5) * 16 + side * 2.5 + lean * hash(k, 9.1), d = -1.6 - hash(k, 2.9 + hn) * 9;
+        const inTee = H.teeSdf && H.teeSdf(x, d) < 0.8, nearCam = Math.hypot(x, d - camD) < 2.6 || (Math.abs(x) < 1.6 && d > camD - 1 && d < -1.4);
+        if (inTee || nearCam || hash(k, 6.6) > 0.35 + 0.08 * Math.abs(x)) continue;
+        const hh = 0.35 + 0.45 * hash(k, 3.3);
+        qb.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(k, 4.4) * 6.28); m4b.compose(new THREE.Vector3(x, hgt(x, d) - 0.03, -d), qb, new THREE.Vector3(hh * 1.5, hh, hh * 1.5)); im2.setMatrixAt(k2++, m4b);
+      }
+      im2.count = k2; holeGroup.add(im2);
     }
     // tee markers: two simple painted blocks
     // tee markers: a pair of small painted balls either side, a stride ahead (a big box near the camera read as a glitch)
@@ -1030,7 +1054,7 @@ export function createView(canvas, opts = {}) {
       const seaCourse = course && course.backdrop === 'sea';
       const oceans = H.sides.filter(z => z.kind === 'ocean');
       const n2 = (x, d) => Math.sin(x * 0.006 + 1.3) * Math.cos(d * 0.005 + 0.4) * 0.5 + Math.sin(x * 0.013 - d * 0.011 + 2.1) * 0.3 + Math.sin(x * 0.031 + d * 0.027) * 0.2;
-      const hillAmp = st.gorse ? 16 : 70;
+      const hillAmp = st.gorse ? 16 : 70, rimH = st.walls ? 0 : st.gorse ? 6 : st.snow ? 12 : 15;
       const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
       const skirtH = (x, d) => {
         const qx = Math.max(b.x0, Math.min(b.x1, x)), qd = Math.max(b.d0, Math.min(b.d1, d));
@@ -1038,6 +1062,9 @@ export function createView(canvas, opts = {}) {
         const hb = hgt(qx, qd);
         const k = Math.min(1, e / 320), sm = k * k * (3 - 2 * k);
         let h = hb * (1 - sm) + (6 + hillAmp * (0.55 + 0.45 * n2(x, d)) * Math.min(1, e / 600)) * sm;
+        // a rim of low hills a little way out all round the hole, rising and dipping along its length, so the land past
+        // the green climbs to a near skyline of its own (with woods along it) instead of running open to the horizon
+        if (rimH && e > 18) h += rimH * smooth(18, 95, e) * (1 - 0.3 * smooth(170, 340, e)) * (0.5 + 0.5 * n2(x * 2.3 + 41, d * 2.3 - 73)) * (0.75 + 0.25 * Math.sin(Math.atan2(x - (b.x0 + b.x1) / 2, d - (b.d0 + b.d1) / 2) * 3 + 1.3));
         // a jungle cove: steep green walls close round the course (they drop away again on the sea side below)
         if (st.walls) { const w = st.walls, u = Math.min(1, Math.max(0, (e - w.at) / w.w)), k2 = u * u * (3 - 2 * u); h = Math.max(h, hb + w.h * k2 * (0.75 + 0.25 * n2(x * 2.3, d * 2.3))); }
         let sea = 0;
@@ -1091,15 +1118,35 @@ export function createView(canvas, opts = {}) {
       // the share of conifers in the far woods follows the course's own trees (none on a tropical island)
       const farPineShare = st.farPalm != null ? st.farPalm : st.kinds ? st.kinds.filter(k => k[0] === 'pine' || k[0] === 'spruce').reduce((t, k) => t + k[1], 0) : (st.fall ? 0.35 : 0.55);
       let n1 = 0, n2c = 0; const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ss = new THREE.Vector3(), pp = new THREE.Vector3(), co = new THREE.Color();
+      // Where the far trees stand. First a treeline along the rim of hills round the hole (a dense row with gaps, so
+      // the skyline past a green is woods, not single trees), then woods in clumps with clearings between: trees of
+      // a clump stand close, a big one or two at its middle (single trees spread evenly over open hills read as
+      // planted in rows). The woods grow in broad patches as before. The same number of trees in all.
+      const woodsOk = (x, d) => Math.sin(x * 0.011 + 0.7) + Math.sin(d * 0.009 + 2.2) + 0.6 * Math.sin((x + d) * 0.023) >= (st.gorse ? 0.9 : st.farPalm != null ? -1.4 : -0.2);
+      const hwB = (b.x1 - b.x0) / 2, hdB = (b.d1 - b.d0) / 2;
+      const NT = st.gorse || st.snow ? 0 : Math.min(Math.round(nF * 0.45), 520);
+      const spot = i => {
+        if (i < NT) {
+          // the treeline: round the box at the rim's crest, in runs with gaps
+          const t = (i + hash(i, 1.9) * 0.8) / NT, per = 2 * (2 * hwB + 2 * hdB), u = t * per, off = 78 + 26 * n2(i * 0.7, 3.1) + (hash(i, 2.7) - 0.5) * 14;
+          let x, d; if (u < 2 * hwB) { x = b.x0 + u; d = b.d1 + off; } else if (u < 2 * hwB + 2 * hdB) { x = b.x1 + off; d = b.d1 - (u - 2 * hwB); } else if (u < 4 * hwB + 2 * hdB) { x = b.x1 - (u - 2 * hwB - 2 * hdB); d = b.d0 - off; } else { x = b.x0 - off; d = b.d0 + (u - 4 * hwB - 2 * hdB); }
+          if (n2(x * 0.9 + 7, d * 0.9 - 3) < -0.45) return null;   // a gap in the line
+          return { x, d, line: true };
+        }
+        const j = i - NT, near = j % 2 === 0, ci = Math.floor(j / 18) * 2 + (near ? 0 : 1);
+        const cx = near ? b.x0 - 340 + hash(ci, 31) * (b.x1 - b.x0 + 680) : X0 + hash(ci, 31) * (X1 - X0), cd = near ? b.d0 - 340 + hash(77, ci) * (b.d1 - b.d0 + 680) : D0 + hash(77, ci) * (D1 - D0);
+        if (!woodsOk(cx, cd)) return null;
+        const rad = (near ? 10 : 18) + (near ? 22 : 40) * hash(ci, 5.5), a = hash(j, 8.8) * 6.283, rr = rad * Math.sqrt(hash(j, 4.1));
+        return { x: cx + Math.cos(a) * rr, d: cd + Math.sin(a) * rr, mid: rr < rad * 0.3 };
+      };
       for (let i = 0; i < nF * 6 && (n1 < nF || n2c < nF); i++) {
-        const near = i % 2 === 0, x = near ? b.x0 - 380 + hash(i, 31) * (b.x1 - b.x0 + 760) : X0 + hash(i, 31) * (X1 - X0), d = near ? b.d0 - 380 + hash(77, i) * (b.d1 - b.d0 + 760) : D0 + hash(77, i) * (D1 - D0);
+        const sp = spot(i); if (!sp) continue;
+        const x = sp.x, d = sp.d;
         const r0 = skirtH(x, d);
         if (r0.e < 25 || r0.sea > 0.5 || r0.h < (isFinite(oceanLvl) ? oceanLvl + 3 : -2)) continue;
         // no woods on the sea side of a hole that runs along the coast
         if (oceans.length && r0.h < seaY + 5) { const pp = H.project(x, d); if (oceans.some(z => Math.sign(pp.l) === z.side && Math.abs(pp.l) > z.off - 8)) continue; }
-        // woods grow in patches
-        if (Math.sin(x * 0.011 + 0.7) + Math.sin(d * 0.009 + 2.2) + 0.6 * Math.sin((x + d) * 0.023) < (st.gorse ? 0.9 : st.farPalm != null ? -1.4 : -0.2)) continue;
-        const h = (st.gorse ? 2.2 : 9) + (st.gorse ? 1.5 : 10) * hash(i, 5), pine = !st.gorse && hash(i, 9) < farPineShare;
+        const h = (st.gorse ? 2.2 : 9) + (st.gorse ? 1.5 : 10) * hash(i, 5) + (sp.mid ? 4 : 0) + (sp.line ? 3 : 0), pine = !st.gorse && hash(i, 9) < farPineShare;
         const hh = tropFar && pine ? h * 1.25 : h, wq = tropFar ? (pine ? 1.0 : 0.8) : 1;
         pp.set(x, r0.h - 0.8, -d); ss.set(hh * wq * (st.gorse ? 0.9 : pine ? 0.45 : 0.62), hh, hh * wq * (st.gorse ? 0.9 : pine ? 0.45 : 0.62)); qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i, 2) * 6); mm.compose(pp, qq, ss);
         if (tropFar && pine) co.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.3 * hash(i, 4)); else co.set(pine ? (st.pine || '#2f6a40') : st.gorse ? '#5a7032' : (st.farLeaf || (st.fall ? ['#c8642c', '#d9a23a', '#a8401f', '#6f8a35'][i % 4] : '#4f8f3a'))).offsetHSL(0, 0, (hash(i, 4) - 0.5) * 0.08);
@@ -1214,7 +1261,8 @@ export function createView(canvas, opts = {}) {
       let n = 0, nf = 0, tries = 0;
       while (n < nGrass && tries++ < nGrass * 6) {
         const x = b.x0 + hash(tries, 1.3) * (b.x1 - b.x0), d = b.d0 + hash(1.7, tries) * (b.d1 - b.d0);
-        const s2 = surf(x, d); if (s2 !== 'rough' && s2 !== 'native') continue;
+        // (on a framed hole's tee too, shorter, clear of the ball: a tee with no tufts at all showed as a bare, bright pad)
+        const s1 = surf(x, d), onTee = s1 === 'tee' && H.frameNo && Math.hypot(x, d) > 0.9, s2 = onTee ? 'rough' : s1; if (s2 !== 'rough' && s2 !== 'native') continue;
         const p = H.project(x, d); const edge = -H.fwInside(x, d) - 2.3;
         if (Math.abs(p.l) > H.corridor - 3) continue;
         const gd = H.green ? Math.hypot(x - H.green.x, d - H.green.d) - Math.max(H.green.rx, H.green.rd) - 3 : 99;
@@ -1222,7 +1270,7 @@ export function createView(canvas, opts = {}) {
         // rough: short, even tufts that thin out toward the first cut; native: tall, wispy, golden
         const w = nat ? 0.95 : Math.min(1, 0.25 + 0.5 * Math.min(1, edge / 8)) * (gd < 0 ? 0.4 : 1);
         if (hash(x * 3.1, d * 2.7) > w) continue;
-        const hgtT = nat ? 0.34 + 0.34 * hash(d, x) : 0.07 + 0.08 * hash(d, x) * Math.min(1, edge / 6);
+        const hgtT = nat ? 0.34 + 0.34 * hash(d, x) : onTee ? 0.05 + 0.03 * hash(d, x) : 0.07 + 0.08 * hash(d, x) * Math.min(1, edge / 6);
         ps.set(x, hgt(x, d) - 0.03, -d); sc.set(hgtT * (1.4 + hash(x, 9)), hgtT, hgtT * (1.4 + hash(9, d))); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(x, d) * 6.28);
         // a windswept coast: the grass lies flatter and combed one way, away from the sea
         if (st.windswept) { sc.y *= 1 - 0.35 * st.windswept; q.premultiply(windQ.setFromAxisAngle(WIND_AX, st.windswept * (0.7 + 0.5 * hash(d, x)))); }
@@ -1570,6 +1618,9 @@ export function createView(canvas, opts = {}) {
     const moving = camMode === 'shot' || camMode === 'follow' || camMode === 'land';
     flyK += ((moving ? 1 : 0) - flyK) * 0.12;
     let r = Math.max(BALL_REAL, Math.min(0.176 * (1 + 0.25 * flyK), 0.055 * (1 + 0.25 * flyK) * dist / 24));
+    // on a framed hole's tee the camera stands further back than it did (over the rough behind the tee): the ball is
+    // drawn as big on screen as it was from the old, closer spot
+    if (H && H.frameNo && camMode === 'aim' && Math.hypot(ballAt.x, ballAt.z) < 3) r = Math.max(r, BALL_REAL * dist / 4.4);
     if (H && H.pin) {
       const dc = Math.hypot(ballAt.x - H.pin.x, -ballAt.z - H.pin.d);
       // real size beside the cup so it fits the hole, but only when the camera is close enough to see into the
@@ -2190,7 +2241,7 @@ void main(){
     // rather than the tee and the ground just in front of it
     const onTee = !putting && !perched && Math.hypot(ball.x, ball.z) < 3;
     // (a framed hole with no camera of its own gets one of a few: a little lower or higher, nearer or further back)
-    const tc = onTee && H.teeCam ? H.teeCam : onTee && H.frameNo ? [{ up: 1.8, back: 4.4, look: -2.4 }, { up: 2.4, back: 4.8, look: -3.8 }, { up: 2.0, back: 4.2, look: -2.9 }, { up: 1.7, back: 4.6, look: -1.6 }][H.frameNo % 4] : null;   // a hole's own tee camera: higher over a drop, lower with the ground rising ahead
+    const tc = onTee && H.teeCam ? H.teeCam : onTee && H.frameNo ? TEE_CAMS[H.frameNo % TEE_CAMS.length] : null;   // a hole's own tee camera: higher over a drop, lower with the ground rising ahead
     const back = putting ? 2.5 : perched ? 5.6 : tc ? tc.back || 5.4 : onTee ? 5.4 : 4.8, up = putting ? 1.25 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.08 : perched ? 3.0 : tc ? tc.up || 2.7 : onTee ? 2.7 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
@@ -2541,7 +2592,8 @@ function buildMask(H, b, extras) {
   const STRIPE = 11, acc = new Float32Array(8);
   const light = (x, d) => (Math.floor(H.project(x, d).s / STRIPE) % 2) ? 0 : 1;
   const addKind = (s2, x, d, w) => {
-    if (s2 === 'fairway' || s2 === 'tee') { acc[0] += w; if ((s2 === 'tee' && !H.teeSdf) || light(x, d)) acc[4] += w; }
+    if (s2 === 'tee' && H.frameNo) acc[5] += w * 0.3;   // (a framed hole's tee only a shade off the rough round it, so it doesn't glow in the foreground as a pad)
+    else if (s2 === 'fairway' || s2 === 'tee') { acc[0] += w; if ((s2 === 'tee' && !H.teeSdf) || light(x, d)) acc[4] += w; }
     else if (s2 === 'green') acc[1] += w; else if (s2 === 'fringe') acc[2] += w; else if (s2 === 'sand') acc[3] += w;
     else if (s2 === 'first') acc[5] += w; else if (s2 === 'native') acc[6] += w; else if (s2 === 'path') acc[7] += w;
   };
@@ -2551,7 +2603,7 @@ function buildMask(H, b, extras) {
   };
   // the tee is drawn with rounded corners (its square corner, right under the camera, read as a sharp point); play
   // still goes by the course's own tee
-  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 === 'ob' && H.nativePaint) return H.nativePaint(x, d) ? 'native' : 'rough'; if (s2 === 'tee' && H.teeSdf && H.teeSdf(x, d) > 0) return 'first'; if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
+  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 === 'ob' && H.nativePaint) return H.nativePaint(x, d) ? 'native' : 'rough'; if (s2 === 'tee' && H.teeSdf && H.teeSdf(x, d) > 0) return H.frameNo ? 'rough' : 'first'; if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
     const qx = Math.max(0, Math.abs(x) - (hx - r)), qd = Math.max(0, d < (d0 + d1) / 2 ? (d0 + r) - d : d - (d1 - r)); return qx * qx + qd * qd > r * r ? 'rough' : 'tee'; };
   const N = 3, SUB = [];   // 3 x 3 points in each texel along an edge
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) SUB.push([(u + 0.5) / N - 0.5, (v + 0.5) / N - 0.5]);
@@ -2579,7 +2631,7 @@ function buildMask(H, b, extras) {
     acc.fill(0);
     const edge = !blockSame[Math.floor(j / C) * cw + Math.floor(i / C)] && ((i > 0 && cen[j * tw + i - 1] !== me) || (i < tw - 1 && cen[j * tw + i + 1] !== me) || (j > 0 && cen[(j - 1) * tw + i] !== me) || (j < th - 1 && cen[(j + 1) * tw + i] !== me));
     if (edge) for (const [u, v] of SUB) addKind(surfM(x + u * sx, d + v * sd), x + u * sx, d + v * sd, 1 / SUB.length);
-    else if (me === 1 || me === 2) {
+    else if (me === 1 || (me === 2 && !H.frameNo)) {
       // inside the fairway: only the mowing stripe changes, so look closer only next to a stripe's edge
       const ps = H.project(x, d).s, m = ((ps % STRIPE) + STRIPE) % STRIPE;
       acc[0] = 1;
