@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.1643';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.1730';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -68,6 +68,12 @@ export const STYLES = {
   capebreton: { amp: 1.6, trees: 0.7, rough: '#93a552', fairway: '#7cc04a', fringe: '#86c656', green: '#8fd85c', sand: '#e9d8a8', tee: '#86c656', deep: '#6a7a3c', water: '#23688f', sky: ['#7fb8e8', '#e4eef4'], hills: '#4f7048', gorse: false,
               pine: '#2f5844', leaf: '#5d8f3e', farLeaf: '#2f5a3e', kinds: [['spruce', 0.68], ['birch', 0.22], ['pine', 0.1]], treeH: 0.95, lean: 0.3, rocks: 2.2, shrub: 'rose', flowers: ['#e86a9a', '#f4a6c4', '#8a6ad8', '#ffffff'], fauna: 'capebreton', rock: '#7f6b60', tuft: '#b4ae62', windswept: 0.5, bareRock: 0.35, heave: 0.9, outcrops: 6, whitecaps: 1,
               cliffs: { strata: ['#7d685c', '#7a7672', '#8c6c5c', '#686460', '#908070', '#5d5955'], band: 1.7, ledge: '#7a9446', wet: '#33312f', stacks: 0.34, crest: 3.5, ledges: [{ at: 0.28, out: 1.6 }, { at: 0.55, out: 2.2 }, { at: 0.8, out: 1.4 }] }, nativeCol: '#c6b66c', mini: { native: [196, 184, 112] } },
+  // the Annapolis Valley on the Bay of Fundy: orchard and vineyard country under North Mountain, red sandstone cliffs at
+  // Blomidon, and the biggest tides in the world, leaving wide red mud flats at low water (tideK, mud)
+  fundy:    { amp: 1.4, trees: 0.8, rough: '#5f9a3c', fairway: '#84c94e', fringe: '#8ccf5a', green: '#96e060', sand: '#ead9a6', tee: '#8ccf5a', deep: '#4a7f30', water: '#5b7f86', sky: ['#98c8ee', '#eaf3f8'], hills: '#5d8a52', gorse: false,
+              kinds: [['maple', 0.3], ['oak', 0.2], ['whitepine', 0.2], ['birch', 0.15], ['spruce', 0.15]], leaf: '#5f9a40', fauna: 'woods', shrub: 'rose', flowers: ['#f6c6d8', '#ffffff', '#e86a9a', '#ffe25a'],
+              tideK: 7, mud: '#5c4239', rock: '#8e4a3a', tuft: '#a8a85e', nativeCol: '#c2b06a', mini: { native: [194, 176, 106] },
+              cliffs: { strata: ['#9c4b37', '#ab5c43', '#8a3e2f', '#b56c4f', '#7c3b2d', '#a45642'], band: 1.5, ledge: '#7a9a46', wet: '#4a2a24', stacks: 0.2, crest: 3.0, ledges: [{ at: 0.3, out: 1.4 }, { at: 0.6, out: 2.0 }] } },
   // tropical islands. Hawaii: bright fairways cut through black lava rock, coconut palms and monkeypods, green ridges behind
   hawaii:   { width: 40, amp: 1.5, trees: 0.5, rough: '#4f9e3a', fairway: '#6fcf4a', fringe: '#7ad458', green: '#86e062', sand: '#e8dcb8', tee: '#7ad458', deep: '#3f7a2e', water: '#1f74b8', sky: ['#7fc4f2', '#e6f4fb'], hills: '#3f7a48', gorse: false,
               kinds: [['palm', 0.55], ['canopy', 0.3], ['jungle', 0.15]], leaf: '#4f9a3a', farPalm: 0.45, jungle: '#3f8f34', shrub: 'hibiscus', bush: ['#ffffff', '#f2f2f2', '#e4e4e4'], flowers: ['#ff4a5a', '#ff9ad0', '#ffb43a', '#ffffff'], fauna: 'hawaii', lavaOut: true, lava: '#1f1e21', rock: '#2e2b2c', tuft: '#5aa842' },
@@ -463,7 +469,9 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // leaving a wide strip of sand to play from, and in at high tide, to about half the beach. A cliff's foot changes
   // nothing in play, so only beaches move. tide: +1 low, 0 middle, -1 high
   const tide = Math.max(-1, Math.min(1, +spec._tide || 0));
-  const tideOut = z => !tide || !z.beach || z.kind !== 'ocean' || cliffy(z) ? 0 : tide > 0 ? 5 * tide : Math.max(-2.5, -0.5 * z.beach) * -tide;
+  // (on the Bay of Fundy, st.tideK, the tide goes out many times further: low water leaves a wide band of red mud flats;
+  // high water stands as on any beach, since a higher sea there would stand over the low dykeland behind it)
+  const tK = st.tideK || 1, tideOut = z => !tide || !z.beach || z.kind !== 'ocean' || cliffy(z) ? 0 : tide > 0 ? 5 * tK * tide : Math.max(-2.5, -0.5 * z.beach) * -tide;
   // the shore as the ground is shaped: at low tide the beach runs further out (the sand the sea left), at high tide the
   // ground stays as it is and the sea rises over the bottom of the beach
   function shoreGround(z, s) { const e = shore(z, s); if (e && z.kind === 'ocean') { const t = tideOut(z); if (t < 0) return { ...e, a: e.a - t }; } return e; }
@@ -542,7 +550,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (const c of creeks) if (polyDist(c.line, x, d) < c.w / 2) return 'water';
     if (sideHit(p, ['water', 'ocean'])) return 'water';
     // a sandy beach along the sea
-    for (const z of sides) if (z.kind === 'ocean' && z.beach && p.s > z.s0 && p.s < z.s1) { const e = shore(z, p.s); if (e && p.l * z.side > e.a - z.beach - tideOut(z)) return 'sand'; }
+    for (const z of sides) if (z.kind === 'ocean' && z.beach && p.s > z.s0 && p.s < z.s1) { const e = shore(z, p.s); if (e && p.l * z.side > e.a - z.beach - tideOut(z)) return st.mud ? 'mud' : 'sand'; }
     if ((lavas.length || st.lavaOut || sides.some(z => z.kind === 'lava')) && lavaIn(x, d, p) > 0.5) return 'lava';
     if (sideHit(p, ['ob'])) return 'ob';
     if (Math.abs(p.l) > corridor + (p.s > total - 30 ? 15 : 0)) return 'ob';
@@ -761,7 +769,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     if (p.s < (frame ? 3 : 12) && Math.abs(p.l) < (frame ? 13 : 26)) continue;
     if (ellipseK(x, d, green) < 2.3) continue;
     const s = H.surface(x, d);
-    if (s === 'water' || s === 'ice' || s === 'sand' || s === 'green' || s === 'path' || s === 'lava') continue;
+    if (s === 'water' || s === 'ice' || s === 'sand' || s === 'mud' || s === 'green' || s === 'path' || s === 'lava') continue;
     // nothing grows at the foot of a sea cliff
     if (sides.some(z => z.cliff) && H.height(x, d) < Math.min(0, elev) - 5) continue;
     if (bunkers.some(b => Math.hypot(x - b.x, d - b.d) < b.r + 3)) continue;
@@ -777,7 +785,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (let k = 0, sA = s0, tries2 = 0; k < k0 && tries2 < 40; tries2++, sA += 7 + R() * 9) {
       const a = along(line, sA), off = Math.max(fwSide(Math.max(fwS0, sA), side), 9) + 4 + R() * 9;
       const x = a.x + a.hd * off * side, d = a.d - a.hx * off * side, sf = H.surface(x, d);
-      if (sf === 'water' || sf === 'sand' || sf === 'fairway' || sf === 'tee' || sf === 'path' || sf === 'green') continue;
+      if (sf === 'water' || sf === 'sand' || sf === 'mud' || sf === 'fairway' || sf === 'tee' || sf === 'path' || sf === 'green') continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < t.r + 2)) continue;
       const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1];
       trees.push({ x, d, h: (15 + R() * 8) * (st.treeH || 1) * ts[1], r: (3 + R() * 2) * ts[0], kind, tint: R() }); k++;
@@ -789,7 +797,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
     for (let k = 0, tries2 = 0; k < n && tries2 < n * 8; tries2++) {
       const a = R() * Math.PI * 2, rr = st2.r * Math.sqrt(R()), x = st2.x + Math.cos(a) * rr, d = st2.d + Math.sin(a) * rr;
       const sf = H.surface(x, d), p = project(line, x, d);
-      if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'fringe' || sf === 'fairway' || sf === 'tee' || sf === 'path') continue;
+      if (sf === 'water' || sf === 'sand' || sf === 'mud' || sf === 'green' || sf === 'fringe' || sf === 'fairway' || sf === 'tee' || sf === 'path') continue;
       if (!st2.isle && fwInside(p) > -3) continue;
       if (p.s < 15 && Math.abs(p.l) < 20) continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < st2.gap * 0.7)) continue;
@@ -805,7 +813,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const sA = z.s0 + R() * len, a = along(line, sA), off = z.off + R() * (st.gorse ? 16 : 24);
       const x = a.x + a.hd * off * z.side, d = a.d - a.hx * off * z.side;
       const sf = H.surface(x, d);
-      if (sf === 'water' || sf === 'ice' || sf === 'sand' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee' || sf === 'lava') continue;
+      if (sf === 'water' || sf === 'ice' || sf === 'sand' || sf === 'mud' || sf === 'green' || sf === 'path' || sf === 'fairway' || sf === 'tee' || sf === 'lava') continue;
       if (ellipseK(x, d, green) < 1.6) continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < (st.gorse ? 1.6 : 3.5))) continue;
       { const kind = treeKind(st, R), ts = TREE_SIZE[kind] || [1, 1]; trees.push({ x, d, h: st.gorse ? 1.1 + R() * 1.3 : (9 + R() * 10) * (st.treeH || 1) * ts[1], r: st.gorse ? 1.6 + R() * 1.6 : (2.6 + R() * 2.4) * ts[0], kind, tint: R() }); } k++;
@@ -832,7 +840,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       if (k >= 76 && Math.abs(lx) < hw + 1 && lz > -5) continue;   // not on the rock or in the pool
       const x = f.x + f.s * (lx * f.c - lz * f.sn), d = f.d - f.s * (lx * f.sn + lz * f.c);
       if (ellipseK(x, d, green) < 2.0 || fwInside(project(line, x, d)) > -6) continue;
-      const sf = H.surface(x, d); if (sf === 'water' || sf === 'sand' || sf === 'green' || sf === 'fairway' || sf === 'tee' || sf === 'path') continue;
+      const sf = H.surface(x, d); if (sf === 'water' || sf === 'sand' || sf === 'mud' || sf === 'green' || sf === 'fairway' || sf === 'tee' || sf === 'path') continue;
       if (trees.some(t => Math.hypot(t.x - x, t.d - d) < 5)) continue;
       const r0 = k >= 76 ? 0.45 + hh(k, 5) * 0.55 : hh(k, 5), kind = r0 < 0.5 ? 'jungle' : r0 < 0.72 ? 'canopy' : r0 < 0.88 ? 'palm' : 'fern', ts = TREE_SIZE[kind] || [1, 1];
       trees.push({ x, d, h: (10 + hh(k, 6) * 9) * (st.treeH || 1) * ts[1], r: (2.8 + hh(k, 7) * 2.4) * ts[0], kind, tint: hh(k, 8) });
@@ -1038,7 +1046,7 @@ export function dropNear(H, path, from, pin) {
   let ux = from.x - E.x, ud = from.d - E.d, L = Math.hypot(ux, ud);
   if (L < 1) { ux = E.x - P.x; ud = E.d - P.d; L = Math.hypot(ux, ud) || 1; }
   ux /= L; ud /= L;
-  const BAD = new Set(['sand', 'green', 'water', 'lava', 'ob', 'ice', 'bounce', 'path']);
+  const BAD = new Set(['sand', 'mud', 'green', 'water', 'lava', 'ob', 'ice', 'bounce', 'path']);
   const dryAround = (x, d, r) => { if (wetSeen(H, x, d)) return false; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (wetSeen(H, x + Math.cos(a) * r, d + Math.sin(a) * r) || wetSeen(H, x + Math.cos(a) * r * 0.5, d + Math.sin(a) * r * 0.5)) return false; } return true; };
   const playable = (x, d) => {
     if (BAD.has(H.surface(x, d))) return false;

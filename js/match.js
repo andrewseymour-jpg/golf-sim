@@ -4,8 +4,8 @@
 //  - Live: shots and scores go to everyone over Supabase Realtime (a room of its own, apart from the phone camera's).
 //  - In your own time: each card is kept by the functions in supabase/golf-setup.sql, so the match shows whose score
 //    is in and the result once all are done. Until that script is run, live play still works and the rest says so.
-import { rpc, deviceId, cleanNick } from './board.js?v=1228.1643';
-import { openRoom, online } from './net.js?v=1228.1643';
+import { rpc, deviceId, cleanNick } from './board.js?v=1228.1730';
+import { openRoom, online } from './net.js?v=1228.1730';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const newMatchCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
@@ -44,8 +44,12 @@ export async function createMatch(m, courseKey, pars) {
   throw new Error('Could not find a free match code');
 }
 export async function getMatch(code) { const r = await call('hl_match_get', { p_code: cleanCode(code) }); return r && r.code ? r : null; }
-export async function postCard(code, nick, input, card, done) {
-  return call('hl_match_play', { p_code: code, p_device: deviceId(), p_nickname: cleanNick(nick), p_input: input, p_card: card, p_done: !!done });
+// kb: keyboard shots in a camera round, shown with an asterisk (supabase/keyboard-shots.sql); until that script is
+// run, the card is kept without it
+export async function postCard(code, nick, input, card, done, kb = 0) {
+  const body = { p_code: code, p_device: deviceId(), p_nickname: cleanNick(nick), p_input: input, p_card: card, p_done: !!done };
+  if (kb > 0) { try { return await call('hl_match_play', { ...body, p_kb_shots: kb }); } catch (e) { if (storeState !== 'missing') throw e; } }
+  return call('hl_match_play', body);
 }
 
 // ---- this device's matches, newest first ----

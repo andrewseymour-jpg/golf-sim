@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1228.1643';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1228.1730';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -227,6 +227,7 @@ export function makeShot(swing, club, player, lie, ball) {
   else if (lie === 'rough') { smash *= 0.9; spin *= 0.65; notes.push('Out of the rough'); }
   else if (lie === 'native') { smash *= 0.78; spin *= 0.5; launch += 2; notes.push('Out of the long grass'); }
   else if (lie === 'sand') { smash *= club.id === 'SW' || club.id === 'GW' ? 0.72 : 0.6; spin *= 0.5; launch += 2; }
+  else if (lie === 'mud') { smash *= club.id === 'SW' || club.id === 'GW' || club.id === 'PW' ? 0.7 : 0.62; spin *= 0.4; launch += 1; }   // the ball sits down in the wet mud
   else if (lie === 'tee' && club.id !== 'D' && club.id !== '3W') { /* irons off a tee: fine */ }
   else if (lie !== 'tee' && club.id === 'D') { smash *= 0.88; launch -= 2; notes.push('Driver off the deck'); }
   // ---- label ----

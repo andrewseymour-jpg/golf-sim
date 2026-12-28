@@ -156,7 +156,7 @@ export function land(surf, speed = 10, pan = 0) {
   } else if (surf === 'rough' || surf === 'ob') {
     burst(t, { dur: 0.12, type: 'bandpass', f: 1800, q: 0.6, gain: 0.22 * k, pan });
     ping(t, { f: 90, dur: 0.06, gain: 0.18 * k, bend: 0.6, pan });
-  } else if (surf === 'sand') {
+  } else if (surf === 'sand' || surf === 'mud') {
     burst(t, { dur: 0.22, type: 'lowpass', f: 1100, f2: 400, gain: 0.4 * k, pan });
   } else if (surf === 'path') {
     burst(t, { dur: 0.015, type: 'highpass', f: 2500, gain: 0.6 * k, pan, wet: 0.3 });

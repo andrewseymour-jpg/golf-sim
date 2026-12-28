@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.1643';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.1643';
-import { DEER_LEGS } from './deer.js?v=1228.1643';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.1643';
-import { createThemeFx } from './themefx.js?v=1228.1643';
-import { moodWith } from './weather.js?v=1228.1643';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.1643';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.1643';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.1730';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.1730';
+import { DEER_LEGS } from './deer.js?v=1228.1730';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.1730';
+import { createThemeFx } from './themefx.js?v=1228.1730';
+import { moodWith } from './weather.js?v=1228.1730';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.1730';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.1730';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -465,7 +465,7 @@ export function createView(canvas, opts = {}) {
     const groundMesh = new THREE.Mesh(g, toon(0xffffff, K.course, { flat: false, mat: { vertexColors: true }, uniforms: {
       uMask: { value: mask.tex }, uMask2: { value: mask.tex2 }, uBox: { value: new THREE.Vector4(b.x0, b.d0, 1 / (b.x1 - b.x0), 1 / (b.d1 - b.d0)) },
       uColRough: { value: rich(st.rough) }, uColFair: { value: st.snow ? rich(st.fairway) : C(st.fairway).lerp(C(st.rough), 0.3).offsetHSL(0, -0.04, -0.02) },
-      uColFringe: { value: rich(st.fringe) }, uColGreen: { value: rich(st.green) }, uColSand: { value: C(st.sand) }, uColPath: { value: C('#c9b48c') }, uColFirst: { value: C(st.fairway).lerp(C(st.rough), st.snow ? 0.25 : 0.5).offsetHSL(0, 0, -0.03) }, uColNative: { value: st.nativeCol ? C(st.nativeCol) : C('#a4a658').lerp(C(st.rough), 0.45) }
+      uColFringe: { value: rich(st.fringe) }, uColGreen: { value: rich(st.green) }, uColSand: { value: C(st.sand) }, uColPath: { value: C(st.mud || '#c9b48c') }, uColFirst: { value: C(st.fairway).lerp(C(st.rough), st.snow ? 0.25 : 0.5).offsetHSL(0, 0, -0.03) }, uColNative: { value: st.nativeCol ? C(st.nativeCol) : C('#a4a658').lerp(C(st.rough), 0.45) }
     } }));
     groundGrid = { b, cell, nx, nd, vx, vd, vy, tee: H.teeBox ? { x0: -Math.min(H.teeBox.hw, H.teeBox.hd) * 0.6, x1: Math.min(H.teeBox.hw, H.teeBox.hd) * 0.6, d0: -2.2, d1: 1.6, y: hgt(0, 0) + 0.03 } : { x0: -3.5, x1: 3.5, d0: -5.5, d1: 2.5, y: hgt(0, 0) + 0.03 } };
     groundMesh.receiveShadow = true;
@@ -845,8 +845,8 @@ export function createView(canvas, opts = {}) {
     // then darker wet sand fading up the beach. At low tide the wet sand is wide, rippled, with a few pools left in it.
     const washMat = toon(0xffffff, K.plain, { flat: false, mat: { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 } });
     function beachWash(z) {
-      const tOut = H.tideOut ? H.tideOut(z) : 0, low = Math.max(0, tOut), wet = 1.8 + low * 1.2;
-      const sandC = C(st.sand || '#d8c8a0'), wetC = sandC.clone().multiplyScalar(0.72).lerp(C('#6f6650'), 0.18), seaC = C('#bfe9df').lerp(C(st.water), 0.25), foamC = C('#f4f8f4');
+      const tOut = H.tideOut ? H.tideOut(z) : 0, low = Math.max(0, tOut), wet = 1.8 + Math.min(low, 9) * 1.2;   // (on the Fundy's wide flats the rest is painted as mud)
+      const sandC = C(st.mud || st.sand || '#d8c8a0'), wetC = sandC.clone().multiplyScalar(0.72).lerp(C('#6f6650'), 0.18), seaC = C('#bfe9df').lerp(C(st.water), 0.25), foamC = C('#f4f8f4');
       // across the band (metres seaward of the water's edge, + out to sea)
       const U = [3.2, 1.8, 0.9, 0.35, 0]; for (let u = -0.35; u > -wet - 0.01; u -= 0.45) U.push(+u.toFixed(2)); U.push(-wet - 0.4);
       const P = [], Cc = [], idx = []; let rows = 0; const R = U.length;
@@ -984,7 +984,7 @@ export function createView(canvas, opts = {}) {
             for (let k = 0; k < n; k++) for (let r = 0; r < R; r++) { const a = k * (R + 1) + r, b2 = ((k + 1) % n) * (R + 1) + r; ix.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
             const gb = new THREE.BufferGeometry(); gb.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); gb.setIndex(ix); gb.computeVertexNormals();
             { const nm = gb.attributes.normal; let sy = 0; for (let k = 0; k < nm.count; k++) sy += nm.getY(k); if (sy < 0) { for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } gb.setIndex(ix); gb.computeVertexNormals(); } }
-            const bank = new THREE.Mesh(gb, toon(C(st.sand).lerp(C(st.rough), 0.35).getStyle(), K.sand, { flat: false, mat: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } })); bank.receiveShadow = true; holeGroup.add(bank);
+            const bank = new THREE.Mesh(gb, toon(C(z.kind === 'ocean' && st.mud ? st.mud : st.sand).lerp(C(st.rough), z.kind === 'ocean' && st.mud ? 0.1 : 0.35).getStyle(), K.sand, { flat: false, mat: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } })); bank.receiveShadow = true; holeGroup.add(bank);
           }
         }
         continue;
@@ -2759,7 +2759,7 @@ function buildMask(H, b, extras) {
   };
   // the tee is drawn with rounded corners (its square corner, right under the camera, read as a sharp point); play
   // still goes by the course's own tee
-  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 === 'ob' && H.nativePaint) return H.nativePaint(x, d) ? 'native' : 'rough'; if (s2 === 'tee' && H.teeSdf && H.teeSdf(x, d) > 0) return H.frameNo ? 'rough' : 'first'; if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
+  const surfM = (x, d) => { const s2 = H.surface(x, d); if (s2 === 'mud') return 'path'; if (s2 === 'ob' && H.nativePaint) return H.nativePaint(x, d) ? 'native' : 'rough'; if (s2 === 'tee' && H.teeSdf && H.teeSdf(x, d) > 0) return H.frameNo ? 'rough' : 'first'; if (s2 !== 'tee' || H.teeSdf) return s2; const hx = H.perch ? 3.2 : 6, d0 = H.perch ? -4 : -8, d1 = H.perch ? 3.5 : 6, r = H.perch ? 1.6 : 3;
     const qx = Math.max(0, Math.abs(x) - (hx - r)), qd = Math.max(0, d < (d0 + d1) / 2 ? (d0 + r) - d : d - (d1 - r)); return qx * qx + qd * qd > r * r ? 'rough' : 'tee'; };
   const N = 3, SUB = [];   // 3 x 3 points in each texel along an edge
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) SUB.push([(u + 0.5) / N - 0.5, (v + 0.5) / N - 0.5]);

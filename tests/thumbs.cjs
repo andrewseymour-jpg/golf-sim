@@ -25,6 +25,7 @@ const SHOTS = {
   hollow: { hole: 0, back: 230, side: 0, up: 2.4, bright: 1.35 },
   mars: { hole: 6, back: 28, side: 6, up: 3 },
   twister: { hole: 4, back: 230, side: 0, up: 3 },
+  valley: { hole: 6, back: 120, side: -48, up: 30, time: 'golden', tide: 1 },
 };
 // to frame one thing, subj is [yards along the hole, metres to the side, height to look at], seen from dist metres away,
 // az degrees round from straight behind it; bright lifts a dark course so it reads at card size
@@ -53,7 +54,7 @@ const DEF = { hole: 0, back: 115, side: 28, up: 22 };
   for (const j of jobs) {
     const file = path.join(OUT, j.id + '.webp');
     if (only.length && !only.includes(j.id)) { if (fs.existsSync(file)) list[j.id] = file; continue; }
-    await page.evaluate(j => { const c = j.gen ? __golf.generateCourse(j.gen, 18) : __golf.COURSES[j.course]; __golf.startRound(c, 'all'); if (j.time) { const cond = { time: j.time, sky: 'clear' }; __golf.view.setWeather(cond); __golf.G.cond = cond; } __golf.goHole(Math.min(j.hole, c.holes.length - 1)); }, j);   // time: the light it's shown in, so the cards differ
+    await page.evaluate(j => { window.__tide = j.tide != null ? j.tide : null; const c = j.gen ? __golf.generateCourse(j.gen, 18) : __golf.COURSES[j.course]; __golf.startRound(c, 'all'); if (j.time) { const cond = { time: j.time, sky: 'clear' }; __golf.view.setWeather(cond); __golf.G.cond = cond; } __golf.goHole(Math.min(j.hole, c.holes.length - 1)); }, j);   // time: the light it's shown in, so the cards differ
     for (let k = 0; k < 200; k++) { await page.waitForTimeout(400); const ph = await page.evaluate(() => __golf.G.phase); if (ph === 'intro') await page.keyboard.press('Space'); if (ph === 'ready') break; }
     await page.evaluate(j => {
       const v = __golf.view, H = __golf.G.H;

@@ -19,6 +19,7 @@ export const SURF = {
   rough:   { e: 0.22, keep: 0.42, roll: 3.2 },
   native:  { e: 0.15, keep: 0.3, roll: 5.5 },
   sand:    { e: 0.06, keep: 0.12, roll: 9.0 },
+  mud:     { e: 0.04, keep: 0.1, roll: 11.0 },   // the Fundy's red mud flats: the ball sits down where it lands
   path:    { e: 0.5, keep: 0.75, roll: 0.9 },
   ice:     { e: 0.45, keep: 0.93, roll: 0.22 },
   bounce:  { e: 0.8, keep: 0.9, roll: 1.2 },
@@ -82,7 +83,7 @@ function landKick(sideRpm, curlA, carry) {
   return s > 0 ? Math.sign(sideRpm) * Math.min(K.max, s * 0.0011 * K.k / 1.5) * reach : 0;
 }
 // how much of that kick each surface takes: firm fairways the most, soft greens and long grass much less, sand none
-const KICK_SURF = { tee: 1, fairway: 1, path: 1, ice: 1, first: 0.7, fringe: 0.45, green: 0.3, rough: 0.45, native: 0.25, sand: 0, bounce: 0.6, lava: 0.4, ob: 0.4 };
+const KICK_SURF = { tee: 1, fairway: 1, path: 1, ice: 1, first: 0.7, fringe: 0.45, green: 0.3, rough: 0.45, native: 0.25, sand: 0, mud: 0, bounce: 0.6, lava: 0.4, ob: 0.4 };
 
 export function flight(shot, start, heading, env) {
   const la = shot.launch * Math.PI / 180, az = heading + (shot.dir || 0) * Math.PI / 180;
@@ -216,6 +217,7 @@ export const GROUND = {
   rough:   { e: 0.3,  mu: 0.55, crater: 0.8,  jit: 0.07,  grip: 0.5, grass: 0.07, drag: 7, keep: 0.6 },
   native:  { e: 0.25, mu: 0.7,  crater: 0.8,  jit: 0.11,  grip: 0.35, grass: 0.16, drag: 12, keep: 0.42 },
   sand:    { e: 0.25, mu: 0.8,  crater: 2.6,  jit: 0.03,  grip: 0.3, grass: 0, plug: 21 },
+  mud:     { e: 0.18, mu: 1.0,  crater: 3.0,  jit: 0.04,  grip: 0.25, grass: 0, plug: 15 },
   path:    { e: 0.66, mu: 0.25, crater: 0.1,  jit: 0.03,  grip: 0.6, grass: 0, hard: true, v0: 60 },
   // a frozen pond: hard and slick, the ball skips and skates across it
   ice:     { e: 0.55, mu: 0.06, crater: 0.05, jit: 0.006, grip: 0.25, grass: 0, hard: true, v0: 60 },
@@ -226,7 +228,7 @@ export const GROUND = {
 };
 // rolling: constant resistance plus grass drag that grows with speed (m/s² and 1/s). Long grass grabs a fast ball,
 // so a ball that skips on at speed still dies in the rough; greens are close to constant, which is what a stimpmeter measures.
-export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, path: 0.05, ice: 0.01, bounce: 1.2, water: 0, ob: 1.4, lava: 2 };
+export const ROLLDRAG = { tee: 1.5, fairway: 1.5, first: 1.2, fringe: 0.3, green: 0.06, rough: 1.4, native: 2.4, sand: 3, mud: 3.6, path: 0.05, ice: 0.01, bounce: 1.2, water: 0, ob: 1.4, lava: 2 };
 export const TUNE = { hopMin: 0.6 };
 let HOP_MIN = 0.6;
 export function setHopMin(v) { HOP_MIN = v; }
