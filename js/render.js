@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0714';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0714';
-import { DEER_LEGS } from './deer.js?v=1228.0714';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0714';
-import { createThemeFx } from './themefx.js?v=1228.0714';
-import { moodWith } from './weather.js?v=1228.0714';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0714';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0714';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1228.0735';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1228.0735';
+import { DEER_LEGS } from './deer.js?v=1228.0735';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1228.0735';
+import { createThemeFx } from './themefx.js?v=1228.0735';
+import { moodWith } from './weather.js?v=1228.0735';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1228.0735';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1228.0735';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -353,6 +353,17 @@ export function createView(canvas, opts = {}) {
     // stopped on one triangle and not the next, a row of pale teeth along the top of a beach or round a bunker
     const cSd = new Int8Array((nx + 1) * (nd + 1)).fill(-1);
     const cornerSand = q => { if (cSd[q] < 0) cSd[q] = surf(vx[q], vd[q]) === 'sand' ? 1 : 0; return cSd[q] === 1; };
+    // whether a corner is on the grassy bank just behind a sandy beach: that bank stays turf (tinted as bare rock for
+    // its slope it read as a yellow-brown strip beside the sand, and only at some tides)
+    const bB = new Int8Array((nx + 1) * (nd + 1)).fill(-1);
+    const byBeach = q => { if (bB[q] < 0) { let v = 0; if (beachSides.length) { const pr = H.project(vx[q], vd[q]); for (const z of beachSides) { if (pr.s < z.s0 - 10 || pr.s > z.s1 + 10) continue; const e = (H.shoreGround || H.shore)(z, Math.max(z.s0, Math.min(z.s1, pr.s))); if (e && pr.l * z.side > e.a - z.beach - 16) { v = 1; break; } } } bB[q] = v; } return bB[q] === 1; };
+    // the shoulder where the land drops to a beach is not a dune: kept turf, whatever the tide (as a rise it was painted
+    // golden dune grass, a yellow-brown strip beside the sand that came and went with the tide); real dunes keep theirs
+    if (st.marram && beachSides.length) for (let q = 0; q < crestA.length; q++) if (crestA[q] > 0 && byBeach(q)) {
+      const dn = H.dunes ? H.duneAt(vx[q], vd[q]) / H.dunes : 0;
+      crestA[q] = dn > 0.2 ? Math.min(0.92, (dn - 0.15) * 1.6) * (0.72 + 0.28 * Math.sin(vx[q] * 0.11 + Math.sin(vd[q] * 0.07) * 2)) : 0;
+      if (H.frameNo) { const r = Math.hypot(vx[q], vd[q]); if (r < 16) crestA[q] *= Math.max(0, Math.min(1, (r - 7) / 9)); }
+    }
     const playOff = q => { if (pO[q] >= 0) return pO[q]; const x = vx[q], d = vd[q], f = -H.fwInside(x, d) - 2.5, g = H.green ? Math.hypot(x - H.green.x, d - H.green.d) - gR - 3 : 99;
       const u = Math.max(0, Math.min(1, Math.min(f, g) / 6)); return (pO[q] = u * u * (3 - 2 * u)); };
     const marramC = C(st.marram || '#c2b46a');
@@ -426,7 +437,7 @@ export function createView(canvas, opts = {}) {
         let r0 = base.r, g0 = base.g, b0 = base.b;
         if (s === 'lava') { const m = 0.8 + 0.45 * hash(Math.floor(vx[q] / 2.5), Math.floor(vd[q] / 2.5)), rust = hash(Math.floor(vx[q] / 9), Math.floor(vd[q] / 9)) > 0.72 ? 1 : 0; r0 *= m + 0.25 * rust; g0 *= m; b0 *= m - 0.05 * rust; }   // broken a'a: patchy, some old rusty flows
         const onSand = cornerSand(q);
-        if (steepOK && (seaCliff || !onSand)) { const w = playOff(q) * Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - vn[q * 3 + 1]) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { cc2.copy(rockC).offsetHSL(0, 0, Math.sin(vy[q] * 1.7) * 0.05); r0 += (cc2.r - r0) * w; g0 += (cc2.g - g0) * w; b0 += (cc2.b - b0) * w; } }
+        if (steepOK && (seaCliff || !onSand) && !byBeach(q)) { const w = playOff(q) * Math.min(seaCliff ? 1 : 0.3, Math.max(0, (0.84 - vn[q * 3 + 1]) / (seaCliff ? 0.16 : 0.3))); if (w > 0) { cc2.copy(rockC).offsetHSL(0, 0, Math.sin(vy[q] * 1.7) * 0.05); r0 += (cc2.r - r0) * w; g0 += (cc2.g - g0) * w; b0 += (cc2.b - b0) * w; } }
         if (rockable && !onSand) { const rk = rockW(q) * playOff(q); if (rk > 0) { r0 += (rockC.r - r0) * rk; g0 += (rockC.g - g0) * rk; b0 += (rockC.b - b0) * rk; } }
         // (wet sand by the water, faded out toward the fairway by each corner's distance from it, like the dune grass)
         if (shoreOK && sq !== 'sand' && sq !== 'lava' && sq !== 'path') { const ws = shoreSand(q) * playOff(q); if (ws > 0) { const sc = st.lavaOut ? rockC : bankSand; r0 += (sc.r - r0) * ws; g0 += (sc.g - g0) * ws; b0 += (sc.b - b0) * ws; } }

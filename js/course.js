@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0714';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1228.0735';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -612,7 +612,8 @@ export function buildHole(spec, styleName, holeNo, seed) {
       // how far inside the water this point is (negative on land), for a bank that slopes down to it
       const inside = (z.kind === 'ocean' ? l - e.a : Math.min(l - e.a, e.b - l)) - (p.s < z.s0 ? z.s0 - p.s : p.s > z.s1 ? p.s - z.s1 : 0);   // the sea has no far shore
       h -= drop * (z.cliff ? smooth(-1.5, 3.5, inside) : smooth(-6, 4, inside));
-      seaIn = Math.max(seaIn, inside);
+      // (the dunes go by the shore at middle tide, so the land behind the beach is the same at every tide)
+      seaIn = Math.max(seaIn, z.kind === 'ocean' && tideOut(z) > 0 ? inside + tideOut(z) : inside);
       // the top of a rugged cliff rises and dips along the coast, and dips into each gully
       if (cliffy(z)) { const sc = Math.max(z.s0, Math.min(z.s1, p.s)), calm = smooth(1.6, 3.4, ellipseK(x, d, green)) * smooth(14, 30, Math.hypot(x, d)); h += calm * (1 - smooth(1, 4, inside)) * ((st.cliffs.crest || 3.5) * crest(z, sc) * smooth(-13, -2.5, inside) - 6 * gully(z, sc, 6) * smooth(-16, -1, inside)); }   // not round the green or the tee
     }
