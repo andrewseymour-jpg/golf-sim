@@ -1,25 +1,25 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1858';
-import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1228.1858';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1858';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1858';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1858';
-import { createView } from './render.js?v=1228.1858';
-import { createTracker, listCameras, errText } from './tracker.js?v=1228.1858';
-import { BUILD } from './build.js?v=1228.1858';
-import { openRoom, newCode, online } from './net.js?v=1228.1858';
-import * as SND from './sound.js?v=1228.1858';
-import * as CLOUD from './cloud.js?v=1228.1858';
-import * as BOARD from './board.js?v=1228.1858';
-import * as MATCH from './match.js?v=1228.1858';
-import * as CH from './challenge.js?v=1228.1858';
-import * as MP from './meterpaint.js?v=1228.1858';
-import * as RB from './replays.js?v=1228.1858';
-import * as WX from './weather.js?v=1228.1858';
-import { PAD_COL } from './props.js?v=1228.1858';
-import { THUMBS } from './thumbs.js?v=1228.1858';
-import { coverStart, coverStop } from './cover.js?v=1228.1858';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1858';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1228.1958';
+import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1228.1958';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1228.1958';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1228.1958';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1228.1958';
+import { createView } from './render.js?v=1228.1958';
+import { createTracker, listCameras, errText } from './tracker.js?v=1228.1958';
+import { BUILD } from './build.js?v=1228.1958';
+import { openRoom, newCode, online } from './net.js?v=1228.1958';
+import * as SND from './sound.js?v=1228.1958';
+import * as CLOUD from './cloud.js?v=1228.1958';
+import * as BOARD from './board.js?v=1228.1958';
+import * as MATCH from './match.js?v=1228.1958';
+import * as CH from './challenge.js?v=1228.1958';
+import * as MP from './meterpaint.js?v=1228.1958';
+import * as RB from './replays.js?v=1228.1958';
+import * as WX from './weather.js?v=1228.1958';
+import { PAD_COL } from './props.js?v=1228.1958';
+import { THUMBS } from './thumbs.js?v=1228.1958';
+import { coverStart, coverStop } from './cover.js?v=1228.1958';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1228.1958';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1487,10 +1487,13 @@ function command(c) {
 //   the light coral ends: a mishit, a slice on one end and a shank on the other, with less power. They sit right next
 //            to the biggest curl, so a greedy press can run into them.
 //   the jolt and thwack on any press that isn't a mishit.
-// It's easy to hit it straight and harder to curl it. If the line crosses the bar three times with no press, the swing
-// is called off with no stroke.
+// It's easy to hit it straight and harder to curl it.
+// Both bars wait for the press as long as it takes (Andrew, Dec 28): the power keeps rising and falling and the line
+// keeps sweeping until the press, both a little slower than at first, and the set power holds on screen for a moment
+// (HOLD) before the contact bar takes its place; a press during that moment counts for nothing. Escape, or the Menu
+// button, backs out of a swing with no stroke.
 const M = { phase: 'off', t0: 0, power: 0, tc: 0 };
-const POWER_TIME = 1.05, SWEEP = 0.95, PASSES = 3;
+const POWER_TIME = 1.21, SWEEP = 1.09, HOLD = 0.5;
 const CZ = { perfect: 0.075, straight: 0.27, curl: 0.80 };
 // t: when the key or tap actually happened (the event's own time stamp), so a slow frame on a phone or a
 // busy projector laptop can't turn a press in the middle into a late one
@@ -1504,9 +1507,12 @@ function meterPress(t) {
   if (M.phase === 'off') { M.phase = 'power'; M.t0 = now; $('hud-meter').classList.remove('hidden', 'res-perfect', 'res-good', 'res-miss', 'idle', 'phase-contact'); $('hud-status').classList.add('hidden'); $('hud-touch').classList.add('meter-on'); drawMeter(); return; }
   // a putt is two presses (Andrew, Dec 25): start, then the power, and the ball rolls on that press
   if (M.phase === 'power' && G.clubId === 'P') { M.power = meterPowerAt(now); finishPutt(); return; }
-  if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'contact'; M.tc = now; layoutMeter(); $('hud-meter').classList.add('phase-contact'); $('hud-meter').classList.remove('over', 'phase-power'); return; }
+  if (M.phase === 'power') { M.power = meterPowerAt(now); M.phase = 'hold'; M.tc = now + HOLD; $('hud-meter').classList.remove('over'); return; }
+  if (M.phase === 'hold') { if (now < M.tc) return; startContact(); }   // (a press while the set power shows counts for nothing)
   if (M.phase === 'contact') finishMeter(contactAt(now));
 }
+// the set power has shown for its moment: the contact bar takes its place, the line starting at the right end
+function startContact() { M.phase = 'contact'; layoutMeter(); $('hud-meter').classList.add('phase-contact'); $('hud-meter').classList.remove('over', 'phase-power'); }
 // where the line is on the contact bar at a time: -1 the left end, +1 the right; it starts at the right end moving left
 function contactAt(now) {
   const s = Math.max(0, now - M.tc) / SWEEP, n = Math.floor(s), f = s - n;
@@ -1517,28 +1523,24 @@ function contactTime(u, n = 0) { return M.tc + n * SWEEP + (n % 2 === 0 ? (1 - u
 // The putter's fill is slower, and slowest at the bottom where the short putts sit: position = (u + u²) / 2 over
 // PUTT_TIME, so it starts at a third of the speed it ends with (Andrew, Dec 24). The feet marks stay true because
 // the marks are placed by position, not by time.
-const PUTT_TIME = 2.0, PUTT_TOP = -0.5 + Math.sqrt(0.25 + 2.2);
+const PUTT_TIME = 2.3, PUTT_TOP = -0.5 + Math.sqrt(0.25 + 2.2);
 function meterPowerAt(now) {
-  // rises to 110% then falls back if you wait
+  // rises to 110%, falls back to empty and rises again, for as long as it waits for the press
   if (G && G.clubId === 'P') {
-    const u = (now - M.t0) / PUTT_TIME, f = v => 0.5 * v + 0.5 * v * v;
-    return u <= PUTT_TOP ? f(u) : Math.max(0.05, 1.1 - (f(Math.min(2 * PUTT_TOP, u)) - 1.1));
+    const u = ((now - M.t0) / PUTT_TIME) % (2 * PUTT_TOP), f = v => 0.5 * v + 0.5 * v * v;
+    return f(u <= PUTT_TOP ? u : 2 * PUTT_TOP - u);
   }
-  const u = (now - M.t0) / POWER_TIME;
-  return u <= 1.1 ? u : Math.max(0.05, 1.1 - (u - 1.1));
-}
-// the bar has filled past full and fallen all the way back down (by the clock, so a slow frame can't miss it)
-function meterSpent(now) {
-  if (G && G.clubId === 'P') { const u = (now - M.t0) / PUTT_TIME; return u > PUTT_TOP && 0.5 * u + 0.5 * u * u >= 2.15; }
-  return (now - M.t0) / POWER_TIME >= 2.15;
+  const u = ((now - M.t0) / POWER_TIME) % 2.2;
+  return u <= 1.1 ? u : 2.2 - u;
 }
 // a swing left unfinished (the power never set, or the contact never locked) is called off, not hit:
 // the meter goes back to rest, the ball stays where it is, no stroke counts, and the club and aim stay (Andrew, Dec 24)
-function cancelMeter() {
+function cancelMeter(quiet) {
+  if (M.phase === 'off') return;
   M.phase = 'off';
   $('hud-touch').classList.remove('meter-on');
   $('hud-meter').classList.remove('over', 'phase-power', 'phase-contact');
-  toast('No swing: take it again when you\'re ready');
+  if (!quiet) toast('No swing: take it again when you\'re ready');
   idleMeter();
 }
 function finishPutt() {
@@ -1664,13 +1666,15 @@ function idleMeter() {
 function drawMeter() {
   if (M.phase === 'off') return;
   // (window.__meterFreeze holds the meter that many seconds into its phase, for pictures and tests)
-  const fz = window.__meterFreeze, now = fz != null ? (M.phase === 'contact' ? M.tc : M.t0) + fz : performance.now() / 1000;
-  if (M.phase === 'contact' && (now - M.tc) / SWEEP >= PASSES) { cancelMeter(); return; }   // the line crossed three times with no press
-  if (M.phase === 'power' && meterSpent(now)) { cancelMeter(); return; }   // filled, fell all the way back, and the power was never set
-  if (M.phase === 'power' && G && G.clubId === 'P' && (now - M.t0) / PUTT_TIME > PUTT_TOP) { cancelMeter(); return; }   // a putt meter that reached the top: no stroke
+  const fz = window.__meterFreeze, now = fz != null && M.phase !== 'hold' ? (M.phase === 'contact' ? M.tc : M.t0) + fz : performance.now() / 1000;
+  if (!G || G.phase !== 'ready') { cancelMeter(true); return; }
+  if (M.phase === 'hold' && performance.now() / 1000 >= M.tc) startContact();
   const el = $('hud-meter'), how = TOUCH ? 'Tap Swing' : 'Press Space';
   el.classList.remove('idle');
-  if (M.phase === 'power') {
+  if (M.phase === 'hold') {
+    // the set power stays on screen for a moment
+    layoutMeter(M.power, M.power); el.classList.add('phase-power');
+  } else if (M.phase === 'power') {
     const pos = meterPowerAt(now);
     layoutMeter(pos, pos);
     el.classList.toggle('over', pos > 1); el.classList.add('phase-power');
@@ -1697,7 +1701,7 @@ window.addEventListener('keydown', e => {
   const k = e.key;
   if (G.askingBall && (k === 'y' || k === 'Y' || k === 'n' || k === 'N')) { answerClubBall(k === 'y' || k === 'Y'); return; }
   if (k === ' ') { e.preventDefault(); if (!e.repeat) meterPress(e.timeStamp); return; }
-  if (M.phase !== 'off') return;
+  if (M.phase !== 'off') { if (k === 'Escape') cancelMeter(); return; }
   // arrows aim; with Shift they bend the shot (left and right) or change the spin (up for topspin, down for backspin)
   if (e.shiftKey && k === 'ArrowLeft') command('bendL'); else if (e.shiftKey && k === 'ArrowRight') command('bendR');
   else if (e.shiftKey && k === 'ArrowUp') command('spinUp'); else if (e.shiftKey && k === 'ArrowDown') command('spinDown');
@@ -2492,7 +2496,7 @@ function drawMinimap() {
 }
 
 // ---------------- pause ----------------
-function pauseGame() { if (!G || !$('scorecard').classList.contains('hidden')) return; closePops(); G.paused = true; renderPauseQuick(); $('pause').classList.remove('hidden'); if (tracker) tracker.setArmed(false); }
+function pauseGame() { if (!G || !$('scorecard').classList.contains('hidden')) return; cancelMeter(true); closePops(); G.paused = true; renderPauseQuick(); $('pause').classList.remove('hidden'); if (tracker) tracker.setArmed(false); }
 function resumeGame() { if (!G) return; G.paused = false; $('pause').classList.add('hidden'); show(null); if (S.device === 'solo' && tracker) { tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (G.phase === 'ready' && tracker) tracker.setArmed(true); hud(); }
 $('hud-menu').addEventListener('click', pauseGame);
 $('hud-sound').addEventListener('click', e => { e.stopPropagation(); togglePop('pop-sound'); });
@@ -2659,7 +2663,7 @@ function applyResume() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRound(); });
 window.addEventListener('pagehide', () => saveRound());
 
-function quit() { endReplays(); stopAuto(); if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
+function quit() { endReplays(); cancelMeter(true); stopAuto(); if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
 
 // ---------------- state to the phone ----------------
 function sendState() {

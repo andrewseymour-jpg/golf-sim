@@ -20,20 +20,20 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await toReady();
     // the contact bar shows once the power is set, and its zones are in order
     await p.evaluate(async () => { for (let k = 0; k < 5 && __golf.M.phase !== 'power'; k++) { __golf.meterPress(); await new Promise(r => setTimeout(r, 150)); } await new Promise(r => setTimeout(r, 550)); __golf.meterPress(); });
-    await p.waitForTimeout(600);
+    await p.waitForFunction(() => __golf.M.phase === 'contact', null, { timeout: 5000 }).catch(() => {}); await p.waitForTimeout(200);
     const z = { cls0: await p.evaluate(() => document.getElementById('hud-meter').className), cz: await p.evaluate(() => __golf.CZ) };
     z.vis = await p.evaluate(() => getComputedStyle(document.querySelector('#hud-meter .pb-contact')).opacity);
-    await p.waitForFunction(() => __golf.M.phase === 'off', null, { timeout: 15000 }).catch(() => {});
+    await p.waitForTimeout(4500); z.still = await p.evaluate(() => __golf.M.phase); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     z.off = await p.evaluate(() => __golf.M.phase); z.cls = await p.evaluate(() => document.getElementById('hud-meter').className);
     ok(/phase-contact/.test(z.cls0) && z.cz.perfect < z.cz.straight && z.cz.straight < z.cz.curl && z.cz.curl < 1, `${hand}: the contact bar shows after the power is set, zones in order (${JSON.stringify(z)})`);
-    ok(z.off === 'off' && !/phase-contact/.test(z.cls), `${hand}: no press while the line crosses three times calls the swing off`);
+    ok(z.still === 'contact' && z.off === 'off' && !/phase-contact/.test(z.cls), `${hand}: the line keeps sweeping until the press (still ${z.still} after 4.5 s), and Escape backs out`);
     ok(await p.evaluate(() => [...document.querySelectorAll('.t-bend')].every(b => getComputedStyle(b).display === 'none')), `${hand}: no draw and fade buttons in keyboard play`);
     const swing = async (off) => {
       await p.evaluate(() => { __golf.goHole(1); }); await toReady();
       return p.evaluate(async off => {
         const G = __golf.G; G.autoClub = false; G.clubId = '7i'; G.bend = 2; window.__golfFast = 8;   // (a leftover shape from the old buttons must not count)
         let bursts = 0; const vb = __golf.view.burst; __golf.view.burst = (k, ...a) => { if (k === 'perfect') bursts++; return vb(k, ...a); };
-        const h = __golf.headingNow(); __golf.meterPress(); await new Promise(r => setTimeout(r, 900)); __golf.meterPress();
+        const h = __golf.headingNow(); __golf.meterPress(); await new Promise(r => setTimeout(r, 1040)); __golf.meterPress();
         const M = __golf.M, at = __golf.contactTime(off, 1) * 1000; /* (on the way back, so the ends are as easy to reach as anywhere) */ while (performance.now() < at - 3) await new Promise(r => setTimeout(r, 2));
         __golf.meterPress(at); const grade = M.grade, power = Math.min(1.1, M.power);
         const t0 = performance.now(); while (performance.now() - t0 < 30000 && !(G.lastShot && G.lastRec)) await new Promise(r => setTimeout(r, 50));
