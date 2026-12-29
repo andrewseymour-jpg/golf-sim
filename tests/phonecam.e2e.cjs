@@ -35,7 +35,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const a = await scr.evaluate(() => __golf.G.aim);
   await feed('[S.handAt("R", "high", 1.0), S.standing(0.6)]'); await scr.waitForTimeout(600);
   const bend = await scr.evaluate(() => __golf.G.bend);
-  ok(a < 0 && bend === -1, `a hand held up in front of the phone aims left (${a.toFixed(2)}) and fades it (${bend}) on the big screen`);
+  ok(a < 0 && bend === -0.05, `a hand held up in front of the phone aims left (${a.toFixed(2)}) and fades it one 5% step (${bend}) on the big screen`);
   const phonePic = await ph.evaluate(() => { const c = document.getElementById('phone-cam'); const g = c.getContext('2d'); const d = g.getImageData(0, 0, c.width, c.height).data; let y = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 200 && d[i + 2] < 120 && d[i + 3] > 200) y++; return { w: c.width, yellow: y }; });
   await ph.screenshot({ path: '/tmp/phonecam-phone.png' });
   ok(phonePic.yellow > 30, `the phone's picture shows the spots (${phonePic.yellow} yellow pixels)`);

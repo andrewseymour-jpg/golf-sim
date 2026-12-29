@@ -56,12 +56,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(s && s.ph === 'ready', `the flyover ends by itself and the first shot is ready (${s && s.ph})`);
   // hand controls on the tee
   await feed('[S.standing(1.2), S.handAt("L", "out", 1.0), S.standing(0.6)]'); let a = await st();
-  await feed('[S.handAt("L", "high", 1.0), S.standing(0.6)]'); let c = await st();
+  // the draw and fade scale: a held hand steps it 5% at a time (fires at 0.75 s, then every 0.5 s)
+  await feed('[S.handAt("L", "high", 2.0), S.standing(0.6)]'); let c = await st();
+  const zv = await p.evaluate(() => { const v = document.querySelector('#hud-zones .zv'); return { t: v.textContent, on: !v.classList.contains('hidden'), arrow: !!document.querySelector('#hud-zones [data-z="highL"] svg'), word: document.querySelector('#hud-zones [data-z="highL"] b').textContent }; });
+  ok(Math.abs(c.bend - 0.15) < 0.001 && zv.on && zv.t === 'Fade 15%' && zv.arrow && zv.word === 'Fade', `holding the left hand up steps the curl 5% at a time (${c.bend}), shown as "${zv.t}" with an arrow and the word ${zv.word}`);
+  // the other hand comes back down the same scale, rests at straight for about a second, then starts the other way
+  const steps = await p.evaluate(() => { const out = [], tr = __golf.tracker(), S = window.__S; let t = window.__tt;
+    window.__tt = S.play([S.handAt('R', 'high', 3.6)], f => { tr.feedFrameTest(f); out.push(__golf.G.bend); }, { t0: t });
+    const ch = []; out.forEach((v, i) => { if (!i || v !== out[i - 1]) ch.push([+(i / 30).toFixed(2), v]); }); return ch; });
+  await feed('[S.standing(0.6)]');
+  const zero = steps.find(s => s[1] === 0), neg = steps.find(s => s[1] < 0);
+  ok(zero && neg && neg[1] === -0.05 && neg[0] - zero[0] > 0.9 && neg[0] - zero[0] < 1.75, `holding the other hand up comes back to straight, rests there, then draws (${JSON.stringify(steps)})`);
+  await feed('[S.handAt("L", "high", 1.0), S.standing(0.6)]');
   await feed('[S.handAt("R", "top", 1.0), S.standing(0.6)]'); let d = await st();
-  ok(a.aim < 0 && c.bend === 1 && d.spin === 1, `hand controls: left hand out aims left (${a.aim.toFixed(2)}), left hand up curves it (${c.bend}), a hand over the head sets spin (${d.spin})`);
+  ok(a.aim < 0 && d.spin === 1, `hand controls: left hand out aims left (${a.aim.toFixed(2)}), a hand over the head sets spin (${d.spin})`);
   const labels = await p.evaluate(() => [...document.querySelectorAll('#hud-zones .zp:not(.hidden) span')].map(e => e.textContent).join(', '));
   ok(/Aim left/.test(labels) && /Aim right/.test(labels) && /Spin/.test(labels), `the spots show on the big screen: ${labels}`);
-  await feed('[S.handAt("R", "high", 1.0), S.standing(0.4), S.handAt("R", "top", 1.0), S.standing(0.4), S.handAt("R", "top", 1.0), S.standing(0.4)]');   // back to straight and no spin
+  await p.evaluate(() => { __golf.G.bend = 0; });
+  await feed('[S.standing(0.4), S.handAt("R", "top", 1.0), S.standing(0.4), S.handAt("R", "top", 1.0), S.standing(0.4)]');   // back to straight and no spin
   // play: a full swing when the ball is off the green, a putt sized to the distance on it
   let same = 0, swings = 0, heldOnce = false, wentOn = false, cardAuto = false, t0 = Date.now(), lastHole = -1, putts = 0;
   while (Date.now() - t0 < 1500 * 1000) {

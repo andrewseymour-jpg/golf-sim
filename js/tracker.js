@@ -1,10 +1,10 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1614';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1614';
-import { createZoneReader, zoneMarks } from './zones.js?v=1229.1614';
-import { BUILD } from './build.js?v=1229.1614';
-import { createPosePicker } from './pose.js?v=1229.1614';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1721';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1721';
+import { createZoneReader, zoneMarks } from './zones.js?v=1229.1721';
+import { BUILD } from './build.js?v=1229.1721';
+import { createPosePicker } from './pose.js?v=1229.1721';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -385,6 +385,15 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     onSwing && onSwing(e, reading);
   }
 
+  // the marked spots follow the body smoothly: a reading's small wobble is eased out, a real move is followed at once
+  let markS = null;
+  function glideMarks(mk) {
+    if (!markS) { markS = JSON.parse(JSON.stringify(mk)); return markS; }
+    for (const id in mk) { const a = markS[id], b = mk[id]; if (!a) { markS[id] = { ...b }; continue; }
+      const far = Math.hypot(a.x - b.x, a.y - b.y) > b.r * 1.5, f = far ? 1 : 0.3;
+      a.x += (b.x - a.x) * f; a.y += (b.y - a.y) * f; a.r += (b.r - a.r) * f; }
+    return markS;
+  }
   function draw(lm) {
     // the camera picture is only drawn while it's on screen
     if (!preview || !preview.offsetWidth) return;
@@ -405,7 +414,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     }
     const labels = lm && zoneLabels && zoneLabels();
     if (labels) {
-      const mk = zoneMarks(lm, vw / vh), cur = zones.zone, k = zones.progress;
+      const mk = glideMarks(zoneMarks(lm, vw / vh)), cur = zones.zone, k = zones.ringAt(lastT);
       for (const id in labels) { const m = mk[id]; if (!m || !labels[id]) continue;
         const x = m.x * cw, y = m.y * ch, rr = Math.max(14, m.r * ch), on = id === cur;
         g.lineWidth = Math.max(2, cw / 200); g.strokeStyle = on ? 'rgba(255,222,89,0.95)' : 'rgba(255,255,255,0.55)'; g.fillStyle = on ? 'rgba(255,222,89,0.22)' : 'rgba(10,30,20,0.25)';
@@ -419,7 +428,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     }
     g.restore();
     if (labels) {
-      const mk = zoneMarks(lm, vw / vh); g.font = `600 ${Math.max(11, Math.round(cw / 34))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const mk = markS || zoneMarks(lm, vw / vh); g.font = `600 ${Math.max(11, Math.round(cw / 34))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const id in labels) { const m = mk[id]; if (!m || !labels[id]) continue; const x = (settings.mirror ? 1 - m.x : m.x) * cw, y = m.y * ch;
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeText(labels[id], x, y); g.fillStyle = '#fff'; g.fillText(labels[id], x, y); }
     }

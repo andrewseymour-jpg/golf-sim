@@ -102,6 +102,14 @@ export function learnMulligan(p, t) {
   h.recent.pop(); h.falseN++; h.falseAll = (h.falseAll || 0) + 1;
   return p;
 }
+// the player said the last read was not a swing at all ("Not a swing", Andrew, Dec 29): a certain false read, so it
+// is dropped whatever it looked like, and the limits it may have opened close back a step
+export function learnNotSwing(p, t) {
+  const h = habitsOf(p), last = h.recent[h.recent.length - 1];
+  if (last && t - last.t <= 120) h.recent.pop();
+  h.falseN++; h.falseAll = (h.falseAll || 0) + 1; h.notSwing = (h.notSwing || 0) + 1;
+  return p;
+}
 export function resetHabits(p) { p.habits = newHabits(); return p; }
 
 // this player's own limits

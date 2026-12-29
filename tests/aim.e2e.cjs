@@ -23,7 +23,7 @@ const CASES = [['margaree', 4, 'moose', 0], ['eaglecrest', 17, 'tree', 0], ['hol
       else if (what === 'moose') { window.__golfFast = 0; window.__setCourseT(77); const m = H.mooseAt(77)[0]; t = { x: m.x, d: m.d }; }
       else t = H.props.find(q => q.kind === what);
       if (!t) return null;
-      for (let k = 0; k < Math.abs(bend); k++) __golf.command(bend < 0 ? 'bendL' : 'bendR');
+      for (let k = 0; k < Math.abs(bend) * 2; k++) __golf.command(bend < 0 ? 'bendL' : 'bendR');   // (a tap is a quarter of the scale: two taps are the old one step)
       // play from a spot short of it with a mid iron, so the ball is still low enough to meet it
       const back = what === 'tree' ? 38 : what === 'moose' ? 9 : 14, L = Math.hypot(t.x, t.d);
       G.ball = { x: t.x - t.x / L * back, d: t.d - t.d / L * back }; G.clubId = what === 'tree' ? '5i' : '4i';

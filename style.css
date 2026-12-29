@@ -38,7 +38,10 @@ h3 { font-size: 18px; margin: 14px 0 6px; }
 .screen { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 .panel { background: var(--panel); border: 2px solid var(--line); border-radius: 26px; padding: 26px; max-width: 520px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,0.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .panel.wide { max-width: 1100px; }
-.panel.tall { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; }
+/* a tall panel scrolls inside itself and fills no more than the screen's free height exactly, so the screen behind it
+   never scrolls too (two scroll bars, Andrew Dec 29, a laptop shown on a TV) */
+.panel.tall { max-height: 100%; overflow: auto; }
+.screen:has(> .panel.tall) { overflow: hidden; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .bar h2 { margin: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
@@ -366,7 +369,7 @@ body.in-shot .hud-bl, body.in-shot .hud-touch .tg, body.in-shot #hud-meter { opa
 }
 body.phone.port .tabs { flex-wrap: wrap; overflow-x: visible; }
 body.phone.port .tabs button { flex: 1 1 30%; min-width: 0; }
-.overlay .panel { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.overlay .panel { max-height: 100%; overflow-y: auto; }
 /* phone on its side: the pause panel in two columns, switches on the left and Resume on the right, so
    Resume is in view without scrolling */
 body.phone.land #pause .panel { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 22px; width: min(94vw, 760px); max-width: none; align-items: start; padding: 14px 18px; }
@@ -486,6 +489,12 @@ body.panel-open #hud > *:not(.hud-scrim):not(#club-pick):not(#pop-sound):not(#po
 .hud-zones .zp.on { opacity: 1; transform: scale(1.08); background: rgba(255,210,63,0.25); border-color: var(--accent); }
 .hud-zones .zp.fired { animation: zfire .5s ease-out; }
 @keyframes zfire { 0% { transform: scale(1.25); background: rgba(255,210,63,0.6); } 100% { transform: scale(1); } }
+.hud-zones .zp span b { display: block; font-weight: 800; }
+.hud-zones .zp .bend-ic { width: 2.7em; height: 2.7em; display: block; margin: 0 auto 0.1em; }
+/* where the draw or fade stands, between the two spots */
+.hud-zones .zv { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); padding: 0.3em 0.9em; border-radius: 1em; font-weight: 800; font-size: clamp(12px, 1.25vw, 20px); color: #fff; background: rgba(13,42,54,0.55); text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+body.phone .hud-zones .zv { font-size: 12px; }
+.hud-zones.dim .zv { opacity: 0.35; }
 .hud-zones [data-z="top"] { left: 50%; top: 13%; }
 .hud-zones [data-z="highL"] { left: 30%; top: 30%; }
 .hud-zones [data-z="outL"] { left: 8%; top: 57%; }
@@ -676,8 +685,7 @@ body.covered #scr-menu > .panel { background: none; border: 0; box-shadow: none;
 body.covered #scr-menu .menu-card { background: rgba(14, 38, 44, 0.72); border: 2px solid rgba(255,255,255,0.18); border-radius: 24px; padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 body.covered #scr-menu .menu-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
 body.covered #scr-menu .menu-grid button.big { min-height: 62px; padding: 10px 12px; font-size: 19px; }
-body.covered #scr-menu > .panel { max-height: calc(100vh - 24px); overflow: auto; }
-body.covered #scr-menu .logo .word, body.covered #scr-menu .logo .flag { font-size: clamp(44px, 6.4vw, 96px); }
+body.covered #scr-menu .logo .word, body.covered #scr-menu .logo .flag { font-size: clamp(40px, min(6.4vw, 10.5vh), 96px); }
 body.covered #scr-menu .logo .word { -webkit-text-stroke-color: #1d4a3a; text-shadow: 0 0.06em 0 #1d4a3a, 0 0.12em 0.25em rgba(10,30,30,0.45); }
 body.covered #scr-menu .logo .word .l { -webkit-text-stroke-color: #6d4a06; text-shadow: 0 0.06em 0 #5a3c06, 0 0.12em 0.25em rgba(10,30,30,0.45); }
 body.covered #scr-menu .lead { color: #fffef4; text-shadow: 0 1px 2px rgba(0,0,0,0.6), 0 0 14px rgba(10,30,30,0.5); margin-bottom: 14px; }
@@ -782,3 +790,28 @@ body.phone .phone-only { display: inline; }
 .pg-board, .pg-post { margin: 8px 0; }
 .pg-board .lp, .pg-post .lp, #pg-players .lp { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .pg-post .row { margin: 4px 0; }
+/* near the green (camera swings): how far a full swing goes from here, beside the club's full length */
+#hud-club .nf { display: block; font-size: 0.62em; font-weight: 500; opacity: 0.75; margin-top: 1px; }
+/* the Last Shot bar between shots on a wide screen: at the left, under the hole info */
+.hud-result.mini.side { left: var(--side-left, 16px); top: var(--side-top, 30vh); transform: none; text-align: left; max-width: min(460px, 34vw); }
+.hud-result.mini.side .nums { justify-content: flex-start; }
+
+/* the menu fits a laptop or TV screen without scrolling: on a short screen the title, the cards and the buttons get smaller */
+@media (max-height: 820px) and (min-width: 761px) and (orientation: landscape) {
+  body.covered #scr-menu .menu-grid button.big { min-height: 50px; padding: 8px 10px; font-size: 17px; }
+  body.covered #scr-menu .menu-card { padding: 14px; }
+  body.covered #scr-menu .menu-grid { gap: 8px; }
+  body.covered #scr-menu .resume, body.covered #scr-menu .mc { font-size: 15px; }
+}
+@media (max-height: 640px) and (min-width: 761px) and (orientation: landscape) {
+  body.covered #scr-menu .menu-grid button.big { min-height: 42px; padding: 6px 10px; font-size: 15.5px; }
+  body.covered #scr-menu .menu-card { padding: 10px 12px; }
+  body.covered #scr-menu .resume, body.covered #scr-menu .mc { font-size: 14px; }
+  body.covered #scr-menu .players { margin-bottom: 4px; }
+}
+@media (max-height: 560px) and (min-width: 761px) and (orientation: landscape) {
+  body.covered #scr-menu .logo .word, body.covered #scr-menu .logo .flag { font-size: clamp(34px, 9vh, 60px); }
+  body.covered #scr-menu #menu-note { display: none; }
+  body.covered #scr-menu .resume, body.covered #scr-menu .mc { padding-top: 8px; padding-bottom: 8px; }
+  body.covered #scr-menu .menu-grid button.big { min-height: 38px; }
+}

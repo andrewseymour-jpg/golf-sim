@@ -86,7 +86,9 @@ export function createZoneReader(opts = {}) {
     if (cur) {
       const held = lastIn - since;   // only time with the hand in the spot counts (a moment lost pauses it, doesn't restart it)
       if (!fired && held >= HOLD) { fired = true; lastFire = t; onFire && onFire(cur); }
-      else if (fired && (cur === 'outL' || cur === 'outR') && t - lastFire >= REPEAT) { lastFire = t; onFire && onFire(cur, true); }
+      // aim, draw and fade keep stepping while the hand stays (the spot straight up fires once)
+      // (only with the hand really there, not in the moment's grace after it has gone)
+      else if (fired && cur !== 'top' && z === cur && t - lastFire >= REPEAT) { lastFire = t; onFire && onFire(cur, true); }
       k = fired ? 1 : Math.min(1, held / HOLD);
     }
     if (onProgress && (k !== prog || !cur)) { prog = k; onProgress(cur, k); }
@@ -96,6 +98,13 @@ export function createZoneReader(opts = {}) {
     feed,
     get zone() { return cur; },
     get progress() { return prog; },
+    // the ring as it should look at time t (between readings): filling at its rate from when the hold began, for a
+    // moment past the last reading at most; once fired, a spot that steps refills from empty for each step
+    ringAt(t) {
+      if (!cur) return 0;
+      if (fired) return cur === 'top' ? 1 : Math.min(1, (t - lastFire) / REPEAT);
+      return Math.min(0.995, (Math.min(t, lastIn + 0.25) - since) / HOLD);
+    },
     setEnabled(v) { enabled = !!v; if (!enabled) { cur = null; prog = 0; } },
     setHandlers(h) { if (h.onFire) onFire = h.onFire; if (h.onProgress) onProgress = h.onProgress; }
   };
