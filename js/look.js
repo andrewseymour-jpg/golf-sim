@@ -333,10 +333,14 @@ ${PATTERN}`)
   vec3 body = mix(deep, outgoingLight * 0.8, 0.35 + 0.3 * (rip * 0.5 + 0.5));
   vec3 refl = mix(uHazeCol * 0.9, uHazeCol * 1.1, rip * 0.5 + 0.5);
   outgoingLight = mix(body, refl, clamp(fres * uWaterRefl + 0.08, 0.0, 0.92));
-  float gx = lvn(vLookW.xz * 1.3 + vec2(uTime * 0.6, 0.0)) - 0.5, gz = lvn(vLookW.zx * 1.1 - vec2(0.0, uTime * 0.5)) - 0.5;
-  vec3 wn = normalize(vec3(gx * 0.35, 1.0, gz * 0.35));
-  float glint = pow(max(dot(reflect(wv, wn), uSunDir), 0.0), 220.0) * 2.5;
-  outgoingLight += uSunCol * min(glint, 4.0);
+  // sun glints: from two finer wave patterns at angles, softer and smaller, and fading out close to the camera, where
+  // one coarse pattern showed as big blocky white patches on a phone (Andrew, Dec 29)
+  vec2 gp1 = vLookW.xz * 2.6 + vec2(uTime * 0.7, 0.0), gp2 = vec2(vLookW.x * 0.8 - vLookW.z * 0.6, vLookW.x * 0.6 + vLookW.z * 0.8) * 3.4 - vec2(0.0, uTime * 0.6);
+  float gx = (lvn(gp1) - 0.5) + 0.6 * (lvn(gp2 + 3.1) - 0.5), gz = (lvn(gp1.yx + 7.3) - 0.5) + 0.6 * (lvn(gp2.yx - 1.7) - 0.5);
+  vec3 wn = normalize(vec3(gx * 0.28, 1.0, gz * 0.28));
+  float gd = length(vLookW - cameraPosition);
+  float glint = pow(max(dot(reflect(wv, wn), uSunDir), 0.0), 320.0) * 1.6 * smoothstep(12.0, 70.0, gd);
+  outgoingLight += uSunCol * min(glint, 1.6);
   // whitecaps on a windy sea: crests break into white flecks that come and go
   if (uWhite > 0.0) {
     vec2 wq = vLookW.xz * 0.045 + vec2(uTime * 0.05, uTime * 0.02);

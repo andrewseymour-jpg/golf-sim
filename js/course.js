@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1229.1239';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1229.1359';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -695,13 +695,14 @@ export function buildHole(spec, styleName, holeNo, seed) {
       let wet = -Infinity;
       for (const z of sides) { if (z.kind !== 'ocean' || p.s < z.s0 || p.s > z.s1) continue; const e = shore(z, p.s); if (e) wet = Math.max(wet, p.l * z.side - e.a); }
       if (wet > 0) { const want = seaOne - 0.35 - 0.9 * smooth(0, 5, wet); if (h > want) h += (want - h) * smooth(-0.1, 0.9, wet); }
-      else {
-        // (near the shore just above the sea; further back, nowhere under the open sea sheet drawn 0.6 m below it)
-        const wt = smooth(-12, -4, wet), want = wt * (seaOne + 0.06 - 0.04 * Math.max(-6, wet)) + (1 - wt) * (seaOne - 0.5);
+      else if (wet > -14) {
+        // (near the shore just above the sea; further back, nowhere under the open sea sheet drawn 0.6 m below it. Past
+        // the ends of the coast nothing is changed: the sea carries on there as it always did)
+        const wt = smooth(-12, -4, wet), want = wt * (seaOne + 0.06 - 0.06 * Math.max(-6, wet)) + (1 - wt) * (seaOne - 0.2);
         if (h < want) h = want;
       }
       // a sand bar stands a hand above the sea when the tide is out, and just under it when it's in
-      if (bars.length) { const bk = barK(x, d); if (bk < 1.6) { const out = barOut(), want = out ? seaOne + 0.06 + 0.3 * (1 - smooth(0.2, 1, bk)) - 0.6 * smooth(0.85, 1.25, bk) : seaOne - 0.6 + 0.12 * (1 - smooth(0.2, 1, bk)), t = 1 - smooth(1.25, 1.6, bk); if (h < want) h += (want - h) * t; } }
+      if (bars.length) { const bk = barK(x, d); if (bk < 1.6) { const out = barOut(), want = out ? seaOne + 0.12 + 0.5 * (1 - smooth(0.15, 0.95, bk)) - 0.75 * smooth(0.93, 1.15, bk) : seaOne - 0.6 + 0.12 * (1 - smooth(0.2, 1, bk)), t = 1 - smooth(1.25, 1.6, bk); if (h < want) h += (want - h) * t; } }
     }
     // the green and its fringe always stand clear of a pond beside them: where a bank was dug under the green's edge,
     // the green is held a little above the water and falls to it past the fringe (Andrew, Dec 28: on Four Wonders 3
@@ -776,7 +777,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // way). Then H.sideLevel gives it for every stretch of sea, so play and picture use one sheet of water.
   { const L = []; for (const z of sides) if (z.kind === 'ocean') for (let k = 0; k <= 12; k++) { const v = sideLevel0(z, z.s0 + (z.s1 - z.s0) * k / 12); if (v != null) L.push(v); }
     if (L.length && !spec._keepWater) { L.sort((a, b) => a - b); seaOne = L[Math.floor(L.length / 2)]; } }
-  H.seaLevel = seaOne;
+  H.seaLevel = seaOne; H.barK = barK; H.barOut = barOut;
   { const wi = ponds.find(w => w.island);
     if (wi) {   // the moat's floor: a little under the lowest of the ground round it (see height)
       let lo = Infinity; for (let a = 0; a < 6.283; a += 0.2) for (const kk of [0.9, 1.0, 1.1]) { const c = Math.cos(wi.rot || 0), sn = Math.sin(wi.rot || 0), u = Math.cos(a) * wi.rx * kk, v = Math.sin(a) * wi.rd * kk; lo = Math.min(lo, H.height(wi.x + u * c + v * sn, wi.d - u * sn + v * c)); }

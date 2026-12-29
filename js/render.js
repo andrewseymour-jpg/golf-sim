@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1239';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1239';
-import { DEER_LEGS } from './deer.js?v=1229.1239';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1239';
-import { createThemeFx } from './themefx.js?v=1229.1239';
-import { moodWith } from './weather.js?v=1229.1239';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1239';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1239';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1359';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1359';
+import { DEER_LEGS } from './deer.js?v=1229.1359';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1359';
+import { createThemeFx } from './themefx.js?v=1229.1359';
+import { moodWith } from './weather.js?v=1229.1359';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1359';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1359';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -913,11 +913,15 @@ export function createView(canvas, opts = {}) {
       const X0 = b.x0 - 40, X1 = b.x1 + 40, D0 = b.d0 - 40, D1 = b.d1 + 40, nx = Math.ceil((X1 - X0) / cs), nd = Math.ceil((D1 - D0) / cs), W = nx + 1;
       const pw = new Float32Array(W * (nd + 1));
       for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) pw[j * W + i] = past(X0 + i * cs, D0 + j * cs);
+      let barDry = null;
+      if (H.bars && H.bars.length && H.barOut && H.barOut()) { barDry = new Uint8Array(W * (nd + 1)); for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) if (H.barK(X0 + i * cs, D0 + j * cs) < 0.85) barDry[j * W + i] = 1; }
       const Q = [], qi = [], vid = new Int32Array(W * (nd + 1)).fill(-1), Cs = [];
       for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
         const c = [j * W + i, j * W + i + 1, (j + 1) * W + i, (j + 1) * W + i + 1];
         // cells with water in them, out to a band past the shore (beyond it the big sheet shows the same sea)
         if (!c.some(v => pw[v] > -1) || c.every(v => pw[v] > BAND)) continue;
+        // (a sand bar bared by the tide has no water drawn over it, so the two can't flicker through each other)
+        if (barDry && c.every(v => barDry[v])) continue;
         const ids = c.map(v => {
           if (vid[v] < 0) {
             const x = X0 + (v % W) * cs, d = D0 + Math.floor(v / W) * cs, w = pw[v];
@@ -2798,6 +2802,10 @@ void main(){
       MOV.speed = dt > 0 ? (turn + slide) / dt : 0; MOV.pos.copy(camPos); MOV.dir.copy(dir);
     }
     if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o.x, o.y, o.z); camera.lookAt(o.tx, o.ty, o.tz); }   // test pictures only
+    // the near plane follows the camera's height over the ground: high over the course the depth has the precision to
+    // keep sand a hand above the sea from flickering through it (Andrew, Dec 29, on a phone); low by the ball it is close
+    if (H) { const up = camera.position.y - groundY(camera.position.x, -camera.position.z), nr = Math.max(0.1, Math.min(3, up * 0.04));
+      if (Math.abs(nr - camera.near) > camera.near * 0.15) { camera.near = nr; camera.updateProjectionMatrix(); } }
     if (!noDraw) { drawNow(); if (fly) fly.drawn++; }
   }
   function resize() {
