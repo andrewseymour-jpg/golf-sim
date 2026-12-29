@@ -495,6 +495,13 @@ body.panel-open #hud > *:not(.hud-scrim):not(#club-pick):not(#pop-sound):not(#po
 .hud-zones .zv { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); padding: 0.3em 0.9em; border-radius: 1em; font-weight: 800; font-size: clamp(12px, 1.25vw, 20px); color: #fff; background: rgba(13,42,54,0.55); text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
 body.phone .hud-zones .zv { font-size: 12px; }
 .hud-zones.dim .zv { opacity: 0.35; }
+/* both hands up (Not a swing): a wide pill at the top, filling left to right */
+.hud-zones .zp.zb { left: 50%; top: 4.5%; width: auto; min-width: 15em; height: 2.6em; margin: -1.3em 0 0 0; transform: translateX(-50%); border-radius: 1.3em; padding: 0 1em; font-size: clamp(12px, 1.2vw, 19px); overflow: hidden; }
+.hud-zones .zp.zb i { inset: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(255,210,63,0.55) calc(var(--k, 0) * 100%), transparent 0); -webkit-mask: none; mask: none; }
+.hud-zones .zp.zb span b { display: inline; }
+.hud-zones .zp.zb.on { transform: translateX(-50%) scale(1.06); }
+.hud-zones .zp.zb.fired { animation: none; }
+body.phone .hud-zones .zp.zb { width: auto; height: 2.4em; margin: -1.2em 0 0 0; font-size: 12px; min-width: 12em; }
 .hud-zones [data-z="top"] { left: 50%; top: 13%; }
 .hud-zones [data-z="highL"] { left: 30%; top: 30%; }
 .hud-zones [data-z="outL"] { left: 8%; top: 57%; }
@@ -815,3 +822,16 @@ body.phone .phone-only { display: inline; }
   body.covered #scr-menu .resume, body.covered #scr-menu .mc { padding-top: 8px; padding-bottom: 8px; }
   body.covered #scr-menu .menu-grid button.big { min-height: 38px; }
 }
+
+/* "Not a swing" and "Missed my swing": small and quiet, under the quick buttons, in camera play only */
+.hud-reads { position: absolute; right: 2vw; top: 50vh; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; z-index: 5; }
+.hud-reads button { font: 700 13px Nunito, system-ui, sans-serif; color: #fff; background: rgba(13,42,54,0.6); border: 1px solid rgba(255,255,255,0.28); border-radius: 999px; padding: 6px 12px; cursor: pointer; opacity: 0.85; }
+.hud-reads button:hover { opacity: 1; background: rgba(13,42,54,0.85); }
+#btn-notswing { border-color: rgba(255,210,63,0.75); font-size: clamp(15px, 1.35vw, 22px); padding: 10px 20px; background: rgba(13,42,54,0.78); }
+#btn-notswing::after { content: ' (U)'; opacity: 0.65; font-weight: 600; }
+body.phone #btn-notswing::after { content: ''; }
+body.replaying #hud-reads, body.modal-open #hud-reads { visibility: hidden; }
+.sc-undo { margin: 10px 0 4px; text-align: center; }
+.sc-undo button { font-weight: 800; }
+/* the handoff between players: who is next and the countdown, larger */
+.hud-status.handoff { font-size: 1.35em; padding: 0.55em 1.4em; }

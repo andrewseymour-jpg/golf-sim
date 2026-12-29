@@ -4,7 +4,7 @@
 export const A = 16 / 9;
 export function body(p, noise = 0.003, rnd = Math.random) {
   const R = () => (rnd() - 0.5) * 2 * noise;
-  const cx = p.cx ?? 0.5 * A, shY = (p.shY ?? 0.36) - (p.lift || 0), hipY = 0.56 - (p.lift || 0) * 0.5;
+  const cx = p.cx ?? 0.5 * A, shY = (p.shY ?? 0.36) - (p.lift || 0), hipY = (p.hipY ?? 0.56) - (p.lift || 0) * 0.5;
   const shW = 0.13 * (p.shW ?? 1), hipW = 0.1 * (p.hipW ?? 1), hipX = cx + (p.sway || 0);
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.95 }));
   const set = (i, x, y, v = 0.95) => lm[i] = { x: (x + R()) / A, y: y + R(), visibility: v };

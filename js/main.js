@@ -1,26 +1,27 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1721';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.1721';
-import * as GLASS from './glass.js?v=1229.1721';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1721';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1721';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1721';
-import { createView } from './render.js?v=1229.1721';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.1721';
-import { BUILD } from './build.js?v=1229.1721';
-import { openRoom, newCode, online } from './net.js?v=1229.1721';
-import * as SND from './sound.js?v=1229.1721';
-import * as CLOUD from './cloud.js?v=1229.1721';
-import * as BOARD from './board.js?v=1229.1721';
-import * as MATCH from './match.js?v=1229.1721';
-import * as CH from './challenge.js?v=1229.1721';
-import * as MP from './meterpaint.js?v=1229.1721';
-import * as RB from './replays.js?v=1229.1721';
-import * as WX from './weather.js?v=1229.1721';
-import { PAD_COL } from './props.js?v=1229.1721';
-import { THUMBS } from './thumbs.js?v=1229.1721';
-import { coverStart, coverStop } from './cover.js?v=1229.1721';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.1721';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1835';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.1835';
+import * as GLASS from './glass.js?v=1229.1835';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1835';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1835';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1835';
+import { createView } from './render.js?v=1229.1835';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.1835';
+import { BUILD } from './build.js?v=1229.1835';
+import { openRoom, newCode, online } from './net.js?v=1229.1835';
+import * as SND from './sound.js?v=1229.1835';
+import * as CLOUD from './cloud.js?v=1229.1835';
+import * as BOARD from './board.js?v=1229.1835';
+import * as MATCH from './match.js?v=1229.1835';
+import * as CH from './challenge.js?v=1229.1835';
+import * as MP from './meterpaint.js?v=1229.1835';
+import * as RB from './replays.js?v=1229.1835';
+import * as WX from './weather.js?v=1229.1835';
+import { PAD_COL } from './props.js?v=1229.1835';
+import { THUMBS } from './thumbs.js?v=1229.1835';
+import { coverStart, coverStop } from './cover.js?v=1229.1835';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, limitsFor, describe, resetHabits } from './habits.js?v=1229.1835';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.1835';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -180,10 +181,13 @@ function onLink(ev, d, role) {
     else if (ev === 'zone') zoneShow(d.id, d.k);
     else if (ev === 'clip') { if (G && (G.phase === 'flight' || G.phase === 'result' || G.phase === 'ready')) showReplay(d.c); }
     else if (ev === 'ping') room.send('pong', {});
+    else if (ev === 'snapData') { const w = snapWait[d.id]; if (w) { delete snapWait[d.id]; w(d.data || null); } }
   } else {
     if (ev === 'welcome' && !phoneWelcomed) { phoneWelcomed = true; phoneFlash('Linked'); $('phone-info').innerHTML = '<b>Linked to the big screen.</b> Stand the phone up 2 to 3 metres in front of you, about waist high, so it sees you head to feet. Then follow the big screen.'; }
     if (ev === 'welcome' || ev === 'pong') renderLink();
     if (ev === 'state') phoneState(d);
+    if (ev === 'reset' && tracker && tracker.resetReader) tracker.resetReader();
+    if (ev === 'snapReq') room.send('snapData', { id: d.id, data: tracker && tracker.snapshot ? tracker.snapshot(10) : null });
   }
 }
 function renderLink() {
@@ -825,17 +829,53 @@ function ready() {
   const kb = S.input === 'keyboard';
   setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && puttMode() === 'auto') ? 'Putting for you' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
+  // a different player's turn in the same room, with the camera: a 10 second handoff first (Andrew, Dec 29)
+  const turnPassed = G.readyTurn != null && G.readyTurn !== G.turn;
+  G.readyTurn = G.turn;
+  if (turnPassed && handoffWanted()) { startHandoff(); return; }
   sendState();
   showPreview();
   hud();
   autoPuttSoon();
 }
+// ---------------- the handoff between players in the same room ----------------
+// (Andrew, Dec 29: "When playing locally with more than one person, have a 10 second transition between shots to
+// allow for handoff without tracking shots".) When the turn passes to someone else, no camera swing counts for 10
+// seconds, from this computer's camera or a linked phone; the screen says who is next and counts down, then the
+// ready chime plays and the swing reader starts fresh for them, with their own limits, so a move begun during the
+// wait can't finish as a shot. Space, a tap or a click starts it at once. Not for keyboard play or online play,
+// and not when the same player hits again. "Not a swing" still works during it and hands the turn back.
+const HANDOFF = 10;
+function handoffWanted() { return !!G && S.input !== 'keyboard' && G.players.length > 1 && !G.pg && !G.match; }
+function startHandoff() {
+  G.handoff = { until: performance.now() + HANDOFF * 1000, name: curPlayer().name };
+  if (tracker) tracker.setArmed(false);
+  if (G.preview == null) showPreview();
+  hud(); sendState(); handoffTick();
+}
+function handoffTick() {
+  if (!G || !G.handoff) return;
+  const left = Math.ceil((G.handoff.until - performance.now()) / 1000);
+  if (left <= 0) { endHandoff(); return; }
+  setStatus(`${G.handoff.name} is up next: ${left}`, 'go handoff');
+  clearTimeout(handoffTick.t); handoffTick.t = setTimeout(handoffTick, 250);
+}
+function endHandoff() {
+  if (!G || !G.handoff) return;
+  G.handoff = null; clearTimeout(handoffTick.t);
+  if (tracker) { if (tracker.resetReader) tracker.resetReader(); tracker.setArmed(true); }
+  if (S.device === 'screen' && room) room.send('reset', {});
+  applyLimits();
+  if (G.phase === 'ready') { setStatus(G.clubId === 'P' && puttMode() === 'auto' ? 'Putting for you...' : 'Address the ball', ''); SND.readyChime && SND.readyChime(); }
+  sendState(); hud(); autoPuttSoon();
+}
+document.addEventListener('pointerdown', e => { if (G && G.handoff && current === null && !e.target.closest('button, input, .pop, #scorecard')) endHandoff(); });
 // on the green, with the putter, in course play and with automatic putting: putt by itself after a short look
 function autoPuttSoon() {
   if (!G || (G.mode !== 'course' && G.mode !== 'short') || !G.H.pin || G.clubId !== 'P' || lie() !== 'green' || puttMode() !== 'auto') return;
   const at = { x: G.ball.x, d: G.ball.d, hole: G.hole, turn: G.turn };
   setTimeout(() => {
-    if (!G || G.phase !== 'ready' || G.paused || G.replay || G.shotRP || current !== null || G.hole !== at.hole || G.turn !== at.turn || G.ball.x !== at.x || G.ball.d !== at.d) return;
+    if (!G || G.phase !== 'ready' || G.paused || G.handoff || G.replay || G.shotRP || current !== null || G.hole !== at.hole || G.turn !== at.turn || G.ball.x !== at.x || G.ball.d !== at.d) return;
     if (G.clubId !== 'P' || lie() !== 'green' || puttMode() !== 'auto') return;
     if (tracker) tracker.setArmed(false);
     takeShot({ autoPutt: true, keyboard: false, handSpeed: 0 }, null);
@@ -882,6 +922,7 @@ setInterval(readyTick, 100);
 const EVENTS = [];
 function onReject(text, reason, e) {
   EVENTS.push({ t: Date.now(), reject: reason });
+  lastReject = { at: Date.now(), text, reason };
   learnFromReject(reason, e);
   if (current === 'scr-setup') { $('swing-test').textContent = text; return; }
   if (reason === 'practice' && G && tracker && S.device === 'solo') tracker.takeClip(c => showReplay(c));
@@ -900,6 +941,7 @@ function onSwing(sw, reading, src) {
   if (current === 'scr-setup') { setupSwing(sw, reading); return; }
   if (G && G.replay) { G.replay.skip = true; return; }   // a swing during the hole-out replay just skips it
   if (!G || G.phase !== 'ready' || G.paused) return;
+  if (G.handoff && !sw.keyboard) return;   // the handoff between players: no camera swing counts yet
   learnFromSwing(sw);
   if (view.look.on) lookBack();
   if (src === 'phone' && reading && reading.hit && G.clubBall == null) setTimeout(askClubBall, 2500);
@@ -955,6 +997,7 @@ function noteInput(sw, reading, club) {
   if (sw.autoPutt) { const P0 = curPlayer(); P0.used = P0.used || {}; P0.used.autoPutt = true; return; }   // putting for you: noted with the round (see postRound)
   const kind = sw.keyboard ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
   const P = curPlayer(); P.used = P.used || {}; P.used[kind] = (+P.used[kind] || 0) + 1;   // (a count; rounds saved before Dec 28 hold true, read as 1)
+  G.lastKind = kind;
 }
 // How a round counts (Andrew, Dec 28): a camera round where Space was pressed for a shot stays a stick or club round,
 // with the keyboard shots noted by an asterisk on its score; only a round with more than half its shots from the
@@ -969,9 +1012,10 @@ function roundInput(P) {
   return c.stick ? 'stick' : 'club';
 }
 function kbShots(P) { return roundInput(P) === 'keys' ? 0 : inputCounts(P).keys; }
-const kbNote = n => `*keyboard used for ${n} shot${n === 1 ? '' : 's'}`;
+// the note: keyboard shots, and shots taken back with "Not a swing" (both counts, either may be 0)
+const kbNote = (n, b = 0) => '*' + [n > 0 ? `keyboard used for ${n} shot${n === 1 ? '' : 's'}` : '', b > 0 ? `${b} shot${b === 1 ? '' : 's'} taken back` : ''].filter(Boolean).join(', ');
 // the asterisk itself: the note shows on hover, and on a tap for touch screens
-const kbStar = n => n > 0 ? `<span class="kbstar" tabindex="0" title="${kbNote(n)}" data-note="${kbNote(n)}">*</span>` : '';
+const kbStar = (n, b = 0) => n > 0 || b > 0 ? `<span class="kbstar" tabindex="0" title="${kbNote(n, b)}" data-note="${kbNote(n, b)}">*</span>` : '';
 document.addEventListener('click', e => { const k = e.target && e.target.closest && e.target.closest('.kbstar'); if (k) { e.stopPropagation(); toast(k.dataset.note, 2600); } }, true);
 // A ball in front of the camera: ask once a round whether it's a real club and ball (never blocks a swing)
 function askClubBall() {
@@ -1003,7 +1047,14 @@ function takeShot(sw, reading) {
   const h = heading();
   let f, r, shot;
   G.prev = { x: b.x, d: b.d };
+  const undo = { strokes: G.strokes, ball: { x: b.x, d: b.d }, hole: G.hole, sw: sw.keyboard || sw.autoPutt ? null : swingSummary(sw), club: G.clubId };
   noteInput(sw, reading, club);
+  undo.kind = G.lastKind; undo.turn = G.turn; undo.sid = Date.now();
+  // the range's and short game's games as they were before this shot, to put back (the glass field's tiles never change)
+  if (G.mode === 'range' && G.game) undo.game = JSON.stringify(G.game, (k, v) => k === 'field' ? undefined : v);
+  if (G.mode === 'short' && G.short) undo.short = JSON.stringify(G.short);
+  if (G.rangeLog) undo.rangeLog = G.rangeLog.slice();
+  G.undo = sw.keyboard || sw.autoPutt ? null : undo;
   if (club.id === 'P') {
     const D = distToPin();
     // the climb along the putt's line (+ uphill), averaged from the ball to the hole's distance, so the pace help asks
@@ -1366,6 +1417,8 @@ function finishShot(A) {
   }
   if (shot.treeHits) msg = (msg ? msg + '. ' : '') + 'Clipped a tree';
   // where each shot came to rest, kept with the card, so a posted round can leave ghosts for the next players
+  if (G.undo) G.undo.pushed = G.mode === 'course' && !holed && !!G.ball;
+  if (holed) G.undo = null;
   if (G.mode === 'course' && !holed && G.ball) { const P = curPlayer(); P.shots = P.shots || []; (P.shots[G.hole] = P.shots[G.hole] || []).push([Math.round(G.ball.x * 10) / 10, Math.round(G.ball.d * 10) / 10]); }
   if (G.mode === 'course') { if (holed) G.phase = 'holed'; saveRound(); }
   landingCallout(shot, r, holed, A);
@@ -1379,8 +1432,9 @@ function finishShot(A) {
     const over = scoreRangeShot(shot, r);
     if (G.pg && G.lastRec) pgSend('pg-shot', { shot: pgPack(G.lastRec, G.game.state[0].shots[G.game.state[0].shots.length - 1] || 0) });
     hud();
+    const gm0 = G.game;
     setTimeout(() => whenFree(() => {
-      if (!G || G.mode !== 'range') return;
+      if (!G || G.mode !== 'range' || G.game !== gm0) return;   // (taken back with "Not a swing" meanwhile)
       if (over) { showRangeResults(); return; }
       if (G.game.kind !== 'free' && G.players.length > 1) G.turn = nextRangeTurn();
       G.ball = { x: 0, d: 0 }; G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = !(G.game && PRACTICE_GAMES.includes(G.game.kind));
@@ -1474,7 +1528,7 @@ function showCard(final) {
     let tot = 0, parSoFar = 0;
     const cells = holeSpecs.map((h, i) => { const s = P.scores[i]; if (s == null) return '<td></td>'; tot += s; parSoFar += h.par; return `<td class="${s < h.par ? 'under' : s > h.par ? 'over' : ''}">${s}</td>`; }).join('');
     const tp = tot - parSoFar;
-    html += `<tr><td class="name">${esc(P.name)}</td>${cells}<td><b>${tot || ''}</b>${tot ? kbStar(kbShots(P)) : ''} ${tot ? `(${tp > 0 ? '+' + tp : tp === 0 ? 'E' : tp})` : ''}</td></tr>`;
+    html += `<tr><td class="name">${esc(P.name)}</td>${cells}<td><b>${tot || ''}</b>${tot ? kbStar(kbShots(P), P.takenBack || 0) : ''} ${tot ? `(${tp > 0 ? '+' + tp : tp === 0 ? 'E' : tp})` : ''}</td></tr>`;
     if (G.format === 'stableford') {
       let pt = 0;
       const pc = holeSpecs.map((h, i) => { const s = P.scores[i]; if (s == null) return '<td></td>'; const v = stbl(s, h.par, P.picked && P.picked[i]); pt += v; return `<td class="${v >= 3 ? 'under' : v === 0 ? 'over' : ''}">${v}</td>`; }).join('');
@@ -1767,8 +1821,11 @@ window.addEventListener('keydown', e => {
   if (!$('board').classList.contains('hidden')) { if (e.key === 'Escape') $('board').classList.add('hidden'); return; }
   if (current !== null || !G) { if (e.key === 'Escape' && current === 'scr-settings') $('scr-settings').querySelector('.back').click(); return; }
   if (e.target && e.target.tagName === 'INPUT') return;
+  // U (or Backspace): "Not a swing", the last shot taken back
+  if ((e.key === 'u' || e.key === 'U' || e.key === 'Backspace') && canTakeBack() && M.phase === 'off') { e.preventDefault(); notASwing(); return; }
   const k = e.key;
   if (G.askingBall && (k === 'y' || k === 'Y' || k === 'n' || k === 'N')) { answerClubBall(k === 'y' || k === 'Y'); return; }
+  if (k === ' ' && G.handoff) { e.preventDefault(); endHandoff(); return; }
   if (k === ' ') { e.preventDefault(); if (!e.repeat) meterPress(e.timeStamp); return; }
   if (M.phase !== 'off') { if (k === 'Escape') cancelMeter(); return; }
   // arrows aim; with Shift they bend the shot (left and right) or change the spin (up for topspin, down for backspin)
@@ -2260,7 +2317,10 @@ function showRangeResults() {
     if (G.pg) { const ps = Object.entries(G.pg.peers); if (ps.length) html += '<h3>Online</h3>' + ps.sort((a, b) => b[1].total - a[1].total).map(([n, p]) => `<div class="lp"><span><b>${esc(n)}</b></span><span>${p.total.toLocaleString()}${p.done ? '' : ' (still playing)'}</span></div>`).join(''); }
     if (gm.week) html += weekPostHtml(gm);
   }
+  // the last ball read wrongly ended the game: it can still be taken back from here (not once a score is posted)
+  if (canTakeBack()) html += `<div class="sc-undo"><button id="sc-notswing">Not a swing: take back the last ball (U)</button></div>`;
   $('sc-body').innerHTML = html;
+  if ($('sc-notswing')) $('sc-notswing').onclick = () => notASwing();
   if (gm.week) weekPostHook(gm);
   if (G.pg) pgSend('pg-hi', {});
   $('sc-next').textContent = 'Play again';
@@ -2452,7 +2512,7 @@ function pgPack(rec, pts) {
   for (let k = 0; k < n; k++) { const q = P[Math.round(k * (P.length - 1) / Math.max(1, n - 1))]; path.push([r2(q.x), r2(q.y), r2(q.z), r2(q.t || 0)]); }
   const evs = (rec.evs || []).filter(e => e.kind === 'glass' || e.kind === 'boost').slice(0, 48).map(e => [r2(e.at), e.i, e.v || 0, e.m || 0, e.ball ? 1 : 0, e.spent ? 1 : 0, e.kind === 'boost' ? 1 : e.keep ? 2 : 0]);
   const fc = isFlags() && G.game.lastClaims ? { t: G.game.lastClaims.t, cl: G.game.lastClaims.cl } : null;
-  return { fc, path, evs, tFly: r2(rec.tFly), end: r2(rec.end), start: [r2(rec.start.x), r2(rec.start.y), r2(rec.start.z)], land: [r2(rec.land.x), r2(rec.land.y), r2(rec.land.z)], sp: (rec.glass && rec.glass.before || []).slice(0, 700), pts };
+  return { sid: G.undo && G.undo.sid || 0, fc, path, evs, tFly: r2(rec.tFly), end: r2(rec.end), start: [r2(rec.start.x), r2(rec.start.y), r2(rec.start.z)], land: [r2(rec.land.x), r2(rec.land.y), r2(rec.land.z)], sp: (rec.glass && rec.glass.before || []).slice(0, 700), pts };
 }
 const fin = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
 // a shot from someone else: checked through before it is shown
@@ -2470,13 +2530,18 @@ function pgUnpack(s) {
     fc = { t: s.fc.t, cl: [] };
     for (const c of s.fc.cl.slice(0, 8)) { if (!Array.isArray(c) || !Number.isInteger(c[0]) || c[0] < 0 || c[0] >= G.game.flags.length || !fin(c[1], 0, G.game.flags[c[0]].r + 0.01)) return null; fc.cl.push([c[0], c[1]]); }
   }
-  return { fc, path, evs, sp, start, land, tFly: s.tFly, end: s.end, pts: fin(s.pts, 0, 50000) ? s.pts : 0 };
+  return { sid: fin(s.sid, 0, 4e12) ? s.sid : 0, fc, path, evs, sp, start, land, tFly: s.tFly, end: s.end, pts: fin(s.pts, 0, 50000) ? s.pts : 0 };
 }
 function onPgMsg(ev, d) {
   const pg = G && G.pg; if (!pg || !d || typeof d.nick !== 'string' || d.nick.length < 1 || d.nick.length > 16 || d.game !== G.game.kind) return;
   const nick = BOARD.cleanNick(d.nick); if (!nick || nick.toLowerCase() === pg.nick.toLowerCase()) return;
   pg.peers[nick] = { n: fin(d.n, 0, 20) ? d.n : 0, total: fin(d.total, 0, 500000) ? d.total : 0, balls: fin(d.balls, 0, 20) ? d.balls : 0, done: !!d.done, at: Date.now() };
   if (ev === 'pg-hi' && d.ask) pgSend('pg-hi', {});
+  // a friend took a shot back ("Not a swing"): it leaves the shots waiting to be watched, and its flags go back
+  if (ev === 'pg-undo' && fin(d.sid, 1, 4e12)) {
+    pg.queue = pg.queue.filter(q => !(q.nick === nick && q.sid === d.sid));
+    if (isFlags()) { const gm = G.game, n0 = gm.claims.length; gm.claims = gm.claims.filter(c => !(c.who === nick && c.sid === d.sid)); if (gm.claims.length !== n0) { gameMarks(); if (G.phase === 'card') showRangeResults(); } }
+  }
   if (ev === 'pg-shot') {
     const s = pgUnpack(d.shot);
     if (s) {
@@ -2500,7 +2565,7 @@ function pgTick() {
 function pgApply(list) {
   if (!isFlags()) return;
   const gm = G.game, me = G.pg.nick, before = flagHolders(gm);
-  for (const s of list) if (s.fc) for (const [f, d] of s.fc.cl) gm.claims.push({ f, d, who: s.nick, t: s.fc.t });
+  for (const s of list) if (s.fc) for (const [f, d] of s.fc.cl) gm.claims.push({ f, d, who: s.nick, t: s.fc.t, sid: s.sid || 0 });
   const after = flagHolders(gm);
   const lost = before.map((h, i) => h && h.who === me && after[i] && after[i].who !== me ? i : -1).filter(i => i >= 0);
   if (lost.length) callout(`${after[lost[0]].who} stole your ${yds(gm.flags[lost[0]].d)} ${U()} flag`, 'bad', 2200);
@@ -2515,7 +2580,7 @@ function startWatch(list) {
   view.setAim(null, 0, 0, false); view.setPreview(null); view.setTrail([]);
   const evs = P.evs.map(e => ({ ...e, done: false }));
   const rec = { path: P.path, tFly: P.tFly, end: P.end, start: P.start, land: P.land, evs, fc: P.fc, glass: isGlass() ? { seed: G.game.seed, before: P.sp } : null };
-  G.shotRP = { rec, t: 0, i: 0, speed: 1, paused: false, trail: [], evs, start: { ...P.start }, ended: false, watch: { nick: P.nick, pts: P.pts, total: P.total, others: list.slice(1) } };
+  G.shotRP = { rec, t: 0, i: 0, speed: 1, paused: false, trail: [], evs, start: { ...P.start }, ended: false, watch: { nick: P.nick, sid: P.sid, pts: P.pts, total: P.total, others: list.slice(1) } };
   if (isGlass()) view.setGlassSpent(P.sp);
   for (const o of list.slice(1)) view.peerShot && view.peerShot(o.path.map(q => [q.x, q.y, q.z]), peerColor(o.nick));
   const more = list.slice(1).map(o => o.nick);
@@ -2547,7 +2612,7 @@ function weekPostHook(gm) {
     b.disabled = true; msg.textContent = 'Posting...';
     try {
       const st = gm.state[i], place = await BOARD.practicePost({ game: gm.kind, week: gm.seed, nickname: nick, input: matchInput(G.players[i]), shots: st.shots, seconds: (Date.now() - G.startedAt) / 1000 });
-      b.textContent = 'Posted'; msg.textContent = `${nick} is ${BOARD.ordinal(place)} this week.`;
+      b.textContent = 'Posted'; msg.textContent = `${nick} is ${BOARD.ordinal(place)} this week.`; st.posted = true; G.undo = null; renderReads(); { const u = $('sc-notswing'); if (u) u.parentElement.remove(); }
       const rows = await BOARD.practiceTop(gm.kind, gm.seed, 10);
       $('pg-week-top').innerHTML = rows.map(r => `<div class="lp"><span>${r.place}. <b>${esc(r.nickname)}</b></span><span>${(+r.score).toLocaleString()}</span></div>`).join('');
     } catch (e) { b.disabled = false; msg.textContent = BOARD.boardState === 'missing' ? 'The weekly leaderboard needs its script run on the server first (supabase/practice-games.sql).' : e.message; }
@@ -2806,6 +2871,7 @@ function showResult(shot, msg, holed) {
   }
   el.innerHTML = `<div class="last">Last Shot:</div>${nums ? `<div class="nums">${nums}</div>` : ''}${powerBar(shot)}${ev ? `<div class="ev">${esc(ev)}</div>` : ''}`;
   el.classList.remove('hidden'); el.classList.add('mini');
+  setTimeout(renderReads, 30);   // (once the shot's phase is set)
 }
 // the hole map: a painted plan of the hole (fairway, green, sand, water, paths, trees and the lie of the land),
 // drawn once per hole, with the ball, the aim and yardage rings over it
@@ -3108,7 +3174,7 @@ function sendState() {
   if (!G) { room.send('state', { idle: true, setup: current === 'scr-check' || current === 'scr-pair' }); return; }
   const spec = holeSpecs[G.hole];
   room.send('state', {
-    armed: G.phase === 'ready' && !G.paused, putt: G.clubId === 'P', club: clubById(G.clubId).name, mode: G.mode,
+    armed: G.phase === 'ready' && !G.paused && !G.handoff, putt: G.clubId === 'P', club: clubById(G.clubId).name, mode: G.mode,
     hole: spec ? spec._no : 0, par: spec ? spec.par : 0, toPin: G.mode === 'range' ? null : (G.clubId === 'P' ? feet(distToPin()) : yds(distToPin()) + ' ' + U()),
     zones: zoneLabels(), limits: limitsFor(profile(curPlayer().name)), player: curPlayer().name, strokes: G.strokes, practice: !!G.practice, last: G.lastShot ? { label: G.lastShot.label, carry: G.lastShot.carry != null ? yds(G.lastShot.carry) + ' ' + U() : null } : null
   });
@@ -3340,13 +3406,18 @@ function zoneActions() {
   }
   return a;
 }
-function zoneLabels() { const a = zoneActions(); if (!a) return null; const o = {}; for (const k in a) o[k] = a[k][0]; return o; }
+function zoneActionsAll() {
+  let a = zoneActions();
+  if (zonesOn() && canTakeBack()) a = { ...(a || {}), both: ['Not a swing', () => notASwing()] };
+  return a;
+}
+function zoneLabels() { const a = zoneActionsAll(); if (!a) return null; const o = {}; for (const k in a) o[k] = a[k][0]; return o; }
 // the spots that keep stepping while a hand stays there: aim, and the draw and fade scale
 const ZONE_REPEATS = { outL: 1, outR: 1, highL: 1, highR: 1 };
 let zoneSkip = 0;   // steps to sit out: crossing straight rests there for two steps (about a second)
 function zoneFire(id, rep) {
   if (G && G.shotRP) return;
-  const a = zoneActions(), z = a && a[id]; if (!z) return;
+  const a = zoneActionsAll(), z = a && a[id]; if (!z) return;
   if (rep && !ZONE_REPEATS[id] || rep && z[0] === 'Hold') return;
   const now = performance.now() / 1000;
   if (!rep) zoneSkip = 0;
@@ -3382,7 +3453,7 @@ function zoneShown(now) {
     if (zoneRefill && zoneRefill.id === n.id) { want = Math.min(1, (now - zoneRefill.at) / ZONE_REPEAT); k = want; }
     else {
       // between readings the fill runs on at its rate, for a moment at most (a reading that doesn't come pauses it)
-      want = n.k >= 1 ? 1 : Math.min(0.995, n.k + Math.min(0.25, now - n.at) / ZONE_HOLD);
+      want = n.k >= 1 ? 1 : Math.min(0.995, n.k + Math.min(0.25, now - n.at) / (n.id === 'both' ? ZONE_HOLD * 1.6 : ZONE_HOLD));
       k = Math.max(k, want);
     }
   } else if (k > 0) { k = Math.max(0, k - dt * 2.6); if (!k) id = null; }
@@ -3411,8 +3482,8 @@ function renderZones() {
   box.querySelectorAll('.zp').forEach(el => {
     const z = el.dataset.z, t = labels[z] || '';
     el.classList.toggle('hidden', !t);
-    const html = z === 'highL' || z === 'highR' ? (t ? BEND_IC[z.slice(-1)] + '<b>' + t + '</b>' : '') : t;
-    const sp = el.querySelector('span'); if (sp._h !== html) { sp._h = html; if (z === 'highL' || z === 'highR') sp.innerHTML = html; else sp.textContent = html; }
+    const html = z === 'highL' || z === 'highR' ? (t ? BEND_IC[z.slice(-1)] + '<b>' + t + '</b>' : '') : z === 'both' ? (t ? 'Both hands up: <b>' + t + '</b>' : '') : t;
+    const sp = el.querySelector('span'); if (sp._h !== html) { sp._h = html; if (z === 'highL' || z === 'highR' || z === 'both') sp.innerHTML = html; else sp.textContent = html; }
     el._k = null;
   });
   // where the shape stands now, between the draw and fade spots
@@ -3424,7 +3495,7 @@ function renderZones() {
 // the spots are pictures of where to hold a hand (the camera reads the hand itself, not a touch), so a spot that
 // would sit on a panel moves down the screen until it is clear of every panel (no overlaps)
 function zonesClear(box) {
-  const keep = ['#hud-result:not(.hidden)', '.hud-tl', '.hud-bl', '#minimap', '.hud-quick', '#hud-status:not(.hidden)', '#hud-banner:not(.hidden)', '#hud-touch:not(.hidden) button', '#hud-lookback:not(.hidden)']
+  const keep = ['#hud-result:not(.hidden)', '#hud-reads:not(.hidden)', '.hud-tl', '.hud-bl', '#minimap', '.hud-quick', '#hud-status:not(.hidden)', '#hud-banner:not(.hidden)', '#hud-touch:not(.hidden) button', '#hud-lookback:not(.hidden)']
     .flatMap(q => [...document.querySelectorAll(q)]).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
   const hit = r => keep.some(q => r.left < q.right + 6 && r.right > q.left - 6 && r.top < q.bottom + 6 && r.bottom > q.top - 6);
   const H = window.innerHeight;
@@ -3848,11 +3919,13 @@ function renderSettings() {
   html += cur[2].map(ctrlHtml).join('');
   if (setTab === 'play') html += `<div class="set-row"><div class="set-l"><div class="set-name">Players</div><div class="help">Each golfer's name, hand, height, shot help, distances and calibration.</div></div><div class="set-c"><button id="set-players">Player setup</button></div></div>`;
   if (setTab === 'swing') html += `<div class="set-row"><div class="set-l"><div class="set-name">Camera setup</div><div class="help">Pick which camera, mark the ball on the mat, and try a test swing.</div></div><div class="set-c"><button id="set-camsetup">Camera setup</button></div></div>`;
+  if (setTab === 'swing') html += `<div class="set-row" id="set-reads"><div class="set-l"><div class="set-name">Swing reader recordings</div><div class="help">Kept when you press Not a swing or Missed my swing: the last 20, on this device. Each holds about 10 seconds of the positions of your joints and what the reader decided. No pictures or video. <span class="rd-n"></span></div></div><div class="set-c"><button id="reads-save">Save as a file</button><button id="reads-clear">Delete</button></div></div>`;
   if (setTab === 'play') html += `<div class="set-foot"><button id="set-reset">Reset settings to defaults</button><span class="help">Keeps your players, calibration and club distances.</span></div>`;
   html += '</div>';
   $('settings').innerHTML = html;
   $('settings').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { setTab = b.dataset.tab; renderSettings(); });
   bindCtrls($('settings'), renderSettings);
+  bindReadsRow();
   if ($('set-reset')) $('set-reset').onclick = () => {
     for (const k of Object.keys(SET)) { if (k in DEFAULTS) S[k] = DEFAULTS[k]; else delete S[k]; applySetting(k); }
     toast('Settings back to their defaults'); renderSettings();
@@ -4232,6 +4305,122 @@ function learnFromReject(reason, e) {
   learnRejected(p, Object.assign({}, e, { reason }), performance.now() / 1000, limitsFor(p)); S.profiles[n] = p;
 }
 
+// ---------------- "Not a swing" and "Missed my swing" ----------------
+// (Andrew, Dec 29: "I was standing up from typing to you here, and the game thought I was swinging. It would be great
+// to help you train.") Not a swing takes the stroke back on a course and puts the ball back where it was; the reader
+// learns that read was false. In the range, the short game and the practice games the shot stands (a game's balls
+// count the same for everyone) and the read is kept for checking. Missed my swing is for a real swing the camera
+// didn't take. Both keep the last 10 seconds of the reader's joint positions (never a picture): see reads.js.
+// The monthly challenge allows two taken back a round, so it can't be a free do-over; every taken-back shot shows
+// on the leaderboard ("*1 shot taken back").
+const CH_TAKE_BACK = 2;
+let lastReject = null;
+function swingSummary(sw) {
+  const o = {}; for (const k of ['backswing', 'downswing', 'tempo', 'rise', 'follow', 'speed', 'handSpeed', 'full', 'putt', 'legs', 'settle', 'waggles']) if (sw[k] != null && typeof sw[k] !== 'object') o[k] = typeof sw[k] === 'number' ? +sw[k].toFixed(3) : sw[k];
+  return o;
+}
+function canTakeBack() {
+  if (!(G && G.undo && G.undo.hole === G.hole && !G.shotRP && !G.replay && current === null)) return false;
+  // in the range's games also from the results, once the last ball ended the game (unless the score was posted)
+  if (G.phase === 'card') return G.mode === 'range' && !!G.undo.game && !G.game.state.some(st => st.posted);
+  return G.phase === 'result' || G.phase === 'ready';
+}
+// what the joint log holds now: this device's reader, or the phone's when the phone is the camera
+function getSnapshot() {
+  if (S.device === 'screen') {
+    if (!room) return Promise.resolve(null);
+    return new Promise(res => { const id = Math.random().toString(36).slice(2, 8); snapWait[id] = res; room.send('snapReq', { id }); setTimeout(() => { if (snapWait[id]) { delete snapWait[id]; res(null); } }, 5000); });
+  }
+  return Promise.resolve(tracker && tracker.snapshot ? tracker.snapshot(10) : null);
+}
+const snapWait = {};
+function readWhere() { return G ? { mode: G.mode, game: G.game && G.game.kind || null, course: G.course && G.course.name || null, hole: G.hole + 1, club: G.clubId, player: curPlayer() && curPlayer().name || null } : null; }
+async function keepRead(kind, said) {
+  const data = await getSnapshot();
+  if (!data) { toast('The camera\'s recording couldn\'t be read just now'); return false; }
+  const id = await addRead({ at: Date.now(), kind, where: readWhere(), said, data });
+  if (!id) { toast('This device couldn\'t keep the recording'); return false; }
+  return true;
+}
+async function notASwing() {
+  if (!canTakeBack()) return;
+  const P = curPlayer(), u = G.undo, course = G.mode === 'course';
+  if (course && G.challenge && (P.takenBack || 0) >= CH_TAKE_BACK) { toast(`The monthly challenge allows ${CH_TAKE_BACK} shots taken back a round`, 2600); return; }
+  const shot = G.lastShot, said = { label: shot && shot.label || '', power: shot && shot.power != null ? +shot.power.toFixed(3) : null, reader: u.sw };
+  G.undo = null;
+  { const n = habitPlayer(), p = profile(n); learnNotSwing(p, performance.now() / 1000); S.profiles[n] = p; applyLimits(); }
+  if (!course && (u.game || u.short)) {
+    // the range's games and the short game: the ball back, and everything the shot did undone (tiles broken, points,
+    // multipliers, extra balls, flags taken, the ball count and whose turn it is), the game put back as it was
+    const shooter = G.players[u.turn] && G.players[u.turn].name;
+    if (u.game) {
+      const old = G.game, ng = JSON.parse(u.game);
+      if (old.field) ng.field = old.field;
+      // flags: friends' claims that came in since stay; only this shot's own claims go
+      if (old.kind === 'flags') { const lc = old.lastClaims, me = G.pg ? G.pg.nick : shooter; ng.claims = old.claims.filter(c => !(lc && c.t === lc.t && c.who === me && !c.sid)); }
+      G.game = ng;
+    }
+    if (u.short) G.short = JSON.parse(u.short);
+    if (u.rangeLog) G.rangeLog = u.rangeLog;
+    G.turn = u.turn; G.readyTurn = u.turn; if (G.handoff) { G.handoff = null; clearTimeout(handoffTick.t); } G.strokes = u.strokes; G.ball = { ...u.ball }; G.prev = null; G.lastShot = null; G.lastRec = null;
+    $('scorecard').classList.add('hidden');
+    hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.clubId = u.club || G.clubId;
+    if (isGlass()) view.setGlassSpent(G.game.state[G.turn].spent);
+    if (G.mode === 'range' && ['ctp', 'target', 'flags', 'long'].includes(G.game.kind)) gameMarks();
+    if (G.pg) pgSend('pg-undo', { sid: u.sid });
+    placeForShot(); view.snapCamera && view.snapCamera(); ready(); hud(); saveRound();
+    toast('Taken back: that ball is yours to hit again', 2200);
+  } else if (course) {
+    if (u.pushed) { const sh = P.shots && P.shots[G.hole]; if (sh && sh.length) sh.pop(); }
+    P.used = P.used || {}; if (u.kind && +P.used[u.kind] > 0) P.used[u.kind] = +P.used[u.kind] - 1;
+    P.takenBack = (P.takenBack || 0) + 1;
+    G.strokes = u.strokes; G.ball = { ...u.ball }; G.prev = null; G.lastShot = null; G.lastRec = null;
+    hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; G.clubId = u.club || G.clubId;
+    placeForShot(); ready(); hud(); saveRound();
+    if (G.match) { G.match.saidHi = 0; matchSend('hello', {}); }   // the others see the ball back where it was
+    toast('Taken back: the ball is where it was', 2200);
+  }
+  renderReads(); sendState();
+  keepRead('not-swing', said);
+}
+async function missedSwing() {
+  if (!G) return;
+  const ok = await keepRead('missed', { state: trackSt, lastReject: lastReject && Date.now() - lastReject.at < 15000 ? lastReject.reason : null });
+  if (ok) toast('Kept the last 10 seconds for checking. Thanks', 2400);
+}
+// the two buttons, under the quick buttons on the right, in camera play only
+function renderReads() {
+  const box = $('hud-reads'); if (!box) return;
+  const on = !!G && current === null && !G.paused && S.input !== 'keyboard' && !G.shotRP && !G.replay;
+  const ns = on && canTakeBack(), ms = on && G.phase === 'ready';
+  $('btn-notswing').classList.toggle('hidden', !ns); $('btn-missed').classList.toggle('hidden', !ms);
+  box.classList.toggle('hidden', !(ns || ms));
+  if (ns || ms) { const q = document.querySelector('.hud-quick'), r = q && q.getBoundingClientRect();
+    if (r && r.width) { box.style.top = Math.round(r.bottom + 8) + 'px'; box.style.right = Math.round(window.innerWidth - r.right) + 'px'; } }
+}
+setInterval(renderReads, 400);
+$('btn-notswing').onclick = () => notASwing();
+$('btn-missed').onclick = () => missedSwing();
+// Settings, Camera: how many are kept, save them as one file, delete them
+const READS_ABOUT = 'Cozy Links swing reader recordings. Each one holds about 10 seconds of the positions of the joints the camera read (head, shoulders, elbows, wrists, hips, knees, ankles and feet, and a depth guess for the shoulders, hips and ankles), what the swing reader decided frame by frame, its limits and how fast it was reading. No pictures, video or sound.';
+async function fillReadsRow() {
+  const el = $('set-reads'); if (!el) return;
+  const list = await listReads();
+  const n = list.length, nNot = list.filter(r => r.kind === 'not-swing').length;
+  el.querySelector('.rd-n').textContent = n ? `${n} kept (${nNot} not a swing, ${n - nNot} missed)` : 'None kept yet';
+  el.querySelector('#reads-save').disabled = !n; el.querySelector('#reads-clear').disabled = !n;
+}
+function bindReadsRow() {
+  const el = $('set-reads'); if (!el) return;
+  fillReadsRow();
+  $('reads-save').onclick = async () => {
+    const txt = await readsFile(READS_ABOUT), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = `cozy-links-swing-reads-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  };
+  $('reads-clear').onclick = async () => { await clearReads(); toast('Recordings deleted from this device'); fillReadsRow(); };
+}
+
 // ---------------- phone camera mode ----------------
 let phoneArmed = false;
 async function openPhone() {
@@ -4409,14 +4598,14 @@ function addPending(P, i) {
   const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
   l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
     courseName: G.challenge ? chBoardName(G.challenge) : course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''),
-    input: roundInput(P), kb: kbShots(P), autoPutt: !!(P.used && P.used.autoPutt), card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
+    input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
   setPending(l); return id;
 }
 const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
 // one row: "Post as [name]  Post · Don't post"
-function postRowHtml(id, who, inp, auto, kb = 0) {
+function postRowHtml(id, who, inp, auto, kb = 0, back = 0) {
   const nick = postName(who), dflt = isDefaultName(who);
-  return `<div class="post-row" data-pid="${esc(id)}"><b>${esc(who)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}${kbStar(kb)}</span><label class="post-as">Post as <input type="text" maxlength="16" value="${esc(nick)}" placeholder="${dflt ? 'Your name' : 'Nickname'}" aria-label="Name to show on the leaderboard" autocomplete="nickname"></label><button class="primary"${nick.length < 2 ? ' disabled' : ''}>Post</button><button class="link no-post">Don't post</button><span class="msg">${dflt ? 'Type the name to show on the leaderboard.' : auto && inp !== 'keys' ? 'The game putted for you, so this round goes with the keyboard rounds for now.' : ''}</span></div>`;
+  return `<div class="post-row" data-pid="${esc(id)}"><b>${esc(who)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}${kbStar(kb, back)}</span><label class="post-as">Post as <input type="text" maxlength="16" value="${esc(nick)}" placeholder="${dflt ? 'Your name' : 'Nickname'}" aria-label="Name to show on the leaderboard" autocomplete="nickname"></label><button class="primary"${nick.length < 2 ? ' disabled' : ''}>Post</button><button class="link no-post">Don't post</button><span class="msg">${dflt ? 'Type the name to show on the leaderboard.' : auto && inp !== 'keys' ? 'The game putted for you, so this round goes with the keyboard rounds for now.' : ''}</span></div>`;
 }
 function boardPostHtml() {
   if (!online() || G.mode !== 'course') return '';
@@ -4426,7 +4615,7 @@ function boardPostHtml() {
     if (P.posted) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg good">${esc(P.posted)}</span></div>`;
     if (P.noPost) return `<div class="post-row"><b>${esc(P.name)}</b><span class="msg">Not posted.</span></div>`;
     P.pendingId = addPending(P, i);
-    return postRowHtml(P.pendingId, P.name, inp, !!(P.used && P.used.autoPutt), kbShots(P));
+    return postRowHtml(P.pendingId, P.name, inp, !!(P.used && P.used.autoPutt), kbShots(P), P.takenBack || 0);
   }).join('');
   return `<div class="post-box"><h3>Global leaderboard</h3>${rows}<div class="post-row"><button id="sc-board">See the leaderboard</button></div></div>`;
 }
@@ -4447,7 +4636,7 @@ function bindPostRows(root, after) {
       if (isDefaultName(nick)) { msg.textContent = 'Use your own name, not a stand-in like Player 1.'; inp.focus(); return; }
       inp.value = nick; btn.disabled = true; no.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
-        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0 }), place = res.place;
+        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0, back: rec.back || 0 }), place = res.place;
         rememberPostName(rec.player, nick); dropPending(id); forgetGhosts(rec.key);
         const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
         if (P) P.posted = done;
@@ -4466,7 +4655,7 @@ function renderPendingPosts() {
   const box = $('post-pending'); if (!box) return;
   const l = online() ? pendingPosts() : [];
   if (!l.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="what"><b>Rounds to post</b><span>Finished, but not on the leaderboard yet.</span></div>` + l.map(x => `<div class="small">${esc(x.courseName)} · ${x.card.reduce((a, b) => a + (b || 0), 0)} strokes</div>` + postRowHtml(x.id, x.player, x.input, x.autoPutt, x.kb || 0)).join('');
+  box.innerHTML = `<div class="what"><b>Rounds to post</b><span>Finished, but not on the leaderboard yet.</span></div>` + l.map(x => `<div class="small">${esc(x.courseName)} · ${x.card.reduce((a, b) => a + (b || 0), 0)} strokes</div>` + postRowHtml(x.id, x.player, x.input, x.autoPutt, x.kb || 0, x.back || 0)).join('');
   box.classList.remove('hidden');
   bindPostRows(box, () => { if (!pendingPosts().length) setTimeout(renderPendingPosts, 2500); });
 }
@@ -4476,7 +4665,7 @@ function courseRecords(list) {
     try {
       const rows = await BOARD.topRounds(BOARD.boardKey(c, 'all'), c.holes.length, null, 1);
       const el = document.querySelector(`[data-rec="${i}"]`);
-      if (el && rows[0]) { const kb = Math.max(0, Math.round(+rows[0].kb_shots || 0)); el.innerHTML = `Course record: ${rows[0].strokes}${kbStar(kb)} (${BOARD.toPar(rows[0].to_par)}) by ${esc(rows[0].nickname)}, ${esc(BOARD.BADGE[rows[0].input].toLowerCase())}`; }
+      if (el && rows[0]) { const kb = Math.max(0, Math.round(+rows[0].kb_shots || 0)), bk = Math.max(0, Math.round(+rows[0].taken_back || 0)); el.innerHTML = `Course record: ${rows[0].strokes}${kbStar(kb, bk)} (${BOARD.toPar(rows[0].to_par)}) by ${esc(rows[0].nickname)}, ${esc(BOARD.BADGE[rows[0].input].toLowerCase())}`; }
     } catch (e) { }
   });
 }
@@ -4512,13 +4701,13 @@ async function drawBoard() {
       const parts = await Promise.all(['club', 'stick', 'keys'].map(inp => BOARD.topRounds(at.key, at.holes, inp, 10).then(rows => ({ inp, rows }))));
       if (at !== boardAt) return;
       const any = parts.some(x => x.rows.length);
-      body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
+      body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
         : '<p class="empty">No rounds posted this month yet. Finish the challenge round and post it from the final scorecard.</p>';
       return;
     }
     const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
     if (at !== boardAt) return;
-    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span></td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
+    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span></td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
       : `<p class="empty">No rounds posted here yet${boardIn ? ' with ' + BOARD.BADGE[boardIn].toLowerCase() : ''}. Finish a round and post it from the final scorecard.</p>`;
   } catch (e) { if (at === boardAt) body.innerHTML = `<p class="empty">${esc(e.message)}. The game works the same without it.</p>`; }
 }
@@ -4820,7 +5009,7 @@ window.__golf = {
   get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'field' ? FIELD : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
   camSwing: p => { const prof = profile(curPlayer().name), club = clubById(G.clubId); onSwing({ handSpeed: expectedClubSpeed(prof, club) * p / (swingFactor(prof) * lever(prof, club)), scaled: true, full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: 0, lift: 0, headLift: 0, sway: 0.15, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: 0, early: 0.2, putt: false }, null, 'test'); },
-  nearFull: () => nearFull(), nearFactor: () => nearFactor(),
+  nearFull: () => nearFull(), nearFactor: () => nearFactor(), openSettings: t => openSettings(t), notASwing: () => notASwing(), readsWhy: () => ({ can: canTakeBack(), cur: current }),
   pgPack: (p) => pgPack(G.lastRec, p || 0), pgUnpack: s => pgUnpack(s),
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
   GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,

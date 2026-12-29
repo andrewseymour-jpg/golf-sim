@@ -34,6 +34,9 @@ export function createSwingDetector(onEvent, opts = {}) {
   let state = STATES.NOBODY;
   const hist = [];
   let addr = null, stillSince = null, swing = null, coolUntil = 0, lastSeen = -9, lastLow = null, lastAddrBody = null, why = '';
+  // the whole body on the move (standing up from a chair, sitting down, crouching, walking): no address and no swing
+  // until it has been settled a moment (Andrew, Dec 29: standing up from the desk was read as a swing)
+  let bodyMoveUntil = -9;
   // habits for this address: when the player first settled, how many waggles, and how shaky the hands were
   let addrSince = null, waggles = 0, addrSpread = null, idleSpread = [];
   const habitsNow = t0 => ({ settle: addrSince != null ? Math.max(0, t0 - addrSince) : 0, waggles, addrSpread });
@@ -71,9 +74,17 @@ export function createSwingDetector(onEvent, opts = {}) {
       // the floor: the lower of the ankles that can be seen (the ball sits there, whatever is swung)
       ankY: vis(L[LA]) || vis(L[RA]) ? Math.max(vis(L[LA]) ? L[LA].y : 0, vis(L[RA]) ? L[RA].y : 0) : null
     };
+    fr.legs = fr.ankY != null ? (fr.ankY - fr.hipY) / s : null;   // hips to ankles, in torso lengths: about 1.8 standing, under 1.2 sitting or crouched
     hist.push(fr);
     while (hist.length && f.t - hist[0].t > 4) hist.shift();
     if (hist.length < 3) return;
+    // the hips rising, dropping or travelling over the last moment: the body is moving, not swinging
+    // (up or down over the last second, then a rest of 0.8 s; across, while walking, then a rest of 0.4 s)
+    { let rise = 0, drop = 0, shift = 0; for (let i = hist.length - 1; i >= 0 && fr.t - hist[i].t <= 1.0; i--) { const q = hist[i];
+        rise = Math.max(rise, (q.hipY - fr.hipY) / s); drop = Math.max(drop, (fr.hipY - q.hipY) / s); if (fr.t - q.t <= 0.5) shift = Math.max(shift, Math.abs(q.hipX - fr.hipX) / s); }
+      const upDown = rise > 0.3 || drop > 0.4 || (fr.legs != null && fr.legs < 1.2), walk = shift > 0.35;
+      fr.bodyMove = upDown || walk;
+      if (state === STATES.IDLE || state === STATES.ADDRESS || state === STATES.NOBODY) { if (upDown) bodyMoveUntil = Math.max(bodyMoveUntil, f.t + 0.8); else if (walk) bodyMoveUntil = Math.max(bodyMoveUntil, f.t + 0.4); } }
     const prev = hist[hist.length - 2];
     const dt = Math.max(1e-3, fr.t - prev.t);
     fr.vImg = Math.hypot(fr.hx - prev.hx, fr.hy - prev.hy) / s / dt;
@@ -92,6 +103,13 @@ export function createSwingDetector(onEvent, opts = {}) {
     // doesn't read as a move
     { const rec = []; for (let i = hist.length - 1; i >= 0 && rec.length < 4 && fr.t - hist[i].t < 0.3; i--) if (hist[i].handVis >= 0.7) rec.push(hist[i]);
       fr.sx = rec.length ? median(rec.map(q => q.hx)) : fr.hx; fr.sy = rec.length ? median(rec.map(q => q.hy)) : fr.hy; }
+    if ((state === STATES.IDLE || state === STATES.ADDRESS) && f.t < bodyMoveUntil) {
+      // sitting, standing up, crouching or walking: wait until the body has been settled a moment
+      stillSince = null; addr = null; lastAddrBody = null; lastLow = null; clearHabits();
+      if (state !== STATES.IDLE) set(STATES.IDLE);
+      if (why !== 'still') { why = 'still'; onEvent({ type: 'why', why }); }
+      return;
+    }
     if (state === STATES.IDLE || state === STATES.ADDRESS) {
       const isLow = q => q.sy > q.shY + 0.5 * q.s && Math.abs(q.sx - q.hipX) < 1.1 * q.s;
       // still at address: over the last moment the hands were mostly seen, low in front of the body, and held in
@@ -115,7 +133,7 @@ export function createSwingDetector(onEvent, opts = {}) {
       const startMove = o.putt ? 0.12 : o.startMove;
       const takeAddr = () => {
         const st = seenW.length ? seenW : win;
-        addr = { x: spot.x, y: spot.y, s: avg(st, 's'), t: f.t, shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr') };
+        addr = { x: spot.x, y: spot.y, s: avg(st, 's'), t: f.t, shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), hipY: avg(st, 'hipY'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr') };
         const ak = st.filter(q => q.ankY != null); addr.ankY = ak.length >= st.length * 0.5 ? avg(ak, 'ankY') : null;
       };
       if (state === STATES.ADDRESS && addr && away > startMove && fr.handVis >= 0.7) {
@@ -131,7 +149,7 @@ export function createSwingDetector(onEvent, opts = {}) {
           // settling in: the address spot follows a slow drift, a shuffle or a re-grip, without losing "ready"
           const k = Math.hypot(spot.x - addr.x, spot.y - addr.y) / addr.s > 0.04 ? 0.25 : 0.06;
           const keep = { ...addr }; takeAddr();
-          for (const key of ['x', 'y', 's', 'shY', 'shX', 'hipX', 'noseY', 'shW', 'hipW', 'shWr', 'hipWr']) addr[key] = keep[key] + (addr[key] - keep[key]) * k;
+          for (const key of ['x', 'y', 's', 'shY', 'shX', 'hipX', 'hipY', 'noseY', 'shW', 'hipW', 'shWr', 'hipWr']) addr[key] = keep[key] + (addr[key] - keep[key]) * k;
           if (addr.ankY == null) addr.ankY = keep.ankY;
           addr.t = f.t;
         }
@@ -155,11 +173,17 @@ export function createSwingDetector(onEvent, opts = {}) {
       }
       if (state === STATES.ADDRESS && addr && f.t - addr.t > 30) { set(STATES.IDLE); addr = null; }
       if (state === STATES.ADDRESS && addr) lastAddrBody = { ...addr };
-      if (state === STATES.IDLE && settledBody(win, seenW, isLow)) { const st = seenW; lastAddrBody = { x: median(st.map(q => q.sx)), y: median(st.map(q => q.sy)), s: avg(st, 's'), shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr'), ankY: null, t: f.t }; }
+      if (state === STATES.IDLE && settledBody(win, seenW, isLow)) { const st = seenW; lastAddrBody = { x: median(st.map(q => q.sx)), y: median(st.map(q => q.sy)), s: avg(st, 's'), shY: avg(st, 'shY'), shX: avg(st, 'shX'), hipX: avg(st, 'hipX'), hipY: avg(st, 'hipY'), noseY: avg(st, 'noseY'), shW: avg(st, 'shW'), hipW: avg(st, 'hipW'), shWr: avg(st, 'shWr'), hipWr: avg(st, 'hipWr'), ankY: null, t: f.t }; }
       if (state !== STATES.BACK) return;
     }
 
     if (swing && swing.frames[swing.frames.length - 1] !== fr) swing.frames.push(fr);
+    // the hips rose or travelled well away from where they were at address: standing up or walking off, not a swing
+    // (in the backswing only: a golfer can stand up through the ball on the way down, and still hit it)
+    if (swing && state === STATES.BACK && swing.addr.hipY != null) {
+      const A = swing.addr, hipRise = (A.hipY - fr.hipY) / A.s, hipDrop = (fr.hipY - A.hipY) / A.s, hipShift = Math.abs(fr.hipX - A.hipX) / A.s;
+      if (hipRise > 0.35 || hipDrop > 0.45 || hipShift > 0.75) { swing = null; addr = null; lastAddrBody = null; lastLow = null; stillSince = null; clearHabits(); bodyMoveUntil = f.t + 1.2; set(STATES.IDLE); return; }
+    }
 
     if (state === STATES.BACK && !o.putt && fr.handVis >= 0.7) {
       // the hands lost from the top of a fast swing and seen again already through the ball, up on the target side:

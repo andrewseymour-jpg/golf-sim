@@ -4,7 +4,7 @@
 // waggles alone still never count. Prints the rates; fails if a real setup is accepted less than 90% of the time or
 // a no-swing move ever counts.
 import { createSwingDetector } from '../js/swing.js';
-import { body, arc, cx, cy, r, swingSeq, waggleSeq, handAt, standing } from './synth.mjs';
+import { body, arc, cx, cy, r, swingSeq, waggleSeq, handAt, standing, still } from './synth.mjs';
 const DET = process.env.DETECTOR ? await import(process.env.DETECTOR) : { createSwingDetector };
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -38,12 +38,25 @@ const SETUPS = {
   'quick setup, swing at once': [standing(0.5), settle([cx + 0.085, 0.62], 0.5), drift(0.25, 0.003), ...swingSeq().slice(1)],
   'hands held higher at address': [standing(0.6), { dur: 1.2, at: () => ({ hands: [addr[0], addr[1] - 0.06] }) }, ...swingSeq({}).slice(1).map(s => ({ ...s, at: (u, x) => { const q = s.at(u, x); return { ...q, hands: [q.hands[0], q.hands[1] - 0.06 * (1 - Math.min(1, Math.abs(q.hands[1] - cy) / r))] }; } }))]
 };
+const SIT = { shY: 0.50, hipY: 0.74 };
+// from sitting to standing: shoulders and hips rise together, the hands go from one spot to another
+const standUp = (dur, h0, h1) => ({ dur, at: u => { const e = (1 - Math.cos(u * Math.PI)) / 2; return { shY: 0.50 - 0.14 * e, hipY: 0.74 - 0.18 * e, hands: lerp(h0, h1, e) }; } });
 const NOSWING = {
   'walking about': [standing(0.5), { dur: 4, at: (u, s) => ({ cx: cx - 0.3 + 0.6 * u, hands: [0, 0], left: [cx - 0.3 + 0.6 * u + 0.085 + 0.04 * Math.sin(s * 6), 0.62], right: [cx - 0.3 + 0.6 * u - 0.085 - 0.04 * Math.sin(s * 6), 0.62] }) }],
   'teeing up the ball': [standing(0.6), { dur: 1.2, at: u => ({ shY: 0.36 + 0.3 * Math.sin(u * Math.PI), hands: [cx + 0.1, 0.62 + 0.28 * Math.sin(u * Math.PI)] }) }, standing(1.0)],
   'picking up the ball': [standing(0.6), { dur: 1.0, at: u => ({ shY: 0.36 + 0.32 * Math.sin(u * Math.PI / 2), hands: [cx + 0.05, 0.62 + 0.3 * Math.sin(u * Math.PI / 2)] }) }, { dur: 1.0, at: u => ({ shY: 0.68 - 0.32 * u, hands: [cx + 0.05, 0.92 - 0.55 * u] }) }, standing(1)],
   'hand controls': [standing(0.8), handAt('L', 'out', 1.2), standing(0.5), handAt('R', 'high', 1.2), standing(0.5), handAt('L', 'top', 1.2), standing(0.5)],
   'waggles only': [standing(0.5), settle([cx + 0.085, 0.62]), ...waggleSeq(5).slice(1)],
+  // sitting at the desk, standing up from it, sitting back down (Andrew, Dec 29: "I was standing up from typing to
+  // you here, and the game thought I was swinging"); sitting, the hips are low and the legs folded
+  'sitting, typing': [{ dur: 4, at: (u, t) => ({ ...SIT, hands: [cx + 0.01 * Math.sin(t * 9), 0.66 + 0.006 * Math.sin(t * 13)] }) }],
+  'standing up from typing': [{ dur: 2, at: (u, t) => ({ ...SIT, hands: [cx + 0.01 * Math.sin(t * 9), 0.66] }) }, standUp(1.2, [cx, 0.66], [cx, 0.5]), { dur: 0.3, at: u => ({ hands: [0, 0], left: [cx + 0.085 * u, 0.5 + 0.12 * u], right: [cx - 0.085 * u, 0.5 + 0.12 * u] }) }, standing(1.5)],
+  'standing up, hands together, then a big stretch': [{ dur: 1.5, at: () => ({ ...SIT, hands: [cx, 0.66] }) }, standUp(1.0, [cx, 0.66], [cx, 0.6]), still(1.0, [cx, 0.6]),
+    { dur: 0.8, at: u => ({ hands: [cx - 0.02 * u, 0.6 - 0.48 * Math.sin(u * Math.PI / 2)] }) }, { dur: 0.3, at: u => ({ hands: [cx - 0.02, 0.12 + 0.5 * u * u] }) }, still(1.5, [cx - 0.02, 0.62])],
+  'standing up, a long pause, then a stretch to the side': [{ dur: 1.5, at: () => ({ ...SIT, hands: [cx, 0.66] }) }, standUp(1.0, [cx, 0.66], [cx, 0.6]), still(2.5, [cx, 0.6]),
+    { dur: 0.9, at: u => ({ hands: [cx - 0.25 * Math.sin(u * Math.PI / 2), 0.6 - 0.4 * Math.sin(u * Math.PI / 2)] }) }, { dur: 0.35, at: u => ({ hands: [cx - 0.25 + 0.25 * u, 0.2 + 0.42 * u] }) }, still(1.5, [cx, 0.62])],
+  'pushing up off the knees': [{ dur: 1.5, at: () => ({ ...SIT, hands: [cx, 0.72] }) }, standUp(1.0, [cx, 0.72], [cx, 0.62]), still(1.5, [cx, 0.62])],
+  'set up, then sit down instead': [standing(0.6), settle([cx + 0.085, 0.62], 0.6), still(0.8, addr), { dur: 1.0, at: u => { const e = (1 - Math.cos(u * Math.PI)) / 2; return { shY: 0.36 + 0.14 * e, hipY: 0.56 + 0.18 * e, hands: lerp(addr, [cx, 0.68], e) }; } }, { dur: 2, at: () => ({ ...SIT, hands: [cx, 0.68] }) }],
   'standing and chatting': [standing(0.5), { dur: 4, at: (u, s) => ({ hands: [0, 0], left: [cx + 0.12 + 0.05 * Math.sin(s * 2), 0.5 + 0.06 * Math.sin(s * 3)], right: [cx - 0.12, 0.6] }) }]
 };
 const FPS = [10, 15, 20, 30], SEEDS = 6;

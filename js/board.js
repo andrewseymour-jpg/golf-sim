@@ -1,7 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
 // It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
-import { CONFIG } from './config.js?v=1229.1721';
+import { CONFIG } from './config.js?v=1229.1835';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
@@ -44,8 +44,14 @@ export async function rpc(fn, body) {
 // A round with automatic putting goes on its own way of playing's board with an "automatic putts" note, once the
 // server knows about that note (supabase/ghosts-and-auto-putt.sql). Until then it goes with the keyboard rounds,
 // since putting for you is like the keyboard's help. Returns { place, board } (the board it went on).
-export async function postRound({ course, courseName, nickname, input, card, pars, seconds, autoPutt, shots, kb }) {
+export async function postRound({ course, courseName, nickname, input, card, pars, seconds, autoPutt, shots, kb, back }) {
   const body = { p_course: course, p_course_name: String(courseName).slice(0, 60), p_nickname: cleanNick(nickname), p_input: input, p_card: card, p_pars: pars, p_seconds: Math.round(seconds), p_device: deviceId() };
+  // shots taken back with "Not a swing", shown with an asterisk like keyboard shots, once the server knows about them
+  // (supabase/practice-games.sql); until then the round posts as before, without the note
+  if (back > 0 && Array.isArray(shots) && shots.length === card.length) {
+    try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt && input !== 'keys', p_kb_shots: input === 'keys' ? 0 : Math.round(kb || 0), p_taken_back: Math.round(back) })); return { place: +place, board: input, noted: !!autoPutt, kb, back }; }
+    catch (e) { if (boardState !== 'missing') throw e; }
+  }
   // keyboard shots in a camera round, shown on the board with an asterisk, once the server knows about them
   // (supabase/keyboard-shots.sql); until then the round posts just as before
   if (kb > 0 && input !== 'keys' && Array.isArray(shots) && shots.length === card.length) {

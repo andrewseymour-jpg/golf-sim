@@ -8,8 +8,9 @@
 // and only while the player is standing up out of their stance (never at address or during a swing). The hand has
 // to stay in the spot for a moment (a ring fills) before anything happens.
 // Positions are measured in torso lengths (shoulders to hips), so they fit any size of player and any distance.
-export const ZONES = ['top', 'highL', 'highR', 'outL', 'outR'];
-export const ZONE_SIDE = { top: 0, highL: -1, outL: -1, highR: 1, outR: 1 };
+//   both hands straight up, apart (held a little longer): "Not a swing", the last shot taken back
+export const ZONES = ['top', 'highL', 'highR', 'outL', 'outR', 'both'];
+export const ZONE_SIDE = { top: 0, highL: -1, outL: -1, highR: 1, outR: 1, both: 0 };
 const LIVE = { idle: 1, cooldown: 0, nobody: 0, address: 0, backswing: 0, downswing: 0, follow: 0 };
 
 export function createZoneReader(opts = {}) {
@@ -68,7 +69,10 @@ export function createZoneReader(opts = {}) {
       if (w) {
         w.L.u = w.R.u = 1; const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / w.u;
         const tog = dist(w.L, w.R) < 0.6;
-        if (!tog) {
+        // both hands up over the shoulders and apart, standing (not at address): the one two-handed signal. Hands
+        // together up high (a swing's finish, a stretch) are never it.
+        if (!tog && !semi && w.L.v >= 0.6 && w.R.v >= 0.6 && w.L.up > 0.55 && w.R.up > 0.55) z = 'both';
+        else if (!tog) {
           const base = c => c && c !== 'top' ? c.slice(0, -1) : c;
           const curL = cur && (cur === 'top' || cur.endsWith('L')) ? base(cur) : null, curR = cur && (cur === 'top' || cur.endsWith('R')) ? base(cur) : null;
           const high = (zn, h) => !semi || (zn === 'top' && (h.v < 0.6 || h.up > 0.6)) || (zn === 'high' && h.up > 0.6) ? zn : null;
@@ -85,11 +89,12 @@ export function createZoneReader(opts = {}) {
     let k = 0;
     if (cur) {
       const held = lastIn - since;   // only time with the hand in the spot counts (a moment lost pauses it, doesn't restart it)
-      if (!fired && held >= HOLD) { fired = true; lastFire = t; onFire && onFire(cur); }
+      const need = cur === 'both' ? HOLD * 1.6 : HOLD;   // taking a shot back waits a little longer
+      if (!fired && held >= need) { fired = true; lastFire = t; onFire && onFire(cur); }
       // aim, draw and fade keep stepping while the hand stays (the spot straight up fires once)
       // (only with the hand really there, not in the moment's grace after it has gone)
-      else if (fired && cur !== 'top' && z === cur && t - lastFire >= REPEAT) { lastFire = t; onFire && onFire(cur, true); }
-      k = fired ? 1 : Math.min(1, held / HOLD);
+      else if (fired && cur !== 'top' && cur !== 'both' && z === cur && t - lastFire >= REPEAT) { lastFire = t; onFire && onFire(cur, true); }
+      k = fired ? 1 : Math.min(1, held / need);
     }
     if (onProgress && (k !== prog || !cur)) { prog = k; onProgress(cur, k); }
     return cur;
@@ -102,8 +107,8 @@ export function createZoneReader(opts = {}) {
     // moment past the last reading at most; once fired, a spot that steps refills from empty for each step
     ringAt(t) {
       if (!cur) return 0;
-      if (fired) return cur === 'top' ? 1 : Math.min(1, (t - lastFire) / REPEAT);
-      return Math.min(0.995, (Math.min(t, lastIn + 0.25) - since) / HOLD);
+      if (fired) return cur === 'top' || cur === 'both' ? 1 : Math.min(1, (t - lastFire) / REPEAT);
+      return Math.min(0.995, (Math.min(t, lastIn + 0.25) - since) / (cur === 'both' ? HOLD * 1.6 : HOLD));
     },
     setEnabled(v) { enabled = !!v; if (!enabled) { cur = null; prog = 0; } },
     setHandlers(h) { if (h.onFire) onFire = h.onFire; if (h.onProgress) onProgress = h.onProgress; }
@@ -119,5 +124,5 @@ export function zoneMarks(lm, aspect) {
   // drawn where a hand really goes (an arm is about 1.2 torso lengths long): straight up over the head, up and out
   // at 45 degrees, and straight out at shoulder height
   const at = (ox, up, r = 0.32) => ({ x: (mx + ox * u * L) / aspect, y: my - up * u, r: r * u });
-  return { top: at(0, 1.2, 0.42), highL: at(1.15, 0.8), highR: at(-1.15, 0.8), outL: at(1.45, 0.05), outR: at(-1.45, 0.05) };
+  return { top: at(0, 1.2, 0.42), highL: at(1.15, 0.8), highR: at(-1.15, 0.8), outL: at(1.45, 0.05), outR: at(-1.45, 0.05), both: at(0, 1.75, 0.3) };
 }

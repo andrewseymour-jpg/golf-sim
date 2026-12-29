@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1229.1721">
+<meta name="build" content="1229.1835">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1229.1721">
+<link rel="stylesheet" href="style.css?v=1229.1835">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -287,6 +287,7 @@
     <div id="hud-cond" class="hud-cond"></div>
   </div>
   <div id="hud-status" class="hud-status hidden"></div>
+  <div id="hud-reads" class="hud-reads hidden"><button id="btn-notswing" class="hidden" title="Take this shot back: the camera read something that wasn't a swing">Not a swing</button><button id="btn-missed" class="hidden" title="The camera didn't take a real swing">Missed my swing</button></div>
   <div id="hud-result" class="hud-result hidden"></div>
   <button id="hud-lookback" class="hud-lookback hidden">&#8617; Back to shot</button>
   <div id="hud-ask" class="hud-ask hidden"><div>I can see a ball. Are you swinging a real club at it?</div><div class="ask-row"><button id="ask-yes">Yes, real club (Y)</button><button id="ask-no">No, a stick (N)</button></div></div>
@@ -337,7 +338,7 @@
   <div class="row rs-btns"><button id="rs-cancel">Cancel</button><button id="rs-go" class="primary">Save</button></div>
   <p class="help">Everyone who plays Cozy Links can watch it in Replays on the main menu. Only the ball's flight is saved, never the camera. You can delete it from this device.</p></div></div>
 <div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div id="p-quick" class="p-quick"></div><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
-<div id="hud-zones" class="hud-zones hidden"><div class="zp" data-z="top"><i></i><span></span></div><div class="zp" data-z="highL"><i></i><span></span></div><div class="zp" data-z="outL"><i></i><span></span></div><div class="zp" data-z="highR"><i></i><span></span></div><div class="zp" data-z="outR"><i></i><span></span></div><div class="zv hidden"></div></div>
+<div id="hud-zones" class="hud-zones hidden"><div class="zp" data-z="top"><i></i><span></span></div><div class="zp" data-z="highL"><i></i><span></span></div><div class="zp" data-z="outL"><i></i><span></span></div><div class="zp" data-z="highR"><i></i><span></span></div><div class="zp" data-z="outR"><i></i><span></span></div><div class="zp zb" data-z="both"><i></i><span></span></div><div class="zv hidden"></div></div>
 <div id="toast" class="toast hidden"></div>
 <video id="video" playsinline muted></video>
 
@@ -361,6 +362,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1229.1721"></script>
+<script type="module" src="js/main.js?v=1229.1835"></script>
 </body>
 </html>

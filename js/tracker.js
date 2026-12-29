@@ -1,10 +1,10 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1721';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1721';
-import { createZoneReader, zoneMarks } from './zones.js?v=1229.1721';
-import { BUILD } from './build.js?v=1229.1721';
-import { createPosePicker } from './pose.js?v=1229.1721';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1835';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1835';
+import { createZoneReader, zoneMarks } from './zones.js?v=1229.1835';
+import { BUILD } from './build.js?v=1229.1835';
+import { createPosePicker } from './pose.js?v=1229.1835';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -90,7 +90,31 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     return { frames: picked, tStart: e.tStart, tTop: e.tTop, tImpact: e.tImpact, mirror: !!settings.mirror, keep: KEEP };
   }
 
+  // The joint log: the last 12 seconds of what the swing reader saw, for "Not a swing" and "Missed my swing" (Andrew,
+  // Dec 29). Only the positions of the body's joints, the reader's state and what it decided: never a picture.
+  // Each entry: time, reader state, and per joint x, y (thousandths of the picture) and seen (0 or 1); world depth
+  // (centimetres, from the tracker's 3D guess) for shoulders, hips and ankles.
+  const LOG_SECS = 12, LOG_PTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], LOG_Z = [11, 12, 23, 24, 27, 28];
+  const jlog = [], jev = [];
+  function logFrame(t, lm, wl) {
+    jlog.push({ t: +t.toFixed(3), s: det.state, p: lm ? LOG_PTS.map(i => [Math.round(lm[i].x * 1000), Math.round(lm[i].y * 1000), lm[i].visibility > 0.5 ? 1 : 0]) : null,
+      z: wl ? LOG_Z.map(i => Math.round((wl[i].z || 0) * 100)) : null });
+    while (jlog.length && t - jlog[0].t > LOG_SECS) jlog.shift();
+    while (jev.length && t - jev[0].t > LOG_SECS) jev.shift();
+  }
+  function logEvent(t, e) {
+    const keep = {}; for (const k in e) { const v = e[k]; if (v == null || typeof v === 'object' && !Array.isArray(v)) continue; keep[k] = typeof v === 'number' ? +v.toFixed(3) : v; }
+    jev.push({ t: +(+t).toFixed(3), ...keep });
+  }
+  function snapshot(secs = 10) {
+    const tEnd = jlog.length ? jlog[jlog.length - 1].t : 0;
+    return { build: BUILD, joints: LOG_PTS, depth: LOG_Z, secs, view: settings.view || 'face-on', mirror: !!settings.mirror, model: modelName, engine: delegate,
+      fps: Math.round(fps), detMs: Math.round(detMs), aspect: video.videoWidth ? +(video.videoWidth / video.videoHeight).toFixed(4) : null, limits: det.options,
+      frames: jlog.filter(f => tEnd - f.t <= secs), events: jev.filter(f => tEnd - f.t <= secs) };
+  }
+
   function handle(e) {
+    logEvent(lastT > 0 ? lastT : 0, e);
     if (e.type === 'state') {
       if (e.state === STATES.ADDRESS) refFrame = frames.length ? frames[frames.length - 1] : null;
       onState && onState(e.state);
@@ -184,6 +208,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (lm) { lastLm = lm; lastSeenAt = t; }
     const rf = rfByT.get(t); if (rf) { if (lm) rf.lm = packLm(lm); rfByT.delete(t); }
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
+    logFrame(t, lm, wl);
     zones.feed(t, lm || null, vw / vh, det.state);
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
     clipStep(t);
@@ -336,6 +361,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (lm) { lastLm = lm; lastSeenAt = t; }
     keepReplayFrame(t, lm);
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
+    logFrame(t, lm, wl);
     zones.feed(t, lm || null, vw / vh, det.state);
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
     clipStep(t);
@@ -493,6 +519,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     setPutt: v => det.setPutt(v),
     // the current player's own swing limits, learned from their habits (see habits.js)
     setLimits: x => det.setOptions(x),
+    // the swing reader starts fresh (a new player's turn): nothing half read carries over
+    resetReader: () => { det.reset(); pendingSwing = null; },
     get limits() { return det.options; },
     setView: v => det.setView(v),
     setArmed: v => { armed = v; },
@@ -506,8 +534,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     clearBall() { ball = null; },
     feedTest: (f) => det.feed(f),
     // a test frame through everything a camera frame goes through (swing, hand controls, the swing hand-off)
-    feedFrameTest(f) { if (f.lm) { lastLm = f.lm; lastSeenAt = f.t; } det.feed(f); zones.feed(f.t, f.lm || null, f.aspect || 16 / 9, det.state); if (pendingSwing && f.t >= pendingSwing.at) finishSwing(); clipStep(f.t); if (f.draw) draw(f.lm); },
+    feedFrameTest(f) { if (f.lm) { lastLm = f.lm; lastSeenAt = f.t; } lastT = Math.max(lastT, f.t); det.feed(f); logFrame(f.t, f.lm || null, f.wl || null); zones.feed(f.t, f.lm || null, f.aspect || 16 / 9, det.state); if (pendingSwing && f.t >= pendingSwing.at) finishSwing(); clipStep(f.t); if (f.draw) draw(f.lm); },
     zones,
+    snapshot,
     setZoneLabels(fn) { zoneLabels = fn; },
     setPreview,
     get running() { return running; },

@@ -17,7 +17,10 @@ for (const [side, spot, want] of [['L', 'out', 'outL'], ['R', 'out', 'outR'], ['
 }
 { const r = run([standing(1.5), handAt('L', 'out', 2.4), standing(1)]); ok(r.fired[0] === 'outL' && r.fired.filter(f => f === 'outL+').length >= 2, `holding a hand out keeps stepping the aim (${r.fired.join(' ')})`); }
 { const r = run([standing(1.5), handAt('R', 'high', 0.45), standing(1)]); ok(r.fired.length === 0, `a hand that only passes through a spot sets nothing off (${r.fired.join(' ') || 'nothing'})`); }
-{ const r = run([standing(1.5), { dur: 1.5, at: () => ({ hands: [0, 0], left: [1.0, 0.1], right: [0.78, 0.1] }) }, standing(1)]); ok(r.fired.length === 0, `both hands up sets nothing off (${r.fired.join(' ') || 'nothing'})`); }
+// both hands up and apart: "Not a swing", only once held 1.2 s; hands together overhead (a stretch) never
+{ const r = run([standing(1.5), { dur: 0.9, at: () => ({ hands: [0, 0], left: [1.0, 0.1], right: [0.78, 0.1] }) }, standing(1)]); ok(r.fired.length === 0, `both hands up for a moment sets nothing off (${r.fired.join(' ') || 'nothing'})`); }
+{ const r = run([standing(1.5), { dur: 2.4, at: () => ({ hands: [0, 0], left: [1.0, 0.1], right: [0.78, 0.1] }) }, standing(1)]); ok(r.fired.join(' ') === 'both', `both hands up held: Not a swing, once (${r.fired.join(' ') || 'nothing'})`); }
+{ const r = run([standing(1.5), { dur: 2.0, at: () => ({ hands: [0, 0], left: [0.9, 0.08], right: [0.88, 0.08] }) }, standing(1)]); ok(r.fired.length === 0, `hands together overhead (a stretch) sets nothing off (${r.fired.join(' ') || 'nothing'})`); }
 for (const [name, seq, putt] of [['a full swing', swingSeq(), false], ['a fast full swing', swingSeq({ speed: 1.4 }), false], ['a short pitch', swingSeq({ top: -90, back: 0.7 }), false], ['a putt', puttSeq(), true], ['waggles at address', waggleSeq(4), false],
   ['standing still at address for a while', [still(6)], false], ['standing with the arms down', [standing(5)], false], ['swinging straight after standing up', [standing(1.5), ...swingSeq()], false],
   ['a one-handed finish, other arm hanging', [...swingSeq().slice(0, 4), { dur: 2.0, at: () => ({ hands: [0, 0], left: arc(160 * Math.PI / 180 * 1.05), right: [cx - 0.085, 0.62] }) }, standing(1)], false],

@@ -44,6 +44,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await feed('S.swingSeq()'); await scr.waitForTimeout(1500);
   const s1 = await scr.evaluate(() => ({ strokes: __golf.G.strokes, ph: __golf.G.phase }));
   ok(s1.strokes === s0 + 1, `a swing seen by the phone is played on the big screen (${s0} to ${s1.strokes}, ${s1.ph})`);
+  // Not a swing on the big screen: the stroke comes back, and the recording comes from the phone's reader
+  await scr.evaluate(async () => { window.__R = await import('/js/reads.js'); await window.__R.clearReads(); });
+  for (let k = 0; k < 60; k++) { const ph0 = await scr.evaluate(() => __golf.G.phase); if (ph0 === 'result' || ph0 === 'ready') break; await scr.waitForTimeout(500); }
+  await scr.waitForTimeout(600);
+  const can = await scr.evaluate(() => __golf.readsWhy().can);
+  await scr.evaluate(() => __golf.notASwing()); await scr.waitForTimeout(2500);
+  const nb = await scr.evaluate(async () => ({ strokes: __golf.G.strokes, reads: await window.__R.listReads() }));
+  ok(can && nb.strokes === s0 && nb.reads.length === 1 && nb.reads[0].frames > 30, `Not a swing on the big screen takes it back (${s1.strokes} to ${nb.strokes}) and keeps the phone's recording (${nb.reads.map(r => r.kind + ' ' + r.frames + ' frames').join(', ')})`);
   // the scorecard counts down by itself with a phone linked
   await scr.evaluate(() => __golf.showCard(false)); await scr.waitForTimeout(1200);
   const card = await scr.evaluate(() => ({ auto: !!__golf.autoNext, text: document.getElementById('sc-next').textContent }));

@@ -6,23 +6,26 @@
 -- hl_practice); the monthly challenge's rounds and its leaderboard are left as they are, and nothing else in the
 -- project is touched. Online play in the practice games needs nothing from this script.
 --
--- Part 1, keyboard shots: a round played with the camera where Space was used for a few shots keeps its stick or
--- club badge, and its score gets an asterisk: "*keyboard used for 2 shots".
+-- Part 1, keyboard shots and shots taken back: a round played with the camera where Space was used for a few shots
+-- keeps its stick or club badge, and its score gets an asterisk: "*keyboard used for 2 shots". A shot taken back
+-- with "Not a swing" (the camera read something that wasn't a swing) is noted the same way: "*1 shot taken back".
 -- Part 2, the practice games: one field a week for each game, the same for everyone; a nickname's best score that
 -- week counts. Scores are checked for size and shape (the right number of balls, each one possible), and a browser
 -- can post once a minute.
 
 -- ======================================== part 1: keyboard shots ========================================
 alter table public.hl_board add column if not exists kb_shots smallint not null default 0;
+alter table public.hl_board add column if not exists taken_back smallint not null default 0;
 
 -- posting a round: the same checks as before, and the keyboard count (one version of the function only)
 drop function if exists public.hl_board_submit(text, text, text, text, int[], int[], int, text);
 drop function if exists public.hl_board_submit(text, text, text, text, int[], int[], int, text, boolean);
 drop function if exists public.hl_board_submit(text, text, text, text, int[], int[], int, text, boolean, jsonb);
+drop function if exists public.hl_board_submit(text, text, text, text, int[], int[], int, text, boolean, jsonb, int);
 create or replace function public.hl_board_submit(
   p_course text, p_course_name text, p_nickname text, p_input text,
   p_card int[], p_pars int[], p_seconds int, p_device text, p_auto_putt boolean default false, p_shots jsonb default null,
-  p_kb_shots int default 0
+  p_kb_shots int default 0, p_taken_back int default 0
 ) returns integer
 language plpgsql security definer set search_path = public, pg_temp
 as $$
@@ -53,6 +56,8 @@ begin
   -- keyboard shots in a camera round (none on a keyboard round): never more than the round's strokes
   if p_kb_shots is null or p_kb_shots < 0 or p_kb_shots > v_strokes then raise exception 'The keyboard shots don''t match the card'; end if;
   if p_input = 'keys' then kb := 0; else kb := p_kb_shots; end if;
+  -- shots taken back with "Not a swing": a count, at most 30 in a round
+  if p_taken_back is null or p_taken_back < 0 or p_taken_back > 30 then raise exception 'The shots taken back don''t look right'; end if;
 
   -- the ghosts: for each hole a list of up to 12 points [x, d] in metres on the hole, no more points than strokes
   if p_shots is not null then
@@ -95,8 +100,8 @@ begin
     raise exception 'That''s enough rounds posted for today';
   end if;
 
-  insert into hl_board (course, course_name, holes, nickname, input, strokes, par, card, pars, seconds, device, ip_hash, auto_putt, shots, kb_shots)
-  values (p_course, btrim(p_course_name), n, nick, p_input, v_strokes, v_par, p_card::smallint[], p_pars::smallint[], p_seconds, p_device, iph, coalesce(p_auto_putt, false), p_shots, kb)
+  insert into hl_board (course, course_name, holes, nickname, input, strokes, par, card, pars, seconds, device, ip_hash, auto_putt, shots, kb_shots, taken_back)
+  values (p_course, btrim(p_course_name), n, nick, p_input, v_strokes, v_par, p_card::smallint[], p_pars::smallint[], p_seconds, p_device, iph, coalesce(p_auto_putt, false), p_shots, kb, p_taken_back)
   returning id into new_id;
 
   select 1 + count(*) into place from hl_board b
@@ -109,21 +114,21 @@ $$;
 -- the best rounds on one course, with the count
 drop function if exists public.hl_board_top(text, int, text, int);
 create or replace function public.hl_board_top(p_course text, p_holes int, p_input text default null, p_limit int default 20)
-returns table (place bigint, nickname text, input text, strokes smallint, to_par int, played date, auto_putt boolean, kb_shots smallint)
+returns table (place bigint, nickname text, input text, strokes smallint, to_par int, played date, auto_putt boolean, kb_shots smallint, taken_back smallint)
 language sql stable security definer set search_path = public, pg_temp
 as $$
   with best as (
-    select distinct on (lower(b.nickname), b.input) b.nickname, b.input, b.strokes, (b.strokes - b.par)::int as tp, b.created_at, b.auto_putt, b.kb_shots
+    select distinct on (lower(b.nickname), b.input) b.nickname, b.input, b.strokes, (b.strokes - b.par)::int as tp, b.created_at, b.auto_putt, b.kb_shots, b.taken_back
     from hl_board b
     where b.course = p_course and b.holes = p_holes and (p_input is null or b.input = p_input)
-    order by lower(b.nickname), b.input, (b.strokes - b.par), b.kb_shots, b.created_at
+    order by lower(b.nickname), b.input, (b.strokes - b.par), b.kb_shots + b.taken_back, b.created_at
   )
-  select rank() over (order by tp), nickname, input, strokes, tp, created_at::date, auto_putt, kb_shots
-  from best order by tp, kb_shots, created_at limit least(greatest(coalesce(p_limit, 20), 1), 50);
+  select rank() over (order by tp), nickname, input, strokes, tp, created_at::date, auto_putt, kb_shots, taken_back
+  from best order by tp, kb_shots + taken_back, created_at limit least(greatest(coalesce(p_limit, 20), 1), 50);
 $$;
 
-revoke all on function public.hl_board_submit(text, text, text, text, int[], int[], int, text, boolean, jsonb, int) from public;
-grant execute on function public.hl_board_submit(text, text, text, text, int[], int[], int, text, boolean, jsonb, int) to anon, authenticated;
+revoke all on function public.hl_board_submit(text, text, text, text, int[], int[], int, text, boolean, jsonb, int, int) from public;
+grant execute on function public.hl_board_submit(text, text, text, text, int[], int[], int, text, boolean, jsonb, int, int) to anon, authenticated;
 revoke all on function public.hl_board_top(text, int, text, int) from public;
 grant execute on function public.hl_board_top(text, int, text, int) to anon, authenticated;
 
