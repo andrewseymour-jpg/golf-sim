@@ -17,6 +17,11 @@ export function body(p, noise = 0.003, rnd = Math.random) {
   set(15, lx, ly, p.handVis ?? 0.95); set(16, rx, ry, p.handVis ?? 0.95);
   const wl = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 }));
   wl[15] = { x: (lx - cx) * 2.5, y: -(ly - shY) * 2.5, z: p.handZ || 0 }; wl[16] = { x: (rx - cx) * 2.5, y: -(ry - shY) * 2.5, z: p.handZ || 0 };
+  // the body's 3D points, face-on: aim (degrees, + = right of the target for a right-hander) turns the stance;
+  // the left side comes nearer the camera when aiming right
+  { const t = -(p.aim || 0) * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t), Z = () => 0;   // (no extra random draws: the other tests keep their numbers)
+    const put = (li, ri, half) => { wl[li] = { x: c * half, y: 0, z: sn * half + Z() * 0.01 }; wl[ri] = { x: -c * half, y: 0, z: -sn * half + Z() * 0.01 }; };
+    put(11, 12, 0.19); put(23, 24, 0.15); put(27, 28, 0.2); }
   return { lm, wl, aspect: A };
 }
 export const cx = 0.5 * A, cy = 0.38, r = 0.34;

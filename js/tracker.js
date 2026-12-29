@@ -1,10 +1,11 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1903';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1903';
-import { createZoneReader, zoneMarks } from './zones.js?v=1229.1903';
-import { BUILD } from './build.js?v=1229.1903';
-import { createPosePicker } from './pose.js?v=1229.1903';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1949';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1949';
+import { createStanceReader } from './stance.js?v=1229.1949';
+import { createZoneReader, zoneMarks } from './zones.js?v=1229.1949';
+import { BUILD } from './build.js?v=1229.1949';
+import { createPosePicker } from './pose.js?v=1229.1949';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -51,6 +52,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     return coverCan;
   }
   const det = createSwingDetector(handle, { view: settings.view || 'face-on' });
+  // the body's turn at address, for stance aiming (stance.js)
+  const stance = createStanceReader();
   // hand controls: one hand held up at a marked spot round the body (zones.js)
   let onZone = null, onZoneProgress = null, zoneLabels = null;
   const zones = createZoneReader({ onFire: (id, rep) => onZone && onZone(id, rep), onProgress: (id, k) => onZoneProgress && onZoneProgress(id, k) });
@@ -216,7 +219,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (lm) { lastLm = lm; lastSeenAt = t; }
     const rf = rfByT.get(t); if (rf) { if (lm) rf.lm = packLm(lm); rfByT.delete(t); }
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
-    logFrame(t, lm, wl);
+    logFrame(t, lm, wl); stance.feed(t, lm, wl, det.state);
     zones.feed(t, lm || null, vw / vh, det.state);
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
     clipStep(t);
@@ -369,7 +372,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (lm) { lastLm = lm; lastSeenAt = t; }
     keepReplayFrame(t, lm);
     det.feed({ t, lm: lm || null, wl: wl || null, aspect: vw / vh });
-    logFrame(t, lm, wl);
+    logFrame(t, lm, wl); stance.feed(t, lm, wl, det.state);
     zones.feed(t, lm || null, vw / vh, det.state);
     if (pendingSwing && t >= pendingSwing.at) finishSwing();
     clipStep(t);
@@ -528,7 +531,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     // the current player's own swing limits, learned from their habits (see habits.js)
     setLimits: x => det.setOptions(x),
     // the swing reader starts fresh (a new player's turn): nothing half read carries over
-    resetReader: () => { det.reset(); pendingSwing = null; },
+    resetReader: () => { det.reset(); pendingSwing = null; stance.clear(); },
+    // the body's turn at address (degrees, the middle of the still moment), or null when not at address
+    get stanceRaw() { return det.state === 'address' ? stance.raw() : null; },
     get limits() { return det.options; },
     setView: v => det.setView(v),
     setArmed: v => { armed = v; },
@@ -542,7 +547,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     clearBall() { ball = null; },
     feedTest: (f) => det.feed(f),
     // a test frame through everything a camera frame goes through (swing, hand controls, the swing hand-off)
-    feedFrameTest(f) { if (f.lm) { lastLm = f.lm; lastSeenAt = f.t; } lastT = Math.max(lastT, f.t); det.feed(f); logFrame(f.t, f.lm || null, f.wl || null); zones.feed(f.t, f.lm || null, f.aspect || 16 / 9, det.state); if (pendingSwing && f.t >= pendingSwing.at) finishSwing(); clipStep(f.t); if (f.draw) draw(f.lm); },
+    feedFrameTest(f) { if (f.lm) { lastLm = f.lm; lastSeenAt = f.t; } lastT = Math.max(lastT, f.t); det.feed(f); logFrame(f.t, f.lm || null, f.wl || null); stance.feed(f.t, f.lm || null, f.wl || null, det.state); zones.feed(f.t, f.lm || null, f.aspect || 16 / 9, det.state); if (pendingSwing && f.t >= pendingSwing.at) finishSwing(); clipStep(f.t); if (f.draw) draw(f.lm); },
     zones,
     snapshot,
     setZoneLabels(fn) { zoneLabels = fn; },

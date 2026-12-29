@@ -52,6 +52,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await scr.evaluate(() => __golf.notASwing()); await scr.waitForTimeout(2500);
   const nb = await scr.evaluate(async () => ({ strokes: __golf.G.strokes, reads: await window.__R.listReads() }));
   ok(can && nb.strokes === s0 && nb.reads.length === 1 && nb.reads[0].frames > 30, `Not a swing on the big screen takes it back (${s1.strokes} to ${nb.strokes}) and keeps the phone's recording (${nb.reads.map(r => r.kind + ' ' + r.frames + ' frames').join(', ')})`);
+  // stance aiming through the phone: square once, then a turned stance moves the big screen's line
+  await scr.evaluate(() => { __golf.S.stanceSq = {}; });
+  await feed('[S.standing(0.6), S.still(2.6, S.arc(0), { aim: 0 })]'); await scr.waitForTimeout(2200);
+  const sq = await scr.evaluate(() => __golf.S.stanceSq);
+  await feed('[S.standing(0.6), S.still(2.6, S.arc(0), { aim: 15 })]'); let stLog = []; for (let k = 0; k < 16; k++) { await scr.waitForTimeout(250); const v = await scr.evaluate(() => __golf.G.stance || 0); stLog.push(v); if (v > 13) break; }
+  const stc = await scr.evaluate(() => __golf.G.stance || 0);
+  ok(sq && sq['face-on:phone'] != null && stc > 10, `stance aiming works through the phone: square learned (${JSON.stringify(sq)}), a 15 degree turn aims ${stc} right`);
+  await feed('[S.standing(0.6)]');
   // the scorecard counts down by itself with a phone linked
   await scr.evaluate(() => __golf.showCard(false)); await scr.waitForTimeout(1200);
   const card = await scr.evaluate(() => ({ auto: !!__golf.autoNext, text: document.getElementById('sc-next').textContent }));

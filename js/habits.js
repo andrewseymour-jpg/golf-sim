@@ -102,13 +102,25 @@ export function learnMulligan(p, t) {
   h.recent.pop(); h.falseN++; h.falseAll = (h.falseAll || 0) + 1;
   return p;
 }
-// the player said the last read was not a swing at all ("Not a swing", Andrew, Dec 29): a certain false read, so it
-// is dropped whatever it looked like, and the limits it may have opened close back a step
-export function learnNotSwing(p, t) {
-  const h = habitsOf(p), last = h.recent[h.recent.length - 1];
-  if (last && t - last.t <= 120) h.recent.pop();
+// the player said the last read was not a swing at all ("Not a swing", Andrew, Dec 29): a certain false read. The
+// swing it came from is dropped, matched by when it was learned (learnT), so a read that was kept out anyway never
+// takes a real earlier swing with it; and the limits it may have opened close back a step
+export function learnNotSwing(p, t, learnT) {
+  const h = habitsOf(p);
+  if (learnT != null) { const i = h.recent.findIndex(s => Math.abs(s.t - learnT) < 1e-6); if (i >= 0) h.recent.splice(i, 1); }
   h.falseN++; h.falseAll = (h.falseAll || 0) + 1; h.notSwing = (h.notSwing || 0) + 1;
   return p;
+}
+// the player said a real swing was missed ("Missed my swing"): a near miss the reader turned down in the last
+// 20 seconds (a little past one of this player's limits, inside the hard bounds) was a real swing after all, so the
+// limits open a little toward it, as when a similar swing counts soon after. True when there was one to learn from.
+export function learnMissed(p, t) {
+  const h = habitsOf(p);
+  const n = h.pending.filter(q => !q.used && t - q.t <= 20 && t >= q.t).pop();
+  if (!n) return false;
+  n.used = true; h.near.push(n); h.near = h.near.slice(-NEAR_KEEP); h.caught++; h.missedSaid = (h.missedSaid || 0) + 1;
+  h.pending = h.pending.filter(q => !q.used);
+  return true;
 }
 export function resetHabits(p) { p.habits = newHabits(); return p; }
 

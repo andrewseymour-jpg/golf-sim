@@ -182,7 +182,7 @@ export function createSwingDetector(onEvent, opts = {}) {
     // (in the backswing only: a golfer can stand up through the ball on the way down, and still hit it)
     if (swing && state === STATES.BACK && swing.addr.hipY != null) {
       const A = swing.addr, hipRise = (A.hipY - fr.hipY) / A.s, hipDrop = (fr.hipY - A.hipY) / A.s, hipShift = Math.abs(fr.hipX - A.hipX) / A.s;
-      if (hipRise > 0.35 || hipDrop > 0.45 || hipShift > 0.75) { swing = null; addr = null; lastAddrBody = null; lastLow = null; stillSince = null; clearHabits(); bodyMoveUntil = f.t + 1.2; set(STATES.IDLE); return; }
+      if (hipRise > 0.5 || hipDrop > 0.5 || hipShift > 0.75) { swing = null; addr = null; lastAddrBody = null; lastLow = null; stillSince = null; clearHabits(); bodyMoveUntil = f.t + 1.2; set(STATES.IDLE); return; }
     }
 
     if (state === STATES.BACK && !o.putt && fr.handVis >= 0.7) {

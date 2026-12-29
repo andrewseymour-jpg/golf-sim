@@ -14,7 +14,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const open = async (input, players) => {
     const p = await ctx.newPage(); p.setDefaultTimeout(120000); p.on('pageerror', e => errs.push(e.message));
     await p.route(/supabase/, r => r.abort());
-    await p.addInitScript(([inp, pl]) => { localStorage.setItem('homelinks_v1', JSON.stringify({ device: 'solo', input: inp, quality: 0, flyover: false, players: pl, sound: false, readBall: false })); window.__trackerTest = { hold: true }; }, [input, players]);
+    await p.addInitScript(([inp, pl]) => { localStorage.setItem('homelinks_v1', JSON.stringify({ device: 'solo', input: inp, quality: 0, flyover: false, players: pl, sound: false, readBall: false, stanceAim: false })); window.__trackerTest = { hold: true }; }, [input, players]);
     await p.goto('http://localhost:8123/?keepq=1&local=1&norender=1', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__golf, null, { timeout: 60000 }); await p.waitForTimeout(600);
     return p;
   };

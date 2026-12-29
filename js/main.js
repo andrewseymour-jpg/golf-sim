@@ -1,27 +1,28 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1903';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.1903';
-import * as GLASS from './glass.js?v=1229.1903';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1903';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1903';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1903';
-import { createView } from './render.js?v=1229.1903';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.1903';
-import { BUILD } from './build.js?v=1229.1903';
-import { openRoom, newCode, online } from './net.js?v=1229.1903';
-import * as SND from './sound.js?v=1229.1903';
-import * as CLOUD from './cloud.js?v=1229.1903';
-import * as BOARD from './board.js?v=1229.1903';
-import * as MATCH from './match.js?v=1229.1903';
-import * as CH from './challenge.js?v=1229.1903';
-import * as MP from './meterpaint.js?v=1229.1903';
-import * as RB from './replays.js?v=1229.1903';
-import * as WX from './weather.js?v=1229.1903';
-import { PAD_COL } from './props.js?v=1229.1903';
-import { THUMBS } from './thumbs.js?v=1229.1903';
-import { coverStart, coverStop } from './cover.js?v=1229.1903';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, limitsFor, describe, resetHabits } from './habits.js?v=1229.1903';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.1903';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1949';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.1949';
+import * as GLASS from './glass.js?v=1229.1949';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1949';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1949';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1949';
+import { createView } from './render.js?v=1229.1949';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.1949';
+import { BUILD } from './build.js?v=1229.1949';
+import { openRoom, newCode, online } from './net.js?v=1229.1949';
+import * as SND from './sound.js?v=1229.1949';
+import * as CLOUD from './cloud.js?v=1229.1949';
+import * as BOARD from './board.js?v=1229.1949';
+import * as MATCH from './match.js?v=1229.1949';
+import * as CH from './challenge.js?v=1229.1949';
+import * as MP from './meterpaint.js?v=1229.1949';
+import * as RB from './replays.js?v=1229.1949';
+import * as WX from './weather.js?v=1229.1949';
+import { PAD_COL } from './props.js?v=1229.1949';
+import { THUMBS } from './thumbs.js?v=1229.1949';
+import { coverStart, coverStop } from './cover.js?v=1229.1949';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1229.1949';
+import { stanceAim } from './stance.js?v=1229.1949';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.1949';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -181,6 +182,7 @@ function onLink(ev, d, role) {
     else if (ev === 'zone') zoneShow(d.id, d.k);
     else if (ev === 'clip') { if (G && (G.phase === 'flight' || G.phase === 'result' || G.phase === 'ready')) showReplay(d.c); }
     else if (ev === 'ping') room.send('pong', {});
+    else if (ev === 'stance') { if (typeof d.a === 'number' && isFinite(d.a) && Math.abs(d.a) <= 180) phoneStance = { a: d.a, at: performance.now() }; }
     else if (ev === 'snapData') { const w = snapWait[d.id]; if (w) { delete snapWait[d.id]; w(d.data || null); } }
   } else {
     if (ev === 'welcome' && !phoneWelcomed) { phoneWelcomed = true; phoneFlash('Linked'); $('phone-info').innerHTML = '<b>Linked to the big screen.</b> Stand the phone up 2 to 3 metres in front of you, about waist high, so it sees you head to feet. Then follow the big screen.'; }
@@ -200,6 +202,7 @@ function renderLink() {
   }
 }
 setInterval(() => { if (room && S.device === 'camera') room.send('ping', {}); renderLink(); }, 5000);
+setInterval(() => { if (room && S.device === 'camera' && tracker && tracker.running) { const a = tracker.stanceRaw; if (a != null) room.send('stance', { a: +a.toFixed(2) }); } }, 200);
 setInterval(() => {
   if (S.device !== 'camera' || !tracker || !tracker.running) return;
   const f = tracker.framing(), ok = f.seen && f.head && f.feet && (S.zones === false || f.handRoom);
@@ -752,7 +755,7 @@ function baseHeading() {
   else { [tx, td] = aimPoint(H, b.x, b.d, reach * 0.95); }
   return Math.atan2(tx - b.x, td - b.d);
 }
-function heading() { return baseHeading() + G.aim * Math.PI / 180; }
+function heading() { return baseHeading() + ((G.aim || 0) + (G.clubId === 'P' ? 0 : G.stance || 0)) * Math.PI / 180; }
 // with the camera judging putts, the line starts out reading the break: the start line that, hit to finish a
 // little past the hole, curls in (or passes closest). Worked out once for each spot on the green.
 const puttCache = { key: '', h: 0 };
@@ -830,6 +833,7 @@ function ready() {
   setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && puttMode() === 'auto') ? 'Putting for you' : 'Address the ball', kb ? 'go' : '');
   if (tracker) tracker.setArmed(true);
   // a different player's turn in the same room, with the camera: a 10 second handoff first (Andrew, Dec 29)
+  G.stance = 0; G.stanceDrawn = 0;
   const turnPassed = G.readyTurn != null && G.readyTurn !== G.turn;
   G.readyPrev = G.readyTurn; G.readyTurn = G.turn;
   if (turnPassed && handoffWanted()) { startHandoff(G.readyPrev); return; }
@@ -890,6 +894,32 @@ function endHandoff() {
   renderZones();
   sendState(); hud(); autoPuttSoon();
 }
+// ---------------- stance aiming ----------------
+// (see stance.js) The turn of the body at address, against what square looks like from this camera, moves the aim
+// line, added to the hand aiming. Square is learned once per camera view: the first time, the game asks the player to
+// stand square to the target, and takes that still moment. Off for putts, the keyboard, and the December challenge.
+function stanceOn() { return !!G && S.stanceAim !== false && S.input !== 'keyboard' && G.clubId !== 'P' && !(G.challenge && G.challenge.ym === '2026-12') && current === null; }
+function stanceRaw() { return S.device === 'screen' ? (performance.now() - phoneStance.at < 600 ? phoneStance.a : null) : tracker && tracker.running !== false ? tracker.stanceRaw : null; }
+let phoneStance = { a: null, at: 0 }, stanceLearn = null;
+const sqKey = () => (S.view || 'face-on') + ':' + (S.device === 'screen' ? 'phone' : 'here');
+function stanceTick() {
+  if (!G || G.phase !== 'ready' || G.paused || G.handoff || !stanceOn()) return;
+  const raw = stanceRaw(), sq = (S.stanceSq || {})[sqKey()];
+  if (sq == null) {
+    // the first time with this camera: stand square once, and that still moment is square from now on
+    if (raw == null) { if ((trackSt === 'idle' || trackSt === 'nobody') && !/square/.test($('hud-status').textContent)) setStatus('Stand square to the target once, so I learn what square looks like', 'go'); return; }
+    stanceLearn = stanceLearn || { since: performance.now() };
+    if (performance.now() - stanceLearn.since < 1200) return;
+    S.stanceSq = { ...(S.stanceSq || {}), [sqKey()]: +raw.toFixed(2) }; save(); stanceLearn = null;
+    toast('Got your square stance. Turn at address and the aim follows', 2600); setStatus('Address the ball', '');
+    return;
+  }
+  if (raw == null || trackSt !== 'address') return;   // only a settled address moves it; it holds through the swing
+  const want = stanceAim(raw, sq), was = G.stance || 0;
+  const next = Math.abs(want - was) < 0.05 ? want : was + (want - was) * 0.3;   // eased to its place
+  if (Math.abs(next - was) > 0.01) { G.stance = Math.round(next * 100) / 100; if (Math.abs((G.stanceDrawn || 0) - G.stance) > 0.25) { G.stanceDrawn = G.stance; placeForShot(); hud(); } }
+}
+setInterval(stanceTick, 100);
 document.addEventListener('pointerdown', e => { if (G && G.handoff && current === null && !e.target.closest('button, input, .pop, #scorecard')) endHandoff(); });
 // on the green, with the putter, in course play and with automatic putting: putt by itself after a short look
 function autoPuttSoon() {
@@ -1068,7 +1098,7 @@ function takeShot(sw, reading) {
   const h = heading();
   let f, r, shot;
   G.prev = { x: b.x, d: b.d };
-  const undo = { strokes: G.strokes, ball: { x: b.x, d: b.d }, hole: G.hole, sw: sw.keyboard || sw.autoPutt ? null : swingSummary(sw), club: G.clubId };
+  const undo = { learnT: lastLearnT != null && performance.now() / 1000 - lastLearnT < 5 ? lastLearnT : null, strokes: G.strokes, ball: { x: b.x, d: b.d }, hole: G.hole, sw: sw.keyboard || sw.autoPutt ? null : swingSummary(sw), club: G.clubId };
   noteInput(sw, reading, club);
   undo.kind = G.lastKind; undo.turn = G.turn; undo.sid = Date.now();
   // the range's and short game's games as they were before this shot, to put back (the glass field's tiles never change)
@@ -2805,6 +2835,7 @@ function hud() {
   const gs = greenSlope();
   if (gs && (club.id === 'P' || ls === 'green' || ls === 'fringe')) cond.push(row('Green', gs.pct < 0.4 ? 'Flat' : gs.pct.toFixed(1) + '%', gs.pct < 0.4 ? '' : groundArrow(gs.ang, { tilt: Math.min(1, gs.pct / 3), cls: 'green' })));
   if (G.aim && club.id !== 'P') cond.push(row('Aim', `${G.aim > 0 ? 'R' : 'L'} ${Math.abs(G.aim).toFixed(1)}°`));
+  if (G.stance && club.id !== 'P') cond.push(row('Stance', `${G.stance > 0 ? 'R' : 'L'} ${Math.abs(G.stance).toFixed(0)}°`));
   const pr = G.preview;
   if (pr && S.input === 'keyboard' && club.id !== 'P') {
     const sh = bendName(Math.sign(G.bend || 0) * (Math.abs(G.bend || 0) > 0.6 ? 2 : 1), handOf() === 'left') + (G.spin ? (G.spin > 0 ? ' · back spin' : ' · top spin') : '');
@@ -3521,25 +3552,55 @@ function renderZones() {
   zonesClear(box);
   zoneFrame();
 }
-// the spots are pictures of where to hold a hand (the camera reads the hand itself, not a touch), so a spot that
-// would sit on a panel moves down the screen until it is clear of every panel (no overlaps)
+// The spots are pictures of where to hold a hand (the camera reads the hand itself, from where it is round the body,
+// not from where the picture is). So they can be rearranged when the screen is crowded (Andrew, Dec 29): each one
+// starts at its own place (the centre spot in the centre, the left ones on the left, the right ones on the right),
+// and a spot that would sit on a panel, on another spot or off the screen moves to the nearest clear place on its
+// own side, all of them a little smaller if there isn't room. The layout is kept until the screen or the spots change,
+// or a panel comes over one, so the spots don't jump about between shots.
+const ZONE_AT = { top: [0.5, 0.13], highL: [0.27, 0.31], highR: [0.73, 0.31], outL: [0.07, 0.57], outR: [0.93, 0.57], zv: [0.5, 0.31] };
+const ZONE_ORDER = ['top', 'highL', 'highR', 'outL', 'outR', 'zv'];
+let zoneLay = { key: '', pos: null };
 function zonesClear(box) {
-  const keep = ['#hud-result:not(.hidden)', '#hud-reads:not(.hidden)', '.hud-tl', '.hud-bl', '#minimap', '.hud-quick', '#hud-status:not(.hidden)', '#hud-banner:not(.hidden)', '#hud-touch:not(.hidden) button', '#hud-lookback:not(.hidden)']
+  const W = window.innerWidth, H = window.innerHeight, M = 6;
+  const keep = ['#hud-result:not(.hidden)', '#hud-reads:not(.hidden)', '#hud-handoff:not(.hidden)', '.hud-tl', '.hud-bl', '#minimap', '.hud-quick', '#hud-status:not(.hidden)', '#hud-banner:not(.hidden)', '#hud-touch:not(.hidden) button', '#hud-lookback:not(.hidden)', '#hud-replay:not(.hidden)', '.cam-wrap:not(.hidden)']
     .flatMap(q => [...document.querySelectorAll(q)]).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
-  const hit = r => keep.some(q => r.left < q.right + 6 && r.right > q.left - 6 && r.top < q.bottom + 6 && r.bottom > q.top - 6);
-  const H = window.innerHeight;
-  box.querySelectorAll('.zp:not(.hidden), .zv:not(.hidden)').forEach(el => {
-    el.style.top = ''; el.style.left = '';
-    if (!hit(el.getBoundingClientRect())) return;
-    const top0 = parseFloat(getComputedStyle(el).top) / H * 100, left0 = parseFloat(getComputedStyle(el).left) / window.innerWidth * 100;
-    // the nearest clear place: up or down a little at a time, then in toward the middle as well
-    for (const dx of [0, 6, 12, 18]) for (let k = 1; k <= 24; k++) {
-      const t = top0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 2.5; if (t < 6 || t > 86) continue;
-      el.style.top = t + '%'; el.style.left = (left0 + (left0 < 50 ? dx : -dx)) + '%';
-      if (!hit(el.getBoundingClientRect())) return;
+  // the "both hands up" pill's place at the top is kept free whether it shows or not, so it never shuffles the spots
+  { const zb = box.querySelector('.zb'), f = zb ? parseFloat(getComputedStyle(zb).fontSize) || 14 : 14, hw = 8 * f, hh = 1.3 * f, cy = 0.045 * H;
+    keep.push({ left: W / 2 - hw, right: W / 2 + hw, top: cy - hh, bottom: cy + hh }); }
+  const els = ZONE_ORDER.map(z => box.querySelector(z === 'zv' ? '.zv:not(.hidden)' : `.zp[data-z="${z}"]:not(.hidden)`)).filter(Boolean);
+  const id = el => el.dataset.z || 'zv';
+  const key = W + 'x' + H + ':' + els.map(id).join(',');
+  const hitR = (a, b) => a.l < b.right + M && a.r > b.left - M && a.t < b.bottom + M && a.b > b.top - M;
+  const boxOf = (cx, cy, w, h) => ({ l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 });
+  const fits = (bx, placed) => bx.l >= M && bx.r <= W - M && bx.t >= M && bx.b <= H - M && !keep.some(q => hitR(bx, q)) && !placed.some(q => bx.l < q.r + M && bx.r > q.l - M && bx.t < q.b + M && bx.b > q.t - M);
+  // the kept layout still clear of everything: leave it
+  if (zoneLay.key === key && zoneLay.pos) {
+    const placed = []; let clear = true;
+    for (const el of els) { const p = zoneLay.pos[id(el)]; if (!p) { clear = false; break; } const bx = boxOf(p.x, p.y, p.w, p.h); if (!fits(bx, placed)) { clear = false; break; } placed.push(bx); }
+    if (clear) { apply(zoneLay.pos); return; }
+  }
+  function apply(pos) { for (const el of els) { const p = pos[id(el)]; if (!p) continue; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.fontSize = p.fs ? p.fs + 'px' : ''; } }
+  for (const el of els) { el.style.left = el.style.top = el.style.fontSize = ''; }
+  const base = els.map(el => ({ el, w: el.offsetWidth, h: el.offsetHeight, fs: parseFloat(getComputedStyle(el).fontSize) }));
+  for (const scale of [1, 0.86, 0.74, 0.64]) {
+    const pos = {}, placed = []; let ok = true;
+    for (const { el, w: w0, h: h0, fs } of base) {
+      const z = id(el), w = w0 * scale, h = h0 * scale, side = z.endsWith('L') ? -1 : z.endsWith('R') ? 1 : 0;
+      const [ax, ay] = ZONE_AT[z];
+      const x0 = Math.min(W - M - w / 2, Math.max(M + w / 2, ax * W)), y0 = Math.min(H - M - h / 2, Math.max(M + h / 2, ay * H));
+      let got = null;
+      // nearest clear place: up or down a little at a time, then in toward the middle (never past it), for the centre
+      // ones a little to either side
+      const xs = side ? [0, 1, 2, 3, 4, 5].map(k => x0 - side * k * W * 0.045).filter(x => side < 0 ? x < W / 2 - w / 2 : x > W / 2 + w / 2) : [0, 1, -1, 2, -2].map(k => x0 + k * W * 0.06);
+      for (const x of xs) { for (let k = 0; k <= 30 && !got; k++) { const y = y0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * H * 0.025; const bx = boxOf(x, y, w, h); if (fits(bx, placed)) got = { x, y, bx }; } if (got) break; }
+      if (!got) { ok = false; break; }
+      placed.push(got.bx); pos[z] = { x: Math.round(got.x), y: Math.round(got.y), w, h, fs: scale < 1 ? +(fs * scale).toFixed(1) : 0 };
     }
-    el.style.top = ''; el.style.left = '';
-  });
+    if (ok) { zoneLay = { key, pos }; apply(pos); return; }
+  }
+  // no clear layout at all: the spots stay where their style puts them
+  zoneLay = { key: '', pos: null };
 }
 let zoneSent = '';
 setInterval(() => { if (!(G || current === 'scr-calib')) { $('hud-zones').classList.add('hidden'); return; } renderZones(); if (S.device === 'screen') { const k = JSON.stringify(zoneLabels()); if (k !== zoneSent) { zoneSent = k; sendState(); } } }, 500);
@@ -3862,11 +3923,12 @@ const SET = {
   quality: ['Graphics', [[0.6, 'Fast'], [1, 'Normal'], [2, 'Best']], 'Fast suits older laptops and projectors.'],
   flyover: ['Hole flyover', 'toggle', 'A look down each hole before you tee off.'],
   jolt: ['Perfect-strike jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.'],
+  stanceAim: ['Stance aiming', 'toggle', 'Turn your stance at address and the aim line follows: turned 10 degrees, it aims about 8 degrees. Small wobbles are ignored, and it holds once you start back. Not for putts.', isCam],
   speed: ['Speed readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
 };
 const TABS = [
   ['play', 'Play', ['putting', 'gimme', 'nearGreen', 'aimGuide', 'holeReplay', 'ghosts', 'matchNudge']],
-  ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
+  ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext', 'stanceAim']],
   ['course', 'Course', ['weather', 'wind', 'firm', 'greens']],
   ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
   ['display', 'Display', ['quality', 'flyover', 'jolt', 'speed']]
@@ -3948,6 +4010,7 @@ function renderSettings() {
   html += cur[2].map(ctrlHtml).join('');
   if (setTab === 'play') html += `<div class="set-row"><div class="set-l"><div class="set-name">Players</div><div class="help">Each golfer's name, hand, height, shot help, distances and calibration.</div></div><div class="set-c"><button id="set-players">Player setup</button></div></div>`;
   if (setTab === 'swing') html += `<div class="set-row"><div class="set-l"><div class="set-name">Camera setup</div><div class="help">Pick which camera, mark the ball on the mat, and try a test swing.</div></div><div class="set-c"><button id="set-camsetup">Camera setup</button></div></div>`;
+  if (setTab === 'swing' && S.stanceAim !== false) html += `<div class="set-row"><div class="set-l"><div class="set-name">Square stance</div><div class="help">${(S.stanceSq || {})[sqKey()] != null ? 'Learned for this camera.' : 'Not learned yet: the next round asks you to stand square once.'} Learn it again after moving the camera.</div></div><div class="set-c"><button id="set-square">Learn again</button></div></div>`;
   if (setTab === 'swing') html += `<div class="set-row" id="set-reads"><div class="set-l"><div class="set-name">Swing reader recordings</div><div class="help">Kept when you press Not a swing or Missed my swing: the last 20, on this device. Each holds about 10 seconds of the positions of your joints and what the reader decided. No pictures or video. <span class="rd-n"></span></div></div><div class="set-c"><button id="reads-save">Save as a file</button><button id="reads-clear">Delete</button></div></div>`;
   if (setTab === 'play') html += `<div class="set-foot"><button id="set-reset">Reset settings to defaults</button><span class="help">Keeps your players, calibration and club distances.</span></div>`;
   html += '</div>';
@@ -3955,6 +4018,7 @@ function renderSettings() {
   $('settings').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { setTab = b.dataset.tab; renderSettings(); });
   bindCtrls($('settings'), renderSettings);
   bindReadsRow();
+  if ($('set-square')) $('set-square').onclick = () => { const o = { ...(S.stanceSq || {}) }; delete o[sqKey()]; S.stanceSq = o; save(); toast('Next time you stand at address, stand square once'); renderSettings(); };
   if ($('set-reset')) $('set-reset').onclick = () => {
     for (const k of Object.keys(SET)) { if (k in DEFAULTS) S[k] = DEFAULTS[k]; else delete S[k]; applySetting(k); }
     toast('Settings back to their defaults'); renderSettings();
@@ -4326,8 +4390,9 @@ function applyLimits() {
 function learnFromSwing(sw) {
   if (sw.keyboard || sw.putt || !(sw.backswing > 0)) return;
   const n = habitPlayer(), p = profile(n);
-  learnAccepted(p, sw, performance.now() / 1000); S.profiles[n] = p; applyLimits();
+  const t = performance.now() / 1000; learnAccepted(p, sw, t); lastLearnT = t; S.profiles[n] = p; applyLimits();
 }
+let lastLearnT = null;
 function learnFromReject(reason, e) {
   if (!e || !G || current !== null) return;
   const n = habitPlayer(), p = profile(n);
@@ -4377,7 +4442,7 @@ async function notASwing() {
   if (course && G.challenge && (P.takenBack || 0) >= CH_TAKE_BACK) { toast(`The monthly challenge allows ${CH_TAKE_BACK} shots taken back a round`, 2600); return; }
   const shot = G.lastShot, said = { label: shot && shot.label || '', power: shot && shot.power != null ? +shot.power.toFixed(3) : null, reader: u.sw };
   G.undo = null;
-  { const n = habitPlayer(), p = profile(n); learnNotSwing(p, performance.now() / 1000); S.profiles[n] = p; applyLimits(); }
+  { const n = habitPlayer(), p = profile(n); learnNotSwing(p, performance.now() / 1000, u.learnT); S.profiles[n] = p; applyLimits(); }
   if (!course && (u.game || u.short)) {
     // the range's games and the short game: the ball back, and everything the shot did undone (tiles broken, points,
     // multipliers, extra balls, flags taken, the ball count and whose turn it is), the game put back as it was
@@ -4414,8 +4479,12 @@ async function notASwing() {
 }
 async function missedSwing() {
   if (!G) return;
-  const ok = await keepRead('missed', { state: trackSt, lastReject: lastReject && Date.now() - lastReject.at < 15000 ? lastReject.reason : null });
-  if (ok) toast('Kept the last 10 seconds for checking. Thanks', 2400);
+  // a near miss the reader turned down just before was a real swing: the reader learns from it
+  const n = habitPlayer(), p = profile(n), learned = learnMissed(p, performance.now() / 1000);
+  if (learned) { S.profiles[n] = p; save(); applyLimits(); }
+  const ok = await keepRead('missed', { state: trackSt, learned, lastReject: lastReject && Date.now() - lastReject.at < 15000 ? lastReject.reason : null });
+  if (learned) toast('Learned from that one: swings like it will count', 2600);
+  else if (ok) toast('Kept for checking. Thanks', 2400);
 }
 // the two buttons, under the quick buttons on the right, in camera play only
 function renderReads() {
