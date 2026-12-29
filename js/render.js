@@ -1,13 +1,14 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1359';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1359';
-import { DEER_LEGS } from './deer.js?v=1229.1359';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1359';
-import { createThemeFx } from './themefx.js?v=1229.1359';
-import { moodWith } from './weather.js?v=1229.1359';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1359';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1359';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1455';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1455';
+import { DEER_LEGS } from './deer.js?v=1229.1455';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1455';
+import { createThemeFx } from './themefx.js?v=1229.1455';
+import { moodWith } from './weather.js?v=1229.1455';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1455';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1455';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.1455';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -188,7 +189,7 @@ export function createView(canvas, opts = {}) {
   function build(hole, course, extras = {}) {
     SHD.dirty = true;
     seaLevel = null; mooseModels = [];
-    setMarks(null); setGhosts(null); clearPeers(); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
+    setMarks(null); setGhosts(null); setGlass(null); clearPeers(); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
     if (holeGroup) { scene.remove(holeGroup); freeObj(holeGroup); }
     H = hole; Hcur = hole;
     const st = H.style;
@@ -1738,6 +1739,124 @@ export function createView(canvas, opts = {}) {
     }
     scene.add(marks);
   }
+  // ---------- the glass field (a practice game): one instanced mesh of pastel glass blocks, icons on the special ones,
+  // and a few glows that flash where the ball touches. A spent block (paid out already this game) goes clear.
+  let glassM = null, glassIcons = null, glassF = null, glassSpent = new Set();
+  const glassGlow = [], GLC = new THREE.Color(), GLW = new THREE.Color('#ffffff'), GLS = new THREE.Color('#e9f1f2');
+  const glassCol = (i, c) => { const b = glassF.tiles[i]; c.set(b.sp ? SPECIAL[b.sp].c : TIERS[b.tier].c); if (glassSpent.has(i)) c.lerp(GLS, 0.78); return c; };
+  function glassIcon(text, ring) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = 'rgba(255,255,255,0.0)'; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = ring; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#ffffff'; g.font = '700 54px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 68);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  // the light on a glass block: a bright bevel round its edge, a softer inner line and one faint diagonal streak, laid
+  // on as glow so it stays white whatever the block's colour
+  let sheenTex = null;
+  function glassSheen() {
+    if (sheenTex) return sheenTex;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
+    const edge = g.createLinearGradient(0, 0, 0, 128);
+    g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 7; g.strokeRect(3.5, 3.5, 121, 121);
+    g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3; g.strokeRect(13, 13, 102, 102);
+    const st = g.createLinearGradient(20, 108, 108, 20); st.addColorStop(0.42, 'rgba(255,255,255,0)'); st.addColorStop(0.5, 'rgba(255,255,255,0.16)'); st.addColorStop(0.58, 'rgba(255,255,255,0)');
+    g.fillStyle = st; g.fillRect(8, 8, 112, 112);
+    sheenTex = new THREE.CanvasTexture(c); sheenTex.colorSpace = THREE.SRGBColorSpace; sheenTex.anisotropy = 4;
+    return sheenTex;
+  }
+  function setGlass(F, spent) {
+    SHD.dirty = true;
+    if (glassM) { scene.remove(glassM); glassM.geometry.dispose(); glassM.material.dispose(); glassM = null; }
+    if (glassIcons) { scene.remove(glassIcons); freeObj(glassIcons); glassIcons = null; }
+    for (const q of glassGlow) { scene.remove(q.m); q.m.geometry.dispose(); q.m.material.dispose(); }
+    glassGlow.length = 0;
+    for (const q of glassPops) { scene.remove(q.sp); q.sp.material.dispose(); }
+    glassPops.length = 0;
+    glassF = F; glassSpent = new Set(spent || []);
+    if (!F || !H) return;
+    const s = GF.cell - 0.4, geo = new THREE.BoxGeometry(s, GF.top, s);
+    geo.translate(0, GF.top / 2, 0);
+    // the top face bright, the sides a shade darker: a glass block catches the light on top and its edges read
+    const nrm = geo.attributes.normal, cols = new Float32Array(nrm.count * 3);
+    for (let k = 0; k < nrm.count; k++) { const up = nrm.getY(k) > 0.5 ? 1 : 0.62; cols[k * 3] = cols[k * 3 + 1] = cols[k * 3 + 2] = up; }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.02, transparent: true, opacity: 0.74, emissive: '#ffffff', emissiveIntensity: 0.7, emissiveMap: glassSheen() });
+    glassM = new THREE.InstancedMesh(geo, mat, F.tiles.length);
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < F.tiles.length; i++) {
+      const x = tileX(i), d = tileD(i);
+      m4.makeTranslation(x, H.height(x, d), -d); glassM.setMatrixAt(i, m4);
+      glassM.setColorAt(i, glassCol(i, GLC));
+    }
+    glassM.instanceMatrix.needsUpdate = true; glassM.instanceColor.needsUpdate = true;
+    glassM.frustumCulled = false; glassM.renderOrder = 1;
+    scene.add(glassM);
+    glassIcons = new THREE.Group();
+    const tex = {}, pg = new THREE.PlaneGeometry(GF.cell * 0.78, GF.cell * 0.78);
+    F.tiles.forEach((b, i) => {
+      if (!b.sp) return;
+      const t = tex[b.sp] || (tex[b.sp] = glassIcon(SPECIAL[b.sp].label, b.sp === 'ball' ? '#9fcff1' : '#ffffff'));
+      const m = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: true }));
+      m.rotation.x = -Math.PI / 2; const x = tileX(i), d = tileD(i); m.position.set(x, H.height(x, d) + GF.top + 0.02, -d); m.userData.i = i; m.renderOrder = 2;
+      glassIcons.add(m);
+    });
+    scene.add(glassIcons);
+    // the glows: soft light squares laid on a block for a moment when the ball touches it
+    const gg = new THREE.PlaneGeometry(GF.cell * 1.15, GF.cell * 1.15);
+    for (let k = 0; k < 14; k++) {
+      const m = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 3; scene.add(m); glassGlow.push({ m, t: 0, life: 0 });
+    }
+  }
+  // a block the ball just touched: it flashes white and glows, then settles into its spent look (if it paid)
+  const glassPops = [], popTex = new Map();
+  function popSprite(text, col) {
+    const key = text + col; let t = popTex.get(key);
+    if (!t) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
+      g.font = '800 64px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 10; g.strokeStyle = 'rgba(40,52,64,0.55)'; g.strokeText(text, 128, 50); g.fillStyle = col; g.fillText(text, 128, 50);
+      t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; popTex.set(key, t);
+    }
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, fog: false }));
+    sp.renderOrder = 5; return sp;
+  }
+  function glassHit(i, spend, text) {
+    if (!glassM || !glassF || i < 0) return;
+    const x = tileX(i), d = tileD(i), y = H.height(x, d) + GF.top + 0.03;
+    const q = glassGlow.reduce((a, b) => b.life <= 0 ? b : (a.life <= 0 ? a : (b.t / b.life > a.t / a.life ? b : a)), glassGlow[0]);
+    if (q) { q.m.position.set(x, y, -d); q.t = 0; q.life = 0.9; q.i = i; q.spend = spend; q.m.visible = true; q.m.material.color.copy(glassCol(i, GLC)).lerp(GLW, 0.5); }
+    burst('glass', { x, y, z: -d }, 0, glassF.tiles[i].sp ? SPECIAL[glassF.tiles[i].sp].c : TIERS[glassF.tiles[i].tier].c);
+    if (spend) glassSpent.add(i);
+    if (text) {
+      const b = glassF.tiles[i], sp = popSprite(text, b.sp ? '#ffffff' : '#fffaf0');
+      // a steady size on screen whatever the distance: set each frame from the camera
+      sp.position.set(x, y + 1.2, -d); scene.add(sp); glassPops.push({ sp, t: 0, y0: y + 1.2 });
+    }
+    SHD.dirty = true;
+  }
+  function stepGlass(dt) {
+    if (!glassM) return;
+    let any = false;
+    for (const q of glassGlow) {
+      if (q.life <= 0) continue;
+      q.t += dt; const u = q.t / q.life; any = true;
+      if (u >= 1) { q.life = 0; q.m.visible = false; glassM.setColorAt(q.i, glassCol(q.i, GLC)); glassM.instanceColor.needsUpdate = true; continue; }
+      q.m.material.opacity = 0.85 * Math.pow(1 - u, 1.6); q.m.scale.setScalar(1 + 0.25 * u);
+      // the block itself: white at the touch, easing back to its own colour (or clear, once spent)
+      glassCol(q.i, GLC).lerp(GLW, 0.85 * (1 - u)); GLC.multiplyScalar(1 + 0.5 * (1 - u)); glassM.setColorAt(q.i, GLC); glassM.instanceColor.needsUpdate = true;
+    }
+    for (let k = glassPops.length - 1; k >= 0; k--) {
+      const q = glassPops[k]; q.t += dt;
+      if (q.t > 1.3) { scene.remove(q.sp); q.sp.material.dispose(); glassPops.splice(k, 1); continue; }
+      const dist = camera.position.distanceTo(q.sp.position), sz = Math.max(1.2, dist * 0.055);
+      q.sp.scale.set(sz * 2.67, sz, 1); q.sp.position.y = q.y0 + sz * 0.6 + q.t * sz * 0.9; q.sp.material.opacity = q.t < 0.9 ? 1 : 1 - (q.t - 0.9) / 0.4;
+    }
+    if (glassIcons) for (const m of glassIcons.children) { const sp = glassSpent.has(m.userData.i); if (m.visible === sp) m.visible = !sp; }
+  }
+  function setGlassSpent(spent) { glassSpent = new Set(spent || []); if (!glassM) return; for (let i = 0; i < glassF.tiles.length; i++) glassM.setColorAt(i, glassCol(i, GLC)); glassM.instanceColor.needsUpdate = true; SHD.dirty = true; }
   // ---------- ghosts: a pale ball where each of the best few players left each shot, with their name and the shot ----------
   // The label keeps one small size on screen whatever the distance, and sits low so it never covers the hole.
   let ghostG = null, ghostL = [];
@@ -2070,7 +2189,7 @@ void main(){
     if (scene.fog && scene.fog.color) m.material.uniforms.uSky.value.copy(scene.fog.color).lerp(new THREE.Color(0xffffff), 0.45);
     ripples.push({ m, t: 0, life: 3.4 });
   }
-  function burst(kind, at, heading = 0) {
+  function burst(kind, at, heading = 0, tint = null) {
     if (kind === 'splash' || kind === 'skip') ripple(at);
     const st = H ? H.style : { rough: '#5f8f3e', sand: '#e9d9a6', fairway: '#7fbf4d' };
     if (kind === 'divot') {
@@ -2086,6 +2205,7 @@ void main(){
     else if (kind === 'splash') emit(60, at, { heading, spread: 3.1, speed: [0.3, 2.2], up: [2.5, 6], life: [0.7, 1.3], size: [0.015, 0.04], colors: ['#ffffff', '#d8ecf8', '#a9d2ee'], drag: 0.5 });
     else if (kind === 'lava') emit(30, at, { heading, spread: 3.1, speed: [0.5, 2.5], up: [1.5, 4], life: [0.5, 1.0], size: [0.02, 0.05], colors: ['#3a3a3e', '#55524f', '#2a2a2c'], drag: 0.6 });
     else if (kind === 'confetti') { emit(120, at, { heading, spread: 3.1, speed: [1, 5], up: [6, 11], life: [2.2, 3.4], size: [0.05, 0.09], shape: [1.6, 0.25], colors: ['#ff5a5a', '#ffd84a', '#5ad1ff', '#7ee07e', '#ff9ad6', '#ffffff'], drag: 1.1, g: 3.2 }); }
+    else if (kind === 'glass') { emit(26, at, { heading, spread: 3.1, speed: [1.2, 4.5], up: [1.5, 4.5], life: [0.35, 0.75], size: [0.03, 0.07], colors: ['#ffffff', tint || '#ffffff', '#fff6d8'], drag: 1.2, g: 6 }); }
     else if (kind === 'skip') emit(18, at, { heading, spread: 3.1, speed: [0.3, 1.5], up: [1.5, 3], life: [0.5, 0.8], size: [0.012, 0.025], colors: ['#ffffff', '#d8ecf8'], drag: 0.6 });
   }
   function stepParts(dt) {
@@ -2733,7 +2853,7 @@ void main(){
   function drawNow() { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera); else renderer.render(scene, camera); }
   function update(dt, noDraw) {
     drawsOff = !!noDraw;
-    cullGrass(dt); fadeGhosts(); declutterGhosts(); stepPeerTrails();
+    cullGrass(dt); fadeGhosts(); declutterGhosts(); stepPeerTrails(); stepGlass(dt);
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
     { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
@@ -2831,6 +2951,7 @@ void main(){
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
+    setGlass, glassHit, setGlassSpent, glassInfo: () => glassM ? { n: glassF.tiles.length, spent: glassSpent.size, icons: glassIcons ? glassIcons.children.filter(m => m.visible).length : 0, glow: glassGlow.filter(q => q.life > 0).length } : null,
     build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included

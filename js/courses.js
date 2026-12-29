@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1229.1359';
+import { rng } from './course.js?v=1229.1455';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 // rows of apple trees, evenly spaced as an orchard is planted: from, to (yards), the side of the nearest row (metres,
@@ -488,4 +488,11 @@ export const RANGE = {
     hz: [50, 100, 150, 200, 250].map((y, i) => ({ t: 'mound', at: y, side: [-16, 14, -8, 18, -4][i], r: 3, h: 0.01 }))
   }],
   targets: [50, 100, 150, 200, 250].map((yd, i) => ({ yd, side: [-16, 14, -8, 18, -4][i], r: 6 + i * 1.5 }))
+};
+// the practice games' field (glass blocks, and later flags and cards): the range without its targets, a little
+// longer and wider, flat under the blocks
+export const PRACTICE = {
+  id: 'practice', name: 'Practice field', where: 'Games on the range', style: 'parkland', range: true,
+  holes: [{ par: 0, yd: 365, fw: 100, fwStart: 6, width: 88, green: { r: 9 }, trees: 0.55, treeGap: 34, hz: [] }],
+  targets: []
 };

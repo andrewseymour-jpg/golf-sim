@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   page.on('pageerror', e => errs.push('pageerror: ' + e.message));
   await page.goto('http://localhost:8123/?local=1&cpu=1&norender=1');
   await page.waitForTimeout(1500);
-  await page.click('#btn-range');
+  await page.click('#btn-practice'); await page.click('#btn-range');
   const t0 = Date.now();
   await page.waitForFunction(() => __golf.tracker() && __golf.tracker().fps > 0, null, { timeout: 120000 });
   console.log('camera + tracking up after', Date.now() - t0, 'ms');

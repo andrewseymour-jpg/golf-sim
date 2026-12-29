@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1229.1359">
+<meta name="build" content="1229.1455">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1229.1359">
+<link rel="stylesheet" href="style.css?v=1229.1455">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -31,8 +31,7 @@
     <div id="mc-box" class="mc hidden"></div>
     <div class="menu-grid">
       <button id="btn-play" class="big primary">Play a course</button>
-      <button id="btn-range" class="big">Driving range</button>
-      <button id="btn-short" class="big">Short game</button>
+      <button id="btn-practice" class="big">Practice</button>
       <button id="btn-online" class="big">Play online</button>
       <button id="btn-replays" class="big">Replays</button>
       <button id="btn-players" class="big">Player setup</button>
@@ -132,6 +131,27 @@
 </section>
 
 <!-- range games -->
+<section id="scr-practice" class="screen">
+  <div class="panel wide">
+    <div class="bar"><h2>Practice</h2><button class="back">Back</button></div>
+    <div class="choices">
+      <button class="choice" id="btn-range"><b>Driving range</b><span>Free practice, closest to the pin, long drive, target points and your club distances.</span></button>
+      <button class="choice" id="btn-short"><b>Short game</b><span>Chips, pitches, bunker shots and putts round one big green.</span></button>
+      <button class="choice" id="btn-games"><b>Games</b><span>Little games on the range, alone or with friends.</span></button>
+    </div>
+  </div>
+</section>
+
+<section id="scr-games" class="screen">
+  <div class="panel wide">
+    <div class="bar"><h2>Games</h2><button class="back">Back</button></div>
+    <div class="choices">
+      <button class="choice" data-game="glass"><b>Glass field</b><span>The range is paved with glass blocks. Land on them and skip across: every block you touch scores, and pink ones multiply what comes after.</span></button>
+    </div>
+    <p class="small">The aim shows direction only, and the wind changes from ball to ball. With more than one player, you take turns ball by ball, each on your own copy of the same field.</p>
+  </div>
+</section>
+
 <section id="scr-range" class="screen">
   <div class="panel wide">
     <div class="bar"><h2>Driving range</h2><button class="back">Back</button></div>
@@ -323,6 +343,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1229.1359"></script>
+<script type="module" src="js/main.js?v=1229.1455"></script>
 </body>
 </html>

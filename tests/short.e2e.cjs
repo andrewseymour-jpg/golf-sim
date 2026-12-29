@@ -7,7 +7,8 @@ const { chromium } = require('/opt/node-tools/node_modules/playwright');
   await p.addInitScript(() => { localStorage.setItem('homelinks_v1', JSON.stringify({ device: 'solo', input: 'keyboard', quality: 0, flyover: false, players: ['Ann'], wind: 'off', sound: false })); });
   await p.goto('http://localhost:8123/?keepq=1'); await p.waitForFunction(() => window.__golf);
   const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
-  ok(await p.isVisible('#btn-short'), 'Short game on the menu');
+  ok(await p.isVisible('#btn-practice'), 'Practice on the menu');
+  await p.click('#btn-practice'); await p.waitForTimeout(300);
   await p.click('#btn-short'); await p.waitForTimeout(400);
   
   await p.click('[data-short="free"]'); await p.waitForTimeout(400);

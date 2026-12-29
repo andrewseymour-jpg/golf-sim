@@ -774,3 +774,8 @@ body.phone .hud-result.mini .last, body.phone .hud-result.mini .nums b { font-si
 body.phone .hud-result.mini .nums span, body.phone .hud-result .ev { font-size: max(11px, 0.7em); }
 /* a phone's full-width panels fill the screen edge to edge (the panel keeps the notch and home bar clear itself) */
 body.phone .screen:has(> .panel.wide), body.phone .screen:has(> .panel.tall) { padding: 0; }
+/* the glass field's colour key: a small chip of each block's colour and its points */
+.glass-key { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; font-size: 11px; opacity: 0.92; margin-top: 2px; }
+.glass-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 2px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.55); }
+.phone-only { display: none; }
+body.phone .phone-only { display: inline; }

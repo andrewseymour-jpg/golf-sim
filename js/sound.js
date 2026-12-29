@@ -192,6 +192,19 @@ export function cup() {
   [0, 0.07, 0.12, 0.16].forEach((d, i) => burst(t + d, { dur: 0.02, type: 'bandpass', f: [1900, 2300, 2100, 2500][i], q: 3, gain: [0.35, 0.22, 0.14, 0.08][i], wet: 0.1 }));
   ping(t + 0.05, { f: 260, dur: 0.18, gain: 0.25, bend: 0.8, wet: 0.2 });
 }
+// the glass field: a clear glassy tink as the ball touches a block, higher for the better blocks (a pentatonic
+// step each), a bright little chord for a multiplier or a ball; a spent block (-1) just ticks
+const GLASS_NOTES = [784, 880, 1047, 1175, 1319, 1568];
+export function glass(tier = 0, pan = 0) {
+  if (!ensure() || !enabled) return;
+  const t = ctx.currentTime + 0.003;
+  burst(t, { dur: 0.012, type: 'highpass', f: 4200, q: 0.7, gain: tier < 0 ? 0.08 : 0.16, pan, wet: 0.05 });
+  if (tier < 0) return;
+  if (tier === 6) { [1047, 1319, 1568, 2093].forEach((f, i) => ping(t + i * 0.045, { f, dur: 0.5, gain: 0.09, pan, wet: 0.35 })); return; }
+  const f = GLASS_NOTES[Math.max(0, Math.min(5, tier))];
+  ping(t, { f, dur: 0.55, gain: 0.12, pan, wet: 0.35 });
+  ping(t, { f: f * 2.76, dur: 0.22, gain: 0.04, pan, wet: 0.3 });   // the glass's own inharmonic ring
+}
 // a small gallery of claps; big = louder and longer
 export function applause(big = false) {
   if (!ensure() || !enabled) return;

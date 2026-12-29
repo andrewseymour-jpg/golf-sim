@@ -63,7 +63,10 @@ async function toReady(page, course = 0, hole = 0) {
 const STATES = [
   ['menu', async p => { }],
   ['course list', async p => { await p.click('#btn-play'); }],
-  ['range games', async p => { await p.click('#btn-range'); }],
+  ['practice', async p => { await p.click('#btn-practice'); }],
+  ['range games', async p => { await p.click('#btn-practice'); await p.click('#btn-range'); }],
+  ['practice games', async p => { await p.click('#btn-practice'); await p.click('#btn-games'); }],
+  ['glass field', async p => { await p.evaluate(() => __golf.startRound('practice', 'all', 'glass', { seed: 1000 })); for (let k = 0; k < 100; k++) { await p.waitForTimeout(250); if (await p.evaluate(() => __golf.G.phase) === 'ready') break; } await p.waitForTimeout(400); }],
   ['how will you be playing', async p => { await p.evaluate(() => __golf.playVia(() => { }, 'Eagle Crest · front 9')); }],
   ['who is playing', async p => { await p.evaluate(() => { __golf.S.profiles = { Andrew: {}, Sam: {}, 'Grandpa Joe': {} }; __golf.S.players = ['Andrew', 'Sam']; __golf.playVia(() => { }, 'Eagle Crest'); }); }],
   ['phone link', async p => { await p.evaluate(() => __golf.openPair()); }],
