@@ -1,25 +1,25 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.0019';
-import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.0019';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.0019';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.0019';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.0019';
-import { createView } from './render.js?v=1229.0019';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.0019';
-import { BUILD } from './build.js?v=1229.0019';
-import { openRoom, newCode, online } from './net.js?v=1229.0019';
-import * as SND from './sound.js?v=1229.0019';
-import * as CLOUD from './cloud.js?v=1229.0019';
-import * as BOARD from './board.js?v=1229.0019';
-import * as MATCH from './match.js?v=1229.0019';
-import * as CH from './challenge.js?v=1229.0019';
-import * as MP from './meterpaint.js?v=1229.0019';
-import * as RB from './replays.js?v=1229.0019';
-import * as WX from './weather.js?v=1229.0019';
-import { PAD_COL } from './props.js?v=1229.0019';
-import { THUMBS } from './thumbs.js?v=1229.0019';
-import { coverStart, coverStop } from './cover.js?v=1229.0019';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.0019';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.0309';
+import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.0309';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.0309';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.0309';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.0309';
+import { createView } from './render.js?v=1229.0309';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.0309';
+import { BUILD } from './build.js?v=1229.0309';
+import { openRoom, newCode, online } from './net.js?v=1229.0309';
+import * as SND from './sound.js?v=1229.0309';
+import * as CLOUD from './cloud.js?v=1229.0309';
+import * as BOARD from './board.js?v=1229.0309';
+import * as MATCH from './match.js?v=1229.0309';
+import * as CH from './challenge.js?v=1229.0309';
+import * as MP from './meterpaint.js?v=1229.0309';
+import * as RB from './replays.js?v=1229.0309';
+import * as WX from './weather.js?v=1229.0309';
+import { PAD_COL } from './props.js?v=1229.0309';
+import { THUMBS } from './thumbs.js?v=1229.0309';
+import { coverStart, coverStop } from './cover.js?v=1229.0309';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.0309';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1727,7 +1727,15 @@ window.addEventListener('keydown', e => {
 // Nothing here aims, changes club or swings; "Back to shot", Space, Swing or Esc return to the shot.
 function canLook() { return G && (G.phase === 'ready' || (G.phase === 'replay' && G.replay)) && !G.paused && current === null && M.phase === 'off' && G.mode !== 'range'; }
 function lookBack() { if (!view.look.on) return; view.look.end(); if (G && G.phase === 'ready') placeForShot(); lookUi(); }
-function lookUi() { const on = view.look.on && G && G.phase === 'ready' && !G.shotRP; $('hud-lookback').classList.toggle('hidden', !on); document.body.classList.toggle('looking', !!on); }
+function lookUi() {
+  const on = view.look.on && G && G.phase === 'ready' && !G.shotRP;
+  // with the Swing button on screen, it becomes the way back (it already brings the camera back when looking),
+  // so no second button sits in the middle of a phone screen (Andrew, Dec 28)
+  const sw = $('t-swing'), tr = $('hud-touch');
+  const swingShown = !!(sw && sw.getClientRects().length && sw.getBoundingClientRect().width > 0 && getComputedStyle(sw).visibility !== 'hidden');
+  sw.textContent = on && swingShown ? 'Return to shot' : 'Swing'; sw.classList.toggle('back', !!(on && swingShown));
+  $('hud-lookback').classList.toggle('hidden', !on || swingShown); document.body.classList.toggle('looking', !!on);
+}
 {
   const cv = $('view'), pts = new Map(); let last = null, moved = 0;
   // a two-finger twist turns the view the same way as the fingers (TWIST sets the sense); da() is the change of angle
@@ -2272,11 +2280,12 @@ function hud() {
     $('hud-sub').innerHTML = G.rangeLog.length ? G.rangeLog.slice(0, 5).map(s => `${clubById(s.club).name}: ${yds(s.carry)} carry, ${s.label}`).join('<br>') : 'Swing away';
     $('hud-player').textContent = P.name;
   } else {
-    $('hud-hole').textContent = `Hole ${spec._no} · Par ${spec.par}`;
+    $('hud-hole').innerHTML = `Hole ${spec._no} · Par ${spec.par} <span class="strk hole-strk">· This hole: ${G.strokes}</span>`;
     const tot = P.scores.reduce((a, s, i) => a + (s || 0), 0), par = P.scores.reduce((a, s, i) => a + (s != null ? holeSpecs[i].par : 0), 0);
     const tp = tot - par;
-    $('hud-sub').textContent = `${course.name} · ${S.units === 'yd' ? spec.yd + ' yd' : Math.round(spec.yd * YD) + ' m'} · Shot ${G.strokes + 1}`;
-    $('hud-player').textContent = `${P.name} · ${formatStanding(P, tp, par)}`;
+    $('hud-sub').textContent = `${course.name} · ${S.units === 'yd' ? spec.yd + ' yd' : Math.round(spec.yd * YD) + ' m'}`;
+    // the round's total and the strokes taken on this hole, penalties included (Andrew, Dec 28)
+    $('hud-player').innerHTML = `${esc(P.name)} · ${esc(formatStanding(P, tp, par))} <span class="strk">· Total: ${tot + G.strokes}</span>`;
   }
   { const hm = $('hud-match'), h = G.mode === 'course' ? matchHudHtml() : ''; hm.innerHTML = h; hm.classList.toggle('hidden', !h); }
   const club = clubById(G.clubId);
@@ -3085,7 +3094,7 @@ function renderMenu() {
   }
   renderPendingPosts();
   renderChallenge();
-  $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space on the white line (a putt is just the first two). Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
+  $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space again for contact on the second bar (a putt is just the first two). Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
   renderLink();
 }
 // ---- the monthly challenge on the main menu: the course, the days left, the leaders, last month's winners ----
@@ -3785,6 +3794,9 @@ const FIXED = ['.hud-tl', '#minimap', '.hud-quick', '.hud-bl', '#hud-touch', '.h
 const FLOATS = ['#hud-meter', '#hud-status', '#hud-lookback', '#hud-result', '#hud-banner'];
 function layoutHud() {
   const hud = $('hud'); if (!hud || hud.classList.contains('hidden')) return;
+  // upright on a phone the top line may wrap to two lines (a long name, the strokes): the club strip follows it down
+  { const tl = document.querySelector('.hud-tl'), bl = document.querySelector('.hud-bl'), B = document.body.classList;
+    if (tl && bl) { if (B.contains('phone') && B.contains('port')) { const y = Math.round(tl.getBoundingClientRect().bottom + 6); if (bl.style.top !== y + 'px') bl.style.top = y + 'px'; } else if (bl.style.top) bl.style.top = ''; } }
   // the lowest the ball may sit on screen: above whatever stands across the middle of the bottom (the power meter,
   // the swing buttons, the boxes), so the camera keeps it in clear view (render keepBallInView)
   { const W0 = innerWidth, H0 = innerHeight; let top = H0;

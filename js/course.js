@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1229.0019';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1229.0309';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -678,6 +678,14 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const cap = w.level - 0.12 - 1.3 * (1 - smooth(0.5, 1.0, kk)) + 2.2 * smooth(1.0, 1.32, kk), sk = 0.35;
       const lo = Math.min(h, cap), hi = Math.max(h, cap), sm = lo - sk * Math.log(1 + Math.exp((lo - hi) / sk)); h = sm + (h - sm) * smooth(1.18, 1.32, kk);
     }
+    // the green and its fringe always stand clear of a pond beside them: where a bank was dug under the green's edge,
+    // the green is held a little above the water and falls to it past the fringe (Andrew, Dec 28: on Four Wonders 3
+    // the water covered part of the green while play counted it as green)
+    if (!H._dry && !spec._keepWater) { const gk = ellipseK(x, d, green); if (gk < 1.6) for (const w of ponds) if (w.bed && w.level != null && pondK(x, d, w) < 1.4) {
+      // (faded out smoothly toward the pond's bank and past the fringe, so the ground has no step)
+      const pk = pondK(x, d, w), want = w.level + 0.22, t = (1 - smooth(1.18, 1.6, gk)) * (1 - smooth(1.15, 1.4, pk)); if (h < want) h += (want - h) * t; } }
+    // and the fairway mown down to a pond's edge ends a hand above the water, not level with it
+    if (!H._dry && !spec._keepWater) for (const w of ponds) if (w.bed && w.level != null) { const kk = pondK(x, d, w); if (kk >= 0.9 && kk < 1.25) { const t = smooth(-1.5, 0.5, fwInside(p)) * smooth(0.9, 0.97, kk) * (1 - smooth(1.12, 1.25, kk)); const want = w.level + 0.12; if (h < want) h += (want - h) * t; } }
     return h;
   };
   // each shaped pond's water level: a little under the lowest point of the ground just outside its bank

@@ -4,7 +4,7 @@
 // a body with the legs tucked and wings in two parts that bend at the wrist. Sizes are a real gull's, in metres:
 // about 0.58 long and 0.33 tall standing.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge } from './look.js?v=1229.0019';
+import { merge } from './look.js?v=1229.0309';
 
 const WHITE = '#f6f6f2', GREY = '#a6b0b8', DARK = '#26272b', BILL = '#efc23a', SPOT = '#d2442f', LEG = '#e6a8a0', EYE = '#f2e6a0';
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

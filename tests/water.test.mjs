@@ -3,7 +3,7 @@
 // the far-off sea on a coastal course, the sea or a lake along the side of a hole, and each pond (island greens too).
 // Run: node tests/water.test.mjs
 import { COURSES, generateCourse } from '../js/courses.js';
-import { buildHole } from '../js/course.js';
+import { buildHole, pondK } from '../js/course.js';
 let fails = 0, holes = 0, spots = 0;
 const PLAY = new Set(['tee', 'fairway', 'green', 'fringe', 'sand']);
 const courses = [...COURSES, ...[[1, 9], [2, 18], [3, 9], [4, 18], [77, 9]].map(([s, n]) => generateCourse(s, n))];
@@ -36,6 +36,7 @@ for (const c of courses) {
         if (w.ice || w.bounce) continue;
         const c2 = Math.cos(w.rot || 0), s2 = Math.sin(w.rot || 0), dx = x - w.x, dd = d - w.d, u = dx * c2 - dd * s2, v = dx * s2 + dd * c2;
         if ((u / w.rx) ** 2 + (v / w.rd) ** 2 > 1) continue;   // (the sliver past the edge is under the sandy bank)
+        if (w.sh && pondK(x, d, w) > 1.32) continue;   // a shaped pond's water stops at its own outline (a bite out of the ellipse is dry land)
         const lv = H.pondLevel(w);
         if (h < lv + 0.05) bad.push(`${sf} at (${x.toFixed(0)}, ${d.toFixed(0)}) ${h.toFixed(1)} m is under the pond at ${lv.toFixed(1)} m`);
       }
