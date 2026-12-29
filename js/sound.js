@@ -205,6 +205,14 @@ export function glass(tier = 0, pan = 0) {
   ping(t, { f, dur: 0.55, gain: 0.12, pan, wet: 0.35 });
   ping(t, { f: f * 2.76, dur: 0.22, gain: 0.04, pan, wet: 0.3 });   // the glass's own inharmonic ring
 }
+// a boost tile: a quick rising whoosh with a bright zap on top
+export function boost(pan = 0) {
+  if (!ensure() || !enabled) return;
+  const t = ctx.currentTime + 0.003;
+  burst(t, { dur: 0.28, type: 'bandpass', f: 900, f2: 4200, q: 1.4, gain: 0.32, pan, wet: 0.25, curve: 2 });
+  ping(t, { f: 440, dur: 0.35, gain: 0.11, type: 'triangle', bend: 3.2, pan, wet: 0.3 });
+  ping(t + 0.05, { f: 1320, dur: 0.25, gain: 0.06, bend: 1.6, pan, wet: 0.3 });
+}
 // a small gallery of claps; big = louder and longer
 export function applause(big = false) {
   if (!ensure() || !enabled) return;
@@ -296,8 +304,8 @@ export function startScene({ style = 'parkland', wind = 2, water = 0, sea = fals
     const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.13; const lg2 = ctx.createGain(); lg2.gain.value = 180; lfo2.connect(lg2).connect(lp.frequency);
     src.connect(lp).connect(g).connect(windBus); src.start(t); lfo.start(t); lfo2.start(t);
     scene.nodes.push(src, lfo, lfo2);
-    // leaves rustling in the trees, following the gusts
-    if (style !== 'links') {
+    // leaves rustling in the trees, following the gusts (none indoors)
+    if (style !== 'links' && style !== 'warehouse') {
       const s2 = ctx.createBufferSource(); s2.buffer = noiseBuf; s2.loop = true;
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3800;
       const g2 = ctx.createGain(); g2.gain.value = 0.02 + Math.min(0.06, wind * 0.008);
@@ -320,6 +328,14 @@ export function startScene({ style = 'parkland', wind = 2, water = 0, sea = fals
       scene.timers.push(setTimeout(swell, per * 1000));
     };
     swell();
+  }
+  // indoors: a low room hum and the fans' air instead of birds
+  if (style === 'warehouse') {
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+    o1.frequency.value = 58; o2.frequency.value = 116.5; g.gain.value = 0.035;
+    o1.connect(g); o2.connect(g); g.connect(amb); o1.start(t); o2.start(t); scene.nodes.push(o1, o2);
+    setOptions({});
+    return;
   }
   // birds
   const birdLoop = () => {

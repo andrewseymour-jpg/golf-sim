@@ -20,7 +20,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await p.click('#btn-practice'); await p.waitForTimeout(300);
   ok(await p.isVisible('#btn-range') && await p.isVisible('#btn-short') && await p.isVisible('#btn-games'), 'Practice holds the driving range, the short game and Games');
   await p.click('#btn-games'); await p.waitForTimeout(300);
-  ok(await p.isVisible('[data-game="glass"]'), 'Games lists the glass field');
+  ok(await p.isVisible('[data-pg="glass"]'), 'Games lists the glass field');
+  await p.click('[data-pg="glass"]'); await p.waitForTimeout(300);
+  ok(await p.isVisible('#pg-play') && await p.isVisible('#pg-week') && await p.isVisible('#pg-new'), 'its page offers Play here, this week\'s field and online play');
+  await p.click('#scr-pgame .back'); await p.waitForTimeout(300);
   await p.click('#scr-games .back'); await p.waitForTimeout(300);
   ok(await p.isVisible('#btn-games'), 'Back from Games is Practice');
   await p.click('#scr-practice .back'); await p.waitForTimeout(300);
@@ -37,7 +40,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await p.evaluate(() => __golf.startRound('practice', 'all', 'glass', { seed: 1000 }));
   await ready(); await p.waitForTimeout(500);
   let gs = await p.evaluate(() => __golf.glassState());
-  ok(gs && gs.view && gs.view.n === 637 && gs.view.icons >= 8, `the field is drawn: ${gs && gs.view && gs.view.n} blocks, ${gs && gs.view && gs.view.icons} special ones`);
+  ok(gs && gs.view && gs.view.n === 550 && gs.view.icons >= 20, `the field is drawn: ${gs && gs.view && gs.view.n} blocks, ${gs && gs.view && gs.view.icons} special ones`);
   ok(gs.aim && !gs.preview, 'the aim shows direction only: no flight and no landing spot');
   const w1 = gs.wind;
   // Ann: a 7 iron down the middle
@@ -59,9 +62,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(b1.gs.state[1].shots[0] === a1.gs.state[0].shots[0], `Bo's same shot pays the same on his own field (${b1.gs.state[1].shots[0]} and ${a1.gs.state[0].shots[0]})`);
   ok(b1.gs.turn === 0 && b1.gs.view.spent === a1.gs.state[0].spent, 'back to Ann, with her spent blocks showing');
   ok(JSON.stringify(b1.gs.wind) !== JSON.stringify(w1), 'the wind changes for the next ball');
-  // Ann repeats it: the blocks she spent pay nothing now (the wind has changed, so it lands a little apart)
+  // the blocks Ann spent pay nothing if she touches them again (a boost tile is never spent)
+  const again = await p.evaluate(() => { const g = __golf.G.game, st = g.state[0], sp = new Set(st.spent); return { pts: __golf.GLASS.scoreShot(g.field, st.spent.map(i => ({ i, t: 0 })), sp).pts, boostSpent: st.spent.some(i => g.field.tiles[i].sp === 'boost') }; });
+  ok(again.pts === 0 && !again.boostSpent, `touching her spent blocks again pays ${again.pts}`);
   const a2 = await shoot('7i', 0.95);
-  ok(a2.gs.state[0].shots[1] < a1.gs.state[0].shots[0], `the same shot again pays less, its blocks spent (${a2.gs.state[0].shots[1]} after ${a1.gs.state[0].shots[0]})`);
+  ok(a2.gs.state[0].shots.length === 2, `Ann's second ball: ${a2.line}`);
   // a wild shank misses the glass
   await p.evaluate(() => { window.__golfFast = 4; __golf.G.clubId = 'PW'; __golf.readyAt(); __golf.keyboardSwing(0.5, 0, 'straight', null, 1, 1); });
   for (let k = 0; k < 300; k++) { await p.waitForTimeout(100); if (await p.evaluate(() => !__golf.G.anim && __golf.G.phase !== 'flight')) break; }

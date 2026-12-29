@@ -8,8 +8,8 @@
 // really moved), stops to graze with its nose in the grass, lifts its head to look round, flicks its ears and tail,
 // and now and then raises the white flag of its tail.
 import * as THREE from '../vendor/three.module.min.js';
-import { toon } from './look.js?v=1229.1455';
-import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1229.1455';
+import { toon } from './look.js?v=1229.1543';
+import { paintMat, sweep, radii, vnoise, C } from './propkit.js?v=1229.1543';
 
 const mats = {};
 const solid = c => mats[c] || (mats[c] = toon(c, 0, {}));

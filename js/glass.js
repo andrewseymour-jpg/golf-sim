@@ -9,22 +9,30 @@
 // score about the same, and no single shot or club wins it. Pure code (no THREE, no DOM): the simulation in tests
 // uses it as is.
 
-export const GF = { cell: 6, cols: 13, rows: 49, x0: -39, d0: 9, top: 0.16 };
+// (Andrew, Dec 29 after playing it: bigger tiles, a deeper field) 11 by 50 tiles of 7.5 m, out to 384 m; the warehouse's
+// far wall stands at WALL
+export const GF = { cell: 7.5, cols: 11, rows: 50, x0: -41.25, d0: 9, top: 0.16 };
+export const WALL = 405;
 GF.x1 = GF.x0 + GF.cell * GF.cols; GF.d1 = GF.d0 + GF.cell * GF.rows;
 // pastel glass, low to high
+// neon, low to high (the warehouse, Dec 29): six colours that stay easy to tell apart on a phone
 export const TIERS = [
-  { v: 5, c: '#f5e6c0' },    // cream
-  { v: 10, c: '#a9e5c4' },   // mint
-  { v: 20, c: '#9fcff1' },   // sky
-  { v: 40, c: '#c6b4f0' },   // lilac
-  { v: 80, c: '#f6b596' },   // peach
-  { v: 150, c: '#f5d36c' }   // gold
+  { v: 5, c: '#8f9cff' },    // periwinkle
+  { v: 10, c: '#3dff8a' },   // green
+  { v: 20, c: '#3f86ff' },   // blue
+  { v: 40, c: '#b066ff' },   // purple
+  { v: 80, c: '#ff8a3d' },   // orange
+  { v: 150, c: '#ffd83d' }   // gold
 ];
 export const SPECIAL = {
-  x2: { c: '#f49ac0', m: 2, label: '×2' },
-  x3: { c: '#e27fd2', m: 3, label: '×3' },
-  ball: { c: '#ffffff', label: '+1' }
+  x2: { c: '#ff4fae', m: 2, label: '×2' },
+  x3: { c: '#ff2f55', m: 3, label: '×3' },
+  ball: { c: '#ffffff', label: '+1' },
+  // a boost tile: no points, never spent; it speeds the ball up and pops it back into the air (once each a shot, three
+  // at most a shot, so it can't chain forever)
+  boost: { c: '#2ef2e0', label: '»' }
 };
+export const BOOST = { keep: 1.3, up: 8.5, max: 3, vmax: 32 };
 export const BALLS = 8;
 
 export function rng(seed) {
@@ -42,16 +50,26 @@ export const tileD = i => GF.d0 + GF.cell * (Math.floor(i / GF.cols) + 0.5);
 // land: { x, y, z } on the glass top; vel: the ball's velocity there; ground(x, d): the ground under the glass.
 // Returns the path (times from the landing), the blocks touched in order, and where it stops.
 const E = 0.55, KEEP = 0.86, GR = 9.81, SLIDE = 5.5, GRASS = 4.5;
-export function skip(land, vel, ground) {
-  const pts = [], hits = [], events = [];
+export function skip(land, vel, ground, F = null) {
+  const pts = [], hits = [], events = [], boosted = new Set();
   let x = land.x, z = land.z, vx = vel.x, vz = vel.z, vy = vel.y, t = 0;
+  // a boost tile under the ball: faster along the ground and up in the air again
+  const boostAt = i => {
+    if (!F || i < 0 || !F.tiles[i] || F.tiles[i].sp !== 'boost' || boosted.has(i) || boosted.size >= BOOST.max) return false;
+    boosted.add(i);
+    let k = BOOST.keep; const vh = Math.hypot(vx, vz); if (vh * k > BOOST.vmax) k = BOOST.vmax / Math.max(1e-6, vh);
+    vx *= k; vz *= k; events.push({ t, kind: 'boost', i, speed: vh * k });
+    return true;
+  };
   const topAt = (x, z) => ground(x, -z) + (tileAt(x, -z) >= 0 ? GF.top : 0);
   let y = topAt(x, z) + 0.02;
   const touch = i => { if (i >= 0 && (!hits.length || hits[hits.length - 1].i !== i)) { hits.push({ i, t }); events.push({ t, kind: 'glass', i, speed: Math.hypot(vx, vy, vz) }); } };
   let onGlass = tileAt(x, -z) >= 0;
-  for (let n = 0; n < 16 && onGlass; n++) {
-    touch(tileAt(x, -z));
+  for (let n = 0; n < 24 && onGlass; n++) {
+    const ti = tileAt(x, -z);
+    touch(ti);
     vy = -vy * E; vx *= KEEP; vz *= KEEP;
+    if (boostAt(ti)) vy = Math.max(vy, BOOST.up);
     if (vy < 0.7) break;
     const T = 2 * vy / GR, steps = Math.max(4, Math.ceil(T / 0.04)), y0 = y;
     const x1 = x + vx * T, z1 = z + vz * T, y1 = topAt(x1, z1) + 0.02;
@@ -60,24 +78,47 @@ export function skip(land, vel, ground) {
       pts.push({ x: x + vx * tt, y: y0 + vy * tt - 0.5 * GR * tt * tt + (y1 - y0) * u, z: z + vz * tt, t: t + tt });
     }
     x = x1; z = z1; y = y1; t += T;
+    // the far wall: it bounces back off it and drops
+    if (-z > WALL - 0.5) { z = -(WALL - 0.5); vz = Math.abs(vz) * 0.25; vx *= 0.5; events.push({ t, kind: 'wall', speed: Math.abs(vz) * 4 }); }
     onGlass = tileAt(x, -z) >= 0;
     if (!onGlass) { events.push({ t, kind: 'bounce', surf: 'fairway', speed: Math.abs(vy) * 2 }); }
   }
-  // the slide: slick glass, then grass if it runs off the field
-  let vh = Math.hypot(vx, vz);
-  const ux = vh > 1e-6 ? vx / vh : 0, uz = vh > 1e-6 ? vz / vh : 0;
+  // the slide: slick glass, then the floor if it runs off the field; a boost tile met on the slide sends it skipping again
   const dt = 0.05;
   pts.push({ x, y, z, t, sx: vx, sz: vz });
-  while (vh > 0.05) {
-    const on = tileAt(x, -z) >= 0, a = on ? SLIDE : GRASS;
-    const step = Math.min(dt, vh / a);
-    x += ux * (vh * step - 0.5 * a * step * step); z += uz * (vh * step - 0.5 * a * step * step);
-    vh -= a * step; t += step;
-    const i = tileAt(x, -z); if (i >= 0) touch(i);
-    y = topAt(x, z) + 0.02;
-    pts.push({ x, y, z, t, sx: ux * vh, sz: uz * vh });
+  for (let guard = 0; guard < 4; guard++) {
+    let vh = Math.hypot(vx, vz), again = false;
+    const ux = vh > 1e-6 ? vx / vh : 0, uz = vh > 1e-6 ? vz / vh : 0;
+    while (vh > 0.05) {
+      const on = tileAt(x, -z) >= 0, a = on ? SLIDE : GRASS;
+      const step = Math.min(dt, vh / a);
+      x += ux * (vh * step - 0.5 * a * step * step); z += uz * (vh * step - 0.5 * a * step * step);
+      vh -= a * step; t += step;
+      if (-z > WALL - 0.5) { z = -(WALL - 0.5); vh = 0; events.push({ t, kind: 'wall', speed: 3 }); }
+      const i = tileAt(x, -z); if (i >= 0) touch(i);
+      y = topAt(x, z) + 0.02;
+      vx = ux * vh; vz = uz * vh;
+      pts.push({ x, y, z, t, sx: vx, sz: vz });
+      if (i >= 0 && boostAt(i)) { again = true; break; }
+    }
+    if (!again) break;
+    // up again: a hop or two along from the boost
+    vy = BOOST.up;
+    for (let n = 0; n < 12; n++) {
+      const T = 2 * vy / GR, steps = Math.max(4, Math.ceil(T / 0.04)), y0 = y;
+      const x1 = x + vx * T, z1 = z + vz * T, y1 = topAt(x1, z1) + 0.02;
+      for (let k = 1; k <= steps; k++) { const u = k / steps, tt = T * u; pts.push({ x: x + vx * tt, y: y0 + vy * tt - 0.5 * GR * tt * tt + (y1 - y0) * u, z: z + vz * tt, t: t + tt }); }
+      x = x1; z = z1; y = y1; t += T;
+      if (-z > WALL - 0.5) { z = -(WALL - 0.5); vz = Math.abs(vz) * 0.25; vx *= 0.5; events.push({ t, kind: 'wall', speed: Math.abs(vz) * 4 }); }
+      const ti = tileAt(x, -z); if (ti < 0) { events.push({ t, kind: 'bounce', surf: 'fairway', speed: vy }); break; }
+      touch(ti);
+      vy = vy * E; vx *= KEEP; vz *= KEEP;
+      if (boostAt(ti)) vy = Math.max(vy, BOOST.up);
+      if (vy < 0.7) break;
+    }
+    pts.push({ x, y, z, t, sx: vx, sz: vz });
   }
-  return { pts, hits, events, end: { x, y, z }, result: 'stop', glass: true };
+  return { pts, hits, events, end: { x, y, z }, result: 'stop', glass: true, boosts: boosted.size };
 }
 
 // the points for one shot's touches: blocks spent earlier pay nothing; a multiplier counts for what comes after it
@@ -87,6 +128,7 @@ export function scoreShot(F, hits, spent) {
   for (const h of hits) {
     if (seen.has(h.i)) continue; seen.add(h.i);
     const b = F.tiles[h.i];
+    if (b.sp === 'boost') { list.push({ i: h.i, v: 0, boost: true, keep: true, t: h.t }); continue; }
     if (spent && spent.has(h.i)) { list.push({ i: h.i, v: 0, spent: true, t: h.t }); continue; }
     if (b.sp === 'x2' || b.sp === 'x3') { mult = Math.min(12, mult * SPECIAL[b.sp].m); list.push({ i: h.i, v: 0, m: mult, t: h.t }); continue; }
     if (b.sp === 'ball') { balls++; list.push({ i: h.i, v: 0, ball: true, t: h.t }); continue; }
@@ -104,9 +146,9 @@ export const LAND = [
   [147, 18.9, -16], [158, 20, -15.7], [177, 20.7, -16.3], [186, 21.2, -16.3], [196, 22.5, -15.9], [212, 23.9, -16.8]
 ];
 // the path a straight shot to (x, d) would skip on a flat field
-function routeHits(x, d, vh, vy) {
+function routeHits(x, d, vh, vy, F) {
   const L = Math.hypot(x, d) || 1, fx = x / L, fd = d / L;
-  const r = skip({ x, y: GF.top, z: -d }, { x: fx * vh, y: vy, z: -fd * vh }, () => 0);
+  const r = skip({ x, y: GF.top, z: -d }, { x: fx * vh, y: vy, z: -fd * vh }, () => 0, F);
   return r.hits.map(h => h.i);
 }
 // smooth random patches, so the low and middle colours sit in natural looking drifts, not salt and pepper
@@ -132,8 +174,16 @@ export function makeField(seed) {
     const tier = Math.max(0, Math.min(4, Math.round(m)));
     tiles.push({ tier, v: TIERS[tier].v, sp: null });
   }
-  // the routes: a multiplier where a shot lands, the best blocks where its skips touch down
+  // the boost tiles: scattered through the middle and far field, none touching another
   const used = new Set(), routes = [];
+  const Fz = { tiles };
+  for (let k = 0, tries = 0; k < 11 && tries < 400; tries++) {
+    const r = 4 + Math.floor(R() * (GF.rows - 12)), c = Math.floor(R() * GF.cols), i = r * GF.cols + c;
+    if (tiles[i].sp) continue;
+    let clash = false; for (let dr = -2; dr <= 2; dr++) for (let dc = -1; dc <= 1; dc++) { const j = (r + dr) * GF.cols + c + dc; if (j >= 0 && j < N && tiles[j] && tiles[j].sp === 'boost') clash = true; }
+    if (clash) continue;
+    tiles[i] = { tier: -1, v: 0, sp: 'boost' }; k++;
+  }
   const near = i => { const c = i % GF.cols, r = Math.floor(i / GF.cols); for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const cc = c + dc, rr = r + dr; if (cc >= 0 && cc < GF.cols && rr >= 0 && rr < GF.rows && used.has(rr * GF.cols + cc)) return true; } return false; };
   // carries spread through the bag: a short one, middle ones, long ones
   const bands = [[45, 75], [75, 105], [100, 130], [125, 155], [150, 180], [175, 205], [60, 200]];
@@ -142,7 +192,7 @@ export function makeField(seed) {
       const [lo, hi] = bands[b], carry = lo + R() * (hi - lo);
       const row = LAND.reduce((a, q) => Math.abs(q[0] - carry) < Math.abs(a[0] - carry) ? q : a);
       const ang = (R() - 0.5) * 2 * 11 * Math.PI / 180, x = Math.sin(ang) * carry, d = Math.cos(ang) * carry;
-      const hs = routeHits(x, d, row[1] * (0.95 + R() * 0.1), row[2]);
+      const hs = routeHits(x, d, row[1] * (0.95 + R() * 0.1), row[2], Fz).filter(i => tiles[i].sp !== 'boost');
       if (hs.length < 4 || hs.some(near)) continue;
       // the first touch is the multiplier; the hops after it are the prize; the slide's blocks stay as they were
       const hops = hs.slice(1, 6);
@@ -173,7 +223,8 @@ export function makeField(seed) {
   for (const rt of withBall) { const i = rt.hops[Math.min(rt.hops.length - 1, 3)]; if (i != null) tiles[i] = { tier: -1, v: 0, sp: 'ball' }; }
   // a few loose gold blocks deep in the field, and a couple of lone multipliers, so the routes don't stand out
   for (let k = 0; k < 6; k++) { const r = Math.floor(GF.rows * (0.55 + R() * 0.45)), c = Math.floor(R() * GF.cols), i = Math.min(N - 1, r * GF.cols + c); if (!used.has(i) && !tiles[i].sp) tiles[i] = { tier: 5, v: 150, sp: null }; }
-  for (let k = 0; k < 2; k++) { const r = Math.floor(GF.rows * (0.15 + R() * 0.7)), c = Math.floor(R() * GF.cols), i = r * GF.cols + c; if (!used.has(i) && !near(i)) tiles[i] = { tier: -1, v: 0, sp: 'x2' }; }
+  // more lone ×2 blocks (Andrew, Dec 29), spread down the field
+  for (let k = 0, tries = 0; k < 8 && tries < 200; tries++) { const r = Math.floor(GF.rows * (0.08 + R() * 0.84)), c = Math.floor(R() * GF.cols), i = r * GF.cols + c; if (!used.has(i) && !near(i) && !tiles[i].sp) { tiles[i] = { tier: -1, v: 0, sp: 'x2' }; used.add(i); k++; } }
   return { seed, tiles, routes: routes.map(r => ({ carry: Math.round(r.carry), x: Math.round(r.x * 10) / 10, d: Math.round(r.d * 10) / 10, land: r.land, mult: r.mult })) };
 }
 

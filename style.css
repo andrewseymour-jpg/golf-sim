@@ -779,3 +779,6 @@ body.phone .screen:has(> .panel.wide), body.phone .screen:has(> .panel.tall) { p
 .glass-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 2px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.55); }
 .phone-only { display: none; }
 body.phone .phone-only { display: inline; }
+.pg-board, .pg-post { margin: 8px 0; }
+.pg-board .lp, .pg-post .lp, #pg-players .lp { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.pg-post .row { margin: 4px 0; }

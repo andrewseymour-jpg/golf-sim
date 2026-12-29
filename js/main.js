@@ -1,26 +1,26 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1455';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE } from './courses.js?v=1229.1455';
-import * as GLASS from './glass.js?v=1229.1455';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1455';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1455';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1455';
-import { createView } from './render.js?v=1229.1455';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.1455';
-import { BUILD } from './build.js?v=1229.1455';
-import { openRoom, newCode, online } from './net.js?v=1229.1455';
-import * as SND from './sound.js?v=1229.1455';
-import * as CLOUD from './cloud.js?v=1229.1455';
-import * as BOARD from './board.js?v=1229.1455';
-import * as MATCH from './match.js?v=1229.1455';
-import * as CH from './challenge.js?v=1229.1455';
-import * as MP from './meterpaint.js?v=1229.1455';
-import * as RB from './replays.js?v=1229.1455';
-import * as WX from './weather.js?v=1229.1455';
-import { PAD_COL } from './props.js?v=1229.1455';
-import { THUMBS } from './thumbs.js?v=1229.1455';
-import { coverStart, coverStop } from './cover.js?v=1229.1455';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.1455';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1543';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE } from './courses.js?v=1229.1543';
+import * as GLASS from './glass.js?v=1229.1543';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1543';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1543';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1543';
+import { createView } from './render.js?v=1229.1543';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.1543';
+import { BUILD } from './build.js?v=1229.1543';
+import { openRoom, newCode, online } from './net.js?v=1229.1543';
+import * as SND from './sound.js?v=1229.1543';
+import * as CLOUD from './cloud.js?v=1229.1543';
+import * as BOARD from './board.js?v=1229.1543';
+import * as MATCH from './match.js?v=1229.1543';
+import * as CH from './challenge.js?v=1229.1543';
+import * as MP from './meterpaint.js?v=1229.1543';
+import * as RB from './replays.js?v=1229.1543';
+import * as WX from './weather.js?v=1229.1543';
+import { PAD_COL } from './props.js?v=1229.1543';
+import { THUMBS } from './thumbs.js?v=1229.1543';
+import { coverStart, coverStop } from './cover.js?v=1229.1543';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.1543';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -70,7 +70,7 @@ const feet = m => Math.round(m * 3.281) + ' ft';
 const shortDist = m => S.units === 'yd' ? (m < 9 ? Math.round(m * 3.281) + ' ft' : Math.round(m / YD) + ' yd') : (m < 9 ? m.toFixed(1) + ' m' : Math.round(m) + ' m');
 
 // ---------------- screens ----------------
-const screens = ['scr-menu', 'scr-how', 'scr-pair', 'scr-check', 'scr-players', 'scr-courses', 'scr-practice', 'scr-games', 'scr-range', 'scr-short', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online'];
+const screens = ['scr-menu', 'scr-how', 'scr-pair', 'scr-check', 'scr-players', 'scr-courses', 'scr-practice', 'scr-games', 'scr-pgame', 'scr-range', 'scr-short', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online'];
 let current = null, backTo = 'scr-menu';
 function show(id) {
   current = id;
@@ -83,6 +83,7 @@ document.querySelectorAll('.back').forEach(b => b.addEventListener('click', () =
   if (current === 'scr-pair' || current === 'scr-check') { clearInterval(pairTimer); clearInterval(checkTimer2); if (pairNext) { pairNext = null; openPlayers(editing); return; } renderHow(); show('scr-how'); return; }
   if (current === 'scr-players') { editing = null; show(playersBack); if (playersBack === 'scr-menu') renderMenu(); if (playersBack === 'scr-how') renderHow(); if (G && G.paused && playersBack === null) resumeGame(); return; }
   // the practice screens step back to Practice, then to the menu
+  if (current === 'scr-pgame') { closePgLobby(); show('scr-games'); backTo = 'scr-practice'; return; }
   if (['scr-range', 'scr-short', 'scr-games'].includes(current) && backTo === 'scr-practice') { show('scr-practice'); backTo = 'scr-menu'; return; }
   if (current === 'scr-setup') leaveSetup();
   if (current === 'scr-settings') { applySettings(); }
@@ -92,7 +93,7 @@ document.querySelectorAll('.back').forEach(b => b.addEventListener('click', () =
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms); }
 
 // ---------------- sounds (all made on the fly in sound.js) ----------------
-const soundOpts = () => ({ sound: S.sound !== false, ambience: S.ambience !== false, music: S.music !== false, windNoise: S.windNoise !== false, vol: { sfx: S.volSfx ?? 1, amb: S.volAmb ?? 1, music: S.volMusic ?? 1 } });
+const soundOpts = () => ({ sound: S.sound !== false, ambience: S.ambience !== false, music: ON('music'), windNoise: S.windNoise !== false, vol: { sfx: S.volSfx ?? 1, amb: S.volAmb ?? 1, music: S.volMusic ?? 1 } });
 const unlockAudio = () => { SND.unlock(); SND.setOptions(soundOpts()); };
 document.addEventListener('pointerdown', unlockAudio);
 document.addEventListener('keydown', unlockAudio);
@@ -220,6 +221,7 @@ function specsFor(c, which) {
   return specs;
 }
 function startRound(c, which, game, startHole = 0, opts = null) {
+  if (G && G.pg) pgClose();
   endReplays();
   course = c;
   $('hud-ask').classList.add('hidden');
@@ -238,7 +240,10 @@ function startRound(c, which, game, startHole = 0, opts = null) {
     if (f === 'match' && G.players.length !== 2) { toast('Match play needs exactly 2 players, so this is stroke play'); f = 'stroke'; }
     if (f === 'skins' && G.players.length < 2) { toast('Skins needs 2 or more players, so this is stroke play'); f = 'stroke'; }
     G.format = f;
-  } else G.game = newRangeGame(game || 'free', opts || {});
+  } else {
+    G.game = newRangeGame(game || 'free', opts || {});
+    if (opts && opts.online) { G.players = [{ name: opts.online.nick, scores: [] }]; G.pg = { code: opts.online.code, nick: opts.online.nick, kind: game, room: null, peers: {}, queue: [], watchedAt: -1, watching: false }; }
+  }
   if (!c.range && !c.short && (matchStart || (resuming && resuming.match))) {
     // an online match: one player on this device, stroke play, the match's own conditions
     const ms = matchStart || resuming.match, set = MATCH.checkSetup(ms.setup);
@@ -277,6 +282,7 @@ function startRound(c, which, game, startHole = 0, opts = null) {
   $('hud').classList.remove('hidden');
   loadHole(startHole);
   if (G && G.match) matchConnect();
+  if (G && G.pg) pgConnect();
 }
 
 function curPlayer() { return G.players[G.turn]; }
@@ -294,7 +300,7 @@ function hardAim() {
   return false;
 }
 function glassLegend() {
-  return '<span class="glass-key">' + GLASS.TIERS.map(t => `<i style="background:${t.c}"></i>${t.v}`).join(' ') + ` <i style="background:${GLASS.SPECIAL.x2.c}"></i>×2</span>`;
+  return '<span class="glass-key">' + GLASS.TIERS.map(t => `<i style="background:${t.c}"></i>${t.v}`).join(' ') + ` <i style="background:${GLASS.SPECIAL.x2.c}"></i>×2 <i style="background:${GLASS.SPECIAL.boost.c}"></i>boost</span>`;
 }
 
 function loadHole(i) {
@@ -326,6 +332,7 @@ function loadHole(i) {
   G.turn = 0;
   applyWind();
   SND.startScene({ style: course.style || 'parkland', wind: G.wind ? G.wind.speed : 1, water: H.ponds.length + H.creeks.length + H.sides.filter(z => z.kind === 'water').length, sea: course.backdrop === 'sea' || H.sides.some(z => z.kind === 'ocean') });
+  SND.setOptions(soundOpts());   // (the music follows the game: off in the glass field unless turned on there)
   if (G.game) gameMarks();
   startTurn(true);
 }
@@ -1094,10 +1101,10 @@ function takeShot(sw, reading) {
 // a ball on the glass: its skips, and the points each touch pays (worked out now, shown as the ball gets there)
 function glassShot(f) {
   const gm = G.game, st = gm.state[G.turn], H = G.H;
-  const r = GLASS.skip(f.land, f.vel, (x, d) => H.height(x, d));
+  const r = GLASS.skip(f.land, f.vel, (x, d) => H.height(x, d), gm.field);
   const sc = GLASS.scoreShot(gm.field, r.hits, new Set(st.spent));
   const by = new Map(sc.list.map(h => [h.i, h]));
-  for (const e of r.events) if (e.kind === 'glass') { const h = by.get(e.i); if (h) { e.v = h.v; e.m = h.m; e.ball = h.ball; e.spent = h.spent; } }
+  for (const e of r.events) if (e.kind === 'glass') { const h = by.get(e.i); if (h) { e.v = h.v; e.m = h.m; e.ball = h.ball; e.spent = h.spent; e.keep = h.keep; } }
   r.glassScore = sc;
   return r;
 }
@@ -1237,7 +1244,7 @@ function canReplayShot() { return !!(G && G.lastRec && G.lastRec.hole === G.hole
 let rpShown = null;
 function rpButton() {
   const b = $('hud-rp'); if (!b) return;
-  const on = canReplayShot() || !!(G && G.shotRP);
+  const on = canReplayShot() || !!(G && G.shotRP && !G.shotRP.watch);
   if (on !== rpShown) { rpShown = on; b.classList.toggle('hidden', !on); }
 }
 function startShotRP() {
@@ -1251,11 +1258,11 @@ function startShotRP() {
   document.body.classList.add('replaying'); $('hud-rpbar').classList.remove('hidden'); rpBarUi();
   setStatus('', ''); hideResult();
 }
-function rpAgain() { const R = G && G.shotRP; if (!R) return; if (R.rec.glass && isGlass()) view.setGlassSpent(R.rec.glass.before); Object.assign(R, { t: 0, i: 0, trail: [], paused: false, ended: false, start: { ...R.rec.start } }); R.evs.forEach(e => e.done = false); if (view.look.on) view.look.end(); view.setTrail([]); rpBarUi(); }
-function rpPause() { const R = G && G.shotRP; if (!R) return; if (R.ended) { rpAgain(); return; } R.paused = !R.paused; rpBarUi(); }
+function rpAgain() { const R = G && G.shotRP; if (!R || R.watch) return; if (R.rec.glass && isGlass()) view.setGlassSpent(R.rec.glass.before); Object.assign(R, { t: 0, i: 0, trail: [], paused: false, ended: false, start: { ...R.rec.start } }); R.evs.forEach(e => e.done = false); if (view.look.on) view.look.end(); view.setTrail([]); rpBarUi(); }
+function rpPause() { const R = G && G.shotRP; if (!R || R.watch) return; if (R.ended) { rpAgain(); return; } R.paused = !R.paused; rpBarUi(); }
 function rpSlow() { const R = G && G.shotRP; if (!R) return; R.speed = R.speed === 1 ? 0.5 : R.speed === 0.5 ? 0.25 : 1; rpBarUi(); }
 function rpBack() {
-  const R = G && G.shotRP; if (!R) return;
+  const R = G && G.shotRP; if (!R || R.watch) return;
   if (G.mode === 'bank') { leaveBankReplay(); return; }
   G.shotRP = null;
   if (view.look.on) view.look.end();
@@ -1284,9 +1291,9 @@ function stepShotRP(dt) {
   const x = p.x + (q.x - p.x) * k, y = p.y + (q.y - p.y) * k, z = p.z + (q.z - p.z) * k;
   view.setBall(x, y, z, true, null, R.paused ? 0 : dt * R.speed);
   if (R.t <= R.rec.tFly + 0.05) { R.trail.push({ x, y, z }); view.setTrail(R.trail); }
-  if (!R.paused) for (const e of R.evs) if (!e.done && R.t >= e.at) { e.done = true; if (e.kind === 'glass') glassTouch(e, 0, R.rec.glass); else if (e.kind === 'drop') SND.cup(); else if (e.kind === 'splash') SND.splash(1, 0); else if (e.kind === 'tree') SND.tree(0); else if (e.kind === 'bounce' && e.speed > 0.8) SND.land(e.surf, e.speed, 0); }
+  if (!R.paused) for (const e of R.evs) if (!e.done && R.t >= e.at) { e.done = true; if (e.kind === 'glass') glassTouch(e, 0, R.rec.glass); else if (e.kind === 'boost') { SND.boost(0); view.burst('boost', { x, y, z }, 0, GLASS.SPECIAL.boost.c); } else if (e.kind === 'drop') SND.cup(); else if (e.kind === 'splash') SND.splash(1, 0); else if (e.kind === 'tree') SND.tree(0); else if (e.kind === 'bounce' && e.speed > 0.8) SND.land(e.surf, e.speed, 0); }
   if (!view.look.on) view.shotCamera({ x, y, z }, R.start, R.rec.land, R.rec.tFly > 0 ? Math.min(1.2, R.t / R.rec.tFly) : 1, R.rec.end, R.t > R.rec.tFly);
-  if (!R.ended && R.t >= R.rec.end) { R.ended = true; rpBarUi(); }
+  if (!R.ended && R.t >= R.rec.end) { R.ended = true; if (R.watch) setTimeout(endWatch, 900); else rpBarUi(); }
 }
 function stepAnim(dt) {
   const A = G.anim; if (!A) return;
@@ -1312,6 +1319,8 @@ function stepAnim(dt) {
     else if (e.kind === 'moose') { SND.land('rough', 8, pan); view.mooseLook(x, -z); callout('Off the moose!', 'good', 1400); }
     else if (e.kind === 'pad') { SND.launch(e.pad); view.burst && view.burst(e.pad === 'geyser' || e.pad === 'chimney' ? 'splash' : 'perfect', { x, y, z }, 0); callout(PAD_SAY[e.pad] || 'Launched!', 'good', 1500); }
     else if (e.kind === 'glass') { glassTouch(e, pan); }
+    else if (e.kind === 'boost') { SND.boost(pan); view.burst && view.burst('boost', { x, y, z }, 0, GLASS.SPECIAL.boost.c); }
+    else if (e.kind === 'wall') SND.land('path', Math.max(4, e.speed || 6), pan);
     else if (e.kind === 'drop') SND.cup();
     else if (e.kind === 'rim') SND.land('path', Math.min(3, 0.6 + e.speed * 1.5), pan);
     else if (e.kind === 'pin') SND.land('path', Math.max(4, e.speed * 4), pan);
@@ -1326,10 +1335,10 @@ function stepAnim(dt) {
 
 function glassTouch(e, pan, rec) {
   if (!isGlass() || (rec && rec.seed !== G.game.seed)) return;
-  const fresh = !e.spent, b = G.game.field.tiles[e.i];
+  const b = G.game.field.tiles[e.i], fresh = !e.spent && !e.keep;
   const text = !fresh ? '' : e.m ? '×' + e.m : e.ball ? '+1 ball' : e.v ? '+' + e.v : '';
   view.glassHit(e.i, fresh, text);
-  SND.glass(fresh ? (b.sp ? 6 : b.tier) : -1, pan);
+  if (b.sp !== 'boost') SND.glass(fresh ? (b.sp ? 6 : b.tier) : -1, pan);
 }
 function finishShot(A) {
   // kept for the replay button: the shot's own recorded path and its sounds, so a replay is exactly what happened
@@ -1364,6 +1373,7 @@ function finishShot(A) {
     G.rangeLog.unshift(shot); G.rangeLog = G.rangeLog.slice(0, 8);
     G.phase = 'result';
     const over = scoreRangeShot(shot, r);
+    if (G.pg && G.lastRec) pgSend('pg-shot', { shot: pgPack(G.lastRec, G.game.state[0].shots[G.game.state[0].shots.length - 1] || 0) });
     hud();
     setTimeout(() => whenFree(() => {
       if (!G || G.mode !== 'range') return;
@@ -2076,11 +2086,11 @@ const RANGE_GAMES = {
   ctp: { name: 'Closest to the pin', balls: 5, intro: () => `5 balls each at a pin ${yds(G.game.pin.d)} ${U()} away. Closest finish wins.` },
   long: { name: 'Long drive', balls: 6, intro: () => `6 drives each. The ball has to stop inside the white lines. Longest wins.` },
   target: { name: 'Target points', balls: 10, intro: () => '10 balls each, moving through the targets. Land in the rings: 100, 50 or 20 points.' },
-  glass: { name: 'Glass field', balls: GLASS.BALLS, intro: () => `${GLASS.BALLS} balls each. Land on the glass and skip across it: every block the ball touches scores once. Pink blocks multiply what comes after them.` },
+  glass: { name: 'Glass field', balls: GLASS.BALLS, intro: () => `${GLASS.BALLS} balls each. Land on the glass and skip across it: every block the ball touches scores once. Pink blocks multiply what comes after them; aqua ones boost the ball on.` },
   bag: { name: 'Club distances', balls: 0, intro: () => `${BAG_SHOTS} good shots with each club, driver to sand wedge. Press N to skip a club. Your numbers set the club picks after.` }
 };
 function newRangeGame(kind, opts = {}) {
-  const gm = { kind, state: playersList().map(() => ({ shots: [], ci: 0, tries: 0, carries: [], spent: [], balls: kind === 'glass' ? GLASS.BALLS : 0 })) };
+  const gm = { kind, state: (opts.online ? [opts.online.nick] : playersList()).map(() => ({ shots: [], ci: 0, tries: 0, carries: [], spent: [], balls: kind === 'glass' ? GLASS.BALLS : 0 })) };
   if (kind === 'glass') { gm.seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e6) + 5000; gm.week = !!opts.week; gm.field = GLASS.makeField(gm.seed); }
   if (kind === 'ctp') { const yd = 70 + Math.round(Math.random() * 22) * 5; gm.pin = { x: Math.round((Math.random() - 0.5) * 20), d: yd * YD }; }
   return gm;
@@ -2124,7 +2134,7 @@ function scoreRangeShot(shot, r) {
   } else if (gm.kind === 'glass') {
     const sc = r.glassScore || { pts: 0, balls: 0, list: [] };
     st.shots.push(sc.pts); st.balls += sc.balls;
-    for (const h of sc.list) if (!h.spent && !st.spent.includes(h.i)) st.spent.push(h.i);
+    for (const h of sc.list) if (!h.spent && !h.keep && !st.spent.includes(h.i)) st.spent.push(h.i);
     shot.gameLine = !r.glass ? 'Missed the glass' : `${sc.pts} points${sc.mult > 1 ? ' (×' + sc.mult + ')' : ''}${sc.balls ? ' · +' + sc.balls + ' ball' : ''}`;
   } else if (gm.kind === 'bag') {
     const id = BAG_ORDER[st.ci];
@@ -2185,6 +2195,7 @@ function rangeHudLines() {
   const n = ballsFor(gm, st);
   const lines = [`Ball ${Math.min(n, st.shots.length + 1)} of ${n}`];
   G.players.forEach((p, i) => lines.push(`${esc(p.name)}: ${gm.kind === 'target' || gm.kind === 'glass' ? 'total' : 'best'} ${bestText(gm, bestOf(gm, gm.state[i]))}`));
+  lines.push(...pgHudLines());
   if (gm.kind === 'glass') lines.push(glassLegend());
   return lines.join('<br>');
 }
@@ -2206,13 +2217,176 @@ function showRangeResults() {
     }
     html += '</table></div>';
     if (G.players.length > 1) { const w = order[0], b = bestOf(gm, gm.state[w]), b2 = bestOf(gm, gm.state[order[1]]); if (b != null) html += `<p class="lead">${b2 != null && Math.abs(b - b2) < 1e-6 ? 'A tie at the top' : esc(G.players[w].name) + ' wins'}</p>`; }
+    if (G.pg) { const ps = Object.entries(G.pg.peers); if (ps.length) html += '<h3>Online</h3>' + ps.sort((a, b) => b[1].total - a[1].total).map(([n, p]) => `<div class="lp"><span><b>${esc(n)}</b></span><span>${p.total.toLocaleString()}${p.done ? '' : ' (still playing)'}</span></div>`).join(''); }
+    if (gm.week) html += weekPostHtml(gm);
   }
   $('sc-body').innerHTML = html;
+  if (gm.week) weekPostHook(gm);
+  if (G.pg) pgSend('pg-hi', {});
   $('sc-next').textContent = 'Play again';
   $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); startRound(gm.kind === 'glass' ? PRACTICE : RANGE, 'all', gm.kind, 0, gm.week ? { week: true, seed: gm.seed } : null); };
   $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
   $('scorecard').classList.remove('hidden');
   sendState();
+}
+
+
+// ---------------- the practice games: their page, this week's field, and online with friends ----------------
+// Online (Andrew, Dec 29): no turns. Everyone plays their own copy of the same field (the field and the winds come
+// from the game code), at their own pace. Each shot is sent to the others; when a friend has hit, you watch their
+// shot before your next one, but never more than one between your own: any others waiting fly at the same moment,
+// as tracers. A waiting shot never cuts into a replay or a look round; it plays when you come back to your shot.
+const PG_INFO = { glass: { name: 'Glass field', what: 'Land on the glass and skip across it. Every block you touch scores once; pink blocks multiply what comes after them.' } };
+let pgKind = 'glass', pgLobby = null;
+const pgSeed = code => { let h = 2166136261; for (const ch of String(code)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return 20000 + ((h >>> 0) % 900000); };
+function openPGame(kind) {
+  pgKind = PG_INFO[kind] ? kind : 'glass';
+  closePgLobby();
+  $('pg-title').textContent = PG_INFO[pgKind].name;
+  $('pg-nick').value = meNick(); $('pg-msg').textContent = ''; $('pg-lobby').classList.add('hidden');
+  show('scr-pgame');
+  pgBoard();
+}
+async function pgBoard() {
+  const el = $('pg-board'); el.innerHTML = '';
+  try {
+    const rows = await BOARD.practiceTop(pgKind, GLASS.weekSeed(), 5);
+    el.innerHTML = rows.length ? `<h3>This week's best</h3>` + rows.map(r => `<div class="lp"><span>${r.place}. <b>${esc(r.nickname)}</b> <span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || ''}</span></span><span>${(+r.score).toLocaleString()}</span></div>`).join('') : '<p class="small">No scores on this week\'s field yet. Set the first one.</p>';
+  } catch (e) { el.innerHTML = BOARD.boardState === 'missing' ? '<p class="small">The weekly leaderboard needs one script run on the server first.</p>' : ''; }
+}
+function pgNick() {
+  const n = BOARD.cleanNick($('pg-nick').value);
+  if (n.length < 2 || isDefaultName(n)) { $('pg-msg').textContent = 'Pick your own nickname first, 2 to 16 letters or numbers, so your friends know who you are.'; $('pg-nick').focus(); return null; }
+  $('pg-nick').value = n; S.nick = n; save(); return n;
+}
+function pgStart(opts) { const k = pgKind; closePgLobby(); playVia(async () => { await camForPlay(); startRound(PRACTICE, 'all', k, 0, opts); hud(); }, 'Practice · ' + PG_INFO[k].name); }
+$('pg-play').onclick = () => pgStart(null);
+$('pg-week').onclick = () => pgStart({ week: true, seed: GLASS.weekSeed() });
+$('pg-new').onclick = () => { if (pgNick()) openPgLobby(MATCH.newMatchCode()); };
+$('pg-join').onclick = () => { if (!pgNick()) return; const c = MATCH.cleanCode($('pg-code').value); if (c.length !== 5) { $('pg-msg').textContent = 'Game codes are 5 letters.'; return; } openPgLobby(c); };
+for (const id of ['pg-nick', 'pg-code']) { $(id).addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $(id === 'pg-code' ? 'pg-join' : 'pg-new').click(); }); $(id).addEventListener('keyup', e => e.stopPropagation()); }
+function pgLink(code) { return location.origin + location.pathname + '?pg=' + pgKind + '&code=' + code; }
+function openPgLobby(code) {
+  closePgLobby();
+  const nick = BOARD.cleanNick($('pg-nick').value) || meNick();
+  pgLobby = { code, nick, peers: {}, room: null };
+  const el = $('pg-lobby'), link = pgLink(code);
+  el.innerHTML = `<div class="lobby-top"><div><b>${esc(PG_INFO[pgKind].name)}</b><span class="small">Send the code or the link. Everyone gets the same field and winds.</span></div><div class="code">${code}</div></div>
+    <div class="row"><input id="pg-link" type="text" readonly value="${esc(link)}"><button id="pg-copy">Copy link</button>${navigator.share ? '<button id="pg-share">Share</button>' : ''}</div>
+    <div id="pg-players" class="lobby-players"></div>
+    <div class="row"><button id="pg-go" class="primary big">Start</button></div>`;
+  el.classList.remove('hidden');
+  $('pg-copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { $('pg-link').select(); toast('Link copied'); } };
+  if ($('pg-share')) $('pg-share').onclick = () => navigator.share({ title: 'Cozy Links ' + PG_INFO[pgKind].name, text: `Play the ${PG_INFO[pgKind].name.toLowerCase()} with me in Cozy Links. Game code ${code}`, url: link }).catch(() => { });
+  $('pg-go').onclick = () => pgStart({ online: { code, nick }, seed: pgSeed(code) });
+  pgLobby.room = openRoom(code, (ev, d) => {
+    if (!pgLobby || !d || typeof d.nick !== 'string' || d.nick.length > 16 || d.nick.toLowerCase() === nick.toLowerCase()) return;
+    if (ev === 'pg-hi' || ev === 'pg-shot') { pgLobby.peers[d.nick] = { n: +d.n || 0, total: +d.total || 0, at: Date.now(), done: !!d.done }; pgLobbyRender(); }
+    if (ev === 'pg-hi' && d.ask) pgLobby.room.send('pg-hi', { nick, game: pgKind, lobby: true });
+  }, st => { if (st === 'open' && pgLobby) pgLobby.room.send('pg-hi', { nick, game: pgKind, lobby: true, ask: true }); }, 'hlp-');
+  pgLobbyRender();
+}
+function pgLobbyRender() {
+  if (!pgLobby || !$('pg-players')) return;
+  const ps = Object.entries(pgLobby.peers).filter(([n, p]) => Date.now() - p.at < 60000);
+  $('pg-players').innerHTML = `<h3>Here now</h3><div class="lp"><span><b>${esc(pgLobby.nick)}</b> (you)</span></div>` + ps.map(([n, p]) => `<div class="lp"><span><b>${esc(n)}</b> <span class="live">online</span></span><span>${p.n ? (p.done ? 'Finished · ' : 'Ball ' + (p.n + 1) + ' · ') + p.total.toLocaleString() : 'Ready'}</span></div>`).join('');
+}
+function closePgLobby() { if (pgLobby && pgLobby.room) { try { pgLobby.room.close(); } catch (e) { } } pgLobby = null; }
+document.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => openPGame(b.dataset.pg));
+
+// in a game: the room, sending my shots, and watching theirs
+function pgConnect() {
+  const pg = G && G.pg; if (!pg) return;
+  pg.room = openRoom(pg.code, (ev, d) => onPgMsg(ev, d), st => { pg.status = st; if (st === 'open') pgSend('pg-hi', { ask: true }); hud(); }, 'hlp-');
+  clearInterval(pg.timer); pg.timer = setInterval(() => pgSend('pg-hi', {}), 20000);
+}
+function pgClose() { const pg = G && G.pg; if (!pg) return; clearInterval(pg.timer); try { pg.room && pg.room.close(); } catch (e) { } pg.room = null; }
+function pgSend(ev, extra) {
+  const pg = G && G.pg; if (!pg || !pg.room) return;
+  const st = G.game.state[0];
+  pg.room.send(ev, { nick: pg.nick, game: G.game.kind, n: st.shots.length, total: bestOf(G.game, st) || 0, balls: ballsFor(G.game, st), done: rangeOver(), ...extra });
+}
+const r2 = v => Math.round(v * 100) / 100;
+// my shot, small enough to send: its path, its touches and where it started
+function pgPack(rec, pts) {
+  const P = rec.path, n = Math.min(140, P.length), path = [];
+  for (let k = 0; k < n; k++) { const q = P[Math.round(k * (P.length - 1) / Math.max(1, n - 1))]; path.push([r2(q.x), r2(q.y), r2(q.z), r2(q.t)]); }
+  const evs = (rec.evs || []).filter(e => e.kind === 'glass' || e.kind === 'boost').slice(0, 48).map(e => [r2(e.at), e.i, e.v || 0, e.m || 0, e.ball ? 1 : 0, e.spent ? 1 : 0, e.kind === 'boost' ? 1 : e.keep ? 2 : 0]);
+  return { path, evs, tFly: r2(rec.tFly), end: r2(rec.end), start: [r2(rec.start.x), r2(rec.start.y), r2(rec.start.z)], land: [r2(rec.land.x), r2(rec.land.y), r2(rec.land.z)], sp: (rec.glass && rec.glass.before || []).slice(0, 700), pts };
+}
+const fin = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+// a shot from someone else: checked through before it is shown
+function pgUnpack(s) {
+  if (!s || !Array.isArray(s.path) || s.path.length < 2 || s.path.length > 160) return null;
+  const path = [];
+  for (const q of s.path) { if (!Array.isArray(q) || !fin(q[0], -300, 300) || !fin(q[1], -20, 300) || !fin(q[2], -600, 50) || !fin(q[3], 0, 90)) return null; path.push({ x: q[0], y: q[1], z: q[2], t: q[3] }); }
+  const N = G.game.field.tiles.length, evs = [];
+  for (const e of (Array.isArray(s.evs) ? s.evs : []).slice(0, 48)) { if (!Array.isArray(e) || !fin(e[0], 0, 90) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] >= N) return null; evs.push({ kind: e[6] === 1 ? 'boost' : 'glass', at: e[0], i: e[1], v: fin(e[2], 0, 50000) ? e[2] : 0, m: fin(e[3], 0, 12) ? e[3] : 0, ball: !!e[4], spent: !!e[5], keep: e[6] === 2 }); }
+  const sp = (Array.isArray(s.sp) ? s.sp : []).filter(i => Number.isInteger(i) && i >= 0 && i < N).slice(0, 700);
+  const v3 = a => Array.isArray(a) && fin(a[0], -300, 300) && fin(a[1], -20, 300) && fin(a[2], -600, 50) ? { x: a[0], y: a[1], z: a[2] } : null;
+  const start = v3(s.start), land = v3(s.land); if (!start || !land || !fin(s.tFly, 0, 30) || !fin(s.end, 0, 90)) return null;
+  return { path, evs, sp, start, land, tFly: s.tFly, end: s.end, pts: fin(s.pts, 0, 50000) ? s.pts : 0 };
+}
+function onPgMsg(ev, d) {
+  const pg = G && G.pg; if (!pg || !d || typeof d.nick !== 'string' || d.nick.length < 1 || d.nick.length > 16 || d.game !== G.game.kind) return;
+  const nick = BOARD.cleanNick(d.nick); if (!nick || nick.toLowerCase() === pg.nick.toLowerCase()) return;
+  pg.peers[nick] = { n: fin(d.n, 0, 20) ? d.n : 0, total: fin(d.total, 0, 500000) ? d.total : 0, balls: fin(d.balls, 0, 20) ? d.balls : 0, done: !!d.done, at: Date.now() };
+  if (ev === 'pg-hi' && d.ask) pgSend('pg-hi', {});
+  if (ev === 'pg-shot') { const s = pgUnpack(d.shot); if (s) { s.nick = nick; s.total = pg.peers[nick].total; pg.queue.push(s); if (pg.queue.length > 6) pg.queue.shift(); } }
+  hud();
+}
+// each frame: a friend's shot waiting, and me back at my own shot with nothing else going on: watch it
+function pgTick() {
+  const pg = G && G.pg; if (!pg || !pg.queue.length || pg.watching) return;
+  const mine = G.game.state[0].shots.length;
+  if (pg.watchedAt === mine || rangeOver()) return;
+  if (G.phase !== 'ready' || G.paused || G.anim || G.shotRP || G.replay || view.look.on || current !== null || M.phase !== 'off') return;
+  startWatch(pg.queue.splice(0));
+}
+function startWatch(list) {
+  const pg = G.pg, P = list[0];
+  pg.watchedAt = G.game.state[0].shots.length; pg.watching = true;
+  G.phase = 'watch';
+  if (tracker) tracker.setArmed(false);
+  view.setAim(null, 0, 0, false); view.setPreview(null); view.setTrail([]);
+  const evs = P.evs.map(e => ({ ...e, done: false }));
+  const rec = { path: P.path, tFly: P.tFly, end: P.end, start: P.start, land: P.land, evs, glass: { seed: G.game.seed, before: P.sp } };
+  G.shotRP = { rec, t: 0, i: 0, speed: 1, paused: false, trail: [], evs, start: { ...P.start }, ended: false, watch: { nick: P.nick, pts: P.pts, total: P.total, others: list.slice(1) } };
+  view.setGlassSpent(P.sp);
+  for (const o of list.slice(1)) view.peerShot && view.peerShot(o.path.map(q => [q.x, q.y, q.z]), peerColor(o.nick));
+  const more = list.slice(1).map(o => o.nick);
+  banner(`${P.nick}'s shot`, more.length ? 'and ' + more.join(', ') : ''); setTimeout(hideBanner, 1600);
+  rpButton(); hud();
+}
+function endWatch() {
+  const R = G && G.shotRP; if (!R || !R.watch) return;
+  const w = R.watch; G.shotRP = null; G.pg.watching = false;
+  view.setTrail([]); view.setGlassSpent(G.game.state[0].spent);
+  toast(`${w.nick}: ${(+w.pts).toLocaleString()} points${w.others.length ? ' · ' + w.others.map(o => `${o.nick} ${(+o.pts).toLocaleString()}`).join(' · ') : ''}`, 3200);
+  G.phase = 'ready'; placeForShot(); view.snapCamera(); ready();
+}
+function pgHudLines() {
+  const pg = G && G.pg; if (!pg) return [];
+  return Object.entries(pg.peers).filter(([n, p]) => Date.now() - p.at < 90000).slice(0, 5).map(([n, p]) => `<span style="color:${peerColor(n)}">●</span> ${esc(n)}: ${p.total.toLocaleString()}${p.done ? ' (done)' : ' (ball ' + Math.min(p.balls || 8, p.n + 1) + ')'}`);
+}
+// posting a weekly score from the results card: each player confirms the name it goes under
+function weekPostHtml(gm) {
+  return `<div class="pg-post"><h3>This week's leaderboard</h3>` + G.players.map((p, i) => `<div class="row"><input type="text" maxlength="16" data-pgn="${i}" value="${esc(isDefaultName(p.name) ? meNick() : BOARD.cleanNick(p.name))}" placeholder="Nickname"><button data-pgp="${i}">Post ${(bestOf(gm, gm.state[i]) || 0).toLocaleString()}</button></div>`).join('') + '<p class="small" id="pg-post-msg">Check the name your score goes under.</p><div id="pg-week-top"></div></div>';
+}
+function weekPostHook(gm) {
+  const msg = $('pg-post-msg');
+  document.querySelectorAll('[data-pgn]').forEach(i => { i.addEventListener('keydown', e => e.stopPropagation()); i.addEventListener('keyup', e => e.stopPropagation()); });
+  document.querySelectorAll('[data-pgp]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.pgp, inp = document.querySelector(`[data-pgn="${i}"]`), nick = BOARD.cleanNick(inp.value);
+    if (nick.length < 2 || isDefaultName(nick)) { msg.textContent = 'Pick a nickname of 2 to 16 letters or numbers first.'; inp.focus(); return; }
+    b.disabled = true; msg.textContent = 'Posting...';
+    try {
+      const st = gm.state[i], place = await BOARD.practicePost({ game: gm.kind, week: gm.seed, nickname: nick, input: matchInput(G.players[i]), shots: st.shots, seconds: (Date.now() - G.startedAt) / 1000 });
+      b.textContent = 'Posted'; msg.textContent = `${nick} is ${BOARD.ordinal(place)} this week.`;
+      const rows = await BOARD.practiceTop(gm.kind, gm.seed, 10);
+      $('pg-week-top').innerHTML = rows.map(r => `<div class="lp"><span>${r.place}. <b>${esc(r.nickname)}</b></span><span>${(+r.score).toLocaleString()}</span></div>`).join('');
+    } catch (e) { b.disabled = false; msg.textContent = BOARD.boardState === 'missing' ? 'The weekly leaderboard needs its script run on the server first (supabase/practice-games.sql).' : e.message; }
+  });
 }
 
 // ---------------- scoring formats ----------------
@@ -2749,7 +2923,7 @@ function applyResume() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRound(); });
 window.addEventListener('pagehide', () => saveRound());
 
-function quit() { endReplays(); cancelMeter(true); stopAuto(); if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
+function quit() { if (G && G.pg) pgClose(); endReplays(); cancelMeter(true); stopAuto(); if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
 
 // ---------------- state to the phone ----------------
 function sendState() {
@@ -2792,6 +2966,7 @@ function frame(now) {
   if (G && G.anim && !G.paused) stepAnim(dt * (window.__golfFast || 1));
   if (G && G.replay && !G.paused) stepReplay(dt * (window.__golfFast || 1));
   if (G && G.shotRP) stepShotRP(dt * (window.__golfFast || 1));
+  if (G && G.pg) pgTick();
   rpButton();
   // while the ball is moving the screen belongs to the shot: the pre-shot panel and buttons step aside
   const inShot = !!(G && (G.anim || G.replay));
@@ -3359,7 +3534,8 @@ const TABS = [
   ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
   ['display', 'Display', ['quality', 'flyover', 'jolt', 'speed']]
 ];
-const ON = k => S[k] !== false;
+// (in the glass field's warehouse the music is off unless it is turned on there: Andrew, Dec 29)
+const ON = k => k === 'music' && isGlass() ? S.glassMusic === true : S[k] !== false;
 function ctrlHtml(k) {
   const d = SET[k]; if (!d) return '';
   const [label, opts, help, when] = d;
@@ -3394,7 +3570,7 @@ function bindCtrls(root, redraw) {
     if (v === 'true') v = true; else if (v === 'false') v = false; else if (!isNaN(+v) && k !== 'device') v = +v;
     S[k] = v; applySetting(k); redraw();
   });
-  root.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const k = b.dataset.tog; S[k] = !ON(k); applySetting(k); redraw(); });
+  root.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const k = b.dataset.tog; if (k === 'music' && isGlass()) S.glassMusic = !ON(k); else S[k] = !ON(k); applySetting(k); redraw(); });
   root.querySelectorAll('[data-vol]').forEach(r => r.oninput = () => { S[r.dataset.vol] = +r.value / 100; applySetting(r.dataset.vol); });
 }
 let setTab = 'play';
@@ -4358,6 +4534,9 @@ async function matchCardHtml() {
     ${waiting.length ? `<p class="small">Waiting for ${esc(waiting.join(', '))}. ${MATCH.storeState === 'missing' ? 'Their scores show here if they finish while you\'re online.' : 'Open the match from Play online to see the result later.'}</p>` : ''}</div>`;
 }
 // the link opens straight into the match
+{ const q = new URLSearchParams(location.search), code = MATCH.cleanCode(q.get('code'));
+  if (q.get('pg') && code.length === 5) setTimeout(() => { if (S.device === 'camera') return; openPGame(q.get('pg')); $('pg-code').value = code; if (BOARD.cleanNick($('pg-nick').value).length >= 2) $('pg-join').click(); else $('pg-msg').textContent = 'Pick a nickname, then press Join.'; }, 400);
+}
 { const q = new URLSearchParams(location.search), code = MATCH.cleanCode(q.get('match'));
   if (code.length === 5) {
     const m = q.get('m') ? MATCH.decodeSetup(q.get('m')) : null;
@@ -4390,6 +4569,7 @@ window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
   get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
   startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
+  pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
   GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,

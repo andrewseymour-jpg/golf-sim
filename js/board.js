@@ -1,7 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
 // It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
-import { CONFIG } from './config.js?v=1229.1455';
+import { CONFIG } from './config.js?v=1229.1543';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
@@ -77,4 +77,15 @@ export const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 
 export async function ghosts(course, holes, hole, limit = 4) {
   const rows = await rpc('hl_board_ghosts', { p_course: course, p_holes: holes, p_hole: hole, p_limit: limit });
   return Array.isArray(rows) ? rows.filter(r => r && Array.isArray(r.shots) && r.shots.length) : [];
+}
+
+// ---- the practice games' weekly fields (supabase/practice-games.sql) ----
+// p_shots: each ball's points; resolves to the score's place this week
+export async function practicePost({ game, week, nickname, input, shots, seconds }) {
+  const place = await rpc('hl_practice_submit', { p_game: game, p_week: week, p_nickname: nickname, p_input: input, p_shots: shots.map(v => Math.max(0, Math.round(v))), p_seconds: Math.round(seconds), p_device: deviceId() });
+  return +place;
+}
+export async function practiceTop(game, week, limit = 10) {
+  const rows = await rpc('hl_practice_top', { p_game: game, p_week: week, p_limit: limit });
+  return Array.isArray(rows) ? rows : [];
 }

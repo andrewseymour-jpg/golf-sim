@@ -1,14 +1,15 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1455';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1455';
-import { DEER_LEGS } from './deer.js?v=1229.1455';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1455';
-import { createThemeFx } from './themefx.js?v=1229.1455';
-import { moodWith } from './weather.js?v=1229.1455';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1455';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1455';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.1455';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1543';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1543';
+import { DEER_LEGS } from './deer.js?v=1229.1543';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1543';
+import { createThemeFx } from './themefx.js?v=1229.1543';
+import { moodWith } from './weather.js?v=1229.1543';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1543';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1543';
+import { buildWarehouse, ROOM } from './warehouse.js?v=1229.1543';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.1543';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1650,9 +1651,22 @@ export function createView(canvas, opts = {}) {
         sign.position.set(t.x + (t.x > 0 ? 14 : -14), hgt(t.x, t.d) + 3, -t.d); sign.scale.set(5, 2.5, 1); holeGroup.add(sign);
       });
     }
+    // indoors (the glass field's neon warehouse): the hole as built is put away and the room stands in its place
+    room = null; indoor = !!(course && course.indoor);
+    if (indoor) {
+      for (const c of holeGroup.children) c.visible = false;
+      room = buildWarehouse(H.height(0, 150), H.height(0, 0)); holeGroup.add(room.group);
+      scene.background = new THREE.Color('#06070d'); scene.fog = new THREE.FogExp2('#0a0b16', 0.0019);
+      sun.castShadow = false; sun.intensity = 0.06; sun.color.set('#b9b0ff'); hemi.color.set('#40457a'); hemi.groundColor.set('#141522'); hemi.intensity = 0.55; hemiBase = 0.55;
+      U.uHazeDen.value = 1 / 900; U.uHazeCol.value.set('#0a0b16');
+      room.setWind(windDir0, windSpd);
+    }
+    sky.visible = !indoor;
     scene.add(holeGroup);
     makeLife(st, H.styleName, course);
+    life.visible = !indoor; if (leaves) leaves.visible = !indoor; if (motes) motes.visible = !indoor;
   }
+  let room = null, indoor = false, windDir0 = 0;
 
   // The flag and its hole. The hole is real size (4.25 in across, 4 in deep) and really open: a disc that clears the
   // depth where the hole is, drawn after the ground, so the inside of the cup and a ball dropping into it show through.
@@ -1743,7 +1757,8 @@ export function createView(canvas, opts = {}) {
   // and a few glows that flash where the ball touches. A spent block (paid out already this game) goes clear.
   let glassM = null, glassIcons = null, glassF = null, glassSpent = new Set();
   const glassGlow = [], GLC = new THREE.Color(), GLW = new THREE.Color('#ffffff'), GLS = new THREE.Color('#e9f1f2');
-  const glassCol = (i, c) => { const b = glassF.tiles[i]; c.set(b.sp ? SPECIAL[b.sp].c : TIERS[b.tier].c); if (glassSpent.has(i)) c.lerp(GLS, 0.78); return c; };
+  // a tile's neon: brighter than white, so the bloom gives it its halo; a spent one dims to a faint outline
+  const glassCol = (i, c) => { const b = glassF.tiles[i]; c.set(b.sp ? SPECIAL[b.sp].c : TIERS[b.tier].c); c.multiplyScalar(glassSpent.has(i) && b.sp !== 'boost' ? 0.42 : 2.3); return c; };
   function glassIcon(text, ring) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
     g.fillStyle = 'rgba(255,255,255,0.0)'; g.fillRect(0, 0, 128, 128);
@@ -1756,14 +1771,12 @@ export function createView(canvas, opts = {}) {
   let sheenTex = null;
   function glassSheen() {
     if (sheenTex) return sheenTex;
+    // the neon tube round the edge, a fainter line inside it, and the dark glass in the middle
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    const edge = g.createLinearGradient(0, 0, 0, 128);
-    g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 7; g.strokeRect(3.5, 3.5, 121, 121);
-    g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3; g.strokeRect(13, 13, 102, 102);
-    const st = g.createLinearGradient(20, 108, 108, 20); st.addColorStop(0.42, 'rgba(255,255,255,0)'); st.addColorStop(0.5, 'rgba(255,255,255,0.16)'); st.addColorStop(0.58, 'rgba(255,255,255,0)');
-    g.fillStyle = st; g.fillRect(8, 8, 112, 112);
-    sheenTex = new THREE.CanvasTexture(c); sheenTex.colorSpace = THREE.SRGBColorSpace; sheenTex.anisotropy = 4;
+    g.fillStyle = 'rgb(46,46,46)'; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgb(255,255,255)'; g.lineWidth = 5; g.strokeRect(4.5, 4.5, 119, 119);
+    g.strokeStyle = 'rgb(90,90,90)'; g.lineWidth = 2.5; g.strokeRect(16, 16, 96, 96);
+    sheenTex = new THREE.CanvasTexture(c); sheenTex.colorSpace = THREE.SRGBColorSpace; sheenTex.anisotropy = 8;
     return sheenTex;
   }
   function setGlass(F, spent) {
@@ -1782,7 +1795,7 @@ export function createView(canvas, opts = {}) {
     const nrm = geo.attributes.normal, cols = new Float32Array(nrm.count * 3);
     for (let k = 0; k < nrm.count; k++) { const up = nrm.getY(k) > 0.5 ? 1 : 0.62; cols[k * 3] = cols[k * 3 + 1] = cols[k * 3 + 2] = up; }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.02, transparent: true, opacity: 0.74, emissive: '#ffffff', emissiveIntensity: 0.7, emissiveMap: glassSheen() });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, map: glassSheen(), transparent: true, opacity: 0.94, fog: true });
     glassM = new THREE.InstancedMesh(geo, mat, F.tiles.length);
     const m4 = new THREE.Matrix4();
     for (let i = 0; i < F.tiles.length; i++) {
@@ -1797,8 +1810,8 @@ export function createView(canvas, opts = {}) {
     const tex = {}, pg = new THREE.PlaneGeometry(GF.cell * 0.78, GF.cell * 0.78);
     F.tiles.forEach((b, i) => {
       if (!b.sp) return;
-      const t = tex[b.sp] || (tex[b.sp] = glassIcon(SPECIAL[b.sp].label, b.sp === 'ball' ? '#9fcff1' : '#ffffff'));
-      const m = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: true }));
+      const t = tex[b.sp] || (tex[b.sp] = glassIcon(SPECIAL[b.sp].label, '#ffffff'));
+      const m = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(SPECIAL[b.sp].c).lerp(new THREE.Color('#ffffff'), 0.55).multiplyScalar(2.2), transparent: true, depthWrite: false, fog: true }));
       m.rotation.x = -Math.PI / 2; const x = tileX(i), d = tileD(i); m.position.set(x, H.height(x, d) + GF.top + 0.02, -d); m.userData.i = i; m.renderOrder = 2;
       glassIcons.add(m);
     });
@@ -1827,7 +1840,7 @@ export function createView(canvas, opts = {}) {
     if (!glassM || !glassF || i < 0) return;
     const x = tileX(i), d = tileD(i), y = H.height(x, d) + GF.top + 0.03;
     const q = glassGlow.reduce((a, b) => b.life <= 0 ? b : (a.life <= 0 ? a : (b.t / b.life > a.t / a.life ? b : a)), glassGlow[0]);
-    if (q) { q.m.position.set(x, y, -d); q.t = 0; q.life = 0.9; q.i = i; q.spend = spend; q.m.visible = true; q.m.material.color.copy(glassCol(i, GLC)).lerp(GLW, 0.5); }
+    if (q) { q.m.position.set(x, y, -d); q.t = 0; q.life = 0.9; q.i = i; q.spend = spend; q.m.visible = true; q.m.material.color.copy(glassCol(i, GLC)).multiplyScalar(0.6); }
     burst('glass', { x, y, z: -d }, 0, glassF.tiles[i].sp ? SPECIAL[glassF.tiles[i].sp].c : TIERS[glassF.tiles[i].tier].c);
     if (spend) glassSpent.add(i);
     if (text) {
@@ -1846,7 +1859,7 @@ export function createView(canvas, opts = {}) {
       if (u >= 1) { q.life = 0; q.m.visible = false; glassM.setColorAt(q.i, glassCol(q.i, GLC)); glassM.instanceColor.needsUpdate = true; continue; }
       q.m.material.opacity = 0.85 * Math.pow(1 - u, 1.6); q.m.scale.setScalar(1 + 0.25 * u);
       // the block itself: white at the touch, easing back to its own colour (or clear, once spent)
-      glassCol(q.i, GLC).lerp(GLW, 0.85 * (1 - u)); GLC.multiplyScalar(1 + 0.5 * (1 - u)); glassM.setColorAt(q.i, GLC); glassM.instanceColor.needsUpdate = true;
+      glassCol(q.i, GLC).lerp(GLW, 0.6 * (1 - u)); GLC.multiplyScalar(1 + 1.6 * (1 - u)); glassM.setColorAt(q.i, GLC); glassM.instanceColor.needsUpdate = true;
     }
     for (let k = glassPops.length - 1; k >= 0; k--) {
       const q = glassPops[k]; q.t += dt;
@@ -1854,7 +1867,7 @@ export function createView(canvas, opts = {}) {
       const dist = camera.position.distanceTo(q.sp.position), sz = Math.max(1.2, dist * 0.055);
       q.sp.scale.set(sz * 2.67, sz, 1); q.sp.position.y = q.y0 + sz * 0.6 + q.t * sz * 0.9; q.sp.material.opacity = q.t < 0.9 ? 1 : 1 - (q.t - 0.9) / 0.4;
     }
-    if (glassIcons) for (const m of glassIcons.children) { const sp = glassSpent.has(m.userData.i); if (m.visible === sp) m.visible = !sp; }
+    if (glassIcons) for (const m of glassIcons.children) { const sp = glassSpent.has(m.userData.i) && glassF.tiles[m.userData.i].sp !== 'boost'; if (m.visible === sp) m.visible = !sp; }
   }
   function setGlassSpent(spent) { glassSpent = new Set(spent || []); if (!glassM) return; for (let i = 0; i < glassF.tiles.length; i++) glassM.setColorAt(i, glassCol(i, GLC)); glassM.instanceColor.needsUpdate = true; SHD.dirty = true; }
   // ---------- ghosts: a pale ball where each of the best few players left each shot, with their name and the shot ----------
@@ -1970,7 +1983,7 @@ export function createView(canvas, opts = {}) {
   function clearPeers() { setPeers(null); for (const tr of peerTrails) { tr.live = false; tr.line.visible = false; } }
   // flags fly downwind: dir is where the air goes (radians, 0 = toward -z, + to the right), speed in m/s
   let windAng = 0, windSpd = 0;
-  function setWind(dir, speed) { windAng = Math.atan2(Math.cos(dir), Math.sin(dir)); windSpd = speed || 0; U.uWind.value.set(Math.sin(dir) * (speed || 0) / 5, -Math.cos(dir) * (speed || 0) / 5); }
+  function setWind(dir, speed) { windDir0 = dir; if (room) room.setWind(dir, speed || 0); windAng = Math.atan2(Math.cos(dir), Math.sin(dir)); windSpd = speed || 0; U.uWind.value.set(Math.sin(dir) * (speed || 0) / 5, -Math.cos(dir) * (speed || 0) / 5); }
 
   // ---------- ball, tracer, aim ----------
   // the ball sits on the ground as drawn (not just the maths of the hill), and lifts off it in flight
@@ -2205,6 +2218,7 @@ void main(){
     else if (kind === 'splash') emit(60, at, { heading, spread: 3.1, speed: [0.3, 2.2], up: [2.5, 6], life: [0.7, 1.3], size: [0.015, 0.04], colors: ['#ffffff', '#d8ecf8', '#a9d2ee'], drag: 0.5 });
     else if (kind === 'lava') emit(30, at, { heading, spread: 3.1, speed: [0.5, 2.5], up: [1.5, 4], life: [0.5, 1.0], size: [0.02, 0.05], colors: ['#3a3a3e', '#55524f', '#2a2a2c'], drag: 0.6 });
     else if (kind === 'confetti') { emit(120, at, { heading, spread: 3.1, speed: [1, 5], up: [6, 11], life: [2.2, 3.4], size: [0.05, 0.09], shape: [1.6, 0.25], colors: ['#ff5a5a', '#ffd84a', '#5ad1ff', '#7ee07e', '#ff9ad6', '#ffffff'], drag: 1.1, g: 3.2 }); }
+    else if (kind === 'boost') { emit(40, at, { heading, spread: 3.1, speed: [3, 8], up: [2, 6], life: [0.3, 0.6], size: [0.03, 0.06], colors: ['#ffffff', tint || '#2ef2e0', '#aafcff'], drag: 1.6, g: 3 }); }
     else if (kind === 'glass') { emit(26, at, { heading, spread: 3.1, speed: [1.2, 4.5], up: [1.5, 4.5], life: [0.35, 0.75], size: [0.03, 0.07], colors: ['#ffffff', tint || '#ffffff', '#fff6d8'], drag: 1.2, g: 6 }); }
     else if (kind === 'skip') emit(18, at, { heading, spread: 3.1, speed: [0.3, 1.5], up: [1.5, 3], life: [0.5, 0.8], size: [0.012, 0.025], colors: ['#ffffff', '#d8ecf8'], drag: 0.6 });
   }
@@ -2853,7 +2867,8 @@ void main(){
   function drawNow() { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera); else renderer.render(scene, camera); }
   function update(dt, noDraw) {
     drawsOff = !!noDraw;
-    cullGrass(dt); fadeGhosts(); declutterGhosts(); stepPeerTrails(); stepGlass(dt);
+    if (!indoor) cullGrass(dt); else { if (near) near.visible = false; if (nearLong) nearLong.visible = false; room && room.update(dt); }
+    fadeGhosts(); declutterGhosts(); stepPeerTrails(); stepGlass(dt);
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
     { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
@@ -2876,6 +2891,7 @@ void main(){
       camPos.lerp(wantPos, r); camLook.lerp(wantLook, rl);
     }
     { const gy = H ? H.height(camPos.x, -camPos.z) + 1.2 : -Infinity; if (camPos.y < gy) camPos.y = gy; }   // never under the ground, even partway between two spots
+    if (indoor) { const g0 = H.height(0, 0); camPos.x = Math.max(ROOM.x0 + 3, Math.min(ROOM.x1 - 3, camPos.x)); camPos.z = Math.max(-(ROOM.d1 - 3), Math.min(-(ROOM.d0 + 3), camPos.z)); camPos.y = Math.min(g0 + ROOM.h - 4, camPos.y); }   // (and inside the room's walls and under its roof)
     camera.position.copy(camPos); camera.lookAt(camLook); stepImpact(dt);
     U.uTime.value += dt; FL.uTime.value += dt;
     golfer.update(dt); stepParts(dt); stepLife(dt); scaleBall(); scalePreview();

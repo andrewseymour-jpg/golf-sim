@@ -1,7 +1,7 @@
 // Builds playable holes from short descriptions (par, yards, turns, hazards).
 // Map units: x metres right of the tee, d metres forward. World z = -d.
 
-import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1229.1455';
+import { FALLS, kindOf, hillY, streamX, halfW, REACH as FALLS_REACH } from './fallsShape.js?v=1229.1543';
 export const YD = 0.9144;
 const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -43,6 +43,8 @@ function treeKind(st, R) {
 function tallKind(st) { const ks = (st.kinds || []).map(k => k[0]); for (const k of ['whitepine', 'spruce', 'pine', 'cypress', 'palm', 'jungle', 'canopy']) if (ks.includes(k)) return k; return 'pine'; }
 const TREE_SIZE = { spruce: [0.75, 0.8], birch: [0.8, 0.85], palm: [0.85, 1.15], canopy: [1.4, 0.75], fern: [0.6, 0.45], maple: [1.0, 0.95], oak: [1.2, 0.85], whitepine: [0.95, 1.3], cypress: [1.25, 0.75], jungle: [1.05, 1.1] };
 export const STYLES = {
+  // the glass field's warehouse (indoors): a flat dark floor, nothing growing
+  warehouse: { amp: 0, trees: 0, rough: '#1a1d27', fairway: '#1d2130', fringe: '#1d2130', green: '#23283a', sand: '#2a2d38', tee: '#252a3c', deep: '#14161f', water: '#203050', sky: ['#06070d', '#0a0b16'], hills: '#0d0e18', gorse: false, kinds: [['pine', 1]], fauna: 'none', indoor: true },
   // Nova Scotia parkland: maples, red oaks, white pines and a few spruce-like pines, with deer at the edge of the woods
   parkland: { amp: 1.4, trees: 0.9, rough: '#5b9638', fairway: '#82c94c', fringe: '#88cd58', green: '#94e05e', sand: '#efdfa8', tee: '#88cd58', deep: '#487d2e', water: '#3891d2', sky: ['#9fd0f5', '#e8f4fb'], hills: '#6d9a63', gorse: false,
               kinds: [['maple', 0.34], ['whitepine', 0.26], ['oak', 0.16], ['pine', 0.24]], fauna: 'woods' },
@@ -613,7 +615,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
       const r2 = 1 - Math.abs(Math.sin(0.029 * (d - x * 0.55) + ph * 0.7 + 0.8 * Math.sin(0.017 * x)));
       return spec.dunes * w * (0.6 * r1 * r1 + 0.55 * r2 * r2 + 0.15);
   };
-  H.height = (x, d) => {
+  H.height = spec.flatFloor ? (() => 0) : (x, d) => {
     const p = project(line, x, d);
     const s = Math.max(0, Math.min(total, p.s));
     let h = undul(x, d) + elev * smooth(0, total * 0.95, s);

@@ -30,7 +30,7 @@ function predict(c, a, wind, k, pScale = 1) {
 }
 function outcome(F, spent, pr) {
   if (tileAt(pr.land.x, -pr.land.z) < 0) return { pts: 0, balls: 0, hits: [] };
-  const s = skip(pr.land, pr.vel, ground), sc = scoreShot(F, s.hits, spent);
+  const s = skip(pr.land, pr.vel, ground, F), sc = scoreShot(F, s.hits, spent);
   return { pts: sc.pts, balls: sc.balls, hits: s.hits };
 }
 const AIMS = []; for (let d = -13; d <= 13.001; d += 0.5) AIMS.push(d * Math.PI / 180);
@@ -58,7 +58,7 @@ function execute(F, spent, c, a, wind, P, R) {
   const f = flight(shot, start, a + ae, { ...env0, wind: w });
   const lt = tileAt(f.land.x, -f.land.z);
   if (lt < 0) return { pts: 0, balls: 0, hits: [] };
-  const s = skip(f.land, f.vel, ground), sc = scoreShot(F, s.hits, spent);
+  const s = skip(f.land, f.vel, ground, F), sc = scoreShot(F, s.hits, spent);
   return { pts: sc.pts, balls: sc.balls, hits: s.hits };
 }
 const STRATS = {

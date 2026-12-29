@@ -1,10 +1,10 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1455';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1455';
-import { createZoneReader, zoneMarks } from './zones.js?v=1229.1455';
-import { BUILD } from './build.js?v=1229.1455';
-import { createPosePicker } from './pose.js?v=1229.1455';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1543';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1543';
+import { createZoneReader, zoneMarks } from './zones.js?v=1229.1543';
+import { BUILD } from './build.js?v=1229.1543';
+import { createPosePicker } from './pose.js?v=1229.1543';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
