@@ -29,17 +29,35 @@ export function aimFrom(turn, square) {
   return -d;
 }
 // the still moment at address: readings gathered while the player is at address, the middle one used
-export function createStanceReader({ keep = 40, need = 8 } = {}) {
-  let buf = [];
+// Andrew, Dec 29: "I squared up but then nothing changed when I moved to direct the shot". It also reads while the
+// player stands and turns before settling (a short, live window), so the line follows the turn as it happens; a
+// settled address then steadies it over up to 2 seconds; from the start of the backswing it holds what it had. A hand
+// raised (to a hand spot) pauses the live reading, so working the spots doesn't move it.
+const SWINGING = s => s === 'backswing' || s === 'downswing' || s === 'follow';
+export function handsDown(lm) {
+  if (!lm || !lm[15] || !lm[16] || !lm[11] || !lm[23]) return false;
+  const shY = (lm[11].y + lm[12].y) / 2, hipY = (lm[23].y + lm[24].y) / 2, mid = shY + 0.55 * (hipY - shY);
+  return lm[15].y > mid && lm[16].y > mid;
+}
+export function createStanceReader({ keep = 40, need = 8, liveKeep = 0.6, liveNeed = 4 } = {}) {
+  let buf = [], live = [], held = null;
+  const med = b => { const s = b.map(q => q.a).sort((x, y) => x - y); return s[s.length >> 1]; };
   return {
     feed(t, lm, wl, state) {
-      if (state !== 'address') { if (state !== 'backswing' && state !== 'downswing' && state !== 'follow') buf = []; return; }
-      const a = turnOf(lm, wl); if (a == null) return;
-      buf.push({ t, a }); while (buf.length > keep || (buf.length && t - buf[0].t > 2)) buf.shift();
+      if (SWINGING(state)) { if (held == null) held = buf.length >= need ? med(buf) : live.length >= liveNeed ? med(live) : null; return; }
+      held = null;
+      const a = turnOf(lm, wl);
+      if (state !== 'address') buf = [];
+      if (a == null) return;
+      if (state === 'address') { buf.push({ t, a }); while (buf.length > keep || (buf.length && t - buf[0].t > 2)) buf.shift(); }
+      if (state === 'address' || handsDown(lm)) { live.push({ t, a }); while (live.length && t - live[0].t > liveKeep) live.shift(); }
+      else live = [];
     },
-    raw() { if (buf.length < need) return null; const s = buf.map(q => q.a).sort((x, y) => x - y); return s[s.length >> 1]; },
+    // the settled reading at address if there is one, else the live one while standing; held through the swing
+    raw() { if (held != null) return held; if (buf.length >= need) return med(buf); return live.length >= liveNeed ? med(live) : null; },
+    get settled() { return buf.length >= need; },
     get n() { return buf.length; },
-    clear() { buf = []; }
+    clear() { buf = []; live = []; held = null; }
   };
 }
 // from the turn against square to the aim it gives: nothing inside the dead band (small wobbles), then the turn

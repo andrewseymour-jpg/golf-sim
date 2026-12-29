@@ -58,7 +58,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const sq = await scr.evaluate(() => __golf.S.stanceSq);
   await feed('[S.standing(0.6), S.still(2.6, S.arc(0), { aim: 15 })]'); let stLog = []; for (let k = 0; k < 16; k++) { await scr.waitForTimeout(250); const v = await scr.evaluate(() => __golf.G.stance || 0); stLog.push(v); if (v > 13) break; }
   const stc = await scr.evaluate(() => __golf.G.stance || 0);
-  ok(sq && sq['face-on:phone'] != null && stc > 10, `stance aiming works through the phone: square learned (${JSON.stringify(sq)}), a 15 degree turn aims ${stc} right`);
+  ok(sq && (sq['face-on:phone'] != null || Object.keys(sq).some(k => k.startsWith('face-on:phone'))) && stc > 10, `stance aiming works through the phone: square learned (${JSON.stringify(sq)}), a 15 degree turn aims ${stc} right`);
   await feed('[S.standing(0.6)]');
   // the scorecard counts down by itself with a phone linked
   await scr.evaluate(() => __golf.showCard(false)); await scr.waitForTimeout(1200);

@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1229.2057';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1229.2255';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -132,6 +132,8 @@ function shape(v, dead, gain) {
 }
 
 // swing: features from swing.js. ball: reading from ball.js or null. lie: surface name.
+// how far out the other side a picked shape starts, per degree of bend (camera swings)
+export const SHAPE_START = { driver: 0.95, wood: 1.15, iron: 1.0, wedge: 0.9 };
 export function makeShot(swing, club, player, lie, ball) {
   const A = ASSIST[player.assist] || ASSIST.medium;
   const handed = player.hand === 'left' ? -1 : 1;
@@ -213,15 +215,28 @@ export function makeShot(swing, club, player, lie, ball) {
   // (bend: degrees of curve, - = curves left on screen)
   let shapeStart = 0;
   if (swing.kb && swing.kb.bend) { const bc = swing.kb.bend * handed * (strike === 'topped' ? 0.3 : 1); curve += bc; shapeStart = -bc * (swing.kb.startK != null ? swing.kb.startK : 1) * (club.id === 'PW' || club.id === 'GW' || club.id === 'SW' || club.id === 'LW' ? 1 : 1.2); startDir += shapeStart; }
+  // a shape picked with the hand spots or buttons for a camera swing (Andrew, Dec 29: draw and fade "don't seem to do
+  // much in sim mode"; they did nothing at all, as only keyboard swings carried them). It adds to the swing's own
+  // shape: the ball starts out the other side and curls back toward the line. The start line follows the power, so a
+  // part swing, which curls less, isn't simply pushed off line; a chip near the green bends only a touch.
+  let shapeBend = 0;
+  if (!swing.kb && swing.pick && swing.pick.bend) {
+    const pr = clamp(clubSpeed / Math.max(10, expected) * (swing.pick.nearK || 1), 0.15, 1.1);
+    const bc = swing.pick.bend * handed * (strike === 'topped' ? 0.3 : 1) * Math.min(1, 0.35 + 0.65 * pr);
+    const sk = club.id === 'D' ? SHAPE_START.driver : /^(3W|5W|4H)$/.test(club.id) ? SHAPE_START.wood : /^(PW|GW|SW|LW)$/.test(club.id) ? SHAPE_START.wedge : SHAPE_START.iron;
+    curve += bc; shapeBend = bc; shapeStart = -bc * sk * Math.pow(pr, 1.6); startDir += shapeStart;
+  }
   // a keyboard shank (a press well outside the strike zones): off the hosel, the ball shoots away low and weak to the
   // golfer's open side and barely curves
   const shankK = swing.kb && swing.kb.shank ? swing.kb.shank : 0;
   if (shankK) { startDir += shankK; curve *= 0.25; smash *= 0.62; launch = Math.max(5, launch - 6); spin *= 0.7; }
   // face-to-path tilts the spin axis about two degrees per degree; side spin follows from the tilt
-  const tilt = clamp(curve * 2.8, -40, 40) * Math.PI / 180;
+  // (a picked shape tilts it on top of what the swing did, so it still shows when the swing itself curves a lot)
+  const tilt = clamp(clamp((curve - shapeBend) * 2.8, -40, 40) + shapeBend * 2.8, -55, 55) * Math.PI / 180;
   const sideSpin = spin * Math.tan(tilt);
   // spin picked on the keyboard: + = extra backspin (checks up), - = topspin (runs out)
-  if (swing.kb && swing.kb.spin) { const k = swing.kb.spin; spin *= k > 0 ? 1 + 0.38 * k : 1 + 0.42 * k; if (k < 0) launch -= 1.2; }
+  const spinPick = swing.kb ? swing.kb.spin : swing.pick ? swing.pick.spin : 0;
+  if (spinPick) { const k = spinPick; spin *= k > 0 ? 1 + 0.38 * k : 1 + 0.42 * k; if (k < 0) launch -= 1.2; }
   // ---- lie ----
   if (lie === 'first') { smash *= 0.98; spin *= 0.88; }
   else if (lie === 'rough') { smash *= 0.9; spin *= 0.65; notes.push('Out of the rough'); }

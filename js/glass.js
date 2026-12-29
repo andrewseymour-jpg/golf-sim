@@ -34,6 +34,8 @@ export const SPECIAL = {
 };
 export const BOOST = { keep: 1.3, up: 8.5, max: 3, vmax: 32 };
 export const BALLS = 8;
+// a block hit comes back after this many more shots of the same player (half lit after the first)
+export const COME_BACK = 2;
 
 export function rng(seed) {
   let a = (seed >>> 0) || 1;

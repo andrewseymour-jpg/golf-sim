@@ -1,11 +1,11 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.2057';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.2057';
-import { createStanceReader } from './stance.js?v=1229.2057';
-import { createZoneReader, zoneMarks } from './zones.js?v=1229.2057';
-import { BUILD } from './build.js?v=1229.2057';
-import { createPosePicker } from './pose.js?v=1229.2057';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.2255';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.2255';
+import { createStanceReader } from './stance.js?v=1229.2255';
+import { createZoneReader, zoneMarks } from './zones.js?v=1229.2255';
+import { BUILD } from './build.js?v=1229.2255';
+import { createPosePicker } from './pose.js?v=1229.2255';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -533,7 +533,8 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     // the swing reader starts fresh (a new player's turn): nothing half read carries over
     resetReader: () => { det.reset(); pendingSwing = null; stance.clear(); },
     // the body's turn at address (degrees, the middle of the still moment), or null when not at address
-    get stanceRaw() { return det.state === 'address' ? stance.raw() : null; },
+    get stanceRaw() { return det.state === 'nobody' ? null : stance.raw(); },
+    get stanceSettled() { return stance.settled; },
     get limits() { return det.options; },
     setView: v => det.setView(v),
     setArmed: v => { armed = v; },

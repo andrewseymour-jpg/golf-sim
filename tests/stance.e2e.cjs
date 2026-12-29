@@ -36,13 +36,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const addr = '[S.still(2.6, S.arc(0), { aim: AIM })]';
   await live(addr.replace('AIM', '0'), 2.6); await p.waitForTimeout(400);
   s = await G();
-  ok(s.sq && s.sq['face-on:here'] != null && Math.abs(s.sq['face-on:here']) < 2 && Math.abs(s.stance) < 0.5, `standing square teaches square (${JSON.stringify(s.sq)}), and the line doesn't move (${s.stance})`);
+  ok(s.sq && s.sq['face-on:here:Ann'] != null && Math.abs(s.sq['face-on:here:Ann']) < 2 && Math.abs(s.stance) < 0.5, `standing square teaches square (${JSON.stringify(s.sq)}), and the line doesn't move (${s.stance})`);
   const h0 = s.h;
   await live('[S.standing(0.8)]', 0.8);
   await live(addr.replace('AIM', '15'), 2.6); await p.waitForTimeout(400);
   s = await G();
   const dh = (s.h - h0) * 180 / Math.PI;
-  ok(s.stance > 12 && s.stance < 15.5 && Math.abs(dh - s.stance) < 0.3 && /StanceR 1\d°/.test(s.cond), `turned 15 degrees to aim right: the line moves ${dh.toFixed(1)} degrees right (stance ${s.stance}), shown as "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}"`);
+  ok(s.stance > 12 && s.stance < 15.5 && Math.abs(dh - s.stance) < 0.3 && /Stance1\d° right/.test(s.cond), `turned 15 degrees to aim right: the line moves ${dh.toFixed(1)} degrees right (stance ${s.stance}), shown as "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}"`);
   await live('[S.standing(0.8)]', 0.8);
   await live(addr.replace('AIM', '-10'), 2.6); await p.waitForTimeout(400);
   s = await G();
@@ -50,10 +50,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await live(addr.replace('AIM', '2'), 2.6); await p.waitForTimeout(400);
   s = await G();
   ok(s.stance === 0, `a small wobble of 2 degrees reads as square: ${s.stance}`);
+  // standing turned, before settling at address, the line already follows (Andrew, Dec 29: "nothing changed when I moved")
+  await live('[{ ...S.standing(1.6), at: (u, x) => ({ ...S.standing(1.6).at(u, x), aim: 14 }) }]', 1.6); await p.waitForTimeout(400);
+  s = await G();
+  ok(s.stance > 8 && /Stance\d+° right/.test(s.cond), `standing turned 14 degrees, before settling, the line follows (${s.stance}, "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}")`);
   await live(addr.replace('AIM', '12'), 2.6); await p.waitForTimeout(300);
   const before = (await G()).stance;
   // a hand raised to aim, with the shoulders turned the other way: the stance aim doesn't move
-  await live('[S.standing(0.6), { ...S.handAt("L", "out", 1.2), at: (u, x) => ({ ...S.handAt("L", "out", 1.2).at(u, x), aim: -20 }) }, S.standing(0.6)]', 2.4); await p.waitForTimeout(300);
+  await live('[{ ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 12 }) }, { ...S.handAt("L", "out", 1.2), at: (u, x) => ({ ...S.handAt("L", "out", 1.2).at(u, x), aim: -20 }) }, { ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 12 }) }]', 2.4); await p.waitForTimeout(300);
   s = await G();
   ok(Math.abs(s.stance - before) < 0.01 && before > 8, `a hand raised to aim (shoulders turned) leaves it (${before} to ${s.stance})`);
   // the shot goes where the line points

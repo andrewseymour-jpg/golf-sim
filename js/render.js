@@ -1,15 +1,15 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.2057';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.2057';
-import { DEER_LEGS } from './deer.js?v=1229.2057';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.2057';
-import { createThemeFx } from './themefx.js?v=1229.2057';
-import { moodWith } from './weather.js?v=1229.2057';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.2057';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.2057';
-import { buildWarehouse, ROOM } from './warehouse.js?v=1229.2057';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.2057';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.2255';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.2255';
+import { DEER_LEGS } from './deer.js?v=1229.2255';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.2255';
+import { createThemeFx } from './themefx.js?v=1229.2255';
+import { moodWith } from './weather.js?v=1229.2255';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.2255';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.2255';
+import { buildWarehouse, ROOM } from './warehouse.js?v=1229.2255';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.2255';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -172,11 +172,70 @@ export function createView(canvas, opts = {}) {
   scene.add(trail);
   // aim line on the ground
   // dashes that drift gently toward the target
-  const aimLine = fatLine(60, { width: 3, color: 0xffffff, edge: 0x24331f, opacity: 0.85, dash: 1.6, gap: 1.1, speed: 6, pulse: 0.35, depthTest: false, order: 6 });
-  const aimArr = new Float32Array(60 * 3);
+  // The aim ribbon for camera and touch play (Andrew, Dec 29: "make the direction white line more prominent and
+  // interesting"): a wide, soft, cream ribbon with a pastel glow and a thin cool edge, so it reads from across the room
+  // on grass, sand, snow or the neon warehouse; soft light flows along it toward the target (no blinking). It is
+  // wider near the ball and narrower far off, as if painted on the ground; it fades in just past the ball and out round
+  // the hole, so neither is covered; it bends with the shape picked (the shape, not a promise of the landing). The
+  // keyboard's own preview lines are separate and unchanged.
+  const AIM_N = 72; let aimMarkAt = null;
+  const aimLine = (() => {
+    const base = fatLine(AIM_N, { width: 1, order: 6, depthTest: false });
+    const m = base.material;
+    m.uniforms.uColor.value.set(0xfffaf0); m.uniforms.uEdge.value.set(0x2c3d4a);
+    m.uniforms.uGlow = { value: new THREE.Color(0x9fe0ff) }; m.uniforms.uHole = { value: new THREE.Vector3(0, -999, 0) };
+    m.uniforms.uWidth.value = 20; m.uniforms.uOpacity.value = 0.95; m.uniforms.uSpeed.value = 5;
+    m.vertexShader = `attribute vec3 aPrev; attribute vec3 aNext; attribute float aSide; attribute float aDist;
+      uniform vec2 uRes; uniform float uWidth; varying float vSide; varying float vDist; varying vec3 vW;
+      void main() {
+        mat4 pm = projectionMatrix * modelViewMatrix;
+        vec4 c = pm * vec4(position, 1.0), p = pm * vec4(aPrev, 1.0), n = pm * vec4(aNext, 1.0);
+        float asp = uRes.x / uRes.y;
+        vec2 sc = c.xy / max(c.w, 1e-4), sp = p.xy / max(p.w, 1e-4), sn = n.xy / max(n.w, 1e-4);
+        sc.x *= asp; sp.x *= asp; sn.x *= asp;
+        vec2 d = sn - sp; if (length(d) < 1e-6) d = vec2(1.0, 0.0);
+        d = normalize(d); vec2 nr = vec2(-d.y, d.x); nr.x /= asp;
+        float w = uWidth * clamp(26.0 / max(c.w, 1.0), 0.42, 1.5) * (uRes.y / 720.0);
+        c.xy += nr * aSide * (w / uRes.y) * c.w;
+        vSide = aSide; vDist = aDist; vW = position; gl_Position = c;
+      }`;
+    m.fragmentShader = `uniform vec3 uColor; uniform vec3 uEdge; uniform vec3 uGlow; uniform vec3 uHole; uniform float uOpacity;
+      uniform float uSpeed; uniform float uTime; uniform float uLen;
+      varying float vSide; varying float vDist; varying vec3 vW;
+      void main() {
+        float a = abs(vSide);
+        float core = 1.0 - smoothstep(0.16, 0.4, a);
+        float halo = 1.0 - smoothstep(0.35, 1.0, a);
+        float rim = smoothstep(0.34, 0.44, a) * (1.0 - smoothstep(0.5, 0.64, a));
+        // soft light flowing out along the ribbon toward the target
+        float f = 0.5 + 0.5 * sin(vDist * 0.42 - uTime * uSpeed);
+        f = f * f * f;
+        vec3 col = mix(uGlow, uColor, core) + vec3(0.16, 0.13, 0.06) * f * (0.4 + core);
+        col = mix(col, uEdge, rim * 0.5);
+        float al = uOpacity * max(core, halo * 0.68 + rim * 0.5) * (0.82 + 0.18 * f);
+        // in just past the ball, out at the end, and out round the hole
+        al *= smoothstep(0.35, 1.6, vDist);
+        al *= mix(0.45, 1.0, 1.0 - smoothstep(uLen - 4.0, uLen, vDist));
+        al *= smoothstep(0.9, 2.4, length(vW.xz - uHole.xz));
+        if (al < 0.01) discard;
+        gl_FragColor = vec4(col, al);
+      }`;
+    m.needsUpdate = true;
+    return base;
+  })();
+  const aimArr = new Float32Array(AIM_N * 3);
   scene.add(aimLine);
-  const target = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }));
-  target.rotation.x = -Math.PI / 2;
+  // the landing mark at the end of the ribbon: a soft pastel disc with a bright ring and a cool edge, flat on the ground
+  const aimMarkTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 108; const g = c.getContext('2d');
+    g.save(); g.translate(128, 54); g.scale(1, 0.4); g.translate(-128, -128);
+    const gr = g.createRadialGradient(128, 128, 10, 128, 128, 104); gr.addColorStop(0, 'rgba(255,250,236,0.55)'); gr.addColorStop(0.62, 'rgba(214,238,255,0.28)'); gr.addColorStop(1, 'rgba(214,238,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(44,61,74,0.55)'; g.lineWidth = 16; g.beginPath(); g.arc(128, 128, 84, 0, 7); g.stroke();
+    g.strokeStyle = 'rgba(255,250,240,0.95)'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 84, 0, 7); g.stroke();
+    g.fillStyle = 'rgba(255,250,240,0.9)'; g.beginPath(); g.arc(128, 128, 9, 0, 7); g.fill(); g.restore();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const target = new THREE.Sprite(new THREE.SpriteMaterial({ map: aimMarkTex, transparent: true, depthWrite: false, depthTest: false }));
+  target.renderOrder = 6;
   scene.add(target);
 
   function skyTexture(top, bottom) {
@@ -1760,10 +1819,10 @@ export function createView(canvas, opts = {}) {
   }
   // ---------- the glass field (a practice game): one instanced mesh of pastel glass blocks, icons on the special ones,
   // and a few glows that flash where the ball touches. A spent block (paid out already this game) goes clear.
-  let glassM = null, glassIcons = null, glassF = null, glassSpent = new Set();
+  let glassM = null, glassIcons = null, glassF = null, glassSpent = new Set(), glassHalf = new Set();
   const glassGlow = [], GLC = new THREE.Color(), GLW = new THREE.Color('#ffffff'), GLS = new THREE.Color('#e9f1f2');
   // a tile's neon: brighter than white, so the bloom gives it its halo; a spent one dims to a faint outline
-  const glassCol = (i, c) => { const b = glassF.tiles[i]; c.set(b.sp ? SPECIAL[b.sp].c : TIERS[b.tier].c); c.multiplyScalar(glassSpent.has(i) && b.sp !== 'boost' ? 0.42 : 2.3); return c; };
+  const glassCol = (i, c) => { const b = glassF.tiles[i]; c.set(b.sp ? SPECIAL[b.sp].c : TIERS[b.tier].c); c.multiplyScalar(glassSpent.has(i) && b.sp !== 'boost' ? (glassHalf.has(i) ? 1.0 : 0.42) : 2.3); return c; };   // half lit: coming back
   function glassIcon(text, ring) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
     g.fillStyle = 'rgba(255,255,255,0.0)'; g.fillRect(0, 0, 128, 128);
@@ -1874,7 +1933,7 @@ export function createView(canvas, opts = {}) {
     }
     if (glassIcons) for (const m of glassIcons.children) { const sp = glassSpent.has(m.userData.i) && glassF.tiles[m.userData.i].sp !== 'boost'; if (m.visible === sp) m.visible = !sp; }
   }
-  function setGlassSpent(spent) { glassSpent = new Set(spent || []); if (!glassM) return; for (let i = 0; i < glassF.tiles.length; i++) glassM.setColorAt(i, glassCol(i, GLC)); glassM.instanceColor.needsUpdate = true; SHD.dirty = true; }
+  function setGlassSpent(spent, half) { glassSpent = new Set(spent || []); glassHalf = new Set(half || []); if (!glassM) return; for (let i = 0; i < glassF.tiles.length; i++) glassM.setColorAt(i, glassCol(i, GLC)); glassM.instanceColor.needsUpdate = true; SHD.dirty = true; }
   // ---------- ghosts: a pale ball where each of the best few players left each shot, with their name and the shot ----------
   // The label keeps one small size on screen whatever the distance, and sits low so it never covers the hole.
   let ghostG = null, ghostL = [];
@@ -2015,13 +2074,19 @@ export function createView(canvas, opts = {}) {
   // Real size up close, so it fits the real 4.25 in hole; it grows with distance so it stays easy to follow on the
   // projector, and a soft halo (a fixed size on screen) marks it far off. Near the cup it is always real size.
   const BALL_REAL = 0.02135; let flyK = 0;
+  // the smallest the ball is drawn: its width as a share of the picture's height
+  const BALL_SHARE = 0.0095;
   function scaleBall() {
+    scaleAimMark();
     const p = new THREE.Vector3(ballAt.x, ballAt.surfY + ballAt.above + ballR, ballAt.z);
     const dist = camera.position.distanceTo(p);
     // in flight the ball itself is drawn a little bigger and its far-off halo kept faint, so it reads as a ball, not a light
     const moving = camMode === 'shot' || camMode === 'follow' || camMode === 'land';
     flyK += ((moving ? 1 : 0) - flyK) * 0.12;
-    let r = Math.max(BALL_REAL, Math.min(0.176 * (1 + 0.25 * flyK), 0.055 * (1 + 0.25 * flyK) * dist / 24));
+    // never smaller on screen than about 1% of the picture's height (Andrew, Dec 29: on a big screen "the ball seems
+    // incredibly small"): eased in with distance, with no cap for a far ball; up close it is its real size, as before
+    const tanH = Math.tan((camera.fov || 55) * Math.PI / 360);
+    let r = Math.max(BALL_REAL, BALL_SHARE * dist * tanH) * (1 + 0.25 * flyK);
     // on a framed hole's tee the camera stands further back than it did (over the rough behind the tee): the ball is
     // drawn as big on screen as it was from the old, closer spot
     if (H && H.frameNo && camMode === 'aim' && Math.hypot(ballAt.x, ballAt.z) < 3) r = Math.max(r, BALL_REAL * dist / 4.4);
@@ -2056,19 +2121,43 @@ export function createView(canvas, opts = {}) {
     for (let i = 0; i < m; i++) { a[i * 3] = pts[i].x; a[i * 3 + 1] = pts[i].y + 0.05; a[i * 3 + 2] = pts[i].z; }
     trail.set(a, m);
   }
-  function setAim(from, heading, dist, visible = true, putting = false) {
+  // opts: { bend: the shape picked, -1 to 1 (+ starts left on screen and curls back right), hole: {x, z} to keep clear }
+  function setAim(from, heading, dist, visible = true, putting = false, opts = null) {
     // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
     aimLine.visible = visible; target.visible = visible && !putting;
     if (!visible || !H) return;
-    const a = aimArr;
-    for (let i = 0; i < 60; i++) {
-      const s = dist * i / 59; const x = from.x + Math.sin(heading) * s, z = from.z - Math.cos(heading) * s;
-      a[i * 3] = x; a[i * 3 + 1] = H.height(x, -z) + 0.15; a[i * 3 + 2] = z;
+    aimLine.material.uniforms.uWidth.value = putting ? 9 : 20;
+    const a = aimArr, bend = opts && opts.bend ? Math.max(-1, Math.min(1, opts.bend)) : 0;
+    // the shape: out the other side, then back to the line at the end (about how far out a full shot starts)
+    const bulge = -Math.sign(bend) * Math.pow(Math.abs(bend), 0.8) * Math.min(dist * 0.06, 14);
+    const rx = Math.cos(heading), rz = Math.sin(heading);
+    for (let i = 0; i < AIM_N; i++) {
+      const u = i / (AIM_N - 1), s = dist * u, off = bulge * 4 * u * (1 - u) * (1 + 0.35 * (1 - 2 * u));
+      const x = from.x + Math.sin(heading) * s + rx * off, z = from.z - Math.cos(heading) * s + rz * off;
+      a[i * 3] = x; a[i * 3 + 1] = H.height(x, -z); a[i * 3 + 2] = z;
     }
-    aimLine.set(aimArr, 60);
+    // the ground under it smoothed (a tee box's edge would kink it); it is drawn over the ground, so a dip is never seen
+    { const raw = []; for (let i = 0; i < AIM_N; i++) raw.push(a[i * 3 + 1]);
+      for (let i = 0; i < AIM_N; i++) { let sm = 0, w = 0; for (let k = -5; k <= 5; k++) { const j = Math.max(0, Math.min(AIM_N - 1, i + k)); sm += raw[j]; w++; } a[i * 3 + 1] = Math.max(raw[i] - 0.1, sm / w) + 0.15; }
+      // off a raised tee, the first stretch runs straight down to the ground ahead rather than over the tee's edge
+      const j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, dist) * (AIM_N - 1)));
+      if (j12 > 1) { const y0 = raw[0] + 0.15, y1 = a[j12 * 3 + 1]; for (let i = 0; i < j12; i++) a[i * 3 + 1] = y0 + (y1 - y0) * i / j12; } }
+    aimLine.set(aimArr, AIM_N);
+    const hole = opts && opts.hole;
+    aimLine.material.uniforms.uHole.value.set(hole ? hole.x : 0, hole ? 0 : -999, hole ? hole.z : 1e6);
     const tx = from.x + Math.sin(heading) * dist, tz = from.z - Math.cos(heading) * dist;
     target.position.set(tx, H.height(tx, -tz) + 0.12, tz);
-    const k = Math.max(0.3, dist / 120); target.scale.setScalar(k * 2.2);
+    aimMarkAt = { dist, hole: opts && opts.hole ? { x: opts.hole.x, z: opts.hole.z } : null }; scaleAimMark();
+  }
+  function scaleAimMark() {
+    if (!target.visible || !aimMarkAt) return;
+    const d = camera.position.distanceTo(target.position);
+    // about 7% of the picture's height across, whatever the distance, drawn flat as if lying on the ground
+    const tanH = Math.tan((camera.fov || 55) * Math.PI / 360), w = 0.075 * d * tanH * 2;
+    target.scale.set(w, w * 108 / 256, 1);
+    // over the flag it thins away, so the flag stays readable on an approach
+    const hl = aimMarkAt.hole, dh = hl ? Math.hypot(target.position.x - hl.x, target.position.z - hl.z) : 1e9;
+    target.material.opacity = 0.2 + 0.8 * Math.max(0, Math.min(1, (dh - 0.25 * w) / (0.6 * w)));
   }
 
   // ---------- keyboard shot preview: the curve along the ground, where it lands and where it should stop ----------
@@ -2972,6 +3061,7 @@ void main(){
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
+    aimPts: () => { const o = []; for (let i = 0; i < AIM_N; i++) o.push({ x: aimArr[i * 3], z: aimArr[i * 3 + 2] }); return o; },
     setGlass, glassHit, setGlassSpent, glassInfo: () => glassM ? { n: glassF.tiles.length, spent: glassSpent.size, icons: glassIcons ? glassIcons.children.filter(m => m.visible).length : 0, glow: glassGlow.filter(q => q.life > 0).length } : null,
     build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },

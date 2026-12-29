@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1229.2057">
+<meta name="build" content="1229.2255">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1229.2057">
+<link rel="stylesheet" href="style.css?v=1229.2255">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -48,6 +48,18 @@
 </section>
 
 <!-- how will you be playing? (after picking a course, a range game or teeing off in a match) -->
+<section id="scr-style" class="screen">
+  <div class="panel wide">
+    <div class="bar"><h2>How will you take turns?</h2><button class="back">Back</button></div>
+    <div class="choices style-choices">
+      <button class="choice" data-style="turns"><b>Turn based</b><span>Everyone tees off, then whoever is farthest from the hole plays next. Lowest score wins.</span><em class="style-k">1</em></button>
+      <button class="choice" data-style="skins"><b>Skins</b><span>Shot by shot too. The lowest score on a hole wins it, and a tie carries over.</span><em class="style-k">2</em></button>
+      <button class="choice" data-style="hole"><b>Whole hole each</b><span>One player finishes the hole before the next one starts.</span><em class="style-k">3</em></button>
+    </div>
+    <p class="small" id="style-hint"></p>
+  </div>
+</section>
+
 <section id="scr-how" class="screen">
   <div class="panel wide tall">
     <div class="bar"><h2>How will you be playing?</h2><button class="back">Back</button></div>
@@ -122,7 +134,7 @@
     <div class="bar"><h2>Choose a course</h2><button id="btn-board">Leaderboards</button><button class="back">Back</button></div>
     <div class="row">
       <label>Holes <select id="sel-holes"><option value="all">All</option><option value="front">Front 9</option><option value="back">Back 9</option></select></label>
-      <label>Game <select id="sel-format"><option value="stroke">Stroke play</option><option value="stableford">Stableford (points)</option><option value="match">Match play (2 players)</option><option value="skins">Skins (2 to 4 players)</option></select></label>
+      <label>Game <select id="sel-format"><option value="stroke">Stroke play</option><option value="stableford">Stableford (points)</option><option value="match">Match play (2 players)</option></select></label>
       <button id="btn-random">New random course</button>
     </div>
     <div id="course-jump" class="tabs course-jump"></div>
@@ -147,7 +159,7 @@
     <div class="bar"><h2>Games</h2><button class="back">Back</button></div>
     <div class="choices">
       <button class="choice" data-pg="flags"><b>Flag stealing</b><span>Eight flags down the range. Finish inside a flag's ring to claim it, closer to steal it. Most flags wins.</span></button>
-      <button class="choice" data-pg="glass"><b>Glass field</b><span>The range is paved with glass blocks. Land on them and skip across: every block you touch scores, and pink ones multiply what comes after.</span></button>
+      <button class="choice" data-pg="glass"><b>Glass field</b><span>The range is paved with glass blocks. Land on them and skip across: every block you touch scores, then comes back over your next two shots, and pink ones multiply what comes after.</span></button>
     </div>
     <p class="small">The aim shows direction only, and the wind changes from ball to ball. Play alone, take turns in the room, play this week's field for the leaderboard, or play friends online.</p>
   </div>
@@ -363,6 +375,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1229.2057"></script>
+<script type="module" src="js/main.js?v=1229.2255"></script>
 </body>
 </html>

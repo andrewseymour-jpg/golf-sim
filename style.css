@@ -842,3 +842,13 @@ body.replaying #hud-reads, body.modal-open #hud-reads { visibility: hidden; }
 .hud-handoff b { display: block; font-size: clamp(26px, 3.6vw, 60px); font-weight: 900; color: var(--accent); line-height: 1.1; }
 .hud-handoff span { display: block; font-size: clamp(16px, 1.9vw, 30px); font-weight: 800; color: #fff; margin-top: 0.15em; }
 body.phone .hud-handoff b { font-size: 24px; } body.phone .hud-handoff span { font-size: 15px; }
+
+/* the card's replay buttons: the last shot of the hole (each player's, taking turns) */
+.sc-rp { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px 0 2px; }
+.sc-rp button { font-size: 0.95em; }
+
+/* how a round in the same room takes turns: three big choices, the last one picked marked */
+.style-choices .choice { position: relative; }
+.style-choices .choice.last { outline: 3px solid rgba(255, 246, 214, 0.9); outline-offset: 2px; }
+.style-choices .choice .style-k { position: absolute; top: 10px; right: 12px; font-style: normal; opacity: 0.55; font-size: 0.9em; }
+.style-choices .choice.last::after { content: 'Last time'; position: absolute; bottom: 10px; right: 12px; font-size: 0.8em; opacity: 0.75; }
