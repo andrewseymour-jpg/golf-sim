@@ -16,7 +16,8 @@ for (const c of courses) {
     let sea = Infinity;
     for (const z of sides.filter(q => q.kind === 'ocean')) { const steps = Math.max(2, Math.ceil((z.s1 - z.s0) / 3)); for (let k = 0; k <= steps; k++) { const s = Math.min(H.total + 20, z.s0 + (z.s1 - z.s0) * k / steps), v = H.sideLevel(z, s); if (v != null) sea = Math.min(sea, v); } }
     // (the picture draws it on a coastal course, or where the sea is beside the hole)
-    const seaSheet = isFinite(sea) ? sea - 0.05 : (c.backdrop === 'sea' ? H.farSeaLevel() : -Infinity);
+    // (a hole whose sea has one level, H.seaLevel, draws the open sea 0.6 m under it, past the water drawn by the shore)
+    const seaSheet = H.seaLevel != null ? H.seaLevel - 0.6 : isFinite(sea) ? sea - 0.05 : (c.backdrop === 'sea' ? H.farSeaLevel() : -Infinity);
     const bad = [];
     for (let x = H.box.x0; x <= H.box.x1; x += 3) for (let d = H.box.d0; d <= H.box.d1; d += 3) {
       const sf = H.surface(x, d); if (!PLAY.has(sf)) continue;

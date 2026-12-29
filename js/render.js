@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.0421';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.0421';
-import { DEER_LEGS } from './deer.js?v=1229.0421';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.0421';
-import { createThemeFx } from './themefx.js?v=1229.0421';
-import { moodWith } from './weather.js?v=1229.0421';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.0421';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.0421';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1239';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1239';
+import { DEER_LEGS } from './deer.js?v=1229.1239';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1239';
+import { createThemeFx } from './themefx.js?v=1229.1239';
+import { moodWith } from './weather.js?v=1229.1239';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1239';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1239';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -216,7 +216,9 @@ export function createView(canvas, opts = {}) {
     let seaMed = null;
     { const L = []; for (const z of H.sides) if (z.kind === 'ocean') for (let k = 0; k <= 12; k++) { const v = H.sideLevel(z, z.s0 + (z.s1 - z.s0) * k / 12); if (v != null) L.push(v); }
       if (L.length) { L.sort((a, b) => a - b); seaMed = L[Math.floor(L.length / 2)]; } }
-    const seaAt = v => seaMed == null || v == null ? v : Math.max(seaMed - 0.8, Math.min(seaMed + 0.8, v));
+    // (course.js now gives the sea one level for the whole hole, which play uses too: the picture takes it as it is)
+    if (H.seaLevel != null) seaMed = H.seaLevel;
+    const seaAt = v => seaMed == null || v == null ? v : H.seaLevel != null ? H.seaLevel : Math.max(seaMed - 0.8, Math.min(seaMed + 0.8, v));
     const surf = (x, d) => H.surface(x, d);
     // ---------- ground ----------
     const b = H.box, cell = quality >= 2 ? 2.7 : quality >= 1 ? 3.4 : 5;
@@ -857,6 +859,9 @@ export function createView(canvas, opts = {}) {
         if (lvl == null) continue;
         // where the sea meets the ground: the first point out from the beach that is under the water
         let w0 = e.a + 2;
+        // (where this stretch's beach lies out in another stretch of sea, as the coast does across a bay, it has no
+        // edge of its own: that row is left clear, or its foam drew lines across the open water)
+        const under = H.seaLevel != null && H.surface(a.x + nxv * (e.a - 2), a.d + ndv * (e.a - 2)) === 'water';
         for (let l = e.a - 6; l < e.a + 12; l += 0.25) { const x = a.x + nxv * l, d = a.d + ndv * l; if (Math.max(hgt(x, d), groundY(x, d)) < lvl) { w0 = l - 0.12; break; } }
         for (const u of U) {
           const l = w0 + u, x = a.x + nxv * l, d = a.d + ndv * l, gy = Math.max(hgt(x, d), groundY(x, d));
@@ -871,10 +876,10 @@ export function createView(canvas, opts = {}) {
             if (low) c.multiplyScalar(1 - 0.07 * Math.max(0, Math.sin(-u * 4.2 + Math.sin(sv * 0.19) * 1.5)) * Math.min(1, k * 3));
             al = (u <= -wet - 0.3 ? 0 : 0.7 * (1 - k * k));
           }
-          P.push(x, y, -d); Cc.push(c.r, c.g, c.b, Math.max(0, al));
+          P.push(x, y, -d); Cc.push(c.r, c.g, c.b, under ? 0 : Math.max(0, al));
         }
         // a few pools left in the wet sand at low tide
-        if (low && hash(sv * 0.21, z.ph + 3.3) > 0.86) { const l = w0 - 1.2 - (wet - 2.2) * (0.25 + 0.5 * hash(sv, 7.1)); pools.push({ x: a.x + nxv * l, d: a.d + ndv * l, r: 0.8 + 1.6 * hash(sv, 2.2), ang: Math.atan2(ndv, nxv) }); }
+        if (low && !under && hash(sv * 0.21, z.ph + 3.3) > 0.86) { const l = w0 - 1.2 - (wet - 2.2) * (0.25 + 0.5 * hash(sv, 7.1)); pools.push({ x: a.x + nxv * l, d: a.d + ndv * l, r: 0.8 + 1.6 * hash(sv, 2.2), ang: Math.atan2(ndv, nxv) }); }
         rows++;
       }
       for (let k = 0; k < rows - 1; k++) for (let r = 0; r < R - 1; r++) { const a2 = k * R + r, b2 = (k + 1) * R + r; idx.push(a2, b2, a2 + 1, a2 + 1, b2, b2 + 1); }
@@ -895,8 +900,48 @@ export function createView(canvas, opts = {}) {
     const tmpW = new THREE.Color();
     let oceanLvl = Infinity;
     const rugged = z => z.kind === 'ocean' && z.cliff >= 10 && !!st.cliffs;
+    // the sea, on a hole whose sea has one level (course.js H.seaLevel): one sheet drawn from a grid near the shore,
+    // each corner asking the same question the ball does (is it past the shore of any stretch of sea?), so the water
+    // ends exactly where play's water does and can't fold over itself where the hole bends toward the sea (Andrew,
+    // Dec 29: streaks across the bay on Skull Cove's Low Tide). Further out the open sea is the big sheet underneath.
+    const seaGrid = H.seaLevel != null && H.sides.some(z => z.kind === 'ocean');
+    if (seaGrid) {
+      const lv = H.seaLevel, oz = H.sides.filter(z => z.kind === 'ocean'), cs = quality >= 2 ? 2.5 : quality >= 1 ? 3.2 : 4.2, BAND = 34;
+      oceanLvl = lv;
+      // how far past the shore a spot is, for the stretch of sea it is deepest in (negative on land)
+      const past = (x, d) => { const pr = H.project(x, d); let w = -Infinity; for (const z of oz) { if (pr.s < z.s0 || pr.s > z.s1) continue; const e = H.shore(z, pr.s); if (e) w = Math.max(w, pr.l * z.side - e.a); } return w; };
+      const X0 = b.x0 - 40, X1 = b.x1 + 40, D0 = b.d0 - 40, D1 = b.d1 + 40, nx = Math.ceil((X1 - X0) / cs), nd = Math.ceil((D1 - D0) / cs), W = nx + 1;
+      const pw = new Float32Array(W * (nd + 1));
+      for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) pw[j * W + i] = past(X0 + i * cs, D0 + j * cs);
+      const Q = [], qi = [], vid = new Int32Array(W * (nd + 1)).fill(-1), Cs = [];
+      for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {
+        const c = [j * W + i, j * W + i + 1, (j + 1) * W + i, (j + 1) * W + i + 1];
+        // cells with water in them, out to a band past the shore (beyond it the big sheet shows the same sea)
+        if (!c.some(v => pw[v] > -1) || c.every(v => pw[v] > BAND)) continue;
+        const ids = c.map(v => {
+          if (vid[v] < 0) {
+            const x = X0 + (v % W) * cs, d = D0 + Math.floor(v / W) * cs, w = pw[v];
+            let y = lv; if (w <= -1) y = Math.min(lv - 0.8, groundY(x, d) - 0.4);   // past the shore it tips down under the bank, so it stops at the shore
+            vid[v] = Q.length / 3; Q.push(x, y, -d);
+            const inside = Math.max(0, w); Cs.push(1, 1, 1, 0.5 * Math.max(0, Math.min(1, 1 - inside / 9)) * (inside > 0.5 ? 1 : Math.max(0, inside / 0.5)));
+          }
+          return vid[v];
+        });
+        qi.push(ids[0], ids[2], ids[1], ids[1], ids[2], ids[3]);
+      }
+      if (qi.length) {
+        const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(Q, 3)); gw.setIndex(qi); gw.computeVertexNormals();
+        { const nm = gw.attributes.normal; let sy = 0; for (let k = 0; k < nm.count; k++) sy += nm.getY(k); if (sy < 0) { for (let k = 0; k < qi.length; k += 3) { const t = qi[k + 1]; qi[k + 1] = qi[k + 2]; qi[k + 2] = t; } gw.setIndex(qi); gw.computeVertexNormals(); } }
+        holeGroup.add(new THREE.Mesh(gw, waterMat));
+        // the pale shallows along the shore, from the same grid
+        const S2 = Q.slice(); for (let k = 1; k < S2.length; k += 3) S2[k] += 0.03;
+        const gs = new THREE.BufferGeometry(); gs.setAttribute('position', new THREE.Float32BufferAttribute(S2, 3)); gs.setAttribute('color', new THREE.Float32BufferAttribute(Cs, 4)); gs.setIndex(qi.slice());
+        const ms = new THREE.Mesh(gs, shallowMat); ms.renderOrder = 1; holeGroup.add(ms);
+      }
+    }
     for (const z of H.sides) {
       if (z.kind !== 'water' && z.kind !== 'ocean') continue;
+      if (seaGrid && z.kind === 'ocean') { if (z.beach && !rugged(z)) beachWash(z); continue; }
       // the water follows its shore: a lake with rounded ends, or the sea out to the horizon
       const P = [], idx = [];
       const steps = Math.max(2, Math.ceil((z.s1 - z.s0) / 3));
@@ -1295,7 +1340,7 @@ export function createView(canvas, opts = {}) {
       holeGroup.add(mountains(cx, cd, R0, mood.mtn, Math.round(Math.abs(H.total * 13 + (H.no || 1) * 7)) + 1, skip ? { skip, under: seaY - 40, scale: mood.mtnScale, shape: mood.mtnShape } : { scale: mood.mtnScale, shape: mood.mtnShape }));
       if (seaCourse || oceans.length) {
         const sea = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), toon(st.water, K.water, { flat: false, uniforms: { uWhite: { value: st.whitecaps || 0 } } }));
-        sea.rotation.x = -Math.PI / 2; sea.position.set(cx, isFinite(oceanLvl) ? oceanLvl - 0.05 : seaY, -cd); holeGroup.add(sea);
+        sea.rotation.x = -Math.PI / 2; sea.position.set(cx, isFinite(oceanLvl) ? oceanLvl - (seaGrid ? 0.6 : 0.05) : seaY, -cd); holeGroup.add(sea);
         seaLevel = isFinite(oceanLvl) ? oceanLvl - 0.05 : -6;
       }
     }
@@ -1744,7 +1789,9 @@ export function createView(canvas, opts = {}) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false, fog: false, opacity: 0.95 }));
       sp.userData.op = 0.95; sp.scale.set(0.17, 0.0425, 1); sp.renderOrder = 5; sp.userData.lw = w / 256; ghostL.push(sp); sp.center.set(0.5, 0); sp.position.set(m.x, y + 0.5, -m.d); ghostG.add(sp);
     }
-    scene.add(ghostG); ghostG.userData.a = -1; fadeGhosts();
+    // (new ghosts show at full first, then ease to whatever the moment wants: ones that arrive after the view is at the
+    // shot are seen for a moment before they fade, rather than never)
+    ghostA = 1; scene.add(ghostG); ghostG.userData.a = -1; fadeGhosts();
   }
   // ---------- online match: where each friend's ball lies on this hole, with their name, and their shot as they hit it ----------
   // (Andrew, Dec 28: "a name marker on the course and tracer for when a shot happens"). Friends at one spot share a marker.

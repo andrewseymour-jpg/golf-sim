@@ -35,6 +35,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await start();
   const gc = calls.filter(c => c.fn === 'hl_board_ghosts');
   ok(gc.length >= 1 && gc[0].body.p_hole === 1 && gc[0].body.p_limit === 4 && gc[0].body.p_holes === 4, `the first hole asks for the best 4 players' ghosts (${JSON.stringify(gc[0] && gc[0].body)})`);
+  await p.waitForFunction(() => __golf.view.ghostCount() >= 5, null, { timeout: 5000 }).catch(() => { });
   ok(await p.evaluate(() => __golf.view.ghostCount()) === 5, `five markers: Dana's two shots and Sam's three (${await p.evaluate(() => __golf.view.ghostCount())})`);
   await p.screenshot({ path: '/tmp/shots/ghosts-hole1.png' });
   // they get out of the way (Andrew, Dec 28): gone once the view is at the shot, faint while looking round, gone again after
@@ -57,6 +58,18 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   });
   ok(rest.shots && rest.shots[0] && rest.shots[0].length === 1 && Math.abs(rest.shots[0][0][0] - rest.ball.x) < 0.11 && Math.abs(rest.shots[0][0][1] - rest.ball.d) < 0.11, `the tee shot's resting spot is kept (${JSON.stringify(rest.shots)}, ball ${JSON.stringify(rest.ball)})`);
   ok(rest.fadeAtRest > 0.5, `when the ball comes to rest they show again (${rest.fadeAtRest && rest.fadeAtRest.toFixed(2)})`);
+  // the Ghosts switch works at once, on the hole being played (Andrew, Dec 29)
+  await p.evaluate(() => { __golf.goHole(0); }); for (let k = 0; k < 60 && (await p.evaluate(() => __golf.G.phase)) !== 'ready'; k++) { if ((await p.evaluate(() => __golf.G.phase)) === 'intro') await p.keyboard.press('Space'); await p.waitForTimeout(250); }
+  await p.waitForFunction(() => __golf.view.ghostCount() > 0, null, { timeout: 8000 }).catch(() => { }); await p.waitForTimeout(2500);
+  await p.evaluate(() => { __golf.S.ghosts = false; __golf.applySetting('ghosts'); });
+  ok(await p.evaluate(() => __golf.view.ghostCount()) === 0, 'switching Ghosts off clears them at once');
+  await p.evaluate(() => { __golf.S.ghosts = true; __golf.applySetting('ghosts'); });
+  await p.waitForTimeout(1200);
+  const onNow = await p.evaluate(() => ({ n: __golf.view.ghostCount(), a: __golf.view.ghostFade(), hole: __golf.G.hole }));
+  ok(onNow.n === 5 && onNow.a > 0.8, `switching it on shows this hole's at once (${JSON.stringify(onNow)})`);
+  await p.waitForTimeout(5500);
+  const later = await p.evaluate(() => __golf.view.ghostFade());
+  ok(later < 0.05, `and a few seconds later they fade for the shot (${later.toFixed(2)})`);
   // the Ghosts switch
   await p.evaluate(() => { __golf.S.ghosts = false; __golf.goHole(1); }); await p.waitForTimeout(1500);
   ok(await p.evaluate(() => __golf.view.ghostCount()) === 0, 'with Ghosts off, none are drawn');

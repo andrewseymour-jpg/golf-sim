@@ -1,25 +1,25 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.0421';
-import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.0421';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.0421';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.0421';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.0421';
-import { createView } from './render.js?v=1229.0421';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.0421';
-import { BUILD } from './build.js?v=1229.0421';
-import { openRoom, newCode, online } from './net.js?v=1229.0421';
-import * as SND from './sound.js?v=1229.0421';
-import * as CLOUD from './cloud.js?v=1229.0421';
-import * as BOARD from './board.js?v=1229.0421';
-import * as MATCH from './match.js?v=1229.0421';
-import * as CH from './challenge.js?v=1229.0421';
-import * as MP from './meterpaint.js?v=1229.0421';
-import * as RB from './replays.js?v=1229.0421';
-import * as WX from './weather.js?v=1229.0421';
-import { PAD_COL } from './props.js?v=1229.0421';
-import { THUMBS } from './thumbs.js?v=1229.0421';
-import { coverStart, coverStop } from './cover.js?v=1229.0421';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.0421';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1239';
+import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.1239';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1239';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1239';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1239';
+import { createView } from './render.js?v=1229.1239';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.1239';
+import { BUILD } from './build.js?v=1229.1239';
+import { openRoom, newCode, online } from './net.js?v=1229.1239';
+import * as SND from './sound.js?v=1229.1239';
+import * as CLOUD from './cloud.js?v=1229.1239';
+import * as BOARD from './board.js?v=1229.1239';
+import * as MATCH from './match.js?v=1229.1239';
+import * as CH from './challenge.js?v=1229.1239';
+import * as MP from './meterpaint.js?v=1229.1239';
+import * as RB from './replays.js?v=1229.1239';
+import * as WX from './weather.js?v=1229.1239';
+import { PAD_COL } from './props.js?v=1229.1239';
+import { THUMBS } from './thumbs.js?v=1229.1239';
+import { coverStart, coverStop } from './cover.js?v=1229.1239';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.1239';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -587,7 +587,9 @@ function leaveBankReplay() {
   openBank();
 }
 // ---------- ghosts: where the best few players on this course's leaderboard left each shot on this hole ----------
-const GHOST_COLORS = ['#ffd75e', '#8fe3ff', '#ff9fc4', '#b8f28a'], ghostCache = new Map();
+const GHOST_COLORS = ['#ffd75e', '#8fe3ff', '#ff9fc4', '#b8f28a'], ghostCache = new Map(), GHOST_KEEP = 3 * 60 * 1000, ghostShow = { pending: false, until: 0 };
+// a posted round changes the best few on its board: its ghosts are read again
+function forgetGhosts(boardKey) { for (const k of [...ghostCache.keys()]) if (k.startsWith(boardKey + '|')) ghostCache.delete(k); }
 function showGhosts(i) {
   view.setGhosts(null);
   if (!G || G.mode !== 'course' || !G.boardKey || S.ghosts === false || !online() || G.match) return;
@@ -597,8 +599,10 @@ function showGhosts(i) {
     rows.forEach((r, k) => (r.shots || []).forEach((pt, n) => { if (Array.isArray(pt) && isFinite(pt[0]) && isFinite(pt[1])) list.push({ x: +pt[0], d: +pt[1], name: r.nickname, n: n + 1, color: GHOST_COLORS[k % 4] }); }));
     view.setGhosts(list);
   };
-  if (ghostCache.has(key)) { draw(ghostCache.get(key)); return; }
-  BOARD.ghosts(G.boardKey, holeSpecs.length, i + 1, 4).then(rows => { ghostCache.set(key, rows); draw(rows); }).catch(() => { });
+  // (kept a few minutes, so a friend's new round comes in during a session; a round posted from here clears it at once)
+  const hit = ghostCache.get(key);
+  if (hit && Date.now() - hit.at < GHOST_KEEP) { draw(hit.rows); return; }
+  BOARD.ghosts(G.boardKey, holeSpecs.length, i + 1, 4).then(rows => { ghostCache.set(key, { rows, at: Date.now() }); draw(rows); }).catch(() => { if (hit) draw(hit.rows); });
 }
 function startTurn(intro) {
   G.ball = { x: 0, d: 0 }; G.prev = null; G.strokes = 0; G.aim = 0; G.bend = 0; G.spin = 0; G.lastShot = null; G.autoClub = true;
@@ -2726,7 +2730,8 @@ function frame(now) {
   { const nowMs = performance.now(); if (view.setPeers && (!frame.peerT || nowMs - frame.peerT > 400)) { frame.peerT = nowMs; view.setPeers(peerMarkers()); } }
   // ghost balls (Andrew, Dec 28): there while the hole is shown and when a ball comes to rest, fading away as the
   // view goes to the shot so they never crowd it, faint while looking round, and gone for the swing
-  if (view.setGhostFade) view.setGhostFade(!G ? 0 : (G.phase === 'intro' || G.phase === 'result') ? 1 : G.phase === 'ready' && view.look.on && !G.shotRP ? 0.3 : 0);
+  if (ghostShow.pending && G && !G.paused && current === null) { ghostShow.pending = false; ghostShow.until = performance.now() + 3500; }
+  if (view.setGhostFade) view.setGhostFade(!G ? 0 : (G.phase === 'intro' || G.phase === 'result' || (G.phase === 'ready' && performance.now() < ghostShow.until)) ? 1 : G.phase === 'ready' && view.look.on && !G.shotRP ? 0.3 : 0);
   if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
   watchSpeed(); watchBall(now);
   // the camera and the game on one computer: between shots body tracking eases off (tracker setRelaxed), and while a
@@ -3294,6 +3299,9 @@ function ctrlHtml(k) {
 // what each change does at once, so a change made in the middle of a hole shows on the same shot
 function applySetting(k) {
   if (k === 'putting') S.puttingSet = true;   // picked by the player, so it holds from now on
+  // the Ghosts switch works at once (Andrew, Dec 29): off clears them; on loads this hole's and shows them for a few
+  // seconds once the menus close, then they fade for the shot as usual
+  if (k === 'ghosts' && G && G.mode === 'course') { if (S.ghosts === false) { view.setGhosts(null); ghostShow.pending = false; } else { ghostShow.pending = true; showGhosts(G.hole); } }
   save();
   if (['sound', 'ambience', 'music', 'windNoise', 'volSfx', 'volAmb', 'volMusic'].includes(k)) SND.setOptions(soundOpts());
   if (k === 'device') setDevice(S.device);
@@ -3940,7 +3948,7 @@ function bindPostRows(root, after) {
       inp.value = nick; btn.disabled = true; no.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
         const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0 }), place = res.place;
-        rememberPostName(rec.player, nick); dropPending(id);
+        rememberPostName(rec.player, nick); dropPending(id); forgetGhosts(rec.key);
         const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
         if (P) P.posted = done;
         msg.className = 'msg good'; msg.textContent = done; inp.disabled = true; btn.remove(); no.remove();
@@ -4311,7 +4319,7 @@ window.__golf = {
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
-  MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, roundInput, kbShots, showCard, openBoard,
+  applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, roundInput, kbShots, showCard, openBoard,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),
   goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
