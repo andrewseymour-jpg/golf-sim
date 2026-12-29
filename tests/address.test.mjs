@@ -5,13 +5,15 @@
 // a no-swing move ever counts.
 import { createSwingDetector } from '../js/swing.js';
 import { body, arc, cx, cy, r, swingSeq, waggleSeq, handAt, standing, still } from './synth.mjs';
+// LIMITS=short: the limits of a player whose own full swing is compact (a calibrated swing to about the waist)
+const LIMITS = process.env.LIMITS === 'short' ? { minRiseFull: 0.58 } : process.env.LIMITS === 'loose' ? { maxBack: 3.4, maxDown: 1.7, minTempo: 0.5, minFollow: 0.4, stillSpread: 0.17, stillTime: 0.3 } : {};
 const DET = process.env.DETECTOR ? await import(process.env.DETECTOR) : { createSwingDetector };
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 // play steps with shaky points, a few frames where the hands drop out of view, and an uneven frame rate
 function run(seq, fps, seed, { noise = 0.008, drop = 0.06 } = {}) {
   const R = rng(seed); let swings = 0, rej = [];
-  const det = DET.createSwingDetector(e => { if (e.type === 'swing') swings++; if (e.type === 'reject') rej.push(e.reason); });
+  const det = DET.createSwingDetector(e => { if (e.type === 'swing') swings++; if (e.type === 'reject') rej.push(e.reason); }, LIMITS);
   let t = 0;
   for (const st of seq) for (let u = 0; u < st.dur;) {
     const p = st.at(u / st.dur, u); const f = body(p, noise, R);
@@ -36,6 +38,10 @@ const SETUPS = {
   'shuffle the feet, then swing': [standing(0.6), settle([cx + 0.085, 0.62]), drift(0.7, 0.003), shuffle, ...after(0.05)],
   'never quite still, then swing': [standing(0.6), settle([cx + 0.085, 0.62]), drift(1.2, 0.012), ...swingSeq().slice(1)],
   'quick setup, swing at once': [standing(0.5), settle([cx + 0.085, 0.62], 0.5), drift(0.25, 0.003), ...swingSeq().slice(1)],
+  'a half swing': [standing(0.6), settle([cx + 0.085, 0.62]), drift(0.7, 0.003), ...swingSeq({ top: -80, speed: 0.8, back: 0.8 }).slice(1)],
+  'a little chip': [standing(0.6), settle([cx + 0.085, 0.62]), drift(0.7, 0.003), ...swingSeq({ top: -45, speed: 0.6, back: 0.6, finish: 0.8 }).slice(1)],
+  'a hard, quick swing': [standing(0.6), settle([cx + 0.085, 0.62]), drift(0.6, 0.003), ...swingSeq({ speed: 1.5, back: 0.7 }).slice(1)],
+  'a compact full swing (to the waist)': [standing(0.6), settle([cx + 0.085, 0.62]), drift(0.7, 0.003), ...swingSeq({ top: -58, speed: 0.9, back: 0.9 }).slice(1)],
   'hands held higher at address': [standing(0.6), { dur: 1.2, at: () => ({ hands: [addr[0], addr[1] - 0.06] }) }, ...swingSeq({}).slice(1).map(s => ({ ...s, at: (u, x) => { const q = s.at(u, x); return { ...q, hands: [q.hands[0], q.hands[1] - 0.06 * (1 - Math.min(1, Math.abs(q.hands[1] - cy) / r))] }; } }))]
 };
 const SIT = { shY: 0.50, hipY: 0.74 };
@@ -57,6 +63,10 @@ const NOSWING = {
     { dur: 0.9, at: u => ({ hands: [cx - 0.25 * Math.sin(u * Math.PI / 2), 0.6 - 0.4 * Math.sin(u * Math.PI / 2)] }) }, { dur: 0.35, at: u => ({ hands: [cx - 0.25 + 0.25 * u, 0.2 + 0.42 * u] }) }, still(1.5, [cx, 0.62])],
   'pushing up off the knees': [{ dur: 1.5, at: () => ({ ...SIT, hands: [cx, 0.72] }) }, standUp(1.0, [cx, 0.72], [cx, 0.62]), still(1.5, [cx, 0.62])],
   'set up, then sit down instead': [standing(0.6), settle([cx + 0.085, 0.62], 0.6), still(0.8, addr), { dur: 1.0, at: u => { const e = (1 - Math.cos(u * Math.PI)) / 2; return { shY: 0.36 + 0.14 * e, hipY: 0.56 + 0.18 * e, hands: lerp(addr, [cx, 0.68], e) }; } }, { dur: 2, at: () => ({ ...SIT, hands: [cx, 0.68] }) }],
+  'waving hello': [standing(0.5), { dur: 2.5, at: (u, t) => ({ hands: [0, 0], left: [cx + 0.18 + 0.06 * Math.sin(t * 9), 0.2], right: [cx - 0.085, 0.62] }) }, standing(0.8)],
+  'reaching up to a shelf, then down': [standing(0.5), { dur: 0.6, at: u => ({ hands: [0, 0], left: [cx + 0.05, 0.62 - 0.55 * Math.sin(u * Math.PI / 2)], right: [cx - 0.085, 0.62] }) }, still(0.4, [0, 0], { left: [cx + 0.05, 0.07], right: [cx - 0.085, 0.62] }), { dur: 0.35, at: u => ({ hands: [0, 0], left: [cx + 0.05, 0.07 + 0.55 * u * u], right: [cx - 0.085, 0.62] }) }, standing(1.0)],
+  'talking with both hands': [standing(0.5), { dur: 4, at: (u, t) => ({ hands: [0, 0], left: [cx + 0.1 + 0.07 * Math.sin(t * 5), 0.5 + 0.08 * Math.sin(t * 7)], right: [cx - 0.1 - 0.07 * Math.sin(t * 6 + 1), 0.5 + 0.08 * Math.sin(t * 4)] }) }],
+  'handoff: one walks off, the next walks in and sets up': [standing(0.6), { dur: 1.2, at: u => ({ cx: cx + 0.6 * u, hands: [0, 0], left: [cx + 0.6 * u + 0.085, 0.62], right: [cx + 0.6 * u - 0.085, 0.62] }) }, walkIn, settle([cx + 0.085, 0.62]), still(2.0, addr), standing(1.0)],
   'standing and chatting': [standing(0.5), { dur: 4, at: (u, s) => ({ hands: [0, 0], left: [cx + 0.12 + 0.05 * Math.sin(s * 2), 0.5 + 0.06 * Math.sin(s * 3)], right: [cx - 0.12, 0.6] }) }]
 };
 const FPS = [10, 15, 20, 30], SEEDS = 6;

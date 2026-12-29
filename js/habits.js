@@ -125,9 +125,12 @@ export function learnMissed(p, t) {
 export function resetHabits(p) { p.habits = newHabits(); return p; }
 
 // this player's own limits
+// how long a backswing has to be to count as this player's full one: the standard for most, and for a player whose own
+// full swing is short (a calibrated compact swing, Andrew's father-in-law, Dec 29) a share of their own
+export function fullRiseMin(p) { const fr = p && p.fullRise; return fr && fr < 1.3 ? Math.round(clamp(0.72 * fr, 0.42, 1.0) * 1000) / 1000 : 1.0; }
 export function limitsFor(p) {
   const h = p && p.habits && p.habits.v === 1 ? p.habits : null;
-  const L = { ...STD };
+  const L = { ...STD, minRiseFull: fullRiseMin(p) };
   if (!h) return L;
   // (swings read from a body lying down, kept before that was checked, are left out)
   const r = h.recent.filter(s => !lyingDown(s)), all = r.concat(h.near.filter(s => !lyingDown(s)));
@@ -157,7 +160,8 @@ export function describe(p) {
   if (st != null) lines.push(st < 0.6 ? 'You start your swing almost as soon as you are over the ball.' : `You settle over the ball for about ${s1(st)} seconds before you start back.`);
   if (wg != null) lines.push(wg < 0.5 ? 'You don\'t usually waggle first.' : `You usually waggle ${Math.round(wg) === 1 ? 'once' : 'about ' + Math.round(wg) + ' times'} before you go.`);
   if (b && d) lines.push(`Your backswing takes about ${s1(b)} seconds and your downswing about ${s1(d)}: a tempo of about ${Math.round(b / d)} to 1.`);
-  if (rise != null) lines.push(rise >= 1.8 ? 'Your full backswing goes high, above your head.' : rise >= 1.2 ? 'Your full backswing reaches about shoulder height.' : 'Your swings are mostly shorter, part swings.');
+  if (p.fullRise && p.fullRise < 1.3) lines.push('Your full swing is a compact one, and the game measures your shots against it.');
+  else if (rise != null) lines.push(rise >= 1.8 ? 'Your full backswing goes high, above your head.' : rise >= 1.2 ? 'Your full backswing reaches about shoulder height.' : 'Your swings are mostly shorter, part swings.');
   const L = limitsFor(p), changed = [];
   if (L.maxDown > STD.maxDown + 0.02 || L.maxBack > STD.maxBack + 0.05) changed.push('Your slower swings count, so I allow a slower swing than the standard.');
   if (L.minTempo < STD.minTempo - 0.02) changed.push('Your downswing can be close to as long as your backswing and still count.');

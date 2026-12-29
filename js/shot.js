@@ -2,7 +2,7 @@
 // The camera can't see the club face, so direction comes from body clues, and the game smooths
 // small errors (set by the assist level) while letting big mistakes through.
 
-import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1229.1949';
+import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=1229.2037';
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
@@ -284,15 +284,17 @@ export function calibrate(player, swings, club, carryYards) {
 
 // how far back this player's hands go on a full swing (torso lengths above address), learned from their full swings
 export const fullRise = player => player.fullRise || 2.8;
+export const FULL_RISE_FLOOR = 0.6;
 // a swing that looks like the player's full one: about as long a backswing as their usual full swing. Part swings
 // (chips, pitches, half swings) never change the calibration or the learned backswing
 export function looksFull(player, swing) { return !!swing.full && !swing.putt && !swing.keyboard && swing.rise != null && swing.rise >= 0.82 * fullRise(player); }
 // learn the full backswing from swings that look full (the median of the last 10)
 export function learnRise(player, swing) {
-  if (swing.putt || swing.keyboard || swing.rise == null || !swing.full || swing.rise < 1.4) return player;
+  if (swing.putt || swing.keyboard || swing.rise == null || !swing.full || swing.rise < Math.min(1.4, 0.82 * fullRise(player))) return player;
   if (swing.rise < 0.82 * fullRise(player) && (player.riseHist || []).length >= 3) return player;
   const p = Object.assign({}, player); p.riseHist = (p.riseHist || []).concat([swing.rise]).slice(-10);
-  const v = p.riseHist.slice().sort((a, b) => a - b); if (v.length >= 3) p.fullRise = clamp(v[Math.floor(v.length / 2)], 1.4, 4.2);
+  // (the floor is low enough for a compact full swing; a player whose swings reach high never comes near it)
+  const v = p.riseHist.slice().sort((a, b) => a - b); if (v.length >= 3) p.fullRise = clamp(v[Math.floor(v.length / 2)], FULL_RISE_FLOOR, 4.2);
   return p;
 }
 // Auto calibration: the first few full swings set the scale so this player's normal swing is the profile's normal swing

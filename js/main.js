@@ -1,28 +1,28 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1949';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.1949';
-import * as GLASS from './glass.js?v=1229.1949';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1949';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1949';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1949';
-import { createView } from './render.js?v=1229.1949';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.1949';
-import { BUILD } from './build.js?v=1229.1949';
-import { openRoom, newCode, online } from './net.js?v=1229.1949';
-import * as SND from './sound.js?v=1229.1949';
-import * as CLOUD from './cloud.js?v=1229.1949';
-import * as BOARD from './board.js?v=1229.1949';
-import * as MATCH from './match.js?v=1229.1949';
-import * as CH from './challenge.js?v=1229.1949';
-import * as MP from './meterpaint.js?v=1229.1949';
-import * as RB from './replays.js?v=1229.1949';
-import * as WX from './weather.js?v=1229.1949';
-import { PAD_COL } from './props.js?v=1229.1949';
-import { THUMBS } from './thumbs.js?v=1229.1949';
-import { coverStart, coverStop } from './cover.js?v=1229.1949';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1229.1949';
-import { stanceAim } from './stance.js?v=1229.1949';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.1949';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.2037';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.2037';
+import * as GLASS from './glass.js?v=1229.2037';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.2037';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.2037';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.2037';
+import { createView } from './render.js?v=1229.2037';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.2037';
+import { BUILD } from './build.js?v=1229.2037';
+import { openRoom, newCode, online } from './net.js?v=1229.2037';
+import * as SND from './sound.js?v=1229.2037';
+import * as CLOUD from './cloud.js?v=1229.2037';
+import * as BOARD from './board.js?v=1229.2037';
+import * as MATCH from './match.js?v=1229.2037';
+import * as CH from './challenge.js?v=1229.2037';
+import * as MP from './meterpaint.js?v=1229.2037';
+import * as RB from './replays.js?v=1229.2037';
+import * as WX from './weather.js?v=1229.2037';
+import { PAD_COL } from './props.js?v=1229.2037';
+import { THUMBS } from './thumbs.js?v=1229.2037';
+import { coverStart, coverStop } from './cover.js?v=1229.2037';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1229.2037';
+import { stanceAim } from './stance.js?v=1229.2037';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.2037';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -3226,7 +3226,7 @@ function quit() { if (G && G.pg) pgClose(); endReplays(); cancelMeter(true); sto
 // ---------------- state to the phone ----------------
 function sendState() {
   if (!room || S.device !== 'screen') return;
-  if (current === 'scr-calib') { const on = CB.step === 's7' || CB.step === 'sD'; room.send('state', { armed: on, calib: true, putt: false, club: CB.step === 'sD' ? 'Driver' : '7 iron', mode: 'calib', zones: zoneLabels(), got: (CB.s7 || []).length + (CB.sD || []).length, gotText: CB.gotText || '' }); return; }
+  if (current === 'scr-calib') { const on = CB.step === 's7' || CB.step === 'sD'; room.send('state', { limits: calLimits(profile(CB.player)), armed: on, calib: true, putt: false, club: CB.step === 'sD' ? 'Driver' : '7 iron', mode: 'calib', zones: zoneLabels(), got: (CB.s7 || []).length + (CB.sD || []).length, gotText: CB.gotText || '' }); return; }
   if (!G) { room.send('state', { idle: true, setup: current === 'scr-check' || current === 'scr-pair' }); return; }
   const spec = holeSpecs[G.hole];
   room.send('state', {
@@ -3614,7 +3614,7 @@ function calibUnits(m) { return S.units === 'yd' ? Math.round(m / YD) : Math.rou
 async function openCalib(who) {
   const name = who && S.profiles[who] ? who : playersList()[0], prof = profile(name);
   const tab = clubDistances(prof);
-  Object.assign(CB, { step: 'intro', player: name, impl: prof.implement || 'club', height: prof.heightCm || '', carry7: calibUnits(tab.find(c => c.id === '7i').carry), carryD: '', s7: [], sD: [] });
+  Object.assign(CB, { step: 'intro', player: name, impl: prof.implement || 'club', height: prof.heightCm || '', carry7: calibUnits(tab.find(c => c.id === '7i').carry), carryD: '', s7: [], sD: [], rises: [], shortTry: [], shortOK: false });
   show('scr-calib');
   renderCalib();
   if (S.device === 'screen') { $('calib-msg').textContent = 'Swing in front of the phone camera'; return; }
@@ -3624,22 +3624,47 @@ async function openCalib(who) {
   tracker.setPutt(false);
   tracker.setHandlers({
     onSwing: (s) => onSwing(s, null, 'local'),
-    onState: (st, why) => { const t = { nobody: 'I can\'t see you yet', idle: { hands: 'I can\'t see your hands', low: 'Hands down in front of you, as at address', still: 'Hold still at address a moment', apart: 'Hands together on the club' }[why] || 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && t !== '') $('calib-msg').textContent = t; },
+    onState: (st, why) => { const t = { nobody: 'I can\'t see you yet', idle: { hands: 'I can\'t see your hands', low: 'Hands down in front of you, as at address', still: 'Hold still at address a moment', apart: 'Hands together on the club' }[why] || 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && t !== '' && !(CB.noteT && performance.now() - CB.noteT < 3500 && st !== 'address' && st !== 'backswing')) $('calib-msg').textContent = t; },
     onReject: (t) => { if (CB.step === 's7' || CB.step === 'sD') { $('calib-msg').textContent = t; } },
     onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
   });
   tracker.setZoneLabels && tracker.setZoneLabels(zoneLabels);
   tracker.setArmed && tracker.setArmed(true);
+  tracker.setLimits && tracker.setLimits(calLimits(profile(name)));
 }
 function closeCalib() { if (S.device === 'solo' && tracker) { tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); const then = calibThen; calibThen = null; if (then && !G) { then(); return; } show(G ? null : 'scr-menu'); if (G) resumeGame(); else renderMenu(); }
 $('calib-close').onclick = () => { stopAuto(); closeCalib(); };
 $('btn-calib').onclick = () => { leaveSetup(); openCalib(); };
 function calibSwing(sw) {
   if (CB.step !== 's7' && CB.step !== 'sD') return;
-  if (!sw.full || sw.putt) { $('calib-msg').textContent = 'That looked like a short swing. Make a full, smooth swing.'; return; }
+  if (sw.putt || sw.rise == null || sw.rise < CAL_SHORT) { calNote('That looked like a chip. Make your full, smooth swing.'); return; }
+  const list = CB.step === 's7' ? CB.s7 : CB.sD, rs = CB.rises = CB.rises || [];
+  // A full swing is this player's own full swing (Andrew, Dec 29: his father-in-law's swing "is more limited in range of
+  // motion ... that's exactly as he would swing on the course"). A shorter one that is a real swing counts once two of
+  // them agree; a player whose swings so far were long and who makes one short one is asked for another.
+  let note = '';
+  if (sw.rise < CAL_FULL && !CB.shortOK) {
+    const longs = rs.filter(r => r >= CAL_FULL).length, prevShort = CB.shortTry || [];
+    if (longs >= 1) { calNote('That one was shorter than your others. Make another of your full swings.'); return; }
+    const last = prevShort[prevShort.length - 1];
+    if (last && Math.abs(last.rise - sw.rise) > 0.3 * Math.max(last.rise, sw.rise)) {
+      // two short ones that don't agree: keep the newer one and ask again
+      const i = list.indexOf(last.speed); if (i >= 0) list.splice(i, 1); const j = rs.indexOf(last.rise); if (j >= 0) rs.splice(j, 1);
+      CB.shortTry = [{ rise: sw.rise, speed: sw.handSpeed }];
+      list.push(sw.handSpeed); rs.push(sw.rise);
+      calNote('Those two were different lengths. Make your usual full swing again.'); renderCalib(); return;
+    }
+    CB.shortTry = prevShort.concat([{ rise: sw.rise, speed: sw.handSpeed }]);
+    if (CB.shortTry.length >= 2) CB.shortOK = true;
+    note = 'Got it. If that\'s your full swing, keep going.';
+  } else if (sw.rise >= CAL_FULL && CB.shortTry && CB.shortTry.length && !CB.shortOK) {
+    // a short first one, then a long one: the short one was the slip
+    for (const q of CB.shortTry) { const i = list.indexOf(q.speed); if (i >= 0) list.splice(i, 1); const j = rs.indexOf(q.rise); if (j >= 0) rs.splice(j, 1); }
+    CB.shortTry = [];
+  }
   { const p = profile(CB.player); learnAccepted(p, sw, performance.now() / 1000); S.profiles[CB.player] = p; }   // calibration swings also teach how this player sets up and swings
-  const list = CB.step === 's7' ? CB.s7 : CB.sD;
-  list.push(sw.handSpeed); if (sw.rise != null) (CB.rises = CB.rises || []).push(sw.rise);
+  list.push(sw.handSpeed); rs.push(sw.rise);
+  if (note) calNote(note);
   SND.whoosh(1, CB.step === 's7' ? '7i' : 'D');
   const need = CB.step === 's7' ? 5 : 3;
   // a big "got it" on the picture and two bright notes, so it reads from your spot a few metres away
@@ -3647,13 +3672,20 @@ function calibSwing(sw) {
   if (list.length >= need) {
     const r = robust(list);
     // ask for a couple more if they were all over the place
-    if (r.spread > 0.09 && list.length < need + 3) { CB.gotText = 'Got it. A couple more smooth ones'; $('calib-msg').textContent = 'Those varied quite a bit. A couple more smooth ones, please.'; renderCalib(); return; }
+    if (r.spread > 0.09 && list.length < need + 3) { CB.gotText = 'Got it. A couple more smooth ones'; calNote('Those varied quite a bit. A couple more smooth ones, please.'); renderCalib(); return; }
     CB.step = CB.step === 's7' ? 'askD' : 'done';
     if (CB.step === 'done') { finishCalib(); calibDoneAuto(); }
     else startAuto(6, calibNext, left => { const b = $('cb-d'); if (b) b.textContent = (+CB.carryD > 50 ? 'Driver swings' : 'Finish') + (left ? ` in ${left}` : ''); });
   }
   renderCalib();
 }
+// in calibration: a swing reaching at least this high counts as a full one for anyone, and down to CAL_SHORT as a
+// compact full swing once two of them agree (lower than that is a chip)
+const CAL_FULL = 1.0, CAL_SHORT = 0.42;
+// a note about the last swing stays up a few seconds, over the "stand still" lines that follow it
+function calNote(t) { $('calib-msg').textContent = t; CB.noteT = performance.now(); }
+// the swing reader's limits while calibrating: the player's own, with any real swing down to CAL_SHORT read as full
+const calLimits = p => ({ ...limitsFor(p), minRiseFull: CAL_SHORT });
 function calibFlash(t) { const el = $('calib-got'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(calibFlash.t); calibFlash.t = setTimeout(() => el.classList.add('hidden'), 1600); sendState(); }
 // after the 7 iron swings: on to the driver swings if there's a driver carry to work from, or finish
 function calibNext() {
@@ -3670,8 +3702,10 @@ function finishCalib() {
   const h = +CB.height; prof.heightCm = h > 100 && h < 230 ? h : (h > 3 && h < 8 ? null : prof.heightCm);
   const p = calibrateFrom(prof, CB.impl, CB.s7, toM(+CB.carry7), CB.sD.length ? CB.sD : null, +CB.carryD ? toM(+CB.carryD) : null);
   // the calibration swings are full ones, so they also say how far back this player's full swing goes
-  { const rs = (CB.rises || []).slice().sort((a, b) => a - b); if (rs.length >= 3) { p.riseHist = rs.slice(-10); p.fullRise = Math.max(1.4, Math.min(4.2, rs[Math.floor(rs.length / 2)])); } CB.rises = []; }
+  { const rs = (CB.rises || []).slice().sort((a, b) => a - b); if (rs.length >= 3) { p.riseHist = rs.slice(-10); p.fullRise = Math.max(FULL_RISE_FLOOR, Math.min(4.2, rs[Math.floor(rs.length / 2)])); } CB.rises = []; CB.shortTry = []; CB.shortOK = false; }
   S.profiles[name] = p; save(); tabCache.key = '';
+  // this player's own full-swing length goes to the swing reader from now on (and to the phone, with the state)
+  if (tracker && tracker.setLimits) tracker.setLimits(limitsFor(p)); sendState();
   CB.result = p;
 }
 function renderCalib() {

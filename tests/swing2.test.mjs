@@ -21,7 +21,7 @@ function body(p, noise) {
 const cx = 0.5 * A, cy = 0.38, r = 0.34;
 const arc = th => [cx + r * Math.sin(th), cy + r * Math.cos(th)];
 function run(name, seq, fps = 30, noise = 0.003, putt = false) {
-  const ev = []; const det = createSwingDetector(e => ev.push(e), { putt });
+  const ev = []; const det = createSwingDetector(e => ev.push(e), { putt, ...(process.env.LIMITS === 'short' ? { minRiseFull: 0.58 } : {}) });
   let t = 0;
   for (const step of seq) { for (let u = 0; u < step.dur; u += 1 / fps) { det.feed({ t, ...body(step.at(u / step.dur, u), noise) }); t += 1 / fps; } }
   const sw = ev.filter(e => e.type === 'swing'), rj = ev.filter(e => e.type === 'reject');
