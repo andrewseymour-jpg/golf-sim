@@ -1,28 +1,28 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.2255';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.2255';
-import * as GLASS from './glass.js?v=1229.2255';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.2255';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.2255';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.2255';
-import { createView } from './render.js?v=1229.2255';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.2255';
-import { BUILD } from './build.js?v=1229.2255';
-import { openRoom, newCode, online } from './net.js?v=1229.2255';
-import * as SND from './sound.js?v=1229.2255';
-import * as CLOUD from './cloud.js?v=1229.2255';
-import * as BOARD from './board.js?v=1229.2255';
-import * as MATCH from './match.js?v=1229.2255';
-import * as CH from './challenge.js?v=1229.2255';
-import * as MP from './meterpaint.js?v=1229.2255';
-import * as RB from './replays.js?v=1229.2255';
-import * as WX from './weather.js?v=1229.2255';
-import { PAD_COL } from './props.js?v=1229.2255';
-import { THUMBS } from './thumbs.js?v=1229.2255';
-import { coverStart, coverStop } from './cover.js?v=1229.2255';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1229.2255';
-import { stanceAim } from './stance.js?v=1229.2255';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.2255';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.2313';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.2313';
+import * as GLASS from './glass.js?v=1229.2313';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.2313';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.2313';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.2313';
+import { createView } from './render.js?v=1229.2313';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.2313';
+import { BUILD } from './build.js?v=1229.2313';
+import { openRoom, newCode, online } from './net.js?v=1229.2313';
+import * as SND from './sound.js?v=1229.2313';
+import * as CLOUD from './cloud.js?v=1229.2313';
+import * as BOARD from './board.js?v=1229.2313';
+import * as MATCH from './match.js?v=1229.2313';
+import * as CH from './challenge.js?v=1229.2313';
+import * as MP from './meterpaint.js?v=1229.2313';
+import * as RB from './replays.js?v=1229.2313';
+import * as WX from './weather.js?v=1229.2313';
+import { PAD_COL } from './props.js?v=1229.2313';
+import { THUMBS } from './thumbs.js?v=1229.2313';
+import { coverStart, coverStop } from './cover.js?v=1229.2313';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1229.2313';
+import { stanceAim } from './stance.js?v=1229.2313';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.2313';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -226,7 +226,17 @@ function specsFor(c, which) {
   let specs = c.holes.map((h, i) => ({ ...h, _no: i + 1, _teeVar: !['holly', 'margaree'].includes(c.id), frame: framed(h) }));   // (each tee its own shape; the two challenge courses keep theirs, so they play as they did)
   if (which === 'front' && specs.length >= 18) specs = specs.slice(0, 9);
   if (which === 'back' && specs.length >= 18) specs = specs.slice(9);
+  // three holes of an 18-hole course (Andrew, Dec 29: "play only 3 or 9 of all courses that are 18 holes"): t1 is
+  // holes 1 to 3, t2 holes 4 to 6, and so on, each keeping its real hole numbers
+  { const m = /^t([1-6])$/.exec(which || ''); if (m && specs.length >= 18) specs = specs.slice((+m[1] - 1) * 3, +m[1] * 3); }
   return specs;
+}
+// the part of a course being played, as a name: '', ', front 9', ', back 9' or ', holes 4 to 6'
+function partName(c, which) {
+  if (!c || c.holes.length < 18) return '';
+  if (which === 'front') return ', front 9';
+  if (which === 'back') return ', back 9';
+  const m = /^t([1-6])$/.exec(which || ''); return m ? `, holes ${3 * m[1] - 2} to ${3 * m[1]}` : '';
 }
 function startRound(c, which, game, startHole = 0, opts = null) {
   if (G && G.pg) pgClose();
@@ -518,7 +528,7 @@ function replayContext() {
   Object.assign(cond, { tide: (G.H && G.H.tide) || 0, wind: G.wind ? { speed: G.wind.speed, dir: G.wind.dir } : null, cid: course.id, which: G.which || 'all', idx: G.hole });
   if (course.generated) cond.gen = { seed: course.seed, n: course.holes.length };
   if (G.challenge) cond.ym = G.challenge.ym;
-  const part = G.boardKey && G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : '';
+  const part = partName(course, G.which);
   return { course: G.boardKey, courseName: G.challenge ? chBoardName(G.challenge) : course.name + part, hole: G.hole + 1, holeNo: spec._no, par: spec.par, sig: RB.holePrint(spec), build: BUILD, cond };
 }
 // a title to start from, like "Hole 7: holed from 142 yards" or "Hole 3: driver, 251 yards"
@@ -4004,11 +4014,22 @@ function renderCourses() {
   $('course-list').querySelectorAll('.course').forEach(b => b.onclick = async () => {
     const c = list[+b.dataset.i];
     if (matchPick) { newMatch(c, $('sel-holes').value); return; }
-    const which = $('sel-holes').value, part = { all: '', front: ' · front 9', back: ' · back 9' }[which] || '';
+    const which = $('sel-holes').value, part = partName(c, which).replace(/^, /, ' · ');
     playVia(async () => { await camForPlay(); askStyle(() => startRound(c, which)); }, c.name + part);
   });
   if (S.format === 'skins') S.format = 'stroke';   // (Skins is picked in the turns question now)
   $('sel-format').value = S.format || 'stroke';
+  holesUi();
+}
+// 3, 9 or 18 holes: the buttons pick how many (the last way is remembered) and the list beside them which ones
+const HOLES_FIRST = { 3: 't1', 9: 'front', 18: 'all' };
+const holesCount = w => w === 'all' ? 18 : w === 'front' || w === 'back' ? 9 : 3;
+function holesUi() {
+  const sel = $('sel-holes'); if (!sel) return;
+  if (S.holes && [...sel.options].some(o => o.value === S.holes) && !sel.dataset.set) { sel.value = S.holes; sel.dataset.set = '1'; }
+  const n = holesCount(sel.value);
+  document.querySelectorAll('.holes-pick [data-hn]').forEach(b => { b.classList.toggle('on', +b.dataset.hn === n); b.onclick = () => { sel.value = HOLES_FIRST[b.dataset.hn]; S.holes = sel.value; save(); holesUi(); }; });
+  sel.onchange = () => { S.holes = sel.value; save(); holesUi(); };
 }
 $('sel-format').onchange = () => { S.format = $('sel-format').value; save(); };
 $('btn-random').onclick = () => { randomSeed = Math.floor(Math.random() * 9000) + 100; renderCourses(); const el = $('cg-surprise'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('New course added to Surprise me'); };
@@ -4905,7 +4926,7 @@ const setPending = l => { try { localStorage.setItem(PKEY, JSON.stringify(l.slic
 function addPending(P, i) {
   const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
   l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
-    courseName: G.challenge ? chBoardName(G.challenge) : course.name + (G.boardKey.includes(':') ? (G.boardKey.endsWith(':front') ? ', front 9' : ', back 9') : ''),
+    courseName: G.challenge ? chBoardName(G.challenge) : course.name + partName(course, G.which),
     input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
   setPending(l); return id;
 }
@@ -4984,7 +5005,11 @@ function boardChoices() {
   const list = boardList.length ? boardList : COURSES;
   for (const c of list) {
     out.push({ key: BOARD.boardKey(c, 'all'), holes: c.holes.length, name: `${c.name} (${c.holes.length} holes)` });
-    if (c.holes.length >= 18) { out.push({ key: BOARD.boardKey(c, 'front'), holes: 9, name: `${c.name}, front 9` }); out.push({ key: BOARD.boardKey(c, 'back'), holes: 9, name: `${c.name}, back 9` }); }
+    if (c.holes.length >= 18) {
+      out.push({ key: BOARD.boardKey(c, 'front'), holes: 9, name: `${c.name}, front 9` }); out.push({ key: BOARD.boardKey(c, 'back'), holes: 9, name: `${c.name}, back 9` });
+      // each stretch of three has its own board, so a 3-hole score is never set beside a full round
+      for (let k = 1; k <= 6; k++) out.push({ key: BOARD.boardKey(c, 't' + k), holes: 3, name: c.name + partName(c, 't' + k) });
+    }
   }
   return out;
 }
@@ -5101,7 +5126,7 @@ function askLive(code) {
 // a new match from the course list
 async function newMatch(c, which) {
   matchPick = null;
-  const specs = specsFor(c, which), part = which === 'front' && c.holes.length >= 18 ? ', front 9' : which === 'back' && c.holes.length >= 18 ? ', back 9' : '';
+  const specs = specsFor(c, which), part = partName(c, which);
   const m = { code: MATCH.newMatchCode(), id: c.generated ? null : c.id, gen: c.generated ? { seed: c.seed, n: c.holes.length } : null, which: which || 'all',
     name: (c.name + part).slice(0, 60), wind: S.wind || 'off', seed: Math.floor(Math.random() * 1e9), firm: S.firm || '', greens: S.greens || '', holes: specs.length };
   let note = '';
@@ -5329,7 +5354,7 @@ window.__golf = {
   puttScale, startGame: k => startRound(RANGE, "all", k),
   applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, roundInput, kbShots, showCard, openBoard,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),
-  goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; }, turnsMove: () => turnsMove(), peerMarkersNow: () => peerMarkers(), askStyle: go => askStyle(go), cardReplays: () => cardReplays(), canSaveReplay: () => canSaveReplay(), get lastPath() { return G && G.lastFlight; }, placeForShot: () => placeForShot(), aimPts: () => view.aimPts(),
+  goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; }, specsNow: () => holeSpecs.map(h => h._no), partName: (c, w) => partName(c, w), turnsMove: () => turnsMove(), peerMarkersNow: () => peerMarkers(), askStyle: go => askStyle(go), cardReplays: () => cardReplays(), canSaveReplay: () => canSaveReplay(), get lastPath() { return G && G.lastFlight; }, placeForShot: () => placeForShot(), aimPts: () => view.aimPts(),
   simLand: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const r = simKb(p); G.clubId = keep; return { carry: r.carry, vel: r.f.vel, t: r.f.t, shot: { speed: r.shot.ballSpeed, launch: r.shot.launch, dir: r.shot.dir, back: r.shot.back, side: r.shot.side } }; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)

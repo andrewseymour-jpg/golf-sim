@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1229.2255">
+<meta name="build" content="1229.2313">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1229.2255">
+<link rel="stylesheet" href="style.css?v=1229.2313">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -133,7 +133,8 @@
   <div class="panel wide tall">
     <div class="bar"><h2>Choose a course</h2><button id="btn-board">Leaderboards</button><button class="back">Back</button></div>
     <div class="row">
-      <label>Holes <select id="sel-holes"><option value="all">All</option><option value="front">Front 9</option><option value="back">Back 9</option></select></label>
+      <div class="holes-pick"><span>Holes</span><button data-hn="3">3</button><button data-hn="9">9</button><button data-hn="18">18</button>
+        <select id="sel-holes" aria-label="Which holes"><option value="all">All 18</option><optgroup label="9 holes"><option value="front">Front 9</option><option value="back">Back 9</option></optgroup><optgroup label="3 holes"><option value="t1">Holes 1 to 3</option><option value="t2">Holes 4 to 6</option><option value="t3">Holes 7 to 9</option><option value="t4">Holes 10 to 12</option><option value="t5">Holes 13 to 15</option><option value="t6">Holes 16 to 18</option></optgroup></select></div>
       <label>Game <select id="sel-format"><option value="stroke">Stroke play</option><option value="stableford">Stableford (points)</option><option value="match">Match play (2 players)</option></select></label>
       <button id="btn-random">New random course</button>
     </div>
@@ -375,6 +376,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1229.2255"></script>
+<script type="module" src="js/main.js?v=1229.2313"></script>
 </body>
 </html>

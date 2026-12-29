@@ -3,7 +3,7 @@
 // left out, the rest kept to the centimetre and millisecond), its bounces and sounds, and the hole's light, weather,
 // wind and tide. No camera picture or swing clip is ever part of it. It talks to the functions made by
 // supabase/ghosts-and-replays.sql, with the leaderboard's own connection, and needs no sign-in.
-import { rpc, deviceId, cleanNick, boardState } from './board.js?v=1229.2255';
+import { rpc, deviceId, cleanNick, boardState } from './board.js?v=1229.2313';
 export { boardState };
 
 const MINE = 'homelinks_myreplays';
@@ -75,7 +75,7 @@ export function cleanCond(c) {
   if (Array.isArray(c.fogHoles)) out.fogHoles = c.fogHoles.filter(Number.isFinite).slice(0, 18);
   if (c.wind && typeof c.wind === 'object' && Number.isFinite(c.wind.speed) && Number.isFinite(c.wind.dir)) out.wind = { speed: Math.max(0, Math.min(40, c.wind.speed)), dir: c.wind.dir };
   if (c.cid != null) out.cid = String(c.cid).replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
-  if (c.which != null) out.which = ['all', 'front', 'back'].includes(c.which) ? c.which : 'all';
+  if (c.which != null) out.which = ['all', 'front', 'back', 't1', 't2', 't3', 't4', 't5', 't6'].includes(c.which) ? c.which : 'all';
   if (c.gen && Number.isFinite(c.gen.seed) && Number.isFinite(c.gen.n)) out.gen = { seed: c.gen.seed, n: c.gen.n };
   if (c.ym != null) out.ym = String(c.ym).replace(/[^0-9-]/g, '').slice(0, 8);
   if (Number.isFinite(c.idx)) out.idx = Math.max(0, Math.min(17, Math.round(c.idx)));

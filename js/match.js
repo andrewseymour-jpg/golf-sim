@@ -4,8 +4,8 @@
 //  - Live: shots and scores go to everyone over Supabase Realtime (a room of its own, apart from the phone camera's).
 //  - In your own time: each card is kept by the functions in supabase/golf-setup.sql, so the match shows whose score
 //    is in and the result once all are done. Until that script is run, live play still works and the rest says so.
-import { rpc, deviceId, cleanNick } from './board.js?v=1229.2255';
-import { openRoom, online } from './net.js?v=1229.2255';
+import { rpc, deviceId, cleanNick } from './board.js?v=1229.2313';
+import { openRoom, online } from './net.js?v=1229.2313';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const newMatchCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
@@ -21,7 +21,7 @@ export function decodeSetup(s) { try { const j = JSON.parse(decodeURIComponent(e
 export function checkSetup(j) {
   if (!j || typeof j !== 'object') return null;
   const code = cleanCode(j.code); if (code.length !== 5) return null;
-  const out = { code, id: typeof j.id === 'string' ? j.id.slice(0, 40) : null, gen: null, which: ['all', 'front', 'back'].includes(j.which) ? j.which : 'all',
+  const out = { code, id: typeof j.id === 'string' ? j.id.slice(0, 40) : null, gen: null, which: ['all', 'front', 'back', 't1', 't2', 't3', 't4', 't5', 't6'].includes(j.which) ? j.which : 'all',
     name: String(j.name || '').slice(0, 60), wind: String(j.wind || 'off').slice(0, 12), seed: Number.isInteger(j.seed) ? j.seed : 1,
     firm: String(j.firm || '').slice(0, 12), greens: String(j.greens || '').slice(0, 12), holes: Number.isInteger(j.holes) ? j.holes : 0 };
   if (j.gen && Number.isInteger(j.gen.seed) && Number.isInteger(j.gen.n)) out.gen = { seed: j.gen.seed, n: j.gen.n };
