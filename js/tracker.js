@@ -1,10 +1,10 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1835';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1835';
-import { createZoneReader, zoneMarks } from './zones.js?v=1229.1835';
-import { BUILD } from './build.js?v=1229.1835';
-import { createPosePicker } from './pose.js?v=1229.1835';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1229.1903';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1229.1903';
+import { createZoneReader, zoneMarks } from './zones.js?v=1229.1903';
+import { BUILD } from './build.js?v=1229.1903';
+import { createPosePicker } from './pose.js?v=1229.1903';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -94,7 +94,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   // Dec 29). Only the positions of the body's joints, the reader's state and what it decided: never a picture.
   // Each entry: time, reader state, and per joint x, y (thousandths of the picture) and seen (0 or 1); world depth
   // (centimetres, from the tracker's 3D guess) for shoulders, hips and ankles.
-  const LOG_SECS = 12, LOG_PTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], LOG_Z = [11, 12, 23, 24, 27, 28];
+  const LOG_SECS = 30, LOG_PTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], LOG_Z = [11, 12, 23, 24, 27, 28];
   const jlog = [], jev = [];
   function logFrame(t, lm, wl) {
     jlog.push({ t: +t.toFixed(3), s: det.state, p: lm ? LOG_PTS.map(i => [Math.round(lm[i].x * 1000), Math.round(lm[i].y * 1000), lm[i].visibility > 0.5 ? 1 : 0]) : null,
@@ -108,9 +108,17 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   }
   function snapshot(secs = 10) {
     const tEnd = jlog.length ? jlog[jlog.length - 1].t : 0;
+    // the last fast movement of the hands (a swing), and the 7 seconds before it and 3 after, if that is earlier than
+    // the last 10 seconds (walking over to the laptop after a missed swing)
+    let peak = null, best = 0;
+    for (let i = 1; i < jlog.length; i++) { const a = jlog[i - 1], b = jlog[i]; if (!a.p || !b.p || b.t - a.t <= 0) continue;
+      const hx = q => (q.p[5][0] + q.p[6][0]) / 2, hy = q => (q.p[5][1] + q.p[6][1]) / 2, sh = q => Math.max(30, Math.abs(q.p[7][1] - q.p[1][1]));
+      const v = Math.hypot(hx(b) - hx(a), hy(b) - hy(a)) / sh(b) / (b.t - a.t);
+      if (v > 4 && (v >= best * 0.6 || b.t > (peak || 0) + 2)) { if (b.t > (peak || 0) + 2 || v > best) best = v; peak = b.t; } }
+    const from = Math.max(tEnd - 25, Math.min(tEnd - secs, peak != null ? peak - 7 : tEnd - secs));
     return { build: BUILD, joints: LOG_PTS, depth: LOG_Z, secs, view: settings.view || 'face-on', mirror: !!settings.mirror, model: modelName, engine: delegate,
       fps: Math.round(fps), detMs: Math.round(detMs), aspect: video.videoWidth ? +(video.videoWidth / video.videoHeight).toFixed(4) : null, limits: det.options,
-      frames: jlog.filter(f => tEnd - f.t <= secs), events: jev.filter(f => tEnd - f.t <= secs) };
+      fastAt: peak, frames: jlog.filter(f => f.t >= from), events: jev.filter(f => f.t >= from) };
   }
 
   function handle(e) {

@@ -43,7 +43,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const habit = await p.evaluate(() => { const p = __golf.S.profiles.Ann || {}; return p.habits ? { falseN: p.habits.falseN, notSwing: p.habits.notSwing } : null; });
   ok(habit && habit.notSwing === 1 && habit.falseN >= 1, `the swing reader notes a certain false read (${JSON.stringify(habit)})`);
   // missed my swing
-  await p.click('#btn-missed'); await p.waitForTimeout(1500);
+  await p.keyboard.press('i'); await p.waitForTimeout(1500);   // I: Missed my swing
   const list = await p.evaluate(() => window.__R.listReads());
   ok(list.length === 2 && list.some(r => r.kind === 'not-swing' && r.frames > 50) && list.some(r => r.kind === 'missed'), `two recordings kept: ${list.map(r => r.kind + ' ' + r.frames + ' frames').join(', ')}`);
   const rec = await p.evaluate(async () => JSON.parse(await window.__R.readsFile('test')).recordings[0]);

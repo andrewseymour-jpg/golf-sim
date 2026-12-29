@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1229.1835">
+<meta name="build" content="1229.1903">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1229.1835">
+<link rel="stylesheet" href="style.css?v=1229.1903">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -286,6 +286,7 @@
     <div id="hud-wind" class="hud-wind hidden"></div>
     <div id="hud-cond" class="hud-cond"></div>
   </div>
+  <div id="hud-handoff" class="hud-handoff hidden"></div>
   <div id="hud-status" class="hud-status hidden"></div>
   <div id="hud-reads" class="hud-reads hidden"><button id="btn-notswing" class="hidden" title="Take this shot back: the camera read something that wasn't a swing">Not a swing</button><button id="btn-missed" class="hidden" title="The camera didn't take a real swing">Missed my swing</button></div>
   <div id="hud-result" class="hud-result hidden"></div>
@@ -362,6 +363,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1229.1835"></script>
+<script type="module" src="js/main.js?v=1229.1903"></script>
 </body>
 </html>

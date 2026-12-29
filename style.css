@@ -830,8 +830,15 @@ body.phone .phone-only { display: inline; }
 #btn-notswing { border-color: rgba(255,210,63,0.75); font-size: clamp(15px, 1.35vw, 22px); padding: 10px 20px; background: rgba(13,42,54,0.78); }
 #btn-notswing::after { content: ' (U)'; opacity: 0.65; font-weight: 600; }
 body.phone #btn-notswing::after { content: ''; }
+#btn-missed::after { content: ' (I)'; opacity: 0.65; font-weight: 600; }
+body.phone #btn-missed::after { content: ''; }
 body.replaying #hud-reads, body.modal-open #hud-reads { visibility: hidden; }
 .sc-undo { margin: 10px 0 4px; text-align: center; }
 .sc-undo button { font-weight: 800; }
 /* the handoff between players: who is next and the countdown, larger */
 .hud-status.handoff { font-size: 1.35em; padding: 0.55em 1.4em; }
+/* what the last player got with that ball, large, during the handoff (glass field, flag stealing) */
+.hud-handoff { position: absolute; left: 50%; bottom: calc(3vh + 4.2em); transform: translateX(-50%); text-align: center; background: rgba(13,42,54,0.72); border: 2px solid rgba(255,255,255,0.18); border-radius: 20px; padding: 0.5em 1.4em 0.6em; max-width: 90vw; }
+.hud-handoff b { display: block; font-size: clamp(26px, 3.6vw, 60px); font-weight: 900; color: var(--accent); line-height: 1.1; }
+.hud-handoff span { display: block; font-size: clamp(16px, 1.9vw, 30px); font-weight: 800; color: #fff; margin-top: 0.15em; }
+body.phone .hud-handoff b { font-size: 24px; } body.phone .hud-handoff span { font-size: 15px; }
