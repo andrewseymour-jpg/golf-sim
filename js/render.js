@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.0309';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.0309';
-import { DEER_LEGS } from './deer.js?v=1229.0309';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.0309';
-import { createThemeFx } from './themefx.js?v=1229.0309';
-import { moodWith } from './weather.js?v=1229.0309';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.0309';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.0309';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.0313';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.0313';
+import { DEER_LEGS } from './deer.js?v=1229.0313';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.0313';
+import { createThemeFx } from './themefx.js?v=1229.0313';
+import { moodWith } from './weather.js?v=1229.0313';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.0313';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.0313';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1692,6 +1692,22 @@ export function createView(canvas, opts = {}) {
   // ---------- ghosts: a pale ball where each of the best few players left each shot, with their name and the shot ----------
   // The label keeps one small size on screen whatever the distance, and sits low so it never covers the hole.
   let ghostG = null, ghostL = [];
+  // how much the ghosts show (Andrew, Dec 28): fully while the hole is shown and when a ball comes to rest, faded away
+  // once the view is at the shot, faint while the player looks round, and gone for the swing. The game sets the target;
+  // each frame eases toward it.
+  let ghostA = 1, ghostWant = 1;
+  function setGhostFade(a, now) { ghostWant = Math.max(0, Math.min(1, a)); if (now) ghostA = ghostWant; }
+  let ghostT = 0;
+  function fadeGhosts() {
+    // (by the clock, not the frame's step, so a slow frame doesn't hold the ghosts on screen)
+    const now = performance.now() / 1000, dt = Math.min(0.5, Math.max(0, now - (ghostT || now))); ghostT = now;
+    if (!ghostG) return;
+    const was = ghostA; ghostA += (ghostWant - ghostA) * Math.min(1, dt * (ghostWant > ghostA ? 4 : 2.2));
+    if (Math.abs(ghostA - ghostWant) < 0.004) ghostA = ghostWant;
+    if (ghostA === was && ghostG.userData.a === ghostA) return;
+    ghostG.userData.a = ghostA; ghostG.visible = ghostA > 0.01; SHD.dirty = true;
+    for (const o of ghostG.children) if (o.material) o.material.opacity = (o.userData.op || 1) * ghostA;
+  }
   // labels that would sit on top of one another show only the first (the better player's), the rest keep their ball
   const gV = new THREE.Vector3();
   function declutterGhosts() {
@@ -1715,9 +1731,9 @@ export function createView(canvas, opts = {}) {
     for (const m of list.slice(0, 48)) {
       const y = H.height(m.x, m.d);
       const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
-      b.position.set(m.x, y + 0.11, -m.d); ghostG.add(b);
+      b.userData.op = 0.6; b.position.set(m.x, y + 0.11, -m.d); ghostG.add(b);
       const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false }));
-      r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.05, -m.d); ghostG.add(r);
+      r.userData.op = 0.85; r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.05, -m.d); ghostG.add(r);
       const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
       const text = `${String(m.name).slice(0, 12)} ${m.n}`; g.font = '600 34px system-ui, sans-serif';
       const w = Math.min(248, g.measureText(text).width + 34);
@@ -1726,9 +1742,9 @@ export function createView(canvas, opts = {}) {
       g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, (256 - w) / 2 + 30, 33);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false, fog: false, opacity: 0.95 }));
-      sp.scale.set(0.17, 0.0425, 1); sp.renderOrder = 5; sp.userData.lw = w / 256; ghostL.push(sp); sp.center.set(0.5, 0); sp.position.set(m.x, y + 0.5, -m.d); ghostG.add(sp);
+      sp.userData.op = 0.95; sp.scale.set(0.17, 0.0425, 1); sp.renderOrder = 5; sp.userData.lw = w / 256; ghostL.push(sp); sp.center.set(0.5, 0); sp.position.set(m.x, y + 0.5, -m.d); ghostG.add(sp);
     }
-    scene.add(ghostG);
+    scene.add(ghostG); ghostG.userData.a = -1; fadeGhosts();
   }
   // flags fly downwind: dir is where the air goes (radians, 0 = toward -z, + to the right), speed in m/s
   let windAng = 0, windSpd = 0;
@@ -2614,7 +2630,7 @@ void main(){
   function drawNow() { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera); else renderer.render(scene, camera); }
   function update(dt, noDraw) {
     drawsOff = !!noDraw;
-    cullGrass(dt); declutterGhosts();
+    cullGrass(dt); fadeGhosts(); declutterGhosts();
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
     { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
@@ -2708,7 +2724,7 @@ void main(){
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
-    build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
+    build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included
     get motion() { return fly || snap ? 99 : MOV.speed + Math.abs(zoomWant - zoomNow) * 2; },

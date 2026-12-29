@@ -37,14 +37,26 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(gc.length >= 1 && gc[0].body.p_hole === 1 && gc[0].body.p_limit === 4 && gc[0].body.p_holes === 4, `the first hole asks for the best 4 players' ghosts (${JSON.stringify(gc[0] && gc[0].body)})`);
   ok(await p.evaluate(() => __golf.view.ghostCount()) === 5, `five markers: Dana's two shots and Sam's three (${await p.evaluate(() => __golf.view.ghostCount())})`);
   await p.screenshot({ path: '/tmp/shots/ghosts-hole1.png' });
+  // they get out of the way (Andrew, Dec 28): gone once the view is at the shot, faint while looking round, gone again after
+  await p.waitForTimeout(2500);
+  const atShot = await p.evaluate(() => __golf.view.ghostFade());
+  ok(atShot < 0.05, `at the shot the ghosts have faded away (${atShot.toFixed(2)})`);
+  await p.evaluate(() => { const v = document.getElementById('view'); v.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 400, clientY: 300, pointerId: 7 })); for (let i = 1; i < 6; i++) v.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 400 - i * 16, clientY: 300 - i * 16, pointerId: 7 })); v.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 320, clientY: 220, pointerId: 7 })); });
+  await p.waitForTimeout(1500);
+  const looking = await p.evaluate(() => ({ on: __golf.view.look.on, a: __golf.view.ghostFade() }));
+  ok(looking.on && looking.a > 0.2 && looking.a < 0.45, `looking round they come back faint (${JSON.stringify(looking)})`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(2000);
+  const after = await p.evaluate(() => ({ on: __golf.view.look.on, a: __golf.view.ghostFade(), paused: __golf.G.paused }));
+  ok(!after.on && after.a < 0.05, `back at the shot they fade out again (${JSON.stringify(after)})`);
   // a shot: its resting spot goes on the card
   const rest = await p.evaluate(async () => {
     const G = __golf.G; window.__golfFast = 3; window.__golfStopAt = { x: 3, d: 100 };
     __golf.keyboardSwing(0.5, 0); const t0 = performance.now();
     while (performance.now() - t0 < 25000 && G.phase !== 'result') await new Promise(r => setTimeout(r, 80));
-    window.__golfStopAt = null; return { phase: G.phase, shots: G.players[0].shots, ball: G.ball };
+    const fadeAtRest = __golf.view.ghostFade(); window.__golfStopAt = null; return { phase: G.phase, shots: G.players[0].shots, ball: G.ball, fadeAtRest };
   });
   ok(rest.shots && rest.shots[0] && rest.shots[0].length === 1 && Math.abs(rest.shots[0][0][0] - rest.ball.x) < 0.11 && Math.abs(rest.shots[0][0][1] - rest.ball.d) < 0.11, `the tee shot's resting spot is kept (${JSON.stringify(rest.shots)}, ball ${JSON.stringify(rest.ball)})`);
+  ok(rest.fadeAtRest > 0.5, `when the ball comes to rest they show again (${rest.fadeAtRest && rest.fadeAtRest.toFixed(2)})`);
   // the Ghosts switch
   await p.evaluate(() => { __golf.S.ghosts = false; __golf.goHole(1); }); await p.waitForTimeout(1500);
   ok(await p.evaluate(() => __golf.view.ghostCount()) === 0, 'with Ghosts off, none are drawn');

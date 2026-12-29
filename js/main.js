@@ -1,25 +1,25 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.0309';
-import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.0309';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.0309';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.0309';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.0309';
-import { createView } from './render.js?v=1229.0309';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.0309';
-import { BUILD } from './build.js?v=1229.0309';
-import { openRoom, newCode, online } from './net.js?v=1229.0309';
-import * as SND from './sound.js?v=1229.0309';
-import * as CLOUD from './cloud.js?v=1229.0309';
-import * as BOARD from './board.js?v=1229.0309';
-import * as MATCH from './match.js?v=1229.0309';
-import * as CH from './challenge.js?v=1229.0309';
-import * as MP from './meterpaint.js?v=1229.0309';
-import * as RB from './replays.js?v=1229.0309';
-import * as WX from './weather.js?v=1229.0309';
-import { PAD_COL } from './props.js?v=1229.0309';
-import { THUMBS } from './thumbs.js?v=1229.0309';
-import { coverStart, coverStop } from './cover.js?v=1229.0309';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.0309';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.0313';
+import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.0313';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.0313';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.0313';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.0313';
+import { createView } from './render.js?v=1229.0313';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.0313';
+import { BUILD } from './build.js?v=1229.0313';
+import { openRoom, newCode, online } from './net.js?v=1229.0313';
+import * as SND from './sound.js?v=1229.0313';
+import * as CLOUD from './cloud.js?v=1229.0313';
+import * as BOARD from './board.js?v=1229.0313';
+import * as MATCH from './match.js?v=1229.0313';
+import * as CH from './challenge.js?v=1229.0313';
+import * as MP from './meterpaint.js?v=1229.0313';
+import * as RB from './replays.js?v=1229.0313';
+import * as WX from './weather.js?v=1229.0313';
+import { PAD_COL } from './props.js?v=1229.0313';
+import { THUMBS } from './thumbs.js?v=1229.0313';
+import { coverStart, coverStop } from './cover.js?v=1229.0313';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.0313';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -2720,6 +2720,9 @@ function frame(now) {
   const inShot = !!(G && (G.anim || G.replay));
   if (view.look.on && !(G && G.phase === 'ready' && !G.paused)) { view.look.end(); lookUi(); }
   { const lk = !!(view.look.on && G && G.phase === 'ready'); if (lk !== frame.lk) { frame.lk = lk; lookUi(); } }
+  // ghost balls (Andrew, Dec 28): there while the hole is shown and when a ball comes to rest, fading away as the
+  // view goes to the shot so they never crowd it, faint while looking round, and gone for the swing
+  if (view.setGhostFade) view.setGhostFade(!G ? 0 : (G.phase === 'intro' || G.phase === 'result') ? 1 : G.phase === 'ready' && view.look.on && !G.shotRP ? 0.3 : 0);
   if (inShot !== frame.inShot) { frame.inShot = inShot; document.body.classList.toggle('in-shot', inShot); }
   watchSpeed(); watchBall(now);
   // the camera and the game on one computer: between shots body tracking eases off (tracker setRelaxed), and while a
