@@ -1,7 +1,7 @@
 // Course list. Real courses use their published scorecards (par and yards for each hole).
 // Hole shapes come from the courses' own hole notes where those exist, otherwise they are a best guess.
 // Hazard positions: `at` = yards from the tee along the line of play, `side` = metres right (+) or left (-).
-import { rng } from './course.js?v=1228.2241';
+import { rng } from './course.js?v=1229.0019';
 
 const B = (at, side, r) => ({ t: 'bunker', at, side, r });
 // rows of apple trees, evenly spaced as an orchard is planted: from, to (yards), the side of the nearest row (metres,
@@ -11,7 +11,7 @@ const GB = (pos, r) => ({ t: 'gbunker', pos, r });
 // rows of low grape vines on their wires (a vineyard): short, close together, in straight rows
 const VINES = (from, to, side, rows = 3, gap = 4.5, step = 3.2) => { const out = []; for (let r = 0; r < rows; r++) for (let a = from; a <= to; a += step) out.push({ t: 'tree', at: a, side: side + Math.sign(side) * r * gap, h: 1.7 + ((a * 3 + r * 7) % 5) / 20, r: 1.15, kind: 'maple' }); return out; };
 
-// The Annapolis Valley course, still being finished: in the game only with ?wip=1 in the address
+// The Annapolis Valley course: Blomidon Shore, by the Minas Basin (the Bay of Fundy's big tide), placed before Margaree
 const VALLEY = {
     id: 'valley', name: 'Blomidon Shore', where: 'The Annapolis Valley, Nova Scotia', style: 'fundy', backdrop: 'sea', group: 'traditional',
     how: 'A made-up course in the Annapolis Valley: down off North Mountain through orchards and vineyards, out along the old Acadian dykes beside the Minas Basin, past a fishing harbour and under the red cliffs of Blomidon. The Bay of Fundy has the biggest tides in the world: at low water the sea pulls back off wide red mud flats you can play from, and at high water it comes right up the beach. Not a copy of any real course.',
@@ -471,7 +471,7 @@ function makeHole(type, par, R, style, dir) {
   return h;
 }
 
-if (typeof location !== 'undefined' && /[?&]wip=1/.test(location.search)) COURSES.splice(COURSES.findIndex(c => c.id === 'margaree'), 0, VALLEY);
+COURSES.splice(COURSES.findIndex(c => c.id === 'margaree'), 0, VALLEY);
 
 // The short game area: one big, gently tilted green with bunkers left, right and behind it, a collar of fringe, rough
 // round it and a short fairway in front for pitches of 30 to 60 yards. The game puts the ball at spots around it.

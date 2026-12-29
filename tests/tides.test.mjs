@@ -14,7 +14,8 @@ for (const c of COURSES) c.holes.forEach((h, i) => {
   let nSandM = 0, nSandL = 0, nWatM = 0, nWatH = 0, diff = 0;
   for (let d = -20; d < M.total + 40; d += 3) for (let x = -90; x <= 90; x += 3) {
     const sm = M.surface(x, d), sl = L.surface(x, d), sh = Hi.surface(x, d);
-    if (sm === 'sand') nSandM++; if (sl === 'sand') nSandL++; if (sm === 'water') nWatM++; if (sh === 'water') nWatH++;
+    const beach = v => v === 'sand' || v === 'mud';   // (the Fundy shore's beach is red mud)
+    if (beach(sm)) nSandM++; if (beach(sl)) nSandL++; if (sm === 'water') nWatM++; if (sh === 'water') nWatH++;
     if (sm !== sl || sm !== sh) diff++;
     if (sh === 'water' && PLAY.includes(sm)) reach.push(`${c.id} ${i + 1} at ${x},${d}: ${sm}`);
   }
@@ -22,7 +23,7 @@ for (const c of COURSES) c.holes.forEach((h, i) => {
   else if (diff) moved.push(`${c.id} ${i + 1} (${diff} points)`);
 });
 ok(beachHoles >= 20, `holes with a beach that the tide moves: ${beachHoles}`);
-ok(wider === beachHoles, `low tide leaves more sand on every one (${wider} of ${beachHoles})`);
+ok(wider === beachHoles, `low tide leaves more sand or mud flat on every one (${wider} of ${beachHoles})`);
 ok(closer === beachHoles, `high tide brings the sea closer on every one (${closer} of ${beachHoles})`);
 ok(!reach.length, `high water never reaches the fairway, first cut, green or tee ${reach.slice(0, 4).join('; ')}`);
 ok(!moved.length, `holes with no beach (cliffs, lakes, inland) play the same at any tide ${moved.slice(0, 4).join('; ')}`);

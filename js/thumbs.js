@@ -19,5 +19,5 @@ export const THUMBS = {
   "pebble": 'thumbs/pebble.webp?v=1832f193',
   "skull": 'thumbs/skull.webp?v=5bcec8c3',
   "twister": 'thumbs/twister.webp?v=16a65faa',
-  "valley": 'thumbs/valley.webp?v=45a0f4e5',
+  "valley": 'thumbs/valley.webp?v=eea7a13f',
 };

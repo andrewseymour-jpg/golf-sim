@@ -25,7 +25,7 @@ const SHOTS = {
   hollow: { hole: 0, back: 230, side: 0, up: 2.4, bright: 1.35 },
   mars: { hole: 6, back: 28, side: 6, up: 3 },
   twister: { hole: 4, back: 230, side: 0, up: 3 },
-  valley: { hole: 6, back: 120, side: -48, up: 30, time: 'golden', tide: 1 },
+  valley: { hole: 6, back: 90, side: -70, up: 22, time: 'morning', tide: 0.6 },   // the red cliffs from over the water
 };
 // to frame one thing, subj is [yards along the hole, metres to the side, height to look at], seen from dist metres away,
 // az degrees round from straight behind it; bright lifts a dark course so it reads at card size
