@@ -1,25 +1,25 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.0313';
-import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.0313';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.0313';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.0313';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.0313';
-import { createView } from './render.js?v=1229.0313';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.0313';
-import { BUILD } from './build.js?v=1229.0313';
-import { openRoom, newCode, online } from './net.js?v=1229.0313';
-import * as SND from './sound.js?v=1229.0313';
-import * as CLOUD from './cloud.js?v=1229.0313';
-import * as BOARD from './board.js?v=1229.0313';
-import * as MATCH from './match.js?v=1229.0313';
-import * as CH from './challenge.js?v=1229.0313';
-import * as MP from './meterpaint.js?v=1229.0313';
-import * as RB from './replays.js?v=1229.0313';
-import * as WX from './weather.js?v=1229.0313';
-import { PAD_COL } from './props.js?v=1229.0313';
-import { THUMBS } from './thumbs.js?v=1229.0313';
-import { coverStart, coverStop } from './cover.js?v=1229.0313';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.0313';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.0421';
+import { COURSES, generateCourse, RANGE, SHORT } from './courses.js?v=1229.0421';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.0421';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.0421';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.0421';
+import { createView } from './render.js?v=1229.0421';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.0421';
+import { BUILD } from './build.js?v=1229.0421';
+import { openRoom, newCode, online } from './net.js?v=1229.0421';
+import * as SND from './sound.js?v=1229.0421';
+import * as CLOUD from './cloud.js?v=1229.0421';
+import * as BOARD from './board.js?v=1229.0421';
+import * as MATCH from './match.js?v=1229.0421';
+import * as CH from './challenge.js?v=1229.0421';
+import * as MP from './meterpaint.js?v=1229.0421';
+import * as RB from './replays.js?v=1229.0421';
+import * as WX from './weather.js?v=1229.0421';
+import { PAD_COL } from './props.js?v=1229.0421';
+import { THUMBS } from './thumbs.js?v=1229.0421';
+import { coverStart, coverStop } from './cover.js?v=1229.0421';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.0421';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -27,7 +27,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1, speed: false, ghosts: true };
+const DEFAULTS = { readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1, speed: false, ghosts: true, matchNudge: true };
 let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
@@ -777,6 +777,7 @@ function placeForShot() {
 function ready() {
   setTimeout(rpButton, 0);
   G.phase = 'ready';
+  if (G.match) setTimeout(() => { if (G && G.phase === 'ready') matchNudge(); }, 900);
   applyLimits();
   if (view.setFlagIn) view.setFlagIn((G.mode !== 'course' && G.mode !== 'short') || lie() !== 'green');
   $('hud-result').classList.add('mini');
@@ -1323,7 +1324,8 @@ function finishShot(A) {
     }), 2800);
     return;
   }
-  if (G.match && !holed) matchSend('shot', {});
+  // the others see the shot fly and where it came to rest (holed shots too: their tracer ends in the cup)
+  if (G.match) matchSend('shot', { fl: flightFor(r, holed) });
   // holed from off the green (or finished there as a gimme): watch it again from by the hole first
   if (holed && !A.auto && !A.replayed && G.H.surface(A.start.x, -A.start.z) !== 'green' && S.holeReplay !== false) {
     // in an online match the others get the score now, not after the replay
@@ -2720,6 +2722,8 @@ function frame(now) {
   const inShot = !!(G && (G.anim || G.replay));
   if (view.look.on && !(G && G.phase === 'ready' && !G.paused)) { view.look.end(); lookUi(); }
   { const lk = !!(view.look.on && G && G.phase === 'ready'); if (lk !== frame.lk) { frame.lk = lk; lookUi(); } }
+  // an online match: friends' balls on this hole (checked a few times a second)
+  { const nowMs = performance.now(); if (view.setPeers && (!frame.peerT || nowMs - frame.peerT > 400)) { frame.peerT = nowMs; view.setPeers(peerMarkers()); } }
   // ghost balls (Andrew, Dec 28): there while the hole is shown and when a ball comes to rest, fading away as the
   // view goes to the shot so they never crowd it, faint while looking round, and gone for the swing
   if (view.setGhostFade) view.setGhostFade(!G ? 0 : (G.phase === 'intro' || G.phase === 'result') ? 1 : G.phase === 'ready' && view.look.on && !G.shotRP ? 0.3 : 0);
@@ -3244,6 +3248,7 @@ const SET = {
   putting: ['Putting', [['auto', 'Putt for me on the green'], ['swing', 'I make the stroke']], null, isCam],
   gimme: ['Gimmes', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']], 'A ball that stops this close is picked up, and the tap-in counts as a stroke. A ball within 6 inches always drops in.'],
   ghosts: ['Ghosts', 'toggle', 'Small markers where the best few players on the leaderboard left each shot on this hole.'],
+  matchNudge: ['Match reminders', 'toggle', 'In an online match, a short note between shots when your friends are a hole or more ahead of you, or a hole back.'],
   holeReplay: ['Hole-out replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
   device: ['This device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
   view: ['Camera position', [['face-on', 'In front of me'], ['down-the-line', 'Behind me']], 'In front works best: it must see you head to feet, and the club at the top.', isCam],
@@ -3269,7 +3274,7 @@ const SET = {
   speed: ['Speed readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
 };
 const TABS = [
-  ['play', 'Play', ['putting', 'gimme', 'holeReplay', 'ghosts']],
+  ['play', 'Play', ['putting', 'gimme', 'holeReplay', 'ghosts', 'matchNudge']],
   ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext']],
   ['course', 'Course', ['weather', 'wind', 'firm', 'greens']],
   ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
@@ -4165,15 +4170,78 @@ function myCard() { const P = G.players[0]; const out = []; for (let i = 0; i < 
 function matchSend(ev, extra) {
   const mt = G && G.match; if (!mt || !mt.room) return;
   if (ev === 'hello') { if (Date.now() - (mt.saidHi || 0) < 2500 && !extra.ask) return; mt.saidHi = Date.now(); }
-  mt.room.send(ev, { nick: mt.nick, card: myCard(), hole: G.hole, strokes: G.strokes, done: !!G.finished, input: matchInput(G.players[0]), kb: kbShots(G.players[0]), ...extra });
+  mt.room.send(ev, { nick: mt.nick, card: myCard(), hole: G.hole, strokes: G.strokes, done: !!G.finished, input: matchInput(G.players[0]), kb: kbShots(G.players[0]), pos: myPos(), ...extra });
+}
+// where my ball lies now, for the others' markers (also in every hello, so someone joining mid-hole sees it)
+function myPos() {
+  if (!G || G.mode !== 'course' || !G.ball) return null;
+  const holed = G.phase === 'holed' || (G.players[0].scores[G.hole] != null);
+  return { h: G.hole, x: Math.round(G.ball.x * 10) / 10, d: Math.round(G.ball.d * 10) / 10, n: G.strokes, holed };
+}
+// the flight of a shot, cut down to a few dozen points (to the decimetre) for the others' tracer
+function flightFor(r, holed) {
+  const P = r && r.pts; if (!P || P.length < 2) return null;
+  const n = Math.min(40, P.length), out = [];
+  for (let i = 0; i < n; i++) { const q = P[Math.round(i * (P.length - 1) / (n - 1))]; out.push([Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10, Math.round(q.z * 10) / 10]); }
+  if (holed && G.H && G.H.pin) { const e = out[out.length - 1]; e[0] = Math.round(G.H.pin.x * 10) / 10; e[2] = Math.round(-G.H.pin.d * 10) / 10; }
+  return out;
+}
+// what arrives from the others is checked before it's used: a spot on a real hole of this course, a short flight of
+// plain numbers near the course, a name of a sensible length
+function cleanPos(q) {
+  if (!q || typeof q !== 'object' || !Number.isInteger(q.h) || !holeSpecs[q.h]) return null;
+  const x = +q.x, d = +q.d; if (!isFinite(x) || !isFinite(d) || Math.abs(x) > 800 || d < -150 || d > 1600) return null;
+  return { h: q.h, x, d, n: Math.max(0, Math.min(30, Math.floor(+q.n) || 0)), holed: q.holed === true };
+}
+function cleanFlight(a) {
+  if (!Array.isArray(a) || a.length < 2 || a.length > 64) return null;
+  for (const p of a) if (!Array.isArray(p) || p.length !== 3 || !p.every(v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 2000)) return null;
+  return a.map(p => p.slice());
+}
+const PEER_COLORS = ['#ff8a5c', '#7fd0ff', '#c79bff', '#7ee08a', '#ffd166', '#ff9fc4'];
+function peerColor(nick) { let h = 0; for (const ch of String(nick).toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PEER_COLORS[h % PEER_COLORS.length]; }
+// the others still playing: heard from in the last minute and not finished
+function activePeers() { const mt = G && G.match, now = Date.now(); return mt ? Object.values(mt.peers || {}).filter(p => now - p.at < 60000 && !p.done) : []; }
+// friends' balls on the hole I'm playing, one marker a spot (two balls within a metre and a half share it)
+function peerMarkers() {
+  if (!G || !G.match || G.mode !== 'course') return null;
+  const spots = [];
+  for (const p of activePeers()) {
+    const q = p.pos; if (!q || q.h !== G.hole || q.holed) continue;
+    const near = spots.find(s => Math.hypot(s.x - q.x, s.d - q.d) < 1.5);
+    if (near) { near.names.push(p.nick); continue; }
+    spots.push({ x: q.x, d: q.d, names: [p.nick], color: peerColor(p.nick) });
+  }
+  return spots.map(s => ({ x: s.x, d: s.d, color: s.color, name: s.names.length > 2 ? `${s.names[0]} +${s.names.length - 1}` : s.names.join(', ') }));
+}
+// a gentle note between shots, at most once a hole: friends a hole or more ahead, or the whole group a hole back
+function matchNudge() {
+  const mt = G && G.match; if (!mt || G.mode !== 'course' || S.matchNudge === false || mt.nudged === G.hole) return;
+  const on = p => p.pos ? p.pos.h + (p.pos.holed ? 1 : 0) : (p.card || []).length;
+  const act = activePeers().filter(p => on(p) < holeSpecs.length);
+  if (!act.length) return;
+  const ahead = act.filter(p => on(p) > G.hole);
+  let msg = '';
+  if (ahead.length) {
+    const h = Math.min(...ahead.map(on)), names = ahead.map(p => p.nick);
+    const who = names.length === 1 ? names[0] : names.length === 2 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${names.length - 2 === 1 ? 'one more' : (names.length - 2) + ' more'}`;
+    msg = `${who} ${names.length === 1 ? 'is' : 'are'} up ahead on ${holeSpecs[h]._no}`;
+  } else if (act.every(p => on(p) < G.hole)) {
+    const back = G.hole - Math.max(...act.map(on));
+    msg = `The group is ${back === 1 ? 'a hole' : back + ' holes'} back, if you'd like to wait`;
+  }
+  if (!msg) return;
+  mt.nudged = G.hole; toast(msg, 4500);
 }
 function onMatchMsg(ev, d) {
-  const mt = G && G.match; if (!mt || !d || !d.nick) return;
+  const mt = G && G.match; if (!mt || !d || typeof d.nick !== 'string' || !d.nick.trim() || d.nick.length > 24) return;
   if (ev === 'ask') { mt.room.send('setup', mt.setup); return; }
   if (d.lobby) return;
   if (d.nick.toLowerCase() === mt.nick.toLowerCase()) return;
-  const was = mt.peers[d.nick];
-  mt.peers[d.nick] = { ...(was || {}), ...d, card: Array.isArray(d.card) ? d.card.slice(0, 18).map(v => +v) : (was && was.card) || [], at: Date.now() };
+  const was = mt.peers[d.nick], pos = cleanPos(d.pos), fl = ev === 'shot' ? cleanFlight(d.fl) : null;
+  mt.peers[d.nick] = { ...(was || {}), ...d, fl: undefined, pos: pos || (d.pos === undefined && was ? was.pos : null), card: Array.isArray(d.card) ? d.card.slice(0, 18).map(v => +v) : (was && was.card) || [], at: Date.now() };
+  // their shot on the hole I'm on: its tracer flies now, without touching my camera, aim or meter
+  if (fl && pos && pos.h === G.hole && G.mode === 'course') view.peerShot && view.peerShot(fl, peerColor(d.nick));
   if (ev === 'hello' && d.ask) matchSend('hello', {});
   if (ev === 'hole' && Number.isInteger(d.hole) && holeSpecs[d.hole]) {
     const s = d.card && d.card[d.hole], par = holeSpecs[d.hole].par, nm = s === 1 ? 'a hole in one' : ({ '-3': 'an albatross', '-2': 'an eagle', '-1': 'a birdie', '0': 'par', '1': 'a bogey', '2': 'a double bogey' })[s - par] || s;
@@ -4243,7 +4311,7 @@ window.__golf = {
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
-  MATCH, openOnline, openLobby, newMatch, teeOff, matchHudHtml, myCard, roundInput, kbShots, showCard, openBoard,
+  MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, roundInput, kbShots, showCard, openBoard,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),
   goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },

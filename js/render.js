@@ -1,13 +1,13 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.0313';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.0313';
-import { DEER_LEGS } from './deer.js?v=1229.0313';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.0313';
-import { createThemeFx } from './themefx.js?v=1229.0313';
-import { moodWith } from './weather.js?v=1229.0313';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.0313';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.0313';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.0421';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.0421';
+import { DEER_LEGS } from './deer.js?v=1229.0421';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.0421';
+import { createThemeFx } from './themefx.js?v=1229.0421';
+import { moodWith } from './weather.js?v=1229.0421';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.0421';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.0421';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -188,7 +188,7 @@ export function createView(canvas, opts = {}) {
   function build(hole, course, extras = {}) {
     SHD.dirty = true;
     seaLevel = null; mooseModels = [];
-    setMarks(null); setGhosts(null); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
+    setMarks(null); setGhosts(null); clearPeers(); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
     if (holeGroup) { scene.remove(holeGroup); freeObj(holeGroup); }
     H = hole; Hcur = hole;
     const st = H.style;
@@ -1746,6 +1746,58 @@ export function createView(canvas, opts = {}) {
     }
     scene.add(ghostG); ghostG.userData.a = -1; fadeGhosts();
   }
+  // ---------- online match: where each friend's ball lies on this hole, with their name, and their shot as they hit it ----------
+  // (Andrew, Dec 28: "a name marker on the course and tracer for when a shot happens"). Friends at one spot share a marker.
+  let peerG = null, peerKey = '', peerL = [];
+  function setPeers(list) {
+    const key = JSON.stringify(list || []); if (key === peerKey) return; peerKey = key; SHD.dirty = true;
+    if (peerG) { scene.remove(peerG); freeObj(peerG); peerG = null; } peerL = [];
+    if (!list || !list.length || !H) return;
+    peerG = new THREE.Group();
+    const ballGeo = new THREE.SphereGeometry(0.12, 12, 8), ringGeo = new THREE.RingGeometry(0.3, 0.42, 28);
+    for (const m of list.slice(0, 8)) {
+      const y = H.height(m.x, m.d);
+      const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
+      b.position.set(m.x, y + 0.12, -m.d); peerG.add(b);
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+      r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.05, -m.d); peerG.add(r);
+      const c = document.createElement('canvas'); c.width = 320; c.height = 72; const g = c.getContext('2d');
+      const text = String(m.name).slice(0, 22); g.font = '700 36px system-ui, sans-serif';
+      const w = Math.min(312, g.measureText(text).width + 44);
+      g.fillStyle = 'rgba(13,42,54,0.78)'; g.beginPath(); g.roundRect((320 - w) / 2, 8, w, 54, 27); g.fill();
+      g.fillStyle = m.color; g.beginPath(); g.arc((320 - w) / 2 + 22, 35, 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, (320 - w) / 2 + 38, 36);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false, fog: false }));
+      sp.scale.set(0.2, 0.045, 1); sp.renderOrder = 6; sp.center.set(0.5, 0); sp.position.set(m.x, y + 0.7, -m.d); peerG.add(sp); peerL.push(sp);
+    }
+    scene.add(peerG);
+  }
+  // a friend's shot: their tracer draws along the flight as it happens, then fades. A few at once at most; it never
+  // touches the camera, the aim or the meter.
+  const peerTrails = [];
+  function peerShot(pts, color) {
+    if (!Array.isArray(pts) || pts.length < 2) return;
+    let tr = peerTrails.find(q => !q.live);
+    if (!tr) { if (peerTrails.length >= 4) tr = peerTrails.reduce((a, b) => a.t0 < b.t0 ? a : b); else { const line = fatLine(64, { width: 2, color: 0xffffff, edge: 0x1d3340, opacity: 0.9, order: 5 }); scene.add(line); tr = { line }; peerTrails.push(tr); } }
+    const flat = []; for (const q of pts.slice(0, 64)) flat.push(q[0], q[1], q[2]);
+    tr.flat = flat; tr.n = flat.length / 3; tr.t0 = performance.now() / 1000; tr.live = true; tr.dur = Math.min(3.2, Math.max(0.8, tr.n * 0.07));
+    tr.line.material.uniforms.uColor.value.set(color || '#ffffff'); tr.line.material.uniforms.uOpacity.value = 0.9; tr.line.visible = true;
+    tr.line.set(flat, 1); SHD.dirty = true;
+  }
+  function stepPeerTrails() {
+    if (!peerTrails.length) return;
+    const now = performance.now() / 1000;
+    for (const tr of peerTrails) {
+      if (!tr.live) continue;
+      const u = (now - tr.t0) / tr.dur;
+      if (u < 1) tr.line.set(tr.flat, Math.max(2, Math.ceil(tr.n * u)));
+      else if (u < 1 + 3 / tr.dur) { if (!tr.full) { tr.line.set(tr.flat, tr.n); tr.full = true; } }
+      else { const f = 1 - (now - tr.t0 - tr.dur - 3) / 1.5; tr.line.material.uniforms.uOpacity.value = 0.9 * Math.max(0, f); if (f <= 0) { tr.live = false; tr.full = false; tr.line.visible = false; } }
+      SHD.dirty = true;
+    }
+  }
+  function clearPeers() { setPeers(null); for (const tr of peerTrails) { tr.live = false; tr.line.visible = false; } }
   // flags fly downwind: dir is where the air goes (radians, 0 = toward -z, + to the right), speed in m/s
   let windAng = 0, windSpd = 0;
   function setWind(dir, speed) { windAng = Math.atan2(Math.cos(dir), Math.sin(dir)); windSpd = speed || 0; U.uWind.value.set(Math.sin(dir) * (speed || 0) / 5, -Math.cos(dir) * (speed || 0) / 5); }
@@ -2630,7 +2682,7 @@ void main(){
   function drawNow() { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera); else renderer.render(scene, camera); }
   function update(dt, noDraw) {
     drawsOff = !!noDraw;
-    cullGrass(dt); fadeGhosts(); declutterGhosts();
+    cullGrass(dt); fadeGhosts(); declutterGhosts(); stepPeerTrails();
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
     { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
@@ -2724,7 +2776,7 @@ void main(){
     setCourseTime(T) { courseT = T; }, director,
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
-    build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
+    build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included
     get motion() { return fly || snap ? 99 : MOV.speed + Math.abs(zoomWant - zoomNow) * 2; },
