@@ -1,26 +1,26 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1543';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE } from './courses.js?v=1229.1543';
-import * as GLASS from './glass.js?v=1229.1543';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1543';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1543';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1543';
-import { createView } from './render.js?v=1229.1543';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.1543';
-import { BUILD } from './build.js?v=1229.1543';
-import { openRoom, newCode, online } from './net.js?v=1229.1543';
-import * as SND from './sound.js?v=1229.1543';
-import * as CLOUD from './cloud.js?v=1229.1543';
-import * as BOARD from './board.js?v=1229.1543';
-import * as MATCH from './match.js?v=1229.1543';
-import * as CH from './challenge.js?v=1229.1543';
-import * as MP from './meterpaint.js?v=1229.1543';
-import * as RB from './replays.js?v=1229.1543';
-import * as WX from './weather.js?v=1229.1543';
-import { PAD_COL } from './props.js?v=1229.1543';
-import { THUMBS } from './thumbs.js?v=1229.1543';
-import { coverStart, coverStop } from './cover.js?v=1229.1543';
-import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.1543';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.1614';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.1614';
+import * as GLASS from './glass.js?v=1229.1614';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.1614';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.1614';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1229.1614';
+import { createView } from './render.js?v=1229.1614';
+import { createTracker, listCameras, errText } from './tracker.js?v=1229.1614';
+import { BUILD } from './build.js?v=1229.1614';
+import { openRoom, newCode, online } from './net.js?v=1229.1614';
+import * as SND from './sound.js?v=1229.1614';
+import * as CLOUD from './cloud.js?v=1229.1614';
+import * as BOARD from './board.js?v=1229.1614';
+import * as MATCH from './match.js?v=1229.1614';
+import * as CH from './challenge.js?v=1229.1614';
+import * as MP from './meterpaint.js?v=1229.1614';
+import * as RB from './replays.js?v=1229.1614';
+import * as WX from './weather.js?v=1229.1614';
+import { PAD_COL } from './props.js?v=1229.1614';
+import { THUMBS } from './thumbs.js?v=1229.1614';
+import { coverStart, coverStop } from './cover.js?v=1229.1614';
+import { learnAccepted, learnRejected, learnMulligan, limitsFor, describe, resetHabits } from './habits.js?v=1229.1614';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -292,7 +292,9 @@ const GLASS_WIND = 5;
 const isGlass = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'glass');
 // the practice games, and the courses for anyone who picks it, show only a short line for direction: no flight, no
 // landing spot, and nothing that allows for the wind (the monthly challenge keeps the full guide for everyone)
-const PRACTICE_GAMES = ['glass'];
+const PRACTICE_GAMES = ['glass', 'flags'];
+const courseForGame = k => k === 'glass' ? PRACTICE : FIELD;
+const isFlags = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'flags');
 function hardAim() {
   if (!G) return false;
   if (G.mode === 'range') return !!(G.game && PRACTICE_GAMES.includes(G.game.kind));
@@ -315,7 +317,7 @@ function loadHole(i) {
     // range targets are extra greens
     let tg = RANGE.targets.map(t => { const d = t.yd * YD; return { x: t.side, d, r: t.r, yd: S.units === 'yd' ? t.yd : Math.round(t.yd * YD) }; });
     if (G.game && G.game.kind === 'ctp') tg = [{ x: G.game.pin.x, d: G.game.pin.d, r: 11, yd: yds(G.game.pin.d) }];
-    if (course.id === 'practice') tg = [];
+    if (course.id === 'practice' || course.id === 'field') tg = [];
     const base = H.surface;
     H.surface = (x, d) => { for (const t of tg) if (Math.hypot(x - t.x, d - t.d) < t.r) return 'green'; return base(x, d); };
     G.targets = tg;
@@ -704,7 +706,7 @@ function pickClub() {
     const gm = G.game;
     if (gm.kind === 'long') { G.clubId = 'D'; return; }
     if (gm.kind === 'bag') { G.clubId = BAG_ORDER[gm.state[G.turn].ci] || 'SW'; return; }
-    if (gm.kind === 'glass') { if (!G.clubId || G.clubId === 'P') G.clubId = '7i'; G.autoClub = false; return; }
+    if (gm.kind === 'glass' || gm.kind === 'flags') { if (!G.clubId || G.clubId === 'P') G.clubId = '7i'; G.autoClub = false; return; }
     if (gm.kind === 'free') { if (!G.clubId || G.clubId === 'P' || !G.rangeLog.length && G.clubId === 'D') G.clubId = '7i'; G.autoClub = false; return; }
   }
   if (onGreen() && G.mode !== 'range') { G.clubId = 'P'; return; }
@@ -817,7 +819,7 @@ function ready() {
   applyLimits();
   if (view.setFlagIn) view.setFlagIn((G.mode !== 'course' && G.mode !== 'short') || lie() !== 'green');
   $('hud-result').classList.add('mini');
-  if (isGlass()) { G.wind = GLASS.windFor(G.game.seed, G.game.state[G.turn].shots.length, GLASS_WIND); applyWind(); }
+  if (G.mode === 'range' && G.game && PRACTICE_GAMES.includes(G.game.kind)) { G.wind = GLASS.windFor(G.game.seed + (G.game.kind === 'flags' ? 31 : 0), G.game.state[G.turn].shots.length, GLASS_WIND); applyWind(); }
   else if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
   saveRound();
   const kb = S.input === 'keyboard';
@@ -1379,9 +1381,9 @@ function finishShot(A) {
       if (!G || G.mode !== 'range') return;
       if (over) { showRangeResults(); return; }
       if (G.game.kind !== 'free' && G.players.length > 1) G.turn = nextRangeTurn();
-      G.ball = { x: 0, d: 0 }; G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = !isGlass();
+      G.ball = { x: 0, d: 0 }; G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = !(G.game && PRACTICE_GAMES.includes(G.game.kind));
       if (isGlass()) view.setGlassSpent(G.game.state[G.turn].spent);
-      if (G.game.kind === 'target') gameMarks();
+      if (G.game.kind === 'target' || G.game.kind === 'flags') gameMarks();
       placeForShot(); view.snapCamera(); ready();
       if (G.game.kind !== 'free' && G.players.length > 1) { banner(curPlayer().name + ' to hit', ''); setTimeout(hideBanner, 1600); }
     }), 2800);
@@ -2086,12 +2088,15 @@ const RANGE_GAMES = {
   ctp: { name: 'Closest to the pin', balls: 5, intro: () => `5 balls each at a pin ${yds(G.game.pin.d)} ${U()} away. Closest finish wins.` },
   long: { name: 'Long drive', balls: 6, intro: () => `6 drives each. The ball has to stop inside the white lines. Longest wins.` },
   target: { name: 'Target points', balls: 10, intro: () => '10 balls each, moving through the targets. Land in the rings: 100, 50 or 20 points.' },
+  flags: { name: 'Flag stealing', balls: 6, intro: () => '6 balls each. Finish inside a flag\'s ring to claim it, and finish closer to steal it. Most flags wins.' },
   glass: { name: 'Glass field', balls: GLASS.BALLS, intro: () => `${GLASS.BALLS} balls each. Land on the glass and skip across it: every block the ball touches scores once. Pink blocks multiply what comes after them; aqua ones boost the ball on.` },
   bag: { name: 'Club distances', balls: 0, intro: () => `${BAG_SHOTS} good shots with each club, driver to sand wedge. Press N to skip a club. Your numbers set the club picks after.` }
 };
 function newRangeGame(kind, opts = {}) {
   const gm = { kind, state: (opts.online ? [opts.online.nick] : playersList()).map(() => ({ shots: [], ci: 0, tries: 0, carries: [], spent: [], balls: kind === 'glass' ? GLASS.BALLS : 0 })) };
-  if (kind === 'glass') { gm.seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e6) + 5000; gm.week = !!opts.week; gm.field = GLASS.makeField(gm.seed); }
+  if (kind === 'glass' || kind === 'flags') { gm.seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e6) + 5000; gm.week = !!opts.week; }
+  if (kind === 'glass') gm.field = GLASS.makeField(gm.seed);
+  if (kind === 'flags') { gm.flags = makeFlags(gm.seed); gm.claims = []; }
   if (kind === 'ctp') { const yd = 70 + Math.round(Math.random() * 22) * 5; gm.pin = { x: Math.round((Math.random() - 0.5) * 20), d: yd * YD }; }
   return gm;
 }
@@ -2104,6 +2109,10 @@ function gameMarks() {
   const gm = G.game, m = [];
   if (gm.kind === 'ctp') { const p = gm.pin; m.push({ kind: 'ring', x: p.x, d: p.d, r: 3, color: '#ffffff' }, { kind: 'ring', x: p.x, d: p.d, r: 6, color: '#ffe36b' }); }
   if (gm.kind === 'target') { const t = targetFor(gm), rr = ringsFor(t.d); m.push({ kind: 'ring', x: t.x, d: t.d, r: rr[0], color: '#e8322c' }, { kind: 'ring', x: t.x, d: t.d, r: rr[1], color: '#ffe36b' }, { kind: 'ring', x: t.x, d: t.d, r: rr[2], color: '#ffffff' }); }
+  if (gm.kind === 'flags') {
+    const H = flagHolders(gm);
+    gm.flags.forEach((f, i) => { const c = H[i] ? whoColor(H[i].who) : '#ffffff'; m.push({ kind: 'ring', x: f.x, d: f.d, r: f.r, color: c }, { kind: 'flag', x: f.x, d: f.d, color: H[i] ? c : '#f4f1e8', scale: 2.2 }, { kind: 'label', x: f.x + (f.x > 0 ? f.r + 4 : -f.r - 4), d: f.d, text: String(yds(f.d)), color: c }); if (H[i]) m.push({ kind: 'disc', x: f.x, d: f.d, r: f.r, color: c, opacity: 0.32 }); });
+  }
   if (gm.kind === 'long') {
     const d0 = 120 * YD, d1 = 360 * YD;
     m.push({ kind: 'line', pts: [[-LONG_HALF, d0], [-LONG_HALF, d1]] }, { kind: 'line', pts: [[LONG_HALF, d0], [LONG_HALF, d1]] });
@@ -2131,6 +2140,11 @@ function scoreRangeShot(shot, r) {
     const pts = dl <= rr[0] ? 100 : dl <= rr[1] ? 50 : dl <= rr[2] ? 20 : 0;
     st.shots.push(pts);
     shot.gameLine = pts === 100 ? 'Bullseye: 100 points' : pts ? pts + ' points' : `Landed ${fmtNear(dl)} from the flag`;
+  } else if (gm.kind === 'flags') {
+    const who = curPlayer().name, out = flagShot(gm, who, { x: r.end.x, d: -r.end.z }, Date.now(), r.result === 'stop');
+    st.shots.push(out.gain);
+    shot.gameLine = out.line;
+    if (out.stole) callout('Stolen!', 'good', 1500);
   } else if (gm.kind === 'glass') {
     const sc = r.glassScore || { pts: 0, balls: 0, list: [] };
     st.shots.push(sc.pts); st.balls += sc.balls;
@@ -2182,6 +2196,7 @@ function bestOf(gm, st) {
   if (gm.kind === 'ctp') return Math.min(...v);
   if (gm.kind === 'long') return Math.max(...v);
   if (gm.kind === 'target' || gm.kind === 'glass') return v.reduce((a, b) => a + b, 0);
+  if (gm.kind === 'flags') return v.reduce((a, b) => a + b, 0);
   return null;
 }
 function bestText(gm, b) { if (b == null) return '-'; if (gm.kind === 'ctp') return fmtNear(b); if (gm.kind === 'long') return yds(b) + ' ' + U(); return b + ' pts'; }
@@ -2195,7 +2210,8 @@ function rangeHudLines() {
   const n = ballsFor(gm, st);
   const lines = [`Ball ${Math.min(n, st.shots.length + 1)} of ${n}`];
   G.players.forEach((p, i) => lines.push(`${esc(p.name)}: ${gm.kind === 'target' || gm.kind === 'glass' ? 'total' : 'best'} ${bestText(gm, bestOf(gm, gm.state[i]))}`));
-  lines.push(...pgHudLines());
+  if (gm.kind === 'flags') { lines.length = 1; flagStandings(gm).forEach(r => lines.push(`<span style="color:${whoColor(r.who)}">⚑</span> ${esc(r.who)}: ${r.flags} flag${r.flags === 1 ? '' : 's'}`)); }
+  else lines.push(...pgHudLines());
   if (gm.kind === 'glass') lines.push(glassLegend());
   return lines.join('<br>');
 }
@@ -2207,6 +2223,12 @@ function showRangeResults() {
     html += `<tr><th>Club</th>${G.players.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr>`;
     for (const id of BAG_ORDER) html += `<tr><td class="name">${clubById(id).name}</td>${G.players.map((p, i) => { const d = (gm.state[i].done || []).find(x => x.id === id); return `<td>${d && d.carry ? yds(d.carry) + ' ' + U() : '-'}</td>`; }).join('')}</tr>`;
     html += '</table></div><p class="small">These carries now set the club picks and the meter. You can clear them in Settings.</p>';
+  } else if (gm.kind === 'flags') {
+    const rows = flagStandings(gm);
+    html += `<tr><th>Player</th><th>Flags</th><th>Points</th></tr>` + rows.map(r => `<tr><td class="name"><span style="color:${whoColor(r.who)}">⚑</span> ${esc(r.who)}</td><td><b>${r.flags}</b></td><td>${r.pts}</td></tr>`).join('') + '</table></div>';
+    if (rows.length > 1) html += `<p class="lead">${rows[0].flags === rows[1].flags && rows[0].pts === rows[1].pts ? 'A tie at the top' : esc(rows[0].who) + ' wins'}</p>`;
+    else html += `<p class="lead">${rows[0] ? rows[0].pts : 0} points from ${rows[0] ? rows[0].flags : 0} flags</p>`;
+    if (gm.week) html += weekPostHtml(gm);
   } else {
     const n = gm.kind === 'glass' ? Math.max(...gm.state.map(st => st.shots.length)) : RANGE_GAMES[gm.kind].balls;
     html += `<tr><th>Player</th>${Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>${gm.kind === 'target' || gm.kind === 'glass' ? 'Total' : 'Best'}</th></tr>`;
@@ -2224,19 +2246,70 @@ function showRangeResults() {
   if (gm.week) weekPostHook(gm);
   if (G.pg) pgSend('pg-hi', {});
   $('sc-next').textContent = 'Play again';
-  $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); startRound(gm.kind === 'glass' ? PRACTICE : RANGE, 'all', gm.kind, 0, gm.week ? { week: true, seed: gm.seed } : null); };
+  $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); startRound(PRACTICE_GAMES.includes(gm.kind) ? courseForGame(gm.kind) : RANGE, 'all', gm.kind, 0, gm.week ? { week: true, seed: gm.seed } : null); };
   $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
   $('scorecard').classList.remove('hidden');
   sendState();
 }
 
 
+
+// ---------------- flag stealing ----------------
+// Eight flags down the range, each with a ring. Finish inside a ring to claim that flag; finish closer than whoever
+// holds it to steal it. Most flags at the end wins, closeness breaking ties. The closest ball always holds a flag, so
+// the order shots arrive in never changes who holds it (online too: an exact tie goes to the earlier shot). Played
+// alone, each flag you hold scores up to 100 by how close you are, and that is your score for the week's board.
+function makeFlags(seed) {
+  const R = GLASS.rng(seed * 7 + 3), out = [];
+  const bands = [[42, 62], [60, 85], [82, 108], [105, 130], [128, 152], [148, 172], [168, 192], [185, 212]];
+  for (const [lo, hi] of bands) for (let t = 0; t < 120; t++) {
+    const d = lo + R() * (hi - lo), x = (R() - 0.5) * 58;
+    if (out.every(f => Math.hypot(f.x - x, f.d - d) > 30)) { out.push({ x: Math.round(x * 10) / 10, d: Math.round(d * 10) / 10, r: Math.round(Math.max(5, Math.min(11, d * 0.055)) * 10) / 10 }); break; }
+  }
+  return out;
+}
+const flagPts = (d, r) => Math.max(1, Math.round(100 * (1 - d / r)));
+// who holds each flag: the closest claim, an exact tie to the earlier shot
+function flagHolders(gm) {
+  const H = gm.flags.map(() => null);
+  for (const c of gm.claims) { const h = H[c.f]; if (!h || c.d < h.d - 1e-6 || (Math.abs(c.d - h.d) <= 1e-6 && (c.t < h.t || (c.t === h.t && c.who < h.who)))) H[c.f] = c; }
+  return H;
+}
+function flagStandings(gm) {
+  const H = flagHolders(gm), names = new Set([...G.players.map(p => p.name), ...gm.claims.map(c => c.who)]), rows = [];
+  for (const who of names) { let flags = 0, pts = 0; H.forEach((h, i) => { if (h && h.who === who) { flags++; pts += flagPts(h.d, gm.flags[i].r); } }); rows.push({ who, flags, pts }); }
+  return rows.sort((a, b) => b.flags - a.flags || b.pts - a.pts);
+}
+// my own best at each flag, whoever holds it now: the solo score
+function ownBest(gm, who) { let pts = 0; gm.flags.forEach((f, i) => { let best = null; for (const c of gm.claims) if (c.f === i && c.who === who && (!best || c.d < best)) best = c.d; if (best != null) pts += flagPts(best, f.r); }); return pts; }
+function flagShot(gm, who, end, t, stopped) {
+  const before = ownBest(gm, who), H = flagHolders(gm);
+  let line = 'No flag this time', stole = false, cl = [];
+  if (stopped) gm.flags.forEach((f, i) => {
+    const d = Math.hypot(end.x - f.x, end.d - f.d); if (d > f.r) return;
+    cl.push([i, Math.round(d * 100) / 100]);
+    const h = H[i], yd = yds(f.d) + ' ' + U();
+    if (!h) line = `Claimed the ${yd} flag`;
+    else if (h.who === who) line = d < h.d ? `Closer at the ${yd} flag` : `Not closer at the ${yd} flag`;
+    else if (d < h.d) { line = `Stole the ${yd} flag from ${h.who}`; stole = true; }
+    else line = `${h.who} is closer at the ${yd} flag`;
+  });
+  for (const [f, d] of cl) gm.claims.push({ f, d, who, t });
+  gm.lastClaims = { who, t, cl };
+  return { gain: ownBest(gm, who) - before, line, stole, cl };
+}
+function whoColor(who) {
+  if (G && G.pg) return peerColor(who);
+  const i = G ? G.players.findIndex(p => p.name === who) : -1;
+  return i >= 0 ? ['#ff6b5a', '#4fb6ff', '#ffd23f', '#9b7bff', '#5ad17e', '#ff8fd0'][i % 6] : peerColor(who);
+}
+
 // ---------------- the practice games: their page, this week's field, and online with friends ----------------
 // Online (Andrew, Dec 29): no turns. Everyone plays their own copy of the same field (the field and the winds come
 // from the game code), at their own pace. Each shot is sent to the others; when a friend has hit, you watch their
 // shot before your next one, but never more than one between your own: any others waiting fly at the same moment,
 // as tracers. A waiting shot never cuts into a replay or a look round; it plays when you come back to your shot.
-const PG_INFO = { glass: { name: 'Glass field', what: 'Land on the glass and skip across it. Every block you touch scores once; pink blocks multiply what comes after them.' } };
+const PG_INFO = { flags: { name: 'Flag stealing' }, glass: { name: 'Glass field', what: 'Land on the glass and skip across it. Every block you touch scores once; pink blocks multiply what comes after them.' } };
 let pgKind = 'glass', pgLobby = null;
 const pgSeed = code => { let h = 2166136261; for (const ch of String(code)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return 20000 + ((h >>> 0) % 900000); };
 function openPGame(kind) {
@@ -2259,7 +2332,7 @@ function pgNick() {
   if (n.length < 2 || isDefaultName(n)) { $('pg-msg').textContent = 'Pick your own nickname first, 2 to 16 letters or numbers, so your friends know who you are.'; $('pg-nick').focus(); return null; }
   $('pg-nick').value = n; S.nick = n; save(); return n;
 }
-function pgStart(opts) { const k = pgKind; closePgLobby(); playVia(async () => { await camForPlay(); startRound(PRACTICE, 'all', k, 0, opts); hud(); }, 'Practice · ' + PG_INFO[k].name); }
+function pgStart(opts) { const k = pgKind; closePgLobby(); playVia(async () => { await camForPlay(); startRound(courseForGame(k), 'all', k, 0, opts); hud(); }, 'Practice · ' + PG_INFO[k].name); }
 $('pg-play').onclick = () => pgStart(null);
 $('pg-week').onclick = () => pgStart({ week: true, seed: GLASS.weekSeed() });
 $('pg-new').onclick = () => { if (pgNick()) openPgLobby(MATCH.newMatchCode()); };
@@ -2310,9 +2383,10 @@ const r2 = v => Math.round(v * 100) / 100;
 // my shot, small enough to send: its path, its touches and where it started
 function pgPack(rec, pts) {
   const P = rec.path, n = Math.min(140, P.length), path = [];
-  for (let k = 0; k < n; k++) { const q = P[Math.round(k * (P.length - 1) / Math.max(1, n - 1))]; path.push([r2(q.x), r2(q.y), r2(q.z), r2(q.t)]); }
+  for (let k = 0; k < n; k++) { const q = P[Math.round(k * (P.length - 1) / Math.max(1, n - 1))]; path.push([r2(q.x), r2(q.y), r2(q.z), r2(q.t || 0)]); }
   const evs = (rec.evs || []).filter(e => e.kind === 'glass' || e.kind === 'boost').slice(0, 48).map(e => [r2(e.at), e.i, e.v || 0, e.m || 0, e.ball ? 1 : 0, e.spent ? 1 : 0, e.kind === 'boost' ? 1 : e.keep ? 2 : 0]);
-  return { path, evs, tFly: r2(rec.tFly), end: r2(rec.end), start: [r2(rec.start.x), r2(rec.start.y), r2(rec.start.z)], land: [r2(rec.land.x), r2(rec.land.y), r2(rec.land.z)], sp: (rec.glass && rec.glass.before || []).slice(0, 700), pts };
+  const fc = isFlags() && G.game.lastClaims ? { t: G.game.lastClaims.t, cl: G.game.lastClaims.cl } : null;
+  return { fc, path, evs, tFly: r2(rec.tFly), end: r2(rec.end), start: [r2(rec.start.x), r2(rec.start.y), r2(rec.start.z)], land: [r2(rec.land.x), r2(rec.land.y), r2(rec.land.z)], sp: (rec.glass && rec.glass.before || []).slice(0, 700), pts };
 }
 const fin = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
 // a shot from someone else: checked through before it is shown
@@ -2320,19 +2394,32 @@ function pgUnpack(s) {
   if (!s || !Array.isArray(s.path) || s.path.length < 2 || s.path.length > 160) return null;
   const path = [];
   for (const q of s.path) { if (!Array.isArray(q) || !fin(q[0], -300, 300) || !fin(q[1], -20, 300) || !fin(q[2], -600, 50) || !fin(q[3], 0, 90)) return null; path.push({ x: q[0], y: q[1], z: q[2], t: q[3] }); }
-  const N = G.game.field.tiles.length, evs = [];
+  const N = G.game.field ? G.game.field.tiles.length : 0, evs = [];
   for (const e of (Array.isArray(s.evs) ? s.evs : []).slice(0, 48)) { if (!Array.isArray(e) || !fin(e[0], 0, 90) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] >= N) return null; evs.push({ kind: e[6] === 1 ? 'boost' : 'glass', at: e[0], i: e[1], v: fin(e[2], 0, 50000) ? e[2] : 0, m: fin(e[3], 0, 12) ? e[3] : 0, ball: !!e[4], spent: !!e[5], keep: e[6] === 2 }); }
   const sp = (Array.isArray(s.sp) ? s.sp : []).filter(i => Number.isInteger(i) && i >= 0 && i < N).slice(0, 700);
   const v3 = a => Array.isArray(a) && fin(a[0], -300, 300) && fin(a[1], -20, 300) && fin(a[2], -600, 50) ? { x: a[0], y: a[1], z: a[2] } : null;
   const start = v3(s.start), land = v3(s.land); if (!start || !land || !fin(s.tFly, 0, 30) || !fin(s.end, 0, 90)) return null;
-  return { path, evs, sp, start, land, tFly: s.tFly, end: s.end, pts: fin(s.pts, 0, 50000) ? s.pts : 0 };
+  let fc = null;
+  if (isFlags() && s.fc && fin(s.fc.t, 1e12, 4e12) && Array.isArray(s.fc.cl)) {
+    fc = { t: s.fc.t, cl: [] };
+    for (const c of s.fc.cl.slice(0, 8)) { if (!Array.isArray(c) || !Number.isInteger(c[0]) || c[0] < 0 || c[0] >= G.game.flags.length || !fin(c[1], 0, G.game.flags[c[0]].r + 0.01)) return null; fc.cl.push([c[0], c[1]]); }
+  }
+  return { fc, path, evs, sp, start, land, tFly: s.tFly, end: s.end, pts: fin(s.pts, 0, 50000) ? s.pts : 0 };
 }
 function onPgMsg(ev, d) {
   const pg = G && G.pg; if (!pg || !d || typeof d.nick !== 'string' || d.nick.length < 1 || d.nick.length > 16 || d.game !== G.game.kind) return;
   const nick = BOARD.cleanNick(d.nick); if (!nick || nick.toLowerCase() === pg.nick.toLowerCase()) return;
   pg.peers[nick] = { n: fin(d.n, 0, 20) ? d.n : 0, total: fin(d.total, 0, 500000) ? d.total : 0, balls: fin(d.balls, 0, 20) ? d.balls : 0, done: !!d.done, at: Date.now() };
   if (ev === 'pg-hi' && d.ask) pgSend('pg-hi', {});
-  if (ev === 'pg-shot') { const s = pgUnpack(d.shot); if (s) { s.nick = nick; s.total = pg.peers[nick].total; pg.queue.push(s); if (pg.queue.length > 6) pg.queue.shift(); } }
+  if (ev === 'pg-shot') {
+    const s = pgUnpack(d.shot);
+    if (s) {
+      s.nick = nick; s.total = pg.peers[nick].total;
+      // once my own balls are done there's nothing to wait for: their claims count at once
+      if (rangeOver() || G.phase === 'card') { pgApply([s]); }
+      else { pg.queue.push(s); if (pg.queue.length > 6) pgApply([pg.queue.shift()]); }
+    }
+  }
   hud();
 }
 // each frame: a friend's shot waiting, and me back at my own shot with nothing else going on: watch it
@@ -2343,6 +2430,17 @@ function pgTick() {
   if (G.phase !== 'ready' || G.paused || G.anim || G.shotRP || G.replay || view.look.on || current !== null || M.phase !== 'off') return;
   startWatch(pg.queue.splice(0));
 }
+// a friend's shot, once it has been seen: their flag claims go in (a steal of mine says so)
+function pgApply(list) {
+  if (!isFlags()) return;
+  const gm = G.game, me = G.pg.nick, before = flagHolders(gm);
+  for (const s of list) if (s.fc) for (const [f, d] of s.fc.cl) gm.claims.push({ f, d, who: s.nick, t: s.fc.t });
+  const after = flagHolders(gm);
+  const lost = before.map((h, i) => h && h.who === me && after[i] && after[i].who !== me ? i : -1).filter(i => i >= 0);
+  if (lost.length) callout(`${after[lost[0]].who} stole your ${yds(gm.flags[lost[0]].d)} ${U()} flag`, 'bad', 2200);
+  gameMarks(); hud();
+  if (G.phase === 'card') showRangeResults();
+}
 function startWatch(list) {
   const pg = G.pg, P = list[0];
   pg.watchedAt = G.game.state[0].shots.length; pg.watching = true;
@@ -2350,9 +2448,9 @@ function startWatch(list) {
   if (tracker) tracker.setArmed(false);
   view.setAim(null, 0, 0, false); view.setPreview(null); view.setTrail([]);
   const evs = P.evs.map(e => ({ ...e, done: false }));
-  const rec = { path: P.path, tFly: P.tFly, end: P.end, start: P.start, land: P.land, evs, glass: { seed: G.game.seed, before: P.sp } };
+  const rec = { path: P.path, tFly: P.tFly, end: P.end, start: P.start, land: P.land, evs, fc: P.fc, glass: isGlass() ? { seed: G.game.seed, before: P.sp } : null };
   G.shotRP = { rec, t: 0, i: 0, speed: 1, paused: false, trail: [], evs, start: { ...P.start }, ended: false, watch: { nick: P.nick, pts: P.pts, total: P.total, others: list.slice(1) } };
-  view.setGlassSpent(P.sp);
+  if (isGlass()) view.setGlassSpent(P.sp);
   for (const o of list.slice(1)) view.peerShot && view.peerShot(o.path.map(q => [q.x, q.y, q.z]), peerColor(o.nick));
   const more = list.slice(1).map(o => o.nick);
   banner(`${P.nick}'s shot`, more.length ? 'and ' + more.join(', ') : ''); setTimeout(hideBanner, 1600);
@@ -2361,7 +2459,8 @@ function startWatch(list) {
 function endWatch() {
   const R = G && G.shotRP; if (!R || !R.watch) return;
   const w = R.watch; G.shotRP = null; G.pg.watching = false;
-  view.setTrail([]); view.setGlassSpent(G.game.state[0].spent);
+  view.setTrail([]); if (isGlass()) view.setGlassSpent(G.game.state[0].spent);
+  pgApply([{ ...w, fc: R.rec.fc, nick: w.nick }, ...w.others]);
   toast(`${w.nick}: ${(+w.pts).toLocaleString()} points${w.others.length ? ' · ' + w.others.map(o => `${o.nick} ${(+o.pts).toLocaleString()}`).join(' · ') : ''}`, 3200);
   G.phase = 'ready'; placeForShot(); view.snapCamera(); ready();
 }
@@ -2510,6 +2609,7 @@ function hud() {
     $('hud-sub').innerHTML = rangeHudLines();
     $('hud-player').textContent = P.name + (G.players.length > 1 ? ' to hit' : '');
     // (on a phone the lines above are hidden: the ball count and score go on the player's line)
+    if (gm.kind === 'flags') { const st = gm.state[G.turn], n = ballsFor(gm, st); $('hud-player').innerHTML = `${esc(P.name)}${G.players.length > 1 ? ' to hit' : ''}<span class="strk phone-only"> · Ball ${Math.min(n, st.shots.length + 1)} of ${n} · ${flagStandings(gm).map(r => `${esc(r.who)} ${r.flags}⚑`).join(' ')}</span>`; }
     if (gm.kind === 'glass') { const st = gm.state[G.turn], n = ballsFor(gm, st); $('hud-player').innerHTML = `${esc(P.name)}<span class="strk phone-only"> · Ball ${Math.min(n, st.shots.length + 1)} of ${n} · ${bestOf(gm, st) || 0} pts</span>`; }
   } else if (G.mode === 'short') {
     const g = G.short, sp = g.spot;
@@ -2577,6 +2677,8 @@ function hud() {
   $('hud-cam').parentElement.classList.toggle('hidden', RP.playing || !(S.showCam && tracker && trackerStarted && S.device === 'solo' && S.input !== 'keyboard'));
   document.querySelectorAll('.t-bend').forEach(b => b.classList.toggle('kb-off', S.input === 'keyboard'));
   $('hud-keys').textContent = S.input === 'keyboard' || S.device === 'screen' ? (G && G.clubId === 'P' ? 'Space: start, power (a putt rolls on the second press)' : (S.input === 'keyboard' ? 'Space: start, power, then contact: butter straight, blue curls, ends mishit' : 'Space: start, power, line')) + ' · drag to look ahead · arrows aim' + (S.input === 'keyboard' ? '' : ' · Shift+left/right draw or fade') + ' · W/S spin · up/down club · A auto club · M mulligan · N next · O sound · P pause' : 'Arrows aim · Q/E club · X practice swing · R replay · M mulligan · N next · C camera · O sound · Space keyboard swing';
+  // the practice games: only the keys that do something there (no auto club, mulligan or next spot)
+  if (G && G.mode === 'range' && G.game && PRACTICE_GAMES.includes(G.game.kind)) $('hud-keys').textContent = (S.input === 'keyboard' ? 'Space: start, power, then contact' : 'Space: keyboard swing') + ' · drag to look · arrows aim · up/down club · W/S spin · R replay · P pause';
   drawMinimap();
 }
 function setStatus(t, cls) { const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
@@ -2714,7 +2816,8 @@ function drawMinimap() {
   const key = (G.mode === 'range' ? course.id : course && course.name) + '|' + G.hole + '|' + w + 'x' + h + '|' + (H.pin ? H.pin.x.toFixed(1) + H.pin.d.toFixed(1) : '');
   if (miniCache.key !== key) { const V = miniView(H, w, h); miniCache = { key, view: V, can: paintMini(H, w, h, V) }; }
   const V = miniCache.view, P = V.P;
-  g.drawImage(miniCache.can, 0, 0, w, h);
+  // (indoors the map is the warehouse's dark floor, not the outdoor ground under it)
+  if (course && course.indoor) { g.fillStyle = '#151827'; g.fillRect(0, 0, w, h); } else g.drawImage(miniCache.can, 0, 0, w, h);
   g.lineCap = 'round'; g.lineJoin = 'round';
   if (G.mode === 'range' && G.game.kind === 'long') { g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1; for (const sx of [-LONG_HALF, LONG_HALF]) { const [a1, b1] = P(sx, 40); const [a2, b2] = P(sx, 340); g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); } }
   if (isGlass()) {
@@ -2726,6 +2829,11 @@ function drawMinimap() {
       g.fillRect(Math.min(a0, a1) + 0.25, Math.min(b0, b1) + 0.25, Math.abs(a1 - a0) - 0.5, Math.abs(b1 - b0) - 0.5);
     }
     g.globalAlpha = 1;
+  }
+  if (isFlags()) {
+    // the flags on the map: each ring in its holder's colour
+    const HL = flagHolders(G.game);
+    G.game.flags.forEach((f, i) => { const [a, b] = P(f.x, f.d); g.fillStyle = HL[i] ? whoColor(HL[i].who) : 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(a, b, Math.max(2.5, f.r * V.sc), 0, 7); g.fill(); });
   }
   if (G.mode === 'range' && G.targets) for (const t of G.targets) { const [a, b] = P(t.x, t.d); g.fillStyle = H.style.green; g.beginPath(); g.arc(a, b, Math.max(2, t.r * V.sc), 0, 7); g.fill(); }
   const [bx, by] = P(G.ball.x, G.ball.d);
@@ -3391,7 +3499,7 @@ $('btn-range').onclick = () => { backTo = 'scr-practice'; show('scr-range'); };
 $('btn-short').onclick = () => { backTo = 'scr-practice'; show('scr-short'); };
 $('btn-games').onclick = () => { backTo = 'scr-practice'; show('scr-games'); };
 document.querySelectorAll('[data-short]').forEach(b => b.onclick = () => playVia(async () => { await camForPlay(); startRound(SHORT, 'all', b.dataset.short); hud(); }, 'Short game · ' + b.querySelector('b').textContent));
-document.querySelectorAll('[data-game]').forEach(b => b.onclick = () => { const pg = PRACTICE_GAMES.includes(b.dataset.game); playVia(async () => { await camForPlay(); startRound(pg ? PRACTICE : RANGE, 'all', b.dataset.game); hud(); }, (pg ? 'Practice · ' : 'Driving range · ') + b.querySelector('b').textContent); });
+document.querySelectorAll('[data-game]').forEach(b => b.onclick = () => { const pg = PRACTICE_GAMES.includes(b.dataset.game); playVia(async () => { await camForPlay(); startRound(pg ? courseForGame(b.dataset.game) : RANGE, 'all', b.dataset.game); hud(); }, (pg ? 'Practice · ' : 'Driving range · ') + b.querySelector('b').textContent); });
 $('btn-setup').onclick = () => openSetup();
 $('btn-input').onclick = () => { S.input = S.input === 'keyboard' ? 'camera' : 'keyboard'; save(); cameraIdle(); renderMenu(); };
 $('btn-settings').onclick = () => openSettings();
@@ -4568,7 +4676,8 @@ if (S.device !== 'camera') cloudPull();
 window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
   get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
-  startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
+  startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'field' ? FIELD : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
+  pgPack: (p) => pgPack(G.lastRec, p || 0), pgUnpack: s => pgUnpack(s),
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
   GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),

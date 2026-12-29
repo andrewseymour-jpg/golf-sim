@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1229.1543">
+<meta name="build" content="1229.1614">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1229.1543">
+<link rel="stylesheet" href="style.css?v=1229.1614">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -146,6 +146,7 @@
   <div class="panel wide">
     <div class="bar"><h2>Games</h2><button class="back">Back</button></div>
     <div class="choices">
+      <button class="choice" data-pg="flags"><b>Flag stealing</b><span>Eight flags down the range. Finish inside a flag's ring to claim it, closer to steal it. Most flags wins.</span></button>
       <button class="choice" data-pg="glass"><b>Glass field</b><span>The range is paved with glass blocks. Land on them and skip across: every block you touch scores, and pink ones multiply what comes after.</span></button>
     </div>
     <p class="small">The aim shows direction only, and the wind changes from ball to ball. Play alone, take turns in the room, play this week's field for the leaderboard, or play friends online.</p>
@@ -360,6 +361,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=1229.1543"></script>
+<script type="module" src="js/main.js?v=1229.1614"></script>
 </body>
 </html>

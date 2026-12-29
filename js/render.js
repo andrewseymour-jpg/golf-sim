@@ -1,15 +1,15 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1543';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1543';
-import { DEER_LEGS } from './deer.js?v=1229.1543';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1543';
-import { createThemeFx } from './themefx.js?v=1229.1543';
-import { moodWith } from './weather.js?v=1229.1543';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1543';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1543';
-import { buildWarehouse, ROOM } from './warehouse.js?v=1229.1543';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.1543';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.1614';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.1614';
+import { DEER_LEGS } from './deer.js?v=1229.1614';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.1614';
+import { createThemeFx } from './themefx.js?v=1229.1614';
+import { moodWith } from './weather.js?v=1229.1614';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.1614';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.1614';
+import { buildWarehouse, ROOM } from './warehouse.js?v=1229.1614';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.1614';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1738,7 +1738,12 @@ export function createView(canvas, opts = {}) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(m.r - w, m.r, 48), new THREE.MeshBasicMaterial({ color: m.color || '#ffffff', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
         ring.rotation.x = -Math.PI / 2; ring.position.set(m.x, H.height(m.x, m.d) + 0.14, -m.d); marks.add(ring);
       } else if (m.kind === 'flag') {
-        marks.add(makeFlag(m.x, m.d, H.height(m.x, m.d), m.color || '#e8322c', false));
+        const fl = makeFlag(m.x, m.d, H.height(m.x, m.d), m.color || '#e8322c', false);
+        if (m.scale) { fl.scale.setScalar(m.scale); fl.position.y = H.height(m.x, m.d); fl.position.x = m.x; fl.position.z = -m.d; }
+        marks.add(fl);
+      } else if (m.kind === 'disc') {
+        const dsc = new THREE.Mesh(new THREE.CircleGeometry(m.r, 48), new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: m.opacity || 0.3, depthWrite: false }));
+        dsc.rotation.x = -Math.PI / 2; dsc.position.set(m.x, H.height(m.x, m.d) + 0.12, -m.d); marks.add(dsc);
       } else if (m.kind === 'line') {
         const pts = [];
         for (let i = 0; i < m.pts.length - 1; i++) {
