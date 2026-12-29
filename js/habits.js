@@ -128,6 +128,11 @@ export function resetHabits(p) { p.habits = newHabits(); return p; }
 // how long a backswing has to be to count as this player's full one: the standard for most, and for a player whose own
 // full swing is short (a calibrated compact swing, Andrew's father-in-law, Dec 29) a share of their own
 export function fullRiseMin(p) { const fr = p && p.fullRise; return fr && fr < 1.3 ? Math.round(clamp(0.72 * fr, 0.42, 1.0) * 1000) / 1000 : 1.0; }
+// the value that at least NEAR_AGREE near misses reach (dir -1: the largest values loosen, 1: the smallest), or 0
+const NEAR_AGREE = 3;
+// how far the still moment at address can open: a little shakier and a little shorter than the standard, not to the bounds
+const STILL_CAP = { spread: 0.145, time: 0.35 };
+function agree(vals, dir) { if (vals.length < NEAR_AGREE) return 0; const s = vals.slice().sort((a, b) => (a - b) * dir); return s[NEAR_AGREE - 1]; }
 export function limitsFor(p) {
   const h = p && p.habits && p.habits.v === 1 ? p.habits : null;
   const L = { ...STD, minRiseFull: fullRiseMin(p) };
@@ -138,14 +143,17 @@ export function limitsFor(p) {
   // false reads close the opened limits back toward the standard: each recent one by a quarter
   const k = clamp(1 - 0.25 * h.falseN, 0, 1);
   const open = (key, learned) => { if (learned == null) return; const v = clamp(learned, STD[key], BOUND[key]); L[key] = STD[key] + (v - STD[key]) * k; };
-  open('maxBack', Math.max(wpct(r, 'tBack', 0.95) * 1.3 || 0, ...h.near.filter(n => n.tBack > STD.maxBack).map(n => n.tBack * 1.08)));
-  open('maxDown', Math.max(wpct(r, 'tDown', 0.95) * 1.3 || 0, ...h.near.filter(n => n.reason === 'slow').map(n => n.tDown * 1.08)));
-  open('minTempo', Math.min(wpct(all, 'tempo', 0.05) * 0.85 || 9, ...h.near.filter(n => n.reason === 'tempo').map(n => n.tempo * 0.93)));
+  // (Andrew, Dec 29: more false swings lately.) A near miss opens a limit only once several agree: the third
+  // loosest of them sets it, so one odd move, or one press of "Missed my swing" on something that wasn't, can't
+  // loosen it on its own.
+  open('maxBack', Math.max(wpct(r, 'tBack', 0.95) * 1.3 || 0, agree(h.near.filter(n => n.tBack > STD.maxBack).map(n => n.tBack * 1.08), -1)));
+  open('maxDown', Math.max(wpct(r, 'tDown', 0.95) * 1.3 || 0, agree(h.near.filter(n => n.reason === 'slow').map(n => n.tDown * 1.08), -1)));
+  open('minTempo', Math.min(wpct(all, 'tempo', 0.05) * 0.85 || 9, agree(h.near.filter(n => n.reason === 'tempo').map(n => n.tempo * 0.93), 1) || 9));
   // (an accepted swing's follow-through is only measured until it is long enough, so only near misses teach this one)
   const nf = h.near.filter(n => n.reason === 'no-follow' && n.follow > 0);
-  if (nf.length) open('minFollow', Math.min(...nf.map(n => n.follow * 0.92)));
-  const sp = wpct(r, 'spread', 0.75); if (sp != null) open('stillSpread', sp * 1.2);
-  const st = med(r, 'settle'); if (st != null && st < 0.9) open('stillTime', 0.3);
+  { const v = agree(nf.map(n => n.follow * 0.92), 1); if (v) open('minFollow', v); }
+  const sp = wpct(r, 'spread', 0.75); if (sp != null) open('stillSpread', Math.min(STILL_CAP.spread, sp * 1.2));
+  const st = med(r, 'settle'); if (st != null && st < 0.9) open('stillTime', STILL_CAP.time);
   for (const key of Object.keys(L)) L[key] = Math.round(L[key] * 1000) / 1000;
   return L;
 }

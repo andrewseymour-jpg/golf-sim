@@ -238,7 +238,7 @@ export function createSwingDetector(onEvent, opts = {}) {
           // the hands, lost or blurred through the bottom of a fast swing, show again already past the ball on the target
           // side: the impact was in the gap, where they crossed the address spot (Andrew, Dec 28: hard swings read as "too slow")
           const ts = Math.sign(A.x - swing.top.x) || 1, past = (fr.hx - A.x) * ts / A.s, was = (prev.hx - A.x) * ts / A.s;
-          if (fr.handVis >= 0.7 && past > 0.25 && was < past && rise > 0.4 && fr.t - prev.t > 0.06 && fr.t - prev.t <= 0.36) {
+          if (fr.handVis >= 0.7 && prev.handVis >= 0.6 && past > 0.25 && was < past && rise > 0.4 && fr.t - prev.t > 0.06 && fr.t - prev.t <= 0.36) {
             hit = true; swing.gapHit = true;
             tImp = lerpT(prev, fr, was < 0 ? -was / (past - was) : 0);
           }
@@ -280,9 +280,12 @@ export function createSwingDetector(onEvent, opts = {}) {
   function lastAtTop(sw, before = Infinity) { const A = sw.addr; let t = sw.top.t; for (const q of sw.frames) if (q.t >= sw.top.t && q.t < before && q.hy <= sw.top.y + 0.1 * A.s) t = q.t; return t; }
   // the hands' pace on the way down: the best of the frames seen clearly, steadied over two frames
   function downPace(down) {
-    let best = 0; const seenF = down.filter(q => q.handVis >= 0.7);
-    for (let i = 2; i < seenF.length; i++) { const a = seenF[i - 2], b = seenF[i]; best = Math.max(best, Math.hypot(b.hx - a.hx, b.hy - a.hy) / b.s / Math.max(0.02, b.t - a.t)); }
-    return best;
+    // the pace over the downswing, from spans of two frames; with three or more spans it is the second fastest, so one
+    // jittery frame can't make a slow move look fast enough to skip the time limits
+    const seenF = down.filter(q => q.handVis >= 0.7), v = [];
+    for (let i = 2; i < seenF.length; i++) { const a = seenF[i - 2], b = seenF[i]; v.push(Math.hypot(b.hx - a.hx, b.hy - a.hy) / b.s / Math.max(0.02, b.t - a.t)); }
+    v.sort((a, b) => b - a);
+    return v.length >= 3 ? v[1] : v.length ? v[0] : 0;
   }
   // a follow-through: after impact the hands carry on toward the target, or up
   function followOk(sw) {
