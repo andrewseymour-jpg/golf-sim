@@ -1136,7 +1136,9 @@ function levelOfPlayer(P) {
   return 'custom';
 }
 function noteLevel(P) { if (!P || !G || G.challenge) return; const lv = levelOfPlayer(P); P.lvl = P.lvl == null || P.lvl === lv ? lv : 'custom'; }
+let keysOpen = false;   // the in-play key list, opened with H after the first 20 shots
 function noteInput(sw, reading, club) {
+  if ((+S.keysShots || 0) < 20) S.keysShots = (+S.keysShots || 0) + 1;
   noteLevel(curPlayer());
   if (sw.autoPutt) { const P0 = curPlayer(); P0.used = P0.used || {}; P0.used.autoPutt = true; return; }   // putting for you: noted with the round (see postRound)
   const kind = sw.keyboard ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
@@ -2083,6 +2085,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'a' || k === 'A') command('autoClub');
   else if (k === 'm' || k === 'M') command('mulligan');
   else if (k === 'o' || k === 'O') togglePop('pop-sound');
+  else if (k === 'h' || k === 'H') { keysOpen = !keysOpen; hud(); }
   else if (k === 'Escape' && document.querySelector('.pop:not(.hidden)')) closePops();
   else if (k === 'x' || k === 'X') command('practice');
   else if (k === 'r' || k === 'R') command('replay');
@@ -3119,6 +3122,8 @@ function hud() {
   // the practice games: only the keys that do something there (no auto club, mulligan or next spot)
   if (G && G.mode === 'range' && G.game && PRACTICE_GAMES.includes(G.game.kind)) $('hud-keys').textContent = (S.input === 'keyboard' ? 'Space: start, power, then contact' : 'Space: keyboard swing') + ' · drag to look · arrows aim · up/down club · W/S spin · R replay · P pause';
   if (S.input !== 'keyboard') $('hud-keys').textContent += ' · U not a swing · I missed my swing';
+  if ((+S.keysShots || 0) >= 20 && !keysOpen) $('hud-keys').textContent = 'H keys';
+  else if (keysOpen) $('hud-keys').textContent += ' · H hide';
   drawMinimap();
 }
 function setStatus(t, cls) { if (G && G.handoff && !/handoff/.test(cls || '')) return;   // the handoff's countdown is all that shows
@@ -4301,7 +4306,7 @@ function renderTrain() {
       <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${TR.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
       <h3>How many swings?</h3>
       <div class="choices three">${[15, 30, 50].map(n => `<button class="choice" data-tier="${n}"><b>${n}</b><span>${n === 15 ? 'about 5 minutes' : n === 30 ? 'about 10 minutes' : 'about 15 minutes'}</span></button>`).join('')}</div>
-      <p class="small">First your stance, then the swings I ask for, with two short breaks of moves that aren't swings. Stopping early keeps what's done.</p>${done}`;
+      <p class="small">Stance, then swings, with two short breaks. Stopping early keeps what's done.</p>${done}`;
     el.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { TR.impl = b.dataset.impl; renderTrain(); });
     const pickTr = n => { if (!playersList().includes(n)) return; TR.player = n; CB.player = n; TR.impl = profile(n).implement || 'club'; if (tracker && tracker.setLimits) tracker.setLimits(calLimits(profile(n))); renderTrain(); };
     el.querySelectorAll('[data-trp]').forEach(b => b.onclick = () => pickTr(b.dataset.trp));
@@ -4414,7 +4419,7 @@ function renderMenu() {
   }
   renderPendingPosts();
   renderChallenge();
-  $('menu-note').textContent = S.how === 'keys' ? 'Keyboard: press Space to start the swing, Space to set the power, and Space again for contact on the second bar (a putt is just the first two). Arrows aim, up and down change club.' : 'Tip: press F for full screen on the projector.';
+  $('menu-note').textContent = S.how === 'keys' ? 'Space to swing · arrows aim · up and down change club' : 'F for full screen';
   renderLink();
 }
 // ---- the monthly challenge on the main menu: the course, the days left, the leaders, last month's winners ----
@@ -4644,10 +4649,37 @@ function applyLevel(key) {
 }
 function levelHtml(id) {
   const now = levelNow();
+  const chips = levelChips();
   let says = now === 'custom' ? (id === 'set-level' ? 'Custom: set by hand in the tabs below. Tap a level to set them all at once.' : 'Custom: set by hand in Settings. Tap a level to set them all at once.') : LEVEL_NAME[now] + ': ' + LEVEL_SAYS[now];
   if (!isCam()) says = says.replace(', putts played for you', '');
   if (G && G.challenge) says += ' The monthly challenge keeps its own locked settings.';
-  return `<div class="level-row" id="${id}"><span class="level-l">Level</span><div class="seg">${Object.keys(LEVELS).map(k => `<button data-level="${k}" class="${now === k ? 'on' : ''}">${LEVEL_NAME[k]}</button>`).join('')}<button class="custom ${now === 'custom' ? 'on' : ''}" disabled>Custom</button></div><div class="help level-says">${says}</div></div>`;
+  return `<div class="level-row" id="${id}"><span class="level-l">Level</span><div class="seg">${Object.keys(LEVELS).map(k => `<button data-level="${k}" class="${now === k ? 'on' : ''}">${LEVEL_NAME[k]}</button>`).join('')}<button class="custom ${now === 'custom' ? 'on' : ''}" disabled>Custom</button></div><div class="level-chips" role="list" aria-label="${esc(says)}">${chips}</div></div>`;
+}
+const LI = {
+  aim: '<path d="M4 18c4-10 12-12 16-12"/><circle cx="20" cy="6" r="1.8" class="f"/>',
+  line: '<path d="M4 18L20 6"/>',
+  wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3"/>',
+  gimme: '<path d="M7 20V4l10 4-10 4"/><ellipse cx="12" cy="20" rx="7" ry="1.6"/>',
+  help: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',
+  green: '<ellipse cx="12" cy="15" rx="9" ry="4.5"/><path d="M12 15V4l5 2-5 2"/>',
+  fair: '<path d="M3 17c4-3 7 2 11-1s5-6 7-6"/><path d="M3 21h18"/>',
+  putt: '<path d="M8 3l2 15h5"/><circle cx="18" cy="19" r="1.6" class="f"/>',
+  near: '<path d="M4 19c3-8 7-10 10-10"/><path d="M14 9l-3-1M14 9l-1 3"/><path d="M17 19h4"/>'
+};
+const lico = k => `<svg viewBox="0 0 24 24" aria-hidden="true" class="lic">${LI[k]}</svg>`;
+function levelChips() {
+  const v = k => levelValue(k), a = v('assist');
+  const g = +v('gimme'), w = v('wind');
+  const list = [
+    [v('aimGuide') === 'line' ? 'line' : 'aim', v('aimGuide') === 'line' ? 'Line only' : 'Full guide'],
+    ['wind', { off: 'No wind', light: 'Light wind', breezy: 'Breezy', windy: 'Windy' }[w] || 'Wind'],
+    ['gimme', g ? `${g === 0.6 ? 2 : g === 0.9 ? 3 : g === 1.5 ? 5 : Math.round(g * 3.28)} ft gimme` : 'No gimme'],
+    ['help', a ? { low: 'Low help', medium: 'Some help', high: 'High help' }[a] : 'Mixed help'],
+    ['green', { slow: 'Slow greens', medium: 'Medium greens', fast: 'Fast greens' }[v('greens')] || 'Greens'],
+    ['fair', { soft: 'Soft fairways', normal: 'Normal fairways', firm: 'Firm fairways' }[v('firm')] || 'Fairways']
+  ];
+  if (isCam()) list.push(['putt', v('putting') === 'swing' ? 'You putt' : 'Auto putt'], ['near', v('nearGreen') ? 'Easy chips' : 'Full swings']);
+  return list.map(([k, t]) => `<span class="lchip" role="listitem">${lico(k)}${t}</span>`).join('');
 }
 function bindLevel(root, redraw) { root.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { applyLevel(b.dataset.level); redraw(); }); }
 const TABS = [
@@ -4668,7 +4700,7 @@ function ctrlHtml(k) {
   if (opts === 'toggle') c = (SET_VOL[k] ? `<input type="range" min="0" max="100" step="5" data-vol="${SET_VOL[k]}" value="${Math.round((S[SET_VOL[k]] ?? 1) * 100)}" aria-label="${label} volume">` : '') + `<button class="sw ${ON(k) ? 'on' : ''}" data-tog="${k}" role="switch" aria-checked="${ON(k)}" aria-label="${label}"><span></span></button>`;
   else if (opts === 'slider') c = `<input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round((S[k] ?? 1) * 100)}" aria-label="${label}">`;
   else c = `<div class="seg">${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(k === 'putting' ? (S.puttingSet ? S.putting : 'auto') : S[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-  return `<div class="set-row"><div class="set-l"><div class="set-name">${label}</div>${help ? `<div class="help">${help}</div>` : ''}</div><div class="set-c">${c}</div></div>`;
+  return `<div class="set-row"><div class="set-l"><div class="set-name">${label}${help ? `<button class="info" data-info aria-expanded="false" aria-label="About ${label}">i</button>` : ''}</div>${help ? `<div class="help hid">${help}</div>` : ''}</div><div class="set-c">${c}</div></div>`;
 }
 // what each change does at once, so a change made in the middle of a hole shows on the same shot
 function applySetting(k) {
@@ -4689,6 +4721,7 @@ function applySetting(k) {
   if ((k === 'input' || k === 'units' || k === 'hand') && G) { if (G.phase === 'ready') showPreview(); hud(); }
 }
 function bindCtrls(root, redraw) {
+  bindInfo(root);
   root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
     const k = b.dataset.k; let v = b.dataset.v;
     if (v === 'true') v = true; else if (v === 'false') v = false; else if (!isNaN(+v) && k !== 'device') v = +v;
@@ -4697,6 +4730,11 @@ function bindCtrls(root, redraw) {
   root.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const k = b.dataset.tog; if (k === 'music' && isGlass()) S.glassMusic = !ON(k); else S[k] = !ON(k); applySetting(k); redraw(); });
   root.querySelectorAll('[data-vol]').forEach(r => r.oninput = () => { S[r.dataset.vol] = +r.value / 100; applySetting(r.dataset.vol); });
 }
+// a small i opens the line that explains a setting (Andrew, Dec 30: less text on screen)
+function bindInfo(root) {
+  root.querySelectorAll('[data-info]').forEach(b => b.onclick = e => { e.stopPropagation(); const h = b.closest('.set-l').querySelector('.help'); if (!h) return; const open = h.classList.toggle('hid') === false; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('on', open); });
+}
+document.querySelectorAll('[data-more-help]').forEach(b => b.onclick = () => { const m = b.parentElement.querySelector('.more-help'); const open = m.classList.toggle('hid') === false; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('on', open); });
 let setTab = 'play';
 function openSettings(tab) {
   backTo = G ? null : (S.device === 'camera' ? 'scr-phone' : 'scr-menu');
@@ -4788,11 +4826,11 @@ $('phone-stop').onclick = () => {
 // Calibration is offered only when the player hasn't done it, and can always be skipped.
 const ON_PHONE = TOUCH && Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600;
 const HOWS = {
-  webcam: { name: 'This computer\'s camera', line: 'Stand in front of the camera on this computer and swing.', pic: 'cam' },
-  phone: { name: 'My phone as the camera', line: 'The game shows here, on this screen or a projector. Your phone watches you swing.', pic: 'phone' },
-  keys: { name: 'Keyboard', line: 'Press Space to start, for the power, and on the line. A putt is just start and power. No camera.', pic: 'keys' },
-  touch: { name: 'Tap to swing', line: 'Play right here on the phone: tap to start, for the power, and on the line. A putt is just start and power.', pic: 'touch' },
-  phonecam: { name: 'This phone\'s camera', line: 'Stand the phone up, step back until it sees you head to feet, and swing.', pic: 'stand' }
+  webcam: { name: 'This computer\'s camera', line: 'Stand back and swing.', pic: 'cam' },
+  phone: { name: 'My phone as the camera', line: 'Your phone watches, this screen shows.', pic: 'phone' },
+  keys: { name: 'Keyboard', line: 'Space bar. No camera.', pic: 'keys' },
+  touch: { name: 'Tap to swing', line: 'Right here on this phone.', pic: 'touch' },
+  phonecam: { name: 'This phone\'s camera', line: 'Stand it up, step back, swing.', pic: 'stand' }
 };
 // small line pictures for the choices (drawn here, our own)
 const PIC = {
@@ -5034,16 +5072,17 @@ function openPlayers(name) {
 const heightText = p => !p.heightCm ? 'height not set' : S.units === 'yd' ? `${Math.floor(p.heightCm / 2.54 / 12)} ft ${Math.round(p.heightCm / 2.54 % 12)} in` : `${p.heightCm} cm`;
 function playerLine(n) {
   const p = profile(n), h = p.habits && p.habits.seen;
-  return `${p.hand === 'left' ? 'Left' : 'Right'}-handed · ${heightText(p)} · ${p.implement ? IMPLEMENTS[p.implement].short : 'swing not set'} · ${p.trained ? 'trained' : calibrated(p) ? 'calibrated' : 'not trained yet'}${h ? ` · ${h} swing${h === 1 ? '' : 's'} learned` : ''}`;
+  // only what's set, short (Dec 30: less text)
+  return [p.hand === 'left' ? 'Left-handed' : 'Right-handed', p.heightCm ? heightText(p) : '', p.implement ? IMPLEMENTS[p.implement].short : '', p.trained ? 'trained' : calibrated(p) ? 'calibrated' : 'not trained yet', h ? `${h} swing${h === 1 ? '' : 's'} learned` : ''].filter(Boolean).join(' · ');
 }
 function renderPlayers() {
   const names = Object.keys(S.profiles);
   $('players-list').classList.toggle('hidden', !!editing);
   $('player-edit').classList.toggle('hidden', !editing);
   if (!editing) {
-    $('players-list').innerHTML = `<p class="lead small">Each golfer gets their own profile. Swing Training teaches the game your swing, and it keeps learning as you play.</p>` +
+    $('players-list').innerHTML = 
       names.map(n => `<button class="player-card" data-edit="${esc(n)}"><b>${esc(n)}</b><span>${esc(playerLine(n))}</span><em>Edit</em></button>`).join('') +
-      (names.length < 8 ? '<button class="player-card add" id="pl-add"><b>+ Add a player</b><span>A name is all it needs to start.</span></button>' : '');
+      (names.length < 8 ? '<button class="player-card add" id="pl-add"><b>+ New player</b></button>' : '');
     $('players-list').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editing = b.dataset.edit; delArmed = false; renderPlayers(); });
     if ($('pl-add')) $('pl-add').onclick = () => {
       let i = names.length + 1, n = 'Player ' + i; while (S.profiles[n]) n = 'Player ' + (++i);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1230.2151">
+<meta name="build" content="1230.2241">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=02041f23f6">
+<link rel="stylesheet" href="style.css?v=c5117090c0">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -79,9 +79,9 @@
       <div class="qr-box"><canvas id="pair-qr" width="360" height="360"></canvas><div class="pair-code-l">Room code</div><div id="pair-code" class="pair-code"></div></div>
       <div class="pair-steps">
         <ol>
-          <li>Point your phone's camera at the code, and tap the link that comes up.</li>
-          <li>Allow the camera when the phone asks.</li>
-          <li>Stand the phone 2 to 3 metres in front of you, where it sees you head to feet.</li>
+          <li>Scan the code with your phone's camera.</li>
+          <li>Allow the camera.</li>
+          <li>Stand it 2 to 3 metres away, seeing you head to feet.</li>
         </ol>
         <p id="pair-status" class="pair-status">Waiting for your phone...</p>
         <p class="small" id="pair-alt"></p>
@@ -121,7 +121,7 @@
 <section id="scr-online" class="screen">
   <div class="panel wide tall">
     <div class="bar"><h2>Play online</h2><button class="back">Back</button></div>
-    <p class="lead small">Play with people in other places. Everyone plays the same course and wind on their own screen, at the same time or in their own time.</p>
+    <p class="lead small">Same course and wind for everyone, live or in your own time.</p>
     <div class="row"><label>Your nickname <input id="on-nick" type="text" maxlength="16" autocomplete="nickname"></label></div>
     <div class="row"><button id="on-new" class="primary">Start a match</button><label>Match code <input id="on-code" type="text" maxlength="5" placeholder="ABCDE" class="code-in" autocomplete="off" autocapitalize="characters"></label><button id="on-join">Join</button></div>
     <p id="on-msg" class="small on-msg"></p>
@@ -150,9 +150,9 @@
   <div class="panel wide">
     <div class="bar"><h2>Practice</h2><button class="back">Back</button></div>
     <div class="choices">
-      <button class="choice" id="btn-range"><b>Driving range</b><span>Free practice, closest to the pin, long drive, target points and your club distances.</span></button>
-      <button class="choice" id="btn-short"><b>Short game</b><span>Chips, pitches, bunker shots and putts round one big green.</span></button>
-      <button class="choice" id="btn-games"><b>Games</b><span>Little games on the range, alone or with friends.</span></button>
+      <button class="choice" id="btn-range"><b>Driving range</b><span>Free hitting and range games</span></button>
+      <button class="choice" id="btn-short"><b>Short game</b><span>Chips, bunkers and putts</span></button>
+      <button class="choice" id="btn-games"><b>Games</b><span>Poker, flags and glass</span></button>
     </div>
   </div>
 </section>
@@ -161,11 +161,11 @@
   <div class="panel wide">
     <div class="bar"><h2>Games</h2><button class="back">Back</button></div>
     <div class="choices">
-      <button class="choice" data-pg="poker"><b>Golf poker</b><span>A giant card table, 9 iron only. Seven balls, each takes the card it comes down on. Best five cards make your hand.</span></button>
-      <button class="choice" data-pg="flags"><b>Flag stealing</b><span>Eight flags down the range. Finish inside a flag's ring to claim it, closer to steal it. Most flags wins.</span></button>
-      <button class="choice" data-pg="glass"><b>Glass field</b><span>The range is paved with glass blocks. Land on them and skip across: every block you touch scores, then comes back over your next two shots, and pink ones multiply what comes after.</span></button>
+      <button class="choice" data-pg="poker"><b>Golf poker</b><span>7 balls, 9 iron. Best five cards win.</span></button>
+      <button class="choice" data-pg="flags"><b>Flag stealing</b><span>Land in a ring to claim a flag. Most flags win.</span></button>
+      <button class="choice" data-pg="glass"><b>Glass field</b><span>Skip across glass blocks. Pink ones multiply.</span></button>
     </div>
-    <p class="small">The aim shows direction only, and the wind changes from ball to ball. Play alone, take turns in the room, play this week's field for the leaderboard, or play friends online.</p>
+    
   </div>
 </section>
 
@@ -173,12 +173,12 @@
   <div class="panel wide tall">
     <div class="bar"><h2 id="pg-title">Glass field</h2><button class="back">Back</button></div>
     <div class="choices">
-      <button class="choice" id="pg-play"><b>Play here</b><span>A new field. Alone, or take turns with everyone in the room, ball by ball.</span></button>
-      <button class="choice" id="pg-week"><b>This week's field</b><span>The same field and winds for everyone until Sunday night. Post your score to the leaderboard.</span></button>
+      <button class="choice" id="pg-play"><b>Play here</b><span>Alone or taking turns</span></button>
+      <button class="choice" id="pg-week"><b>This week's field</b><span>Same for everyone until Sunday. Leaderboard.</span></button>
     </div>
     <div id="pg-board" class="pg-board"></div>
     <h3>Online with friends</h3>
-    <p class="small">Everyone plays the same field on their own device, at their own pace. When a friend hits, you watch their shot before your next one.</p>
+    
     <div class="row"><input id="pg-nick" type="text" placeholder="Your nickname" maxlength="16" autocomplete="nickname"><button id="pg-new">Start a game</button></div>
     <div class="row"><input id="pg-code" type="text" placeholder="Game code" maxlength="5" autocapitalize="characters"><button id="pg-join">Join</button></div>
     <div id="pg-lobby" class="lobby hidden"></div>
@@ -190,13 +190,13 @@
   <div class="panel wide">
     <div class="bar"><h2>Driving range</h2><button class="back">Back</button></div>
     <div class="choices">
-      <button class="choice" data-game="free"><b>Free practice</b><span>Hit as many as you like with any club. Targets at 50 to 250 yards.</span></button>
-      <button class="choice" data-game="ctp"><b>Closest to the pin</b><span>5 balls each at one flag. The closest finish wins.</span></button>
-      <button class="choice" data-game="long"><b>Long drive</b><span>6 drives each. It only counts if it stops inside the grid.</span></button>
-      <button class="choice" data-game="target"><b>Target points</b><span>10 balls each across the five targets. Land in the rings for 100, 50 or 20.</span></button>
-      <button class="choice" data-game="bag"><b>Club distances</b><span>A few good shots with each club. The game then picks clubs from your own numbers.</span></button>
+      <button class="choice" data-game="free"><b>Free practice</b><span>Any club, as many as you like</span></button>
+      <button class="choice" data-game="ctp"><b>Closest to the pin</b><span>5 balls, nearest the flag wins</span></button>
+      <button class="choice" data-game="long"><b>Long drive</b><span>6 drives, must stop in the grid</span></button>
+      <button class="choice" data-game="target"><b>Target points</b><span>10 balls, rings score 100, 50, 20</span></button>
+      <button class="choice" data-game="bag"><b>Club distances</b><span>Set your own club distances</span></button>
     </div>
-    <p class="small">With more than one player, you take turns ball by ball.</p>
+    
   </div>
 </section>
 
@@ -204,11 +204,11 @@
   <div class="panel wide">
     <div class="bar"><h2>Short game area</h2><button class="back">Back</button></div>
     <div class="choices">
-      <button class="choice" data-short="free"><b>Free practice</b><span>Chip, pitch, splash out of the bunker and putt out, from spot after spot round one big green.</span></button>
-      <button class="choice" data-short="updown"><b>Up and down</b><span>6 spots round the green. Get down in two from each: one shot on, one putt.</span></button>
-      <button class="choice" data-short="closest"><b>Closest to the hole</b><span>One shot from each of 5 spots. The closest finishes win.</span></button>
+      <button class="choice" data-short="free"><b>Free practice</b><span>Spot after spot round the green</span></button>
+      <button class="choice" data-short="updown"><b>Up and down</b><span>6 spots, down in two from each</span></button>
+      <button class="choice" data-short="closest"><b>Closest to the hole</b><span>5 spots, nearest the hole wins</span></button>
     </div>
-    <p class="small">The spots are on the fringe, in the rough, in the bunkers and out on the short fairway. With more than one player, everyone plays each spot in turn.</p>
+    
   </div>
 </section>
 
@@ -342,18 +342,18 @@
   <div class="row bd-pick"><label>Course <select id="bd-course"></select></label></div>
   <div id="bd-tabs" class="tabs"><button data-in="" class="on">Everyone</button><button data-in="keys">Keyboard</button><button data-in="stick">Stick</button><button data-in="club">Club and ball</button></div>
   <div id="bd-body" class="bd-body"></div>
-  <p class="help">Best round for each nickname and each way of playing. A round counts the easiest way used in it: keyboard, then stick, then a real club and ball. Rounds with a mulligan or a picked-up hole aren't posted.</p></div></div>
+  <p class="help">Best round per nickname and way of playing. <button class="info inline" data-more-help aria-expanded="false" aria-label="More about the leaderboard">i</button><span class="more-help hid"> A round counts the easiest way used in it: keyboard, then stick, then a real club and ball. Rounds with a mulligan or a picked-up hole aren't posted.</span></p></div></div>
 <div id="bank" class="overlay hidden"><div class="panel wide tall"><div class="bar"><h2>Replays</h2><button id="rb-close">Close</button></div>
   <div class="row bd-pick"><label>Course <select id="rb-course"></select></label></div>
   <div id="rb-tabs" class="tabs"><button data-sort="date" class="on">Newest</button><button data-sort="player">By player</button><button data-sort="course">By course</button></div>
   <div id="rb-body" class="bd-body rb-body"></div>
-  <p class="help">Shots saved by everyone who plays. Each replay is only the ball's flight and bounces, never the camera. Drag to circle the ball and pinch or scroll to zoom while it plays.</p></div></div>
+  <p class="help">Only the ball's flight is saved, never the camera. Drag to circle, pinch or scroll to zoom.</p></div></div>
 <div id="rpsave" class="overlay hidden"><div class="panel"><div class="bar"><h2>Save this replay</h2></div>
   <label class="rs-l">Title <input id="rs-title" type="text" maxlength="40" autocomplete="off"></label>
   <label class="rs-l">Your name <input id="rs-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name"></label>
   <p id="rs-msg" class="msg"></p>
   <div class="row rs-btns"><button id="rs-cancel">Cancel</button><button id="rs-go" class="primary">Save</button></div>
-  <p class="help">Everyone who plays Cozy Links can watch it in Replays on the main menu. Only the ball's flight is saved, never the camera. You can delete it from this device.</p></div></div>
+  <p class="help">Everyone can watch it in Replays. Only the ball's flight is saved, never the camera. You can delete it from this device.</p></div></div>
 <div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div id="p-quick" class="p-quick"></div><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
 <div id="hud-zones" class="hud-zones hidden"><div class="zp" data-z="top"><i></i><span></span></div><div class="zp" data-z="highL"><i></i><span></span></div><div class="zp" data-z="outL"><i></i><span></span></div><div class="zp" data-z="highR"><i></i><span></span></div><div class="zp" data-z="outR"><i></i><span></span></div><div class="zp zb" data-z="both"><i></i><span></span></div><div class="zv hidden"></div></div>
 <div id="toast" class="toast hidden"></div>
@@ -379,6 +379,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=6eaa7a3574"></script>
+<script type="module" src="js/main.js?v=ad41c31570"></script>
 </body>
 </html>

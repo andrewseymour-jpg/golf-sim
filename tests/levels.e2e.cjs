@@ -27,13 +27,13 @@ const SIZES = [['phone', 390, 664, true], ['laptop', 1366, 768, false], ['projec
     ok(!wrong.length, `${lv}: sets ${Object.keys(want).join(', ')} for both players${wrong.length ? ' (wrong: ' + wrong.map(w => w[0]).join(', ') + ')' : ''}`);
     const kept = ['sound', 'quality', 'stanceSens', 'view', 'weather', 'units'].filter(k => s[k] !== s0[k]);
     ok(!kept.length, `${lv}: leaves sound, graphics, stance, view, weather and units alone${kept.length ? ' (changed ' + kept + ')' : ''}`);
-    const r = await p.evaluate(() => ({ now: __golf.levelNow(), says: document.querySelector('#set-level .level-says').textContent }));
+    const r = await p.evaluate(() => ({ now: __golf.levelNow(), says: document.querySelector('#set-level .level-chips').getAttribute('aria-label') }));
     ok(r.now === lv && r.says.startsWith(lv[0].toUpperCase()), `${lv}: reads as ${r.now}, line "${r.says.slice(0, 70)}…"`);
   }
   // a change by hand: Custom
   await p.evaluate(() => __golf.openSettings('course')); await p.waitForTimeout(200);
   await p.click('[data-k="wind"][data-v="breezy"]'); await p.waitForTimeout(200);
-  let r = await p.evaluate(() => ({ now: __golf.levelNow(), on: !!document.querySelector('#set-level .custom.on'), says: document.querySelector('#set-level .level-says').textContent }));
+  let r = await p.evaluate(() => ({ now: __golf.levelNow(), on: !!document.querySelector('#set-level .custom.on'), says: document.querySelector('#set-level .level-chips').getAttribute('aria-label') }));
   ok(r.now === 'custom' && r.on && /Custom/.test(r.says), `changing the wind by hand reads as Custom ("${r.says.slice(0, 60)}")`);
   // one player's own shot help changed: Custom too
   await p.click('#set-level [data-level="beginner"]'); await p.evaluate(() => { __golf.S.profiles.Sam.assist = 'low'; });

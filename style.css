@@ -940,3 +940,18 @@ body.phone .lvl .lvl-w { display: none; } body.phone .lvl .lvl-s { display: inli
 .tr-who .choice.add { border-style: dashed; }
 .tr-who .add-who input { width: 120px; }
 body.phone .bd-body table { font-size: 15px; } body.phone .bd-body th, body.phone .bd-body td { padding: 6px 4px; }
+/* less text (Dec 30): a small i opens a setting's explanation; the level as a row of small pictures */
+.help.hid, .more-help.hid { display: none !important; }
+.info { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; min-height: 0; margin-left: 8px; padding: 0; border-radius: 50%; font: italic 700 13px/1 Georgia, serif; vertical-align: 2px; background: rgba(255,255,255,0.1); border: 1px solid var(--line); color: inherit; opacity: 0.75; }
+.info.on { opacity: 1; background: rgba(255,255,255,0.22); }
+.info.inline { margin-left: 4px; }
+.set-row .help:not(.hid) { display: block; }
+.level-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.lchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 7px; border-radius: 999px; background: rgba(255,255,255,0.08); font-size: 0.86em; white-space: nowrap; }
+.lic { width: 1.25em; height: 1.25em; fill: none; stroke: #ffe39a; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.lic .f { fill: #ffe39a; stroke: none; }
+body.phone .lchip { font-size: 12.5px; padding: 2px 8px 2px 5px; }
+/* the i: a 22 px circle inside a 36 px tap area */
+.info { position: relative; width: 36px; height: 36px; margin: -7px -6px -7px 2px; background: none; border: none; }
+.info::before { content: ''; position: absolute; left: 7px; top: 7px; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,0.1); border: 1px solid var(--line); box-sizing: border-box; }
+.info.on { background: none; } .info.on::before { background: rgba(255,255,255,0.22); }
