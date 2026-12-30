@@ -495,9 +495,10 @@ export const FIELD = {
   holes: [{ par: 0, yd: 365, fw: 100, fwStart: 6, width: 88, green: { r: 9 }, trees: 0.55, treeGap: 34, hz: [] }],
   targets: []
 };
-// golf poker's card table (Dec 30): flat under the felt, wide enough for the table and its rail, trees well back
+// golf poker's card table (Dec 30): flat under the felt, wide enough for the table and its rail; drawn as a dark card
+// room (render puts the course away)
 export const TABLE = {
-  id: 'table', name: 'Card table', where: 'Golf poker', style: 'parkland', range: true,
+  id: 'table', name: 'Card table', where: 'Golf poker', style: 'parkland', range: true, cardRoom: true,
   holes: [{ par: 0, yd: 230, fw: 110, fwStart: 6, width: 104, green: { r: 9 }, trees: 0.5, treeGap: 40, hz: [], flatFloor: true }],
   targets: []
 };

@@ -1,6 +1,7 @@
 // The global leaderboard: rounds posted under a nickname, per course, with how each was played.
 // It talks to two functions made by supabase/golf-setup.sql and needs no sign-in. Everything here is
 // optional: if the functions aren't there or the network is down, the game carries on and says so.
+import * as PR from './pokerrank.js?v=7a819badc8';
 import { CONFIG } from './config.js?v=59d2fa6ed7';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -90,22 +91,24 @@ export async function ghosts(course, holes, hole, limit = 4) {
 // Golf poker's second version (Dec 30) posts its seven balls and one 0 after them, so its scores can be told from the
 // first version's (seven) on the same weekly board, with no change on the server: the board shows only these, ranked
 // among themselves.
+// Its third version (later on Dec 30) posts nine numbers that carry the hand's five cards and add up to its place in
+// poker order (js/pokerrank.js), so the board's own total sorts hands by poker rules and each line can show its cards.
 const POKER_V2 = 8;
-export async function practicePost({ game, week, nickname, input, shots, seconds }) {
+export async function practicePost({ game, week, nickname, input, shots, seconds, hand }) {
   const sh = shots.map(v => Math.max(0, Math.round(v)));
-  if (game === 'poker') while (sh.length < POKER_V2) sh.push(0);
+  if (game === 'poker' && sh.length < POKER_V2) while (sh.length < POKER_V2) sh.push(0);
   const place = await rpc('hl_practice_submit', { p_game: game, p_week: week, p_nickname: nickname, p_input: input, p_shots: sh, p_seconds: Math.round(seconds), p_device: deviceId() });
   if (game !== 'poker') return +place;
-  // the place among this version's scores
-  const total = sh.reduce((a, b) => a + b, 0), me = String(nickname).toLowerCase();
-  const rows = await practiceTop(game, week, 50);
-  return 1 + rows.filter(r => r.nickname.toLowerCase() !== me && +r.score > total).length;
+  // the place in poker order: hands above this one, from everyone else's best this week (true ties share a place)
+  const me = String(nickname).toLowerCase(), mine = hand || PR.rowHand({ shots: sh, score: sh.reduce((a, b) => a + b, 0) });
+  const rows = (await practiceTop(game, week, 50)).filter(r => r.nickname.toLowerCase() !== me);
+  return 1 + rows.filter(r => mine && PR.cmpKey(r.hand.key, mine.key) > 0).length;
 }
 export async function practiceTop(game, week, limit = 10) {
   const rows = await rpc('hl_practice_top', { p_game: game, p_week: week, p_limit: game === 'poker' ? 50 : limit });
   if (!Array.isArray(rows)) return [];
   if (game !== 'poker') return rows;
-  const v2 = rows.filter(r => Array.isArray(r.shots) && r.shots.length === POKER_V2);
-  let place = 0, last = null;
-  return v2.slice(0, limit).map((r, i) => { if (+r.score !== last) { place = i + 1; last = +r.score; } return { ...r, place }; });
+  // the second and third versions' scores, in poker order, each with its hand (the third's points are its class)
+  return PR.rankRows(rows.filter(r => Array.isArray(r.shots) && (r.shots.length === POKER_V2 || r.shots.length === PR.POST_LEN)))
+    .map(r => ({ ...r, points: r.hand.score })).slice(0, limit);
 }

@@ -75,8 +75,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const W = await open('Ann', ['Ann']);
   await W.evaluate(() => __golf.startRound('table', 'all', 'poker', { week: true, seed: __golf.GLASS.weekSeed() })); await ready(W);
   for (let k = 0; k < 7; k++) await hit(W, k % 5, 6 - (k % 7));
-  const wk = await W.evaluate(() => ({ post: !!document.querySelector('[data-pgp]'), shots: __golf.G.game.state[0].shots.slice() }));
-  ok(wk.post && wk.shots.length === 7 && wk.shots.every(v => v >= 0 && v <= 1000), `this week's table offers the post, seven scores the server takes (${wk.shots})`);
+  const wk = await W.evaluate(() => ({ post: !!document.querySelector('[data-pgp]'), shots: __golf.POKER.postShots(__golf.G.game.state[0].cards) }));
+  ok(wk.post && wk.shots && wk.shots.length === 9 && wk.shots.every(v => Number.isInteger(v) && v >= 0 && v <= 1000), `this week's table offers the post, nine numbers the server takes, carrying the hand (${wk.shots})`);
   await W.close();
   // ---- online
   const A = await open('Ann', ['Player 1']), B = await open('Bo', ['Player 1']);

@@ -8,6 +8,7 @@ import { createThemeFx } from './themefx.js?v=dbd36c4095';
 import { moodWith } from './weather.js?v=81b9e9612c';
 import { gullGeometry, gullFlight, softShadow } from './gull.js?v=f49910128d';
 import { MOOSE_SCALE, pondR, pondK } from './course.js?v=ea5a6dfae0';
+import { buildCardRoom } from './cardroom.js?v=84bfe6d4d6';
 import { buildWarehouse, ROOM } from './warehouse.js?v=9c9234bdbb';
 import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=4e7676ed6b';
 
@@ -1728,12 +1729,21 @@ export function createView(canvas, opts = {}) {
       U.uHazeDen.value = 1 / 900; U.uHazeCol.value.set('#0a0b16');
       room.setWind(windDir0, windSpd);
     }
-    sky.visible = !indoor;
+    // golf poker's card room (Dec 30): the course is put away, the room is black, and the felt mark brings the lamps
+    // and the chip stacks with it (js/cardroom.js); the lights are turned down and warmed so the lamps' pools read
+    cardRoom = !!(course && course.cardRoom);
+    if (cardRoom) {
+      for (const c of holeGroup.children) c.visible = false;
+      scene.background = new THREE.Color('#000000'); scene.fog = new THREE.Fog('#000000', 260, 620);
+      sun.castShadow = false; sun.intensity = 0.5; sun.color.set('#fff0dc'); hemi.color.set('#fff6ea'); hemi.groundColor.set('#1a140f'); hemi.intensity = 0.7; hemiBase = 0.7;
+      U.uHazeDen.value = 1 / 4000; U.uHazeCol.value.set('#000000');
+    }
+    sky.visible = !indoor && !cardRoom;
     scene.add(holeGroup);
     makeLife(st, H.styleName, course);
-    life.visible = !indoor; if (leaves) leaves.visible = !indoor; if (motes) motes.visible = !indoor;
+    life.visible = !indoor && !cardRoom; if (leaves) leaves.visible = !indoor && !cardRoom; if (motes) motes.visible = !indoor && !cardRoom;
   }
-  let room = null, indoor = false, windDir0 = 0;
+  let room = null, indoor = false, cardRoom = false, windDir0 = 0;
 
   // The flag and its hole. The hole is real size (4.25 in across, 4 in deep) and really open: a disc that clears the
   // depth where the hole is, drawn after the ground, so the inside of the cup and a ball dropping into it show through.
@@ -1868,6 +1878,7 @@ export function createView(canvas, opts = {}) {
     rail(0, -(d1 + T / 2), w + 2 * T, T);
     // the table's near edge, in front of the tee: a low wooden lip the ball flies over
     const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 2 * T, 0.22, 0.5), cap); lip.position.set(0, 0.11, -d0 + 0.25); lip.castShadow = true; grp.add(lip);
+    if (m.room) grp.add(buildCardRoom({ ...m }, 0).group);
     return grp;
   }
   // a ball hitting one of poker's invisible walls: a soft ring that spreads on the wall where it hit and fades
@@ -3141,7 +3152,7 @@ void main(){
   }
   function update(dt, noDraw) {
     drawsOff = !!noDraw;
-    if (!indoor) cullGrass(dt); else { if (near) near.visible = false; if (nearLong) nearLong.visible = false; room && room.update(dt); }
+    if (!indoor && !cardRoom) cullGrass(dt); else { if (near) near.visible = false; if (nearLong) nearLong.visible = false; room && room.update(dt); }
     fadeGhosts(); declutterGhosts(); stepPeerTrails(); stepGlass(dt);
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed

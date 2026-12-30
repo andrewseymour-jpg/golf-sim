@@ -35,7 +35,7 @@ const c = (rk, l) => ({ row: P.RANKS.indexOf(rk), lane: l });
 const H = cs => P.handName(P.bestHand(cs));
 ok(H([c('K', 0), c('K', 1), c('3', 2)]) === 'Pair of kings', H([c('K', 0), c('K', 1), c('3', 2)]));
 ok(H([c('5', 0), c('6', 1), c('7', 2), c('8', 3), c('9', 0), c('2', 1), c('2', 2)]) === 'Straight to the 9', 'the best five of seven: a straight');
-ok(P.bestHand(['10', 'J', 'Q', 'K', 'A'].map(rk => c(rk, 3))).score === 1000, 'royal flush is 1000');
+ok(P.bestHand(['10', 'J', 'Q', 'K', 'A'].map(rk => c(rk, 3))).score === 7462, 'royal flush is the best hand (7462)');
 // points add up to the hand, never negative, no card twice
 let bad = 0, sumBad = 0;
 for (let t = 0; t < 2000; t++) {

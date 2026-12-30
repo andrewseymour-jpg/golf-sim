@@ -15,8 +15,9 @@
 // in, harder hits further back, so aiming at a wall is a gamble, not a way to pick a card.
 // Seven balls; the best five-card hand of the seven counts (the game works it out). Each ball scores what it adds to
 // the best hand so far, so the balls' points add up to the hand's score.
+import * as PR from './pokerrank.js?v=7a819badc8';
 export const SUITS = ['♠', '♥', '♦', '♣'];
-export const SUIT_NAME = ['spades', 'hearts', 'diamonds', 'clubs'];
+export const SUIT_NAME = PR.SUIT_NAME;
 export const RED = [false, true, true, false];
 export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 export const BALLS = 7, COLS = 5, ROWS = 7, ON_TABLE = COLS * ROWS;
@@ -74,64 +75,16 @@ export const cardOf = id => ({ lane: Math.floor(id / 13), row: id % 13 });
 export const idOf = c => c.lane * 13 + c.row;
 export const cardName = c => RANKS[c.row] + SUITS[c.lane];
 
-// ---- hands ----
-const CAT = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush', 'Royal flush'];
-const BASE = [0, 100, 200, 300, 400, 500, 600, 700, 800, 1000];
-// a five-card hand: { cat, name, score } (score at most 1000, a royal flush exactly 1000)
-function five(cs) {
-  const v = cs.map(c => c.row + 2).sort((a, b) => b - a), suits = new Set(cs.map(c => c.lane));
-  const cnt = {}; for (const x of v) cnt[x] = (cnt[x] || 0) + 1;
-  const groups = Object.entries(cnt).map(([r, n]) => [+r, n]).sort((a, b) => b[1] - a[1] || b[0] - a[0]);
-  const flush = suits.size === 1 && cs.length === 5;
-  const uniq = [...new Set(v)];
-  let straightHi = 0;
-  if (uniq.length === 5) { if (uniq[0] - uniq[4] === 4) straightHi = uniq[0]; else if (uniq.join() === '14,5,4,3,2') straightHi = 5; }
-  let cat;
-  if (straightHi && flush) cat = straightHi === 14 ? 9 : 8;
-  else if (groups[0][1] === 4) cat = 7;
-  else if (groups[0][1] === 3 && groups[1] && groups[1][1] >= 2) cat = 6;
-  else if (flush) cat = 5;
-  else if (straightHi) cat = 4;
-  else if (groups[0][1] === 3) cat = 3;
-  else if (groups[0][1] === 2 && groups[1] && groups[1][1] === 2) cat = 2;
-  else if (groups[0][1] === 2) cat = 1;
-  else cat = 0;
-  if (cat === 9) return { cat, name: CAT[cat], score: 1000, hi: 14, lo: 13, suit: cs[0].lane };
-  const p = straightHi || groups[0][0], s = straightHi ? 2 : (groups[1] ? groups[1][0] : 2);
-  return { cat, name: CAT[cat], score: BASE[cat] + (p - 2) * 7 + Math.floor((s - 2) / 2), hi: p, lo: s, suit: flush ? cs[0].lane : -1 };
-}
+// ---- hands: real poker rules (js/pokerrank.js, Dec 30), with the hand's class (1 to 7462) as its points ----
 // the best five of up to nine cards (fewer than five: the best of what there is)
 export function bestHand(cards) {
-  if (!cards.length) return { cat: -1, name: 'No cards yet', score: 0, cards: [] };
-  if (cards.length <= 5) { const h = five(cards); return { ...h, cards: cards.slice() }; }
-  let best = null;
-  const n = cards.length, pick = [];
-  const rec = (i) => {
-    if (pick.length === 5) { const h = five(pick.map(k => cards[k])); if (!best || h.score > best.score) best = { ...h, cards: pick.map(k => cards[k]) }; return; }
-    for (let k = i; k < n; k++) { pick.push(k); rec(k + 1); pick.pop(); }
-  };
-  rec(0);
-  return best;
+  if (!cards.length) return { cat: -1, name: 'No cards yet', score: 0, cards: [], key: [-1] };
+  return PR.bestFive(cards);
 }
-
-// a hand said the way players say it: "Pair of kings", "Queens and 7s", "Straight to the 9", "Hearts flush"
-const WORD = { 11: ['jack', 'jacks'], 12: ['queen', 'queens'], 13: ['king', 'kings'], 14: ['ace', 'aces'] };
-const one = v => WORD[v] ? WORD[v][0] : String(v), many = v => WORD[v] ? WORD[v][1] : v + 's', cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-export function handName(h) {
-  if (!h || h.cat < 0) return 'No cards yet';
-  switch (h.cat) {
-    case 0: return cap(one(h.hi)) + ' high';
-    case 1: return 'Pair of ' + many(h.hi);
-    case 2: return cap(many(h.hi)) + ' and ' + many(h.lo);
-    case 3: return 'Three ' + many(h.hi);
-    case 4: return 'Straight to the ' + one(h.hi);
-    case 5: return cap(SUIT_NAME[h.suit]) + ' flush';
-    case 6: return cap(many(h.hi)) + ' full of ' + many(h.lo);
-    case 7: return 'Four ' + many(h.hi);
-    case 8: return 'Straight flush to the ' + one(h.hi);
-    default: return 'Royal flush';
-  }
-}
+// a hand said the way players say it: "Three aces, king high", "Kings and 7s, ace high", "Hearts flush, ace high"
+export const handName = h => PR.nameOf(h);
+// the hand as the weekly board takes it: nine numbers that add up to its place in poker order and carry its five cards
+export function postShots(cards) { const h = bestHand(cards); return h.cards.length === 5 ? PR.encodeHand(h) : null; }
 // one ball for a player (st: { cards, table, deck }): the card where it came down, taken off the table and replaced
 // from the deck. land: { x, d } where the ball first came down; walled: it hit a wall on the way.
 // Returns { redo } for a short ball that hit no wall, or { card, slot, pts, hand, walled }.
