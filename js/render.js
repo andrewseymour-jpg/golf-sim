@@ -1768,14 +1768,18 @@ export function createView(canvas, opts = {}) {
       const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24), cupBottom); bottom.rotation.x = -Math.PI / 2; bottom.position.y = -0.102;
       for (const m of [wall, liner, bottom]) { m.renderOrder = 3; inside.add(m); }
       const rim = new THREE.Mesh(new THREE.RingGeometry(0.054, 0.066, 40), cupRim); rim.rotation.x = -Math.PI / 2; rim.position.y = 0.006; rim.renderOrder = 3;
+      // from the far end of a putt the open hole is only a sliver of its far wall, so a dark disc over it shows the hole
+      // as a dark hole; it fades away as the camera comes within a few metres, where you see into the real cup
+      const dark = new THREE.Mesh(new THREE.CircleGeometry(0.054, 32), new THREE.MeshBasicMaterial({ color: 0x15110b, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+      dark.rotation.x = -Math.PI / 2; dark.position.y = 0.007; dark.renderOrder = 4; dark.visible = false;
       // a soft darker ring of grass round the cup, as round a freshly cut hole: it reads from the far end of a long putt
       const halo = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.3, 48), cupHalo); halo.rotation.x = -Math.PI / 2; halo.position.y = 0.005; halo.renderOrder = 1;
       // from far off the hole is too small to see, so a soft ring on the green marks it instead
       const far = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }));
       far.rotation.x = -Math.PI / 2; far.position.y = 0.03;
-      gp.add(punch, inside, far, rim, halo);
-      gp.userData.punch = punch; gp.userData.inside = inside; gp.userData.far = far; gp.userData.rim = rim; gp.userData.halo = halo;
-      for (const m of [punch, inside, rim]) m.scale.set(cupK, m === inside ? 1 : cupK, cupK);
+      gp.add(punch, inside, far, rim, halo, dark);
+      gp.userData.dark = dark; gp.userData.punch = punch; gp.userData.inside = inside; gp.userData.far = far; gp.userData.rim = rim; gp.userData.halo = halo;
+      for (const m of [punch, inside, rim, dark]) m.scale.set(cupK, m === inside ? 1 : cupK, cupK);
       cups.push(gp);
     }
     gp.position.set(x, y, -d);
@@ -1796,37 +1800,96 @@ export function createView(canvas, opts = {}) {
   // ---------- golf poker's cards, painted on the field: one patch of ground per card, fanned out from the tee ----------
   // (m: a0, a1 in degrees across, r0, r1 metres out, rank text, suit 0 to 3, dim = already held, hot = just taken)
   const CARD_SUIT = ['\u2660', '\u2665', '\u2666', '\u2663'], CARD_INK = ['#4b5566', '#d9696d', '#d9696d', '#4b5566'];
+  // golf poker's cards (Dec 30): square cards lying face up on the felt, one painted canvas each. The rank and suit
+  // are drawn tall, since from the tee a card is seen nearly edge on.
   function makeCard(m) {
-    const A0 = m.a0 * Math.PI / 180, A1 = m.a1 * Math.PI / 180, rm = (m.r0 + m.r1) / 2;
-    const wide = (A1 - A0) * rm, deep = m.r1 - m.r0, aspect = Math.max(0.35, Math.min(5, wide / Math.max(1, deep)));
-    const ch = 168, cw = Math.round(Math.max(72, Math.min(560, ch * aspect)));
+    const cw = 256, ch = 256;
     const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d');
-    const pad = Math.max(4, Math.min(cw, ch) * 0.05), rr = Math.min(cw, ch) * 0.12;
+    const pad = 10, rr = 26;
     const round = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    // a soft shadow on the felt, then the card
+    round(pad + 4, pad + 6, cw - 2 * pad, ch - 2 * pad, rr); g.fillStyle = 'rgba(20,45,35,0.28)'; g.fill();
     round(pad, pad, cw - 2 * pad, ch - 2 * pad, rr);
-    g.fillStyle = m.dim ? 'rgba(226,222,210,0.5)' : '#f4ecd6'; g.fill();
-    g.lineWidth = m.hot ? 10 : 2.5; g.strokeStyle = m.hot ? '#f2c95b' : 'rgba(150,130,95,0.45)'; g.stroke();
-    // a soft inner line, as on a printed card
-    if (!m.dim) { const q = pad + Math.min(cw, ch) * 0.06; round(q, q, cw - 2 * q, ch - 2 * q, rr * 0.7); g.lineWidth = 1.5; g.strokeStyle = m.suit === 1 || m.suit === 2 ? 'rgba(217,105,109,0.35)' : 'rgba(75,85,102,0.3)'; g.stroke(); }
-    const ink = m.dim ? '#a7a39a' : CARD_INK[m.suit], s = Math.min(ch, cw * 0.9);
+    g.fillStyle = '#f6efdc'; g.fill();
+    g.lineWidth = m.hot ? 12 : 3; g.strokeStyle = m.hot ? '#f2c95b' : 'rgba(150,130,95,0.5)'; g.stroke();
+    const q = pad + 14; round(q, q, cw - 2 * q, ch - 2 * q, rr * 0.7); g.lineWidth = 2; g.strokeStyle = CARD_INK[m.suit] === '#d9696d' ? 'rgba(217,105,109,0.35)' : 'rgba(75,85,102,0.3)'; g.stroke();
+    const ink = CARD_INK[m.suit];
     g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `700 ${Math.round(s * 0.42)}px Georgia, serif`;
-    const two = cw / ch > 1.25;   // a wide card: rank and suit side by side; a narrow one: rank over suit
-    // (big, since seen from the tee a far card is only a sliver tall)
-    if (two) { g.font = `700 ${Math.round(s * 0.66)}px Georgia, serif`; g.fillText(m.rank, cw / 2 - s * 0.42, ch / 2 + s * 0.04); g.font = `${Math.round(s * 0.68)}px serif`; g.fillText(CARD_SUIT[m.suit], cw / 2 + s * 0.42, ch / 2 + s * 0.05); }
-    else { g.fillText(m.rank, cw / 2, ch * 0.36); g.font = `${Math.round(s * 0.42)}px serif`; g.fillText(CARD_SUIT[m.suit], cw / 2, ch * 0.7); }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    // the patch itself, following the ground so it never sinks into a rise
-    const NA = Math.max(3, Math.ceil((A1 - A0) * 180 / Math.PI / 2.5)), NR = Math.max(2, Math.ceil(deep / 8)), pos = [], uv = [], idx = [];
-    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
-      const a = A0 + (A1 - A0) * i / NA, r = m.r0 + deep * j / NR, x = Math.sin(a) * r, d = Math.cos(a) * r;
-      pos.push(x, H.height(x, d) + 0.07, -d); uv.push(i / NA, j / NR);
+    // rank above suit, both stretched tall (x 1.7) so they still read from a low angle
+    g.save(); g.translate(cw / 2, ch * 0.34); g.scale(1, 1.7); g.font = `700 ${m.rank === '10' ? 66 : 80}px Georgia, serif`; g.fillText(m.rank, 0, 0); g.restore();
+    g.save(); g.translate(cw / 2, ch * 0.72); g.scale(1, 1.5); g.font = '62px serif'; g.fillText(CARD_SUIT[m.suit], 0, 0); g.restore();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const geo = new THREE.PlaneGeometry(m.x1 - m.x0 - m.gap, m.d1 - m.d0 - m.gap);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    mat.color.setScalar(0.95);
+    const mesh = new THREE.Mesh(geo, mat); mesh.rotation.x = -Math.PI / 2;
+    const cx = (m.x0 + m.x1) / 2, cd = (m.d0 + m.d1) / 2; mesh.position.set(cx, H.height(cx, cd) + 0.08, -cd);
+    mesh.renderOrder = 3; return mesh;
+  }
+  // the felt and its rail: a giant card table. Painted felt (a soft green with brush dabs and a darker edge) from just
+  // in front of the tee to the back wall, and a padded rail with a wooden cap along the sides and the back, where the
+  // invisible walls stand. One texture, kept for the session.
+  let feltTex = null;
+  function feltTexture() {
+    if (feltTex) return feltTex;
+    const N = 512, c = document.createElement('canvas'); c.width = N; c.height = N; const g = c.getContext('2d');
+    g.fillStyle = '#4f9a78'; g.fillRect(0, 0, N, N);
+    const R = rngLocal(77);
+    for (let i = 0; i < 2600; i++) {
+      const x = R() * N, y = R() * N, r = 3 + R() * 14, l = R();
+      g.fillStyle = l < 0.5 ? `rgba(38,110,82,${0.05 + R() * 0.07})` : `rgba(120,190,150,${0.04 + R() * 0.06})`;
+      g.beginPath(); g.ellipse(x, y, r * 1.6, r, R() * 3.14, 0, 6.283); g.fill();
     }
-    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const k = j * (NA + 1) + i; idx.push(k, k + NA + 1, k + 1, k + 1, k + NA + 1, k + NA + 2); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: m.dim ? 0.45 : 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide });
-    mat.color.setScalar(0.93);
-    const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 2; mesh.frustumCulled = false; return mesh;
+    feltTex = new THREE.CanvasTexture(c); feltTex.colorSpace = THREE.SRGBColorSpace; feltTex.wrapS = feltTex.wrapT = THREE.RepeatWrapping; feltTex.anisotropy = 8;
+    return feltTex;
+  }
+  function rngLocal(seed) { let a = seed >>> 0; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
+  function makeFelt(m) {
+    const grp = new THREE.Group();
+    const x0 = -m.wallX, x1 = m.wallX, d0 = m.d0, d1 = m.wallD, w = x1 - x0, dd = d1 - d0;
+    const tex = feltTexture().clone(); tex.needsUpdate = true; tex.repeat.set(w / 24, dd / 24);
+    // the felt, a little darker toward its edges (a second, untextured layer under the edge)
+    const felt = new THREE.Mesh(new THREE.PlaneGeometry(w, dd), new THREE.MeshLambertMaterial({ map: tex, color: '#ffffff' }));
+    felt.rotation.x = -Math.PI / 2; felt.position.set(0, 0.03, -(d0 + d1) / 2); felt.receiveShadow = true; grp.add(felt);
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(w + 3, dd + 3), new THREE.MeshLambertMaterial({ color: '#2f6f55' }));
+    edge.rotation.x = -Math.PI / 2; edge.position.set(0, 0.02, -(d0 + d1) / 2 - 1.5); grp.add(edge);
+    // the front line of the cards (25 yards): a thin painted line across the felt
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(m.half * 2, 0.35), new THREE.MeshBasicMaterial({ color: '#e9dcb8', transparent: true, opacity: 0.55, depthWrite: false }));
+    line.rotation.x = -Math.PI / 2; line.position.set(0, 0.05, -(m.front - 0.6)); grp.add(line);
+    // the rail: a padded cushion and a wooden cap, along both sides and the back
+    const pad = new THREE.MeshLambertMaterial({ color: '#7d4a3c' }), cap = new THREE.MeshLambertMaterial({ color: '#b98b62' });
+    const rail = (cx, cz, lx, lz) => {
+      const cu = new THREE.Mesh(new THREE.BoxGeometry(lx, 0.9, lz), pad); cu.position.set(cx, 0.45, cz); cu.castShadow = true; cu.receiveShadow = true; grp.add(cu);
+      const tp = new THREE.Mesh(new THREE.BoxGeometry(lx + 0.5, 0.25, lz + 0.5), cap); tp.position.set(cx, 1.02, cz); tp.castShadow = true; grp.add(tp);
+    };
+    const T = 1.6, L = dd + T;
+    rail(x1 + T / 2, -(d0 + d1) / 2 - T / 2 + T / 2, T, L);
+    rail(x0 - T / 2, -(d0 + d1) / 2 - T / 2 + T / 2, T, L);
+    rail(0, -(d1 + T / 2), w + 2 * T, T);
+    // the table's near edge, in front of the tee: a low wooden lip the ball flies over
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 2 * T, 0.22, 0.5), cap); lip.position.set(0, 0.11, -d0 + 0.25); lip.castShadow = true; grp.add(lip);
+    return grp;
+  }
+  // a ball hitting one of poker's invisible walls: a soft ring that spreads on the wall where it hit and fades
+  // (subtle, so the bounce makes sense without a flash)
+  const wallRings = [];
+  let wallRingTex = null;
+  function wallRipple(x, y, z, nx, nz) {
+    if (!wallRingTex) {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+      const gr = g.createRadialGradient(64, 64, 30, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(235,248,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128); wallRingTex = new THREE.CanvasTexture(c);
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: wallRingTex, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    m.position.set(x, y, z); m.lookAt(x + nx, y, z + nz); m.renderOrder = 11; scene.add(m);
+    wallRings.push({ m, t: 0 });
+  }
+  function tickWallRings(dt) {
+    for (let i = wallRings.length - 1; i >= 0; i--) {
+      const r = wallRings[i]; r.t += dt; const k = Math.min(1, r.t / 0.9);
+      r.m.scale.setScalar(1 + 7 * k); r.m.material.opacity = 0.6 * (1 - k) * (1 - k);
+      if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); wallRings.splice(i, 1); }
+    }
   }
 
   // ---------- game marks: scoring rings, a pin for closest to the pin, the long drive grid ----------
@@ -1858,6 +1921,8 @@ export function createView(canvas, opts = {}) {
         line.frustumCulled = false; marks.add(line);
       } else if (m.kind === 'card') {
         marks.add(makeCard(m));
+      } else if (m.kind === 'felt') {
+        marks.add(makeFelt(m));
       } else if (m.kind === 'label') {
         const sp = makeLabel(m.text, m.color || '#ffffff'); sp.position.set(m.x, H.height(m.x, m.d) + 3, -m.d); sp.scale.set(5, 2.5, 1); marks.add(sp);
       }
@@ -2131,7 +2196,7 @@ export function createView(canvas, opts = {}) {
   // the smallest the ball is drawn: its width as a share of the picture's height (with the old flight size folded in)
   const BALL_SHARE = 0.0105;
   let cupK = 1.25, puttOn = false, ballRNow = 0, ballT = 0, ballSnap = true, ballWp = 0;
-  function setCupScale(k) { cupK = k || 1; ballSnap = true; for (const c of cups) for (const m of [c.userData.punch, c.userData.inside, c.userData.rim]) if (m) m.scale.set(cupK, m === c.userData.inside ? 1 : cupK, cupK); }
+  function setCupScale(k) { cupK = k || 1; ballSnap = true; for (const c of cups) for (const m of [c.userData.punch, c.userData.inside, c.userData.rim, c.userData.dark]) if (m) m.scale.set(cupK, m === c.userData.inside ? 1 : cupK, cupK); }
   function scaleBall() {
     scaleAimMark();
     const p = new THREE.Vector3(ballAt.x, ballAt.surfY + ballAt.above + ballR, ballAt.z);
@@ -2164,6 +2229,11 @@ export function createView(canvas, opts = {}) {
     for (const c of cups) {
       const cd = camera.position.distanceTo(c.position);
       c.userData.punch.visible = c.userData.inside.visible = c.userData.rim.visible = c.userData.halo.visible = cd < 45;
+      // further than a few metres: the dark disc shows the hole, and the white rim and liner dim toward the grass, so it
+      // reads as a hole and not a white dash (eased with the distance, never blinking; the hole keeps its size)
+      const fk = Math.max(0, Math.min(1, (cd - 3) / 4));
+      if (c.userData.dark) { c.userData.dark.visible = cd < 45 && fk > 0.01; c.userData.dark.material.opacity = 0.9 * fk; }
+      if (c === cups[0]) { cupHalo.opacity = 0.28 + 0.34 * fk; cupRim.color.setRGB(0.984 - 0.8 * fk, 0.984 - 0.72 * fk, 0.957 - 0.83 * fk); cupLiner.color.setRGB(0.95 - 0.75 * fk, 0.95 - 0.78 * fk, 0.92 - 0.8 * fk); }
       if (c.userData.far) c.userData.far.material.opacity = Math.min(0.4, Math.max(0, (cd - 8) / 20));
     }
   }
@@ -2239,7 +2309,7 @@ export function createView(canvas, opts = {}) {
     flash.position.set(at.x, at.y + 0.06, at.z); flashT = 0; shakeT = 0; shakeAmp = 0.04 + 0.08 * Math.min(1.2, power) + jolt * 0.16;
   }
   function stepImpact(dt) {
-    flashT += dt; shakeT += dt;
+    flashT += dt; shakeT += dt; if (wallRings.length) tickWallRings(dt);
     const k = Math.min(1, flashT / 0.35);
     flash.material.opacity = flashT < 0.35 ? (1 - k) * 0.95 : 0;
     const d = camera.position.distanceTo(flash.position);
@@ -2787,19 +2857,21 @@ void main(){
     nearGrass(ball.x, -ball.z, heading);
     // on a perched cliff-top tee the camera stands a little higher and looks further down, over the drop to the sea
     const perched = !putting && H.perch && Math.hypot(ball.x, ball.z) < 6;
-    // a putt: close behind the ball, and a little higher on a long putt, so you see down into the hole rather than a sliver
+    // a putt: close behind the ball and fairly low, so on a long putt the ball and the hole both fit in the picture
+    // (Dec 30; from far off the hole shows as a dark disc, so it reads as a hole even from a low view)
     // on the tee itself the camera stands a little higher and looks further out, so the hole ahead fills the view
     // rather than the tee and the ground just in front of it
     const onTee = !putting && !perched && Math.hypot(ball.x, ball.z) < 3;
     // (a framed hole with no camera of its own gets one of a few: a little lower or higher, nearer or further back)
     const tc = onTee && H.teeCam ? H.teeCam : onTee && H.frameNo ? TEE_CAMS[H.frameNo % TEE_CAMS.length] : null;   // a hole's own tee camera: higher over a drop, lower with the ground rising ahead
-    const back = putting ? 2.5 : perched ? 5.6 : tc ? tc.back || 5.4 : onTee ? 5.4 : 4.8, up = putting ? 1.25 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.08 : perched ? 3.0 : tc ? tc.up || 2.7 : onTee ? 2.7 : 1.9, side = 0;
+    const back = putting ? 2.7 : perched ? 5.6 : tc ? tc.back || 5.4 : onTee ? 5.4 : 4.8, up = putting ? 1.15 + Math.min(10, Math.max(0, (lookDist || 3) - 3)) * 0.03 : perched ? 3.0 : tc ? tc.up || 2.7 : onTee ? 2.7 : 1.9, side = 0;
     wantPos.set(ball.x - Math.sin(heading) * back + Math.cos(heading) * side, ball.y + up, ball.z + Math.cos(heading) * back + Math.sin(heading) * side);
     const gy = H.height(wantPos.x, -wantPos.z); if (wantPos.y < gy + 0.8) wantPos.y = gy + 0.8;
     const pd = lookDist || 6;
     // a putt: look between the ball and the hole, and on a longer putt narrow the view a little, so the hole is bigger
     // on screen with the ball still in the picture
-    const L = putting ? Math.min(pd, 12) * (pd > 3 ? 0.6 : 1) : onTee ? 95 : 70;
+    // (on a long putt it looks far enough down the line that the hole sits well inside the picture, Dec 30)
+    const L = putting ? Math.min(pd, 14) * (pd > 3 ? 0.74 : 1) : onTee ? 95 : 70;
     zoomWant = putting && pd > 3 ? Math.max(0.7, 1 - (Math.min(pd, 12) - 3) * 0.05) : 1;
     // on an upright phone the picture is tall and narrow, so the putting view comes in closer, or the ball is only a few
     // pixels wide (Dec 30)
@@ -2917,7 +2989,7 @@ void main(){
       const sc = (s > P.L + 1 ? s - 1 : Math.min(s, P.L)) - P.back;
       const cx = start.x + P.ux * sc, cz = start.z + P.uz * sc;
       wantPos.set(cx, H.height(cx, -cz) + P.upG, cz);
-      const ahead = Math.min(12, Math.max(0, P.L - s)) * (P.L - s > 3 ? 0.6 : 1) * 0.6 + 0.4;
+      const rem = Math.max(0, P.L - s), ahead = Math.min(14, rem) * (rem > 3 ? 0.74 : 1);
       wantLook.set(ball.x + P.ux * ahead, ball.y - 0.2, ball.z + P.uz * ahead);
       return;
     }
@@ -3154,7 +3226,7 @@ void main(){
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
     aimPts: () => { const o = []; for (let i = 0; i < AIM_N; i++) o.push({ x: aimArr[i * 3], z: aimArr[i * 3 + 2] }); return o; },
     setGlass, glassHit, setGlassSpent, glassInfo: () => glassM ? { n: glassF.tiles.length, spent: glassSpent.size, icons: glassIcons ? glassIcons.children.filter(m => m.visible).length : 0, glow: glassGlow.filter(q => q.life > 0).length } : null,
-    build, unloadHole, setCupScale, ballInfo, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
+    build, unloadHole, wallRipple, setCupScale, ballInfo, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included
     get motion() { return fly || snap ? 99 : MOV.speed + Math.abs(zoomWant - zoomNow) * 2; },

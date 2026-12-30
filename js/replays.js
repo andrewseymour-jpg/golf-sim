@@ -3,7 +3,7 @@
 // left out, the rest kept to the centimetre and millisecond), its bounces and sounds, and the hole's light, weather,
 // wind and tide. No camera picture or swing clip is ever part of it. It talks to the functions made by
 // supabase/ghosts-and-replays.sql, with the leaderboard's own connection, and needs no sign-in.
-import { rpc, deviceId, cleanNick, boardState } from './board.js?v=938d8e9ded';
+import { rpc, deviceId, cleanNick, boardState } from './board.js?v=1ed2dcfedb';
 export { boardState };
 
 const MINE = 'homelinks_myreplays';

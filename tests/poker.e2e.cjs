@@ -1,6 +1,7 @@
-// Golf poker: the cards painted on the field, a card for every ball (the next lower one if it's already held), the
-// hand and its points, turns in the room, Not a swing giving the card back, the results card, the weekly post, and
-// online between two tabs (the same field from the code, watching a friend's shot).
+// Golf poker (second version, Dec 30): the 9 iron on the card table, the card under the ball taken and its spot
+// refilled from the deck, the same deal for everyone, do-overs, a short ball after a wall, Not a swing giving the card
+// back, the results card, the weekly post, and online between two tabs (the same table from the code, watching a
+// friend's shot).
 //   node tests/poker.e2e.cjs   (needs the game at http://localhost:8123/)
 const { chromium } = require(process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright');
 const EXE = process.env.CHROME || '/home/user/chrome-dl/chrome-headless-shell-linux64/chrome-headless-shell';
@@ -17,61 +18,72 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     return p;
   };
   const ready = async p => { for (let k = 0; k < 400; k++) { await p.waitForTimeout(120); const ph = await p.evaluate(() => __golf.G && __golf.G.phase); if (ph === 'ready' || ph === 'card') return ph; } return null; };
-  // a ball that comes down in the middle of a card (lane 0 to 3, row 0 = 2 to 12 = ace) of the current player's field
-  const hit = async (p, lane, row, cam) => {
+  // a ball that comes down in the middle of a spot (col 0 to 4 from the left, row 0 to 6 from the front) of the
+  // current player's table; short: 10 m out; walled: as if it hit a wall first
+  const hit = async (p, col, row, cam, how) => {
     await p.bringToFront();
-    await p.evaluate(([lane, row, cam]) => {
-      const G = __golf.G, st = G.game.state[G.turn], c = __golf.POKER.cellOf(lane, row, st.drv), a = (c.a0 + c.a1) / 2 * Math.PI / 180, r = (c.r0 + c.r1) / 2;
-      window.__golfLandAt = { x: Math.sin(a) * r, d: Math.cos(a) * r }; window.__golfStopAt = { x: Math.sin(a) * r, d: Math.cos(a) * r + 3 }; window.__golfFast = 4;
+    await p.evaluate(([col, row, cam, how]) => {
+      const G = __golf.G, st = G.game.state[G.turn], T = __golf.POKER.tableOf(st.carry9), c = __golf.POKER.cellOf(col, row, T);
+      const L = how === 'short' || how === 'shortwall' ? { x: 0, d: 10 } : { x: c.x, d: c.d };
+      window.__golfLandAt = L; window.__golfStopAt = { x: L.x, d: L.d + 2 }; window.__golfFast = 4; window.__golfWalled = how === 'shortwall';
       __golf.readyAt(); if (cam) __golf.camSwing(0.9); else __golf.keyboardSwing(0.5, 0, 'straight');
-    }, [lane, row, cam]);
+    }, [col, row, cam, how || '']);
     for (let k = 0; k < 400; k++) { await p.waitForTimeout(100); if (await p.evaluate(() => !__golf.G.anim && __golf.G.phase !== 'flight')) break; }
     const line = await p.evaluate(() => __golf.G.lastShot.gameLine); await ready(p); return line;
   };
+  const cardAt = (p, col, row) => p.evaluate(([col, row]) => { const st = __golf.G.game.state[__golf.G.turn]; return __golf.POKER.cardName(__golf.POKER.cardOf(st.table[row * 5 + col])); }, [col, row]);
   // ---- same room
   const S = await open('Ann', ['Ann', 'Bo']);
-  await S.evaluate(() => __golf.startRound('field', 'all', 'poker', { seed: 1000 })); await ready(S);
-  const f = await S.evaluate(() => ({ drv: __golf.G.game.state[0].drv, club: __golf.G.clubId, guide: !__golf.G.preview }));
-  ok(f.drv > 150 && f.drv < 260 && f.club === 'D', `the field is set from Ann's driver carry (${f.drv} m), driver in hand`);
-  ok(f.guide, 'the aim shows direction only');
-  const a1 = await hit(S, 1, 11);            // Ann: K hearts
-  const b1 = await hit(S, 1, 11);            // Bo: K hearts too (his own deck)
-  const a2 = await hit(S, 2, 11);            // Ann: K diamonds: a pair
-  ok(/^K♥/.test(a1) && /^K♥/.test(b1), `each player takes from their own deck (${a1} / ${b1})`);
-  ok(/^K♦ · Pair of kings/.test(a2), `the second king makes a pair: ${a2}`);
-  const pts = await S.evaluate(() => __golf.G.game.state[0].shots.slice());
-  ok(pts.length === 2 && pts[0] + pts[1] === 177 && pts[1] > pts[0], `each ball scores what it adds to the hand (${pts})`);
-  const b2 = await hit(S, 1, 11);            // Bo lands on the K hearts he holds: the queen
-  ok(/^Q♥ \(you had the K♥\)/.test(b2), `landing on a card he holds gives the next lower one: ${b2}`);
-  const hud = await S.evaluate(() => document.getElementById('hud-sub').textContent);
-  ok(/Ann: Pair of kings · 177/.test(hud) && /Bo: King high/.test(hud), `the panel shows each hand: ${hud.replace(/\s+/g, ' ').slice(0, 120)}`);
-  // not a swing: Ann's next ball (a camera swing, a 2 off the tee) taken back
-  await hit(S, 0, 0, true);
-  const before = await S.evaluate(() => __golf.G.game.state[0].cards.length);
+  await S.evaluate(() => __golf.startRound('table', 'all', 'poker', { seed: 1000 })); await ready(S);
+  const f = await S.evaluate(() => ({ c9: __golf.G.game.state[0].carry9, club: __golf.G.clubId, guide: !__golf.G.preview, n: __golf.G.game.state[0].table.length, marks: __golf.view.marksInfo ? __golf.view.marksInfo() : null }));
+  ok(f.c9 > 90 && f.c9 < 140 && f.club === '9i', `the table is set from Ann's 9 iron (${f.c9} m), 9 iron in hand`);
+  ok(f.n === 35, 'a table of 35 cards');
+  await S.keyboard.press('ArrowUp'); await S.waitForTimeout(200);
+  ok(await S.evaluate(() => __golf.G.clubId) === '9i', 'the club can\'t be changed');
+  const want = await cardAt(S, 2, 3), annSame = want;
+  const a1 = await hit(S, 2, 3);
+  ok(a1.startsWith(want), `the ball takes the card it comes down on (${a1}, aimed at ${want})`);
+  const bWant = await cardAt(S, 2, 3);
+  ok(bWant === annSame, `Bo's table is the same deal as Ann's (${bWant})`);
+  const b1 = await hit(S, 2, 3);
+  ok(b1.startsWith(bWant), `Bo takes the same card from his own table (${b1})`);
+  // Ann's spot now has the next card from the deck
+  const next = await cardAt(S, 2, 3);
+  ok(next !== want, `a taken card's spot gets the next card (${want} to ${next})`);
+  // a short ball: a do-over, Ann again, no ball used
+  const before = await S.evaluate(() => __golf.G.game.state[0].shots.length);
+  const sh = await hit(S, 0, 0, false, 'short');
+  const afterShort = await S.evaluate(() => ({ n: __golf.G.game.state[0].shots.length, turn: __golf.G.turn }));
+  ok(/Short of the cards/.test(sh) && afterShort.n === before && afterShort.turn === 0, `short of the cards is a do-over for Ann (${sh}, balls ${before} to ${afterShort.n}, turn ${afterShort.turn})`);
+  // short after a wall: the nearest front card, and the turn passes
+  const front = await cardAt(S, 2, 0);
+  const sw = await hit(S, 2, 0, false, 'shortwall');
+  ok(sw.startsWith(front), `short after a wall takes the nearest front card (${sw}, front middle ${front})`);
+  // Bo's turn: a camera swing, then Not a swing gives it back
+  const bBefore = await S.evaluate(() => __golf.G.game.state[1].cards.length);
+  await hit(S, 1, 1, true);
   await S.keyboard.press('u'); await S.waitForTimeout(900); await ready(S);
-  const after = await S.evaluate(() => ({ n: __golf.G.game.state[0].cards.length, turn: __golf.G.turn }));
-  ok(before === 3 && after.n === 2 && after.turn === 0, `Not a swing gives the card back and the ball to Ann (${before} to ${after.n}, turn ${after.turn})`);
-  // the rest: Ann goes for three kings and more, Bo scatters
-  for (const [l, r] of [[3, 11], [0, 4], [1, 4], [2, 4], [3, 4]]) { await hit(S, l, r); if ((await S.evaluate(() => __golf.G.phase)) === 'card') break; await hit(S, (r + l) % 4, (l * 3 + r) % 13); }
-  for (let k = 0; k < 12; k++) { if (await S.evaluate(() => !document.getElementById('scorecard').classList.contains('hidden'))) break; await hit(S, k % 4, (k * 5) % 13); }
+  const bAfter = await S.evaluate(() => ({ n: __golf.G.game.state[1].cards.length, turn: __golf.G.turn }));
+  ok(bAfter.n === bBefore && bAfter.turn === 1, `Not a swing gives the card back and the ball to Bo (${bBefore} kept, turn ${bAfter.turn})`);
+  for (let k = 0; k < 20; k++) { if (await S.evaluate(() => !document.getElementById('scorecard').classList.contains('hidden'))) break; await hit(S, k % 5, (k * 3) % 7); }
   const card = await S.evaluate(() => document.getElementById('sc-body').textContent);
-  ok(/Golf poker: results/.test(card) && /Ann wins with four 6s/.test(card), `the results card: ${card.replace(/\s+/g, ' ').slice(0, 160)}`);
+  ok(/Golf poker: results/.test(card), `the results card: ${card.replace(/\s+/g, ' ').slice(0, 160)}`);
   const sum = await S.evaluate(() => __golf.G.game.state.map(st => [st.shots.reduce((a, b) => a + b, 0), __golf.POKER.bestHand(st.cards).score, st.cards.length]));
   ok(sum.every(([a, b, n]) => a === b && n === 7), `seven cards each, and the balls add up to the hand (${JSON.stringify(sum)})`);
   await S.close();
-  // ---- this week's field: the post box
+  // ---- this week's table: the post box
   const W = await open('Ann', ['Ann']);
-  await W.evaluate(() => __golf.startRound('field', 'all', 'poker', { week: true, seed: __golf.GLASS.weekSeed() })); await ready(W);
-  for (let k = 0; k < 7; k++) await hit(W, k % 4, 12 - k);
+  await W.evaluate(() => __golf.startRound('table', 'all', 'poker', { week: true, seed: __golf.GLASS.weekSeed() })); await ready(W);
+  for (let k = 0; k < 7; k++) await hit(W, k % 5, 6 - (k % 7));
   const wk = await W.evaluate(() => ({ post: !!document.querySelector('[data-pgp]'), shots: __golf.G.game.state[0].shots.slice() }));
-  ok(wk.post && wk.shots.length === 7 && wk.shots.every(v => v >= 0 && v <= 1000), `this week's field offers the post, seven scores the server takes (${wk.shots})`);
+  ok(wk.post && wk.shots.length === 7 && wk.shots.every(v => v >= 0 && v <= 1000), `this week's table offers the post, seven scores the server takes (${wk.shots})`);
   await W.close();
   // ---- online
   const A = await open('Ann', ['Player 1']), B = await open('Bo', ['Player 1']);
   const code = 'POKER';
-  for (const p of [A, B]) { await p.bringToFront(); await p.evaluate(c => __golf.startRound('field', 'all', 'poker', { online: { code: c, nick: __golf.S.nick }, seed: __golf.pgSeed(c) }), code); await ready(p); }
-  ok(await A.evaluate(() => __golf.G.game.seed) === await B.evaluate(() => __golf.G.game.seed), 'both get the same field and winds from the code');
-  await hit(A, 2, 12);
+  for (const p of [A, B]) { await p.bringToFront(); await p.evaluate(c => __golf.startRound('table', 'all', 'poker', { online: { code: c, nick: __golf.S.nick }, seed: __golf.pgSeed(c) }), code); await ready(p); }
+  ok(await A.evaluate(() => __golf.G.game.seed) === await B.evaluate(() => __golf.G.game.seed), 'both get the same table and winds from the code');
+  await hit(A, 2, 6);
   await B.bringToFront(); await B.evaluate(() => { window.__golfFast = 4; });
   let ph = null; for (let k = 0; k < 120; k++) { await B.waitForTimeout(100); const q = await B.evaluate(() => ({ ph: __golf.G.phase, w: __golf.pgState().watchedAt })); if (q.ph === 'watch' || q.w === 0) { ph = 'watch'; break; } }
   for (let k = 0; k < 120; k++) { await B.waitForTimeout(150); if (await B.evaluate(() => __golf.G.phase === 'ready' && !__golf.pgState().watching)) break; }

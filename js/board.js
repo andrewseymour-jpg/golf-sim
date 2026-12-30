@@ -87,11 +87,25 @@ export async function ghosts(course, holes, hole, limit = 4) {
 
 // ---- the practice games' weekly fields (supabase/practice-games.sql) ----
 // p_shots: each ball's points; resolves to the score's place this week
+// Golf poker's second version (Dec 30) posts its seven balls and one 0 after them, so its scores can be told from the
+// first version's (seven) on the same weekly board, with no change on the server: the board shows only these, ranked
+// among themselves.
+const POKER_V2 = 8;
 export async function practicePost({ game, week, nickname, input, shots, seconds }) {
-  const place = await rpc('hl_practice_submit', { p_game: game, p_week: week, p_nickname: nickname, p_input: input, p_shots: shots.map(v => Math.max(0, Math.round(v))), p_seconds: Math.round(seconds), p_device: deviceId() });
-  return +place;
+  const sh = shots.map(v => Math.max(0, Math.round(v)));
+  if (game === 'poker') while (sh.length < POKER_V2) sh.push(0);
+  const place = await rpc('hl_practice_submit', { p_game: game, p_week: week, p_nickname: nickname, p_input: input, p_shots: sh, p_seconds: Math.round(seconds), p_device: deviceId() });
+  if (game !== 'poker') return +place;
+  // the place among this version's scores
+  const total = sh.reduce((a, b) => a + b, 0), me = String(nickname).toLowerCase();
+  const rows = await practiceTop(game, week, 50);
+  return 1 + rows.filter(r => r.nickname.toLowerCase() !== me && +r.score > total).length;
 }
 export async function practiceTop(game, week, limit = 10) {
-  const rows = await rpc('hl_practice_top', { p_game: game, p_week: week, p_limit: limit });
-  return Array.isArray(rows) ? rows : [];
+  const rows = await rpc('hl_practice_top', { p_game: game, p_week: week, p_limit: game === 'poker' ? 50 : limit });
+  if (!Array.isArray(rows)) return [];
+  if (game !== 'poker') return rows;
+  const v2 = rows.filter(r => Array.isArray(r.shots) && r.shots.length === POKER_V2);
+  let place = 0, last = null;
+  return v2.slice(0, limit).map((r, i) => { if (+r.score !== last) { place = i + 1; last = +r.score; } return { ...r, place }; });
 }

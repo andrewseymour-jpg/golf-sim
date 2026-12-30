@@ -95,7 +95,7 @@ export function flight(shot, start, heading, env) {
   const tilt = Math.atan2(side, back);
   const dt = 1 / 240;
   const pts = [{ x, y, z, t: 0 }];
-  let t = 0, apex = y, treeHits = 0, treeCool = 0, treeT = null, rockT = null, twisted = false, mooseT = null;
+  let t = 0, apex = y, treeHits = 0, treeCool = 0, treeT = null, rockT = null, wallT = null, twisted = false, mooseT = null;
   const wx0 = env.wind ? env.wind.x || 0 : 0, wz0 = env.wind ? env.wind.z || 0 : 0;
   // a course can change the air: lower gravity and thinner air (the Mars course)
   const g = env.g || G, rho = env.rho || RHO;
@@ -179,9 +179,9 @@ export function flight(shot, start, heading, env) {
       if (rk) {
         const vn = vx * rk.nx + vy * rk.ny + vz * rk.nz;
         if (vn < 0) {
-          const e = 0.55, tx = vx - vn * rk.nx, ty = vy - vn * rk.ny, tz = vz - vn * rk.nz;
+          const e = rk.e != null ? rk.e : 0.55, tx = vx - vn * rk.nx, ty = vy - vn * rk.ny, tz = vz - vn * rk.nz;
           vx = tx * 0.8 - e * vn * rk.nx; vy = ty * 0.8 - e * vn * rk.ny; vz = tz * 0.8 - e * vn * rk.nz; w *= 0.5;
-          (rockT || (rockT = [])).push(t); treeHits++; if (rk.moose) (mooseT || (mooseT = [])).push(t);
+          (rockT || (rockT = [])).push(t); treeHits++; if (rk.wall) (wallT || (wallT = [])).push(t); if (rk.moose) (mooseT || (mooseT = [])).push(t);
         }
         x += rk.nx * 0.03; y += rk.ny * 0.03; z += rk.nz * 0.03;
       }
@@ -191,7 +191,7 @@ export function flight(shot, start, heading, env) {
     if (y <= gh && vy < 0) {
       y = gh;
       pts.push({ x, y, z, t });
-      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), kick: treeHits ? 0 : landKick(side * Math.exp(-t / 22), curlA, Math.hypot(x - start.x, z - start.z)), t, apex: apex - start.y, treeHits, treeT, rockT, twisted, mooseT };
+      return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, spin: w * 60 / (2 * Math.PI), back: treeHits ? 0 : back * Math.exp(-t / 22), kick: treeHits ? 0 : landKick(side * Math.exp(-t / 22), curlA, Math.hypot(x - start.x, z - start.z)), t, apex: apex - start.y, treeHits, treeT, rockT, wallT, twisted, mooseT };
     }
     if (!env.inBounds(x, z) && y < gh + 40) {
       return { pts, land: { x, y, z }, vel: { x: vx, y: vy, z: vz }, out: true, t, apex: apex - start.y };
@@ -361,7 +361,7 @@ export function bounceRoll(f, env) {
         if (vn < 0) {
           const e = 0.55, tx = vx - vn * rk.nx, ty = vy - vn * rk.ny, tz = vz - vn * rk.nz;
           vx = tx * 0.8 - e * vn * rk.nx; vy = ty * 0.8 - e * vn * rk.ny; vz = tz * 0.8 - e * vn * rk.nz;
-          events.push({ t, kind: rk.moose ? 'moose' : 'rock', surf: 'rock', speed: -vn });
+          events.push({ t, kind: rk.moose ? 'moose' : rk.wall ? 'wall' : 'rock', surf: 'rock', speed: -vn });
           if (vy > 0.6) mode = 'air'; else vy = Math.max(0, vy);
           dense = 24;
         }

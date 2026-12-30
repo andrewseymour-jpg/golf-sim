@@ -1,23 +1,23 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
 import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=ea5a6dfae0';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=b4a62c262c';
-import * as POKER from './poker.js?v=527bf15e06';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=b06609db7a';
+import * as POKER from './poker.js?v=020b7a3156';
 import * as GLASS from './glass.js?v=4e7676ed6b';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=c5a7bd6f17';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=b1f0f8c66f';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=0f1d842e8c';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=551bb00c1c';
+import { createView } from './render.js?v=a4560e8dcf';
 import { createTracker, listCameras, errText } from './tracker.js?v=24b91fc165';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
 import * as SND from './sound.js?v=a7d2f5941f';
 // (cloud saves on hold: js/cloud.js is not loaded)
 // import * as CLOUD from './cloud.js?v=5fe4345a70';
-import * as BOARD from './board.js?v=938d8e9ded';
-import * as MATCH from './match.js?v=b79675024e';
-import * as CH from './challenge.js?v=c1d84a819b';
+import * as BOARD from './board.js?v=1ed2dcfedb';
+import * as MATCH from './match.js?v=2a0c8c9b8e';
+import * as CH from './challenge.js?v=457a8a0195';
 import * as MP from './meterpaint.js?v=baefc94b78';
-import * as RB from './replays.js?v=00a8ee39ba';
+import * as RB from './replays.js?v=9d04e1d8e5';
 import * as WX from './weather.js?v=81b9e9612c';
 import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
@@ -327,7 +327,7 @@ const isGlass = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'g
 // the practice games, and the courses for anyone who picks it, show only a short line for direction: no flight, no
 // landing spot, and nothing that allows for the wind (the monthly challenge keeps the full guide for everyone)
 const PRACTICE_GAMES = ['glass', 'flags', 'poker'];
-const courseForGame = k => k === 'glass' ? PRACTICE : FIELD;
+const courseForGame = k => k === 'glass' ? PRACTICE : k === 'poker' ? TABLE : FIELD;
 const isFlags = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'flags');
 const isPoker = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'poker');
 function hardAim() {
@@ -354,7 +354,7 @@ function loadHole(i) {
     // range targets are extra greens
     let tg = RANGE.targets.map(t => { const d = t.yd * YD; return { x: t.side, d, r: t.r, yd: S.units === 'yd' ? t.yd : Math.round(t.yd * YD) }; });
     if (G.game && G.game.kind === 'ctp') tg = [{ x: G.game.pin.x, d: G.game.pin.d, r: 11, yd: yds(G.game.pin.d) }];
-    if (course.id === 'practice' || course.id === 'field') tg = [];
+    if (course.id === 'practice' || course.id === 'field' || course.id === 'table') tg = [];
     const base = H.surface;
     H.surface = (x, d) => { for (const t of tg) if (Math.hypot(x - t.x, d - t.d) < t.r) return 'green'; return base(x, d); };
     G.targets = tg;
@@ -766,7 +766,7 @@ function pickClub() {
     if (gm.kind === 'long') { G.clubId = 'D'; return; }
     if (gm.kind === 'bag') { G.clubId = BAG_ORDER[gm.state[G.turn].ci] || 'SW'; return; }
     if (gm.kind === 'glass' || gm.kind === 'flags') { if (!G.clubId || G.clubId === 'P') G.clubId = '7i'; G.autoClub = false; return; }
-    if (gm.kind === 'poker') { if (!G.clubId || G.clubId === 'P') G.clubId = 'D'; G.autoClub = false; return; }
+    if (gm.kind === 'poker') { G.clubId = POKER.CLUB; G.autoClub = false; return; }   // (the 9 iron only)
     if (gm.kind === 'free') { if (!G.clubId || G.clubId === 'P' || !G.rangeLog.length && G.clubId === 'D') G.clubId = '7i'; G.autoClub = false; return; }
   }
   if (onGreen() && G.mode !== 'range') { G.clubId = 'P'; return; }
@@ -1242,7 +1242,7 @@ function takeShot(sw, reading) {
   shot.offline = ex * Math.cos(h) + ez * Math.sin(h);
   shot.apex = f.apex || 0; shot.treeHits = f.treeHits || 0; G.lastLand = f.land; G.lastFlight = f.pts;
   shot.result = r.result; shot.out = f.out;
-  shot.land = { x: f.land.x, d: -f.land.z }; shot.end = { x: r.end.x, d: -r.end.z }; shot.club = shot.club || club.id;
+  shot.land = { x: f.land.x, d: -f.land.z }; shot.walled = !!(f.wallT && f.wallT.length); shot.end = { x: r.end.x, d: -r.end.z }; shot.club = shot.club || club.id;
   if (G.wind && G.wind.speed > 0.5 && club.id !== 'P') { const wr = windRel(h); shot.windNote = Math.abs(wr.tail) > 1.5 ? (wr.tail > 0 ? 'Wind helping' : 'Into the wind') : ''; }
   // any shot that stops by the hole (putts and chips alike): within 6 inches of the cup's edge it waits a moment
   // on the lip and then drops, from whichever side it stopped (a real hole-out, no tap-in); further out but within
@@ -1313,7 +1313,7 @@ function animateShot(f, r, shot, start) {
   // the ground part plays in real time, like the flight: speeding it up made every landing look like a pinball
   const roll = (r.pts || []).map(p => ({ x: p.x, y: p.y, z: p.z, t: tFly + p.t, sx: p.sx, sz: p.sz }));
   const path = pts.concat(roll);
-  const evs = (r.events || []).map(e => ({ ...e, at: tFly + e.t })).concat((f.treeT || []).filter(t => !(f.rockT || []).includes(t)).map(t => ({ kind: 'tree', at: t })), (f.rockT || []).map(t => ({ kind: (f.mooseT || []).includes(t) ? 'moose' : 'rock', at: t, speed: 14 })));
+  const evs = (r.events || []).map(e => ({ ...e, at: tFly + e.t })).concat((f.treeT || []).filter(t => !(f.rockT || []).includes(t)).map(t => ({ kind: 'tree', at: t })), (f.rockT || []).map(t => ({ kind: (f.mooseT || []).includes(t) ? 'moose' : (f.wallT || []).includes(t) ? 'wall' : 'rock', at: t, speed: 14 })));
   G.anim = { path, i: 0, t: 0, tFly, end: path.length ? path[path.length - 1].t : 0, shot, r, f, start, trail: [], evs };
   sendState();
 }
@@ -1494,6 +1494,7 @@ function stepAnim(dt) {
     if ((e.kind === 'bounce' && e.speed > 3) || e.kind === 'splash' || e.kind === 'tree' || e.kind === 'rock') view.startle && view.startle(x, -z);
     if (e.kind === 'tree') SND.tree(pan);
     else if (e.kind === 'rock') SND.land('path', Math.max(6, e.speed || 8), pan);
+    else if (e.kind === 'wall') { SND.land('path', 5, pan); if (isPoker()) { const t = pokerTable(G.game.state[G.turn]), sd = Math.abs(x) > t.wallX - 3 ? Math.sign(x) : 0; if (sd) view.wallRipple && view.wallRipple(sd * t.wallX, y, z, -sd, 0); else view.wallRipple && view.wallRipple(x, y, -t.wallD, 0, 1); } }
     else if (e.kind === 'splash') { SND.splash(1, pan); view.burst && view.burst('splash', { x, y, z }); }
     else if (e.kind === 'skip') { SND.splash(0.35, pan); view.burst && view.burst('skip', { x, y, z }); }
     else if (e.kind === 'lava') { SND.land('path', Math.max(8, e.speed || 10), pan); view.burst && view.burst('lava', { x, y, z }); }
@@ -1566,18 +1567,19 @@ function finishShot(A) {
     G.rangeLog.unshift(shot); G.rangeLog = G.rangeLog.slice(0, 8);
     G.phase = 'result';
     const over = scoreRangeShot(shot, r);
-    if (G.pg && G.lastRec) pgSend('pg-shot', { shot: pgPack(G.lastRec, G.game.state[0].shots[G.game.state[0].shots.length - 1] || 0) });
+    if (G.pg && G.lastRec && !(isPoker() && G.game.redo)) pgSend('pg-shot', { shot: pgPack(G.lastRec, G.game.state[0].shots[G.game.state[0].shots.length - 1] || 0) });
     hud();
     const gm0 = G.game;
     setTimeout(() => whenFree(() => {
       if (!G || G.mode !== 'range' || G.game !== gm0) return;   // (taken back with "Not a swing" meanwhile)
       if (over) { showRangeResults(); return; }
-      if (G.game.kind !== 'free' && G.players.length > 1) G.turn = nextRangeTurn();
+      const redo = isPoker() && G.game.redo; G.game.redo = false;
+      if (G.game.kind !== 'free' && G.players.length > 1 && !redo) G.turn = nextRangeTurn();
       G.ball = { x: 0, d: 0 }; G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = !(G.game && PRACTICE_GAMES.includes(G.game.kind));
       if (isGlass()) view.setGlassSpent(G.game.state[G.turn].spent, glassHalf(G.game.state[G.turn]));
       if (G.game.kind === 'target' || G.game.kind === 'flags' || G.game.kind === 'poker') gameMarks();
       placeForShot(); view.snapCamera(); ready();
-      if (G.game.kind !== 'free' && G.players.length > 1) { banner(curPlayer().name + ' to hit', ''); setTimeout(hideBanner, 1600); }
+      if (G.game.kind !== 'free' && G.players.length > 1 && !redo) { banner(curPlayer().name + ' to hit', ''); setTimeout(hideBanner, 1600); }
     }), 2800);
     return;
   }
@@ -1781,6 +1783,7 @@ function command(c) {
   if (G.phase !== 'ready') return;
   if (c === 'aimL' || c === 'aimR') { G.aim += (c === 'aimL' ? -1 : 1) * aimStep(c); placeForShot(); hud(); }
   if ((c === 'clubUp' || c === 'clubDown') && G.game && G.game.kind === 'bag') { toast('Club distances goes through the bag in order. Press N to skip a club.'); return; }
+  if ((c === 'clubUp' || c === 'clubDown') && isPoker()) { toast('Golf poker is played with the 9 iron'); return; }
   if (c === 'clubUp' || c === 'clubDown') {
     const ids = CLUBS.map(x => x.id); let i = ids.indexOf(G.clubId);
     i = Math.max(0, Math.min(ids.length - 1, i + (c === 'clubUp' ? -1 : 1)));
@@ -2133,7 +2136,7 @@ function toggleClubPick() {
   const el = $('club-pick');
   if (!el.classList.contains('hidden')) { closeClubPick(); return; }
   if (!G || G.phase !== 'ready' || M.phase !== 'off') return;
-  if (G.game && (G.game.kind === 'bag' || G.game.kind === 'long')) { toast(G.game.kind === 'bag' ? 'Club distances goes through the bag in order' : 'Long drive is driver only'); return; }
+  if (G.game && (G.game.kind === 'bag' || G.game.kind === 'long' || G.game.kind === 'poker')) { toast(G.game.kind === 'bag' ? 'Club distances goes through the bag in order' : G.game.kind === 'poker' ? 'Golf poker is played with the 9 iron' : 'Long drive is driver only'); return; }
   const tab = clubTable();
   el.innerHTML = `<div class="cp-h"><span>Pick a club${H_PIN() ? ' · ' + H_PIN() : ''}</span><button class="x" data-close aria-label="Close">&times;</button></div><button data-c="auto" class="${G.autoClub ? 'on' : ''}"><b>Auto</b><span>picks for the distance</span></button>` + CLUBS.map(c => { const t = tab.find(x => x.id === c.id); return `<button data-c="${c.id}" class="${!G.autoClub && G.clubId === c.id ? 'on' : ''}"><b>${c.name}</b><span>${c.id === 'P' ? 'on the green' : (t ? yds(t.carry) + ' ' + U() + ' carry' : '')}</span></button>`; }).join('');
   el.querySelector('[data-close]').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); });
@@ -2372,7 +2375,7 @@ const RANGE_GAMES = {
   long: { name: 'Long drive', balls: 6, intro: () => `6 drives each. The ball has to stop inside the white lines. Longest wins.` },
   target: { name: 'Target points', balls: 10, intro: () => '10 balls each, moving through the targets. Land in the rings: 100, 50 or 20 points.' },
   flags: { name: 'Flag stealing', balls: 6, intro: () => '6 balls each. Finish inside a flag\'s ring to claim it, and finish closer to steal it. Most flags wins.' },
-  poker: { name: 'Golf poker', balls: POKER.BALLS, intro: () => `${POKER.BALLS} balls each. The field is a deck of cards: four suits side by side, 2s just off the tee up to aces past a great drive. Each ball takes the card it lands on, and your best five cards make your hand.` },
+  poker: { name: 'Golf poker', balls: POKER.BALLS, intro: () => `${POKER.BALLS} balls each with the 9 iron. The table is dealt face up: aim at the card you want. The ball takes the card it comes down on, short of the cards is a do-over, and your best five cards make your hand.` },
   glass: { name: 'Glass field', balls: GLASS.BALLS, intro: () => `${GLASS.BALLS} balls each. Land on the glass and skip across it: every block the ball touches scores, then goes dark and comes back over your next two shots (half lit after one). Pink blocks multiply what comes after them; aqua ones boost the ball on.` },
   bag: { name: 'Club distances', balls: 0, intro: () => `${BAG_SHOTS} good shots with each club, driver to sand wedge. Press N to skip a club. Your numbers set the club picks after.` }
 };
@@ -2431,15 +2434,18 @@ function scoreRangeShot(shot, r) {
     shot.gameLine = out.line;
     if (out.stole) callout('Stolen!', 'good', 1500);
   } else if (gm.kind === 'poker') {
-    // where the ball first came down (its carry), not where it rolled: the card under it, or the next lower one in
-    // that suit if it's already held (tests may set the landing)
-    const L = TST.__golfLandAt || shot.land, res = POKER.playBall(st.cards, L, pokerDrive(st));
-    if (res) {
-      st.cards.push(res.card); st.hot = res.card; st.shots.push(res.pts);
-      const nm = POKER.cardName(res.card), was = POKER.cardName(res.landed);
-      shot.gameLine = (res.moved ? `${nm} (you had the ${was})` : nm) + ` · ${POKER.handName(res.hand)}`;
+    // the card where the ball first came down (after a wall, if it hit one), not where it rolled; a ball short of the
+    // cards that hit no wall is a do-over and doesn't use up a ball (tests may set the landing)
+    const T = pokerTable(st), L = TST.__golfLandAt || { x: shot.land.x, d: shot.land.d }, walled = !!(shot.walled || TST.__golfWalled);
+    const res = POKER.playBall(st, L, T, walled);
+    gm.redo = false;
+    if (res && res.redo) { gm.redo = true; shot.gameLine = 'Short of the cards: hit that one again'; callout('Do-over', '', 1500); }
+    else if (res) {
+      st.hot = res.card; st.shots.push(res.pts);
+      const nm = POKER.cardName(res.card);
+      shot.gameLine = nm + ' · ' + POKER.handName(res.hand);
       callout(nm, res.pts >= 100 ? 'good' : '', 1700);
-    } else { st.shots.push(0); shot.gameLine = 'No card left there'; }
+    } else { st.shots.push(0); shot.gameLine = 'No card there'; }
     gameMarks();
   } else if (gm.kind === 'glass') {
     const sc = r.glassScore || { pts: 0, balls: 0, list: [] };
@@ -2619,16 +2625,35 @@ function nearFactor() {
 function nearFull() { const k = nearFactor(); if (k >= 0.995) return null; const key = nearCache.key + '|' + k.toFixed(3); if (nearCache.fkey !== key) { nearCache.fkey = key; nearCache.full = simReal(1, k).carry; } return nearCache.full; }
 
 // ---------------- golf poker ----------------
-// (Andrew, Dec 29: the range as a deck of cards, "big enough that every hit gets a card, but bad hits get bad cards
-// (a 2 is close right off the tee)", "no space to land and not get a card".) The rules are in poker.js. The rows
-// are set from each player's own driver carry, taken once when they first play, so the field stays put all game.
-// the tee view stands higher over the field, like looking down at a table, so the far cards can be read
-const POKER_CAM = { up: 4.5, back: 8, look: 0 };
-function pokerDrive(st) { if (!st.drv) st.drv = Math.round(clubStill('D') * 10) / 10; return st.drv; }
+// (Andrew, Dec 30: the second version.) A short game with the 9 iron on a giant felt card table, 35 square cards
+// dealt face up from a deck shuffled by the game's seed, 25 yards out to a full 9 iron, and invisible walls at the sides
+// and the back that bounce a ball back in. The rules are in poker.js. The table is sized from each player's own full
+// 9 iron, taken once when they first play, so it stays put all game.
+// the tee view stands higher, like looking down a table, so the far cards can be read
+const POKER_CAM = { up: 8.5, back: 16, look: 0 };
+function pokerTable(st) {
+  if (!st.table) { const D = POKER.deal(G.game.seed); st.table = D.table; st.deck = D.deck; }
+  if (!st.carry9) st.carry9 = Math.round(clubStill(POKER.CLUB) * 10) / 10;
+  return POKER.tableOf(st.carry9);
+}
+// the walls, for the flight and the roll: added to the world's rocks while poker is on (whoever's turn it is)
+function pokerWalls() {
+  if (!G.env || G.env.pokerWalls) return;
+  const rock0 = G.env.rock, in0 = G.env.inBounds;
+  const T = () => pokerTable(G.game.state[G.turn]);
+  G.env.rock = (x, y, z, t) => (isPoker() && POKER.wallAt(x, y, z, T())) || (rock0 ? rock0(x, y, z, t) : null);
+  G.env.inBounds = (x, z) => { if (isPoker()) { const t = T(); if (Math.abs(x) < t.wallX + 2 && -z < t.wallD + 2) return true; } return in0 ? in0(x, z) : true; };
+  G.env.pokerWalls = true;
+}
 function pokerMarks() {
   if (G.H && G.H.teeCam !== POKER_CAM) G.H.teeCam = POKER_CAM;
-  const st = G.game.state[G.turn], D = pokerDrive(st), held = new Set(st.cards.map(c => c.lane * 13 + c.row)), hot = st.hot ? st.hot.lane * 13 + st.hot.row : -1, m = [];
-  for (let l = 0; l < 4; l++) for (let r = 0; r < 13; r++) { const c = POKER.cellOf(l, r, D), k = l * 13 + r; m.push({ kind: 'card', ...c, rank: POKER.RANKS[r], suit: l, dim: held.has(k) && k !== hot, hot: k === hot }); }
+  pokerWalls();
+  const st = G.game.state[G.turn], T = pokerTable(st), m = [{ kind: 'felt', ...T, d0: 5 }];
+  for (let i = 0; i < POKER.ON_TABLE; i++) {
+    const id = st.table[i]; if (id == null) continue;
+    const c = POKER.cardOf(id), cell = POKER.cellOf(i % POKER.COLS, Math.floor(i / POKER.COLS), T);
+    m.push({ kind: 'card', ...cell, rank: POKER.RANKS[c.row], suit: c.lane });
+  }
   return m;
 }
 // cards as text, each in its suit's ink; the ones in the best hand bold
@@ -3223,19 +3248,17 @@ function drawMinimap() {
     g.globalAlpha = 1;
   }
   if (isPoker()) {
-    // the cards on the map: each patch pale, the ones held in their suit's ink
-    const st = G.game.state[G.turn], held = new Set(st.cards.map(c => c.lane * 13 + c.row)), D = pokerDrive(st);
-    for (let l = 0; l < 4; l++) for (let r = 0; r < 13; r++) {
-      const c = POKER.cellOf(l, r, D), pts = [];
-      for (let k = 0; k <= 4; k++) { const a = (c.a0 + (c.a1 - c.a0) * k / 4) * Math.PI / 180; pts.push(P(Math.sin(a) * c.r1, Math.cos(a) * c.r1)); }
-      for (let k = 4; k >= 0; k--) { const a = (c.a0 + (c.a1 - c.a0) * k / 4) * Math.PI / 180; pts.push(P(Math.sin(a) * c.r0, Math.cos(a) * c.r0)); }
-      g.beginPath(); pts.forEach(([a, b], k) => k ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath();
-      const on = held.has(l * 13 + r); g.globalAlpha = on ? 0.95 : 0.4; g.fillStyle = on ? (POKER.RED[l] ? '#d9696d' : '#4b5566') : '#fbf5e6'; g.fill();
-      g.globalAlpha = 0.5; g.strokeStyle = 'rgba(90,80,60,0.6)'; g.lineWidth = 0.5; g.stroke();
+    // the table on the map: the felt, and each card pale with its rank in its suit's ink
+    const st = G.game.state[G.turn], T = pokerTable(st);
+    const quad = (x0, d0, x1, d1) => { g.beginPath(); [[x0, d0], [x1, d0], [x1, d1], [x0, d1]].map(([x, d]) => P(x, d)).forEach(([a, b], k) => k ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); };
+    quad(-T.wallX, 5, T.wallX, T.wallD); g.globalAlpha = 0.85; g.fillStyle = '#4f9a78'; g.fill();
+    g.font = '700 8px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i < POKER.ON_TABLE; i++) {
+      const id = st.table[i]; if (id == null) continue;
+      const c = POKER.cardOf(id), cl = POKER.cellOf(i % POKER.COLS, Math.floor(i / POKER.COLS), T);
+      quad(cl.x0 + cl.gap / 2, cl.d0 + cl.gap / 2, cl.x1 - cl.gap / 2, cl.d1 - cl.gap / 2); g.globalAlpha = 0.95; g.fillStyle = '#f6efdc'; g.fill();
+      const [a, b] = P(cl.x, cl.d); g.fillStyle = POKER.RED[c.lane] ? '#d9696d' : '#4b5566'; g.fillText(POKER.RANKS[c.row], a, b);
     }
-    // each row's rank down the middle, so the map says how far each card is
-    g.globalAlpha = 0.95; g.font = '700 8px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#4b5566';
-    for (let r = 1; r < 13; r++) { const c = POKER.cellOf(2, r, D), [a, b] = P(Math.sin(1.5 * Math.PI / 180) * (c.r0 + c.r1) / 2, (c.r0 + c.r1) / 2); if (c.r1 - c.r0 > 8) g.fillText(POKER.RANKS[r], a + 3, b); }
     g.globalAlpha = 1;
   }
   if (isFlags()) {
@@ -5398,7 +5421,7 @@ else { setDevice(S.device); show('scr-menu'); renderMenu(); }
 window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
   get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), COURSES, generateCourse, RANGE,
-  startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'field' ? FIELD : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
+  startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'field' ? FIELD : i === 'table' ? TABLE : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
   camSwing: p => { const prof = profile(curPlayer().name), club = clubById(G.clubId); onSwing({ handSpeed: expectedClubSpeed(prof, club) * p / (swingFactor(prof) * lever(prof, club)), scaled: true, full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: 0, lift: 0, headLift: 0, sway: 0.15, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: 0, early: 0.2, putt: false }, null, 'test'); },
   nearFull: () => nearFull(), nearFactor: () => nearFactor(), openSettings: t => openSettings(t), notASwing: () => notASwing(), readsWhy: () => ({ can: canTakeBack(), cur: current }),
   pgPack: (p) => pgPack(G.lastRec, p || 0), pgUnpack: s => pgUnpack(s),
