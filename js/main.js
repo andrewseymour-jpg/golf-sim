@@ -13,7 +13,7 @@ import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpe
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
 import { createView } from './render.js?v=a4560e8dcf';
-import { createTracker, listCameras, errText } from './tracker.js?v=24b91fc165';
+import { createTracker, listCameras, errText } from './tracker.js?v=04587641fe';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
 import * as SND from './sound.js?v=a7d2f5941f';
@@ -1061,6 +1061,7 @@ function onReject(text, reason, e) {
   if (current === 'scr-setup') { $('swing-test').textContent = text; return; }
   if (reason === 'practice' && G && tracker && S.device === 'solo') tracker.takeClip(c => showReplay(c));
   if (G && G.phase === 'ready') { if (reason === 'practice') CALM.say(text, 'go', 2500); else CALM.miss(reason); }
+  if (G && G.phase === 'ready' && ['slow', 'tempo', 'no-follow', 'not-a-swing'].includes(reason) && e && e.backswing > 0) noteUnsure('reject', reason, e);
   if (S.device === 'camera' && !phoneHandoff) { if (reason === 'practice') PCALM.say(text, 'go', 2500); else PCALM.miss(reason); }
 }
 
@@ -1077,6 +1078,9 @@ function onSwing(sw, reading, src) {
   if (!G || G.phase !== 'ready' || G.paused) return;
   if (G.handoff && !sw.keyboard) return;   // the handoff between players: no camera swing counts yet
   CALM.hit(); PCALM.hit();
+  // a swing that counted but was odd for a swing (a downswing as long as the backswing, or a very rushed one, or the
+  // hands half seen): one to ask about after the round
+  if (!sw.keyboard && !sw.putt && ((sw.tempo != null && (sw.tempo < 1.2 || sw.tempo > 6.5)) || (sw.seen != null && sw.seen < 0.6))) noteUnsure('swing', null, sw);
   learnFromSwing(sw);
   if (view.look.on) lookBack();
   if (src === 'phone' && reading && reading.hit && G.clubBall == null) setTimeout(askClubBall, 2500);
@@ -1736,6 +1740,7 @@ function holeOut(pickedUp) {
 
 function showCard(final) {
   G.phase = 'card';
+  if (final) setTimeout(askUnsure, 1800);
   if (final) { G.finished = true; clearSaved(); } else saveRound();
   if (final && !G.cloudSaved) { G.cloudSaved = true; cloudRound(); }
   if (final && G.match && !G.match.sentDone) { G.match.sentDone = true; matchSend('done', {}); matchStore(true).then(() => matchCardHtml()).then(h => { const el = document.querySelector('#sc-body .match-box'); if (el && h) el.outerHTML = h; }); }
@@ -2538,6 +2543,7 @@ function rangeHudLines() {
   return lines.join('<br>');
 }
 function showRangeResults() {
+  setTimeout(askUnsure, 1800);
   const gm = G.game, name = RANGE_GAMES[gm.kind].name;
   G.phase = 'card';
   let html = `<h2>${esc(name)}: results</h2><div class="sc-scroll"><table class="card">`;
@@ -3680,6 +3686,7 @@ function zoneFire(id, rep) {
   if (G && G.shotRP) return;
   const a = zoneActionsAll(), z = a && a[id]; if (!z) return;
   if (rep && !ZONE_REPEATS[id] || rep && z[0] === 'Hold') return;
+  if (rep && (!G || current !== null)) return;   // stepping again is only for aim and shape in play (training's Keep and Redo fire once)
   const now = performance.now() / 1000;
   if (!rep) zoneSkip = 0;
   if (rep && zoneSkip > 0) { zoneSkip--; return; }   // resting at straight
@@ -3993,10 +4000,12 @@ async function openTraining(who) {
     onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
   });
   tracker.setZoneLabels && tracker.setZoneLabels(zoneLabels);
+  tracker.setZoneBig && tracker.setZoneBig(true);
   tracker.setArmed && tracker.setArmed(true);
   tracker.setLimits && tracker.setLimits(calLimits(prof));
 }
 function closeTraining() {
+  if (tracker && tracker.setZoneBig) tracker.setZoneBig(false);
   clearInterval(TR.blockTimer); stopAuto();
   if (TR.on && TR.kept.length && !TR.result) finishTraining();   // stopping early keeps what's done
   TR.on = false; trainPrompt(''); $('calib-got').classList.remove('tr');
@@ -4056,9 +4065,9 @@ function trainTry(sw, counted, reason) {
   TR.pending = { kind: s.kind, sw, counted, reason, speed: sw.handSpeed || 0, ball: bs, rise: sw.rise, tempo: sw.backswing && sw.downswing ? sw.backswing / sw.downswing : null, power, t: performance.now() / 1000 };
   TR.step = 'review';
   SND.whoosh && SND.whoosh(1, '7i');
-  trainPrompt(power != null ? `Power ${power}%` : 'Got it');
+  trainPrompt('');
   $('calib-msg').textContent = 'Right hand up to keep it, left hand up to redo it';
-  if (S.device === 'solo' && tracker) tracker.takeClip(c => trainClip(c));
+  trainTakeClip();
   startAuto(8, trainKeep, left => { const b = $('tr-keep'); if (b) b.textContent = left ? `Keep (${left})` : 'Keep'; });
   renderTrain();
 }
@@ -4083,26 +4092,48 @@ function trainSkip() {
   TR.missed = (TR.missed || 0) + 1; TR.i++; trainNext();
 }
 // the stick figure replay of the last try, in slow motion, on the side panel
-function trainClip(clip) {
-  const c = $('tr-replay'); if (!c || !clip || !clip.frames || clip.frames.length < 5) return;
+// a stick figure replay in slow motion, from joint positions only, fitted to the canvas so the body fills it, with the
+// hands' path behind it (blue going back, yellow coming down); it loops while alive() says so
+function drawJointClip(c, clip, alive) {
+  if (!c || !clip || !clip.frames || clip.frames.length < 5) return false;
   c.classList.remove('empty');
-  TR.clip = clip; TR.clipT = performance.now();
-  const fr = clip.frames, t0 = fr[0].t, t1 = fr[fr.length - 1].t;
+  const fr = clip.frames.filter(f => f.lm), t0 = fr[0].t, t1 = fr[fr.length - 1].t, start = performance.now();
+  // the box round every joint in the clip, in picture units
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const f of fr) for (const p of f.lm) if (p[2]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  if (!(x1 > x0 && y1 > y0)) return false;
+  const asp = 16 / 9;   // a picture unit across is wider than one down
   const draw = () => {
-    if (!TR.on || TR.clip !== clip || !c.isConnected) return;
-    const t = t0 + ((performance.now() - TR.clipT) / 1000 * 0.5) % (t1 - t0 + 0.6);
+    if (!c.isConnected || !alive()) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), cw = c.width = Math.round((c.clientWidth || 320) * dpr), ch = c.height = Math.round((c.clientHeight || (c.clientWidth || 320) * 0.75) * dpr), g = c.getContext('2d');
+    const bw = (x1 - x0) * asp, bh = y1 - y0, k = Math.min(cw * 0.86 / bw, ch * 0.86 / bh);
+    const X = v => (clip.mirror ? x1 - v : v - x0) * asp * k + (cw - bw * k) / 2, Y = v => (v - y0) * k + (ch - bh * k) / 2;
+    const t = t0 + (((performance.now() - start) / 1000) * 0.45) % (t1 - t0 + 0.8);
     let i = 0; while (i < fr.length - 1 && fr[i + 1].t <= t) i++;
-    const f = fr[i], cw = c.width = c.clientWidth || 240, ch = c.height = Math.round(cw * 0.75), g = c.getContext('2d');
     g.clearRect(0, 0, cw, ch);
-    if (f.lm) {
-      g.save(); if (clip.mirror) { g.translate(cw, 0); g.scale(-1, 1); }
-      g.strokeStyle = 'rgba(120,230,170,0.95)'; g.lineWidth = Math.max(2, cw / 70); g.lineCap = 'round';
-      for (const [a, b] of RBONES) { const p = f.lm[a], q = f.lm[b]; if (!p[2] || !q[2]) continue; g.beginPath(); g.moveTo(p[0] / 1000 * cw, p[1] / 1000 * ch); g.lineTo(q[0] / 1000 * cw, q[1] / 1000 * ch); g.stroke(); }
-      g.restore();
-    }
+    g.lineCap = 'round'; g.lineWidth = Math.max(3, cw / 90);
+    for (let j = 1; j <= i; j++) { const a = fr[j - 1].lm, b = fr[j].lm; if (!a[5][2] || !b[5][2] || !a[6][2] || !b[6][2]) continue;
+      g.strokeStyle = fr[j].t <= (clip.tTop || t0) ? 'rgba(110,180,255,0.85)' : 'rgba(255,214,90,0.9)';
+      g.beginPath(); g.moveTo(X((a[5][0] + a[6][0]) / 2), Y((a[5][1] + a[6][1]) / 2)); g.lineTo(X((b[5][0] + b[6][0]) / 2), Y((b[5][1] + b[6][1]) / 2)); g.stroke(); }
+    const f = fr[i];
+    g.strokeStyle = 'rgba(150,240,190,0.98)'; g.lineWidth = Math.max(4, cw / 55);
+    for (const [a, b] of RBONES) { const p = f.lm[a], q = f.lm[b]; if (!p[2] || !q[2]) continue; g.beginPath(); g.moveTo(X(p[0]), Y(p[1])); g.lineTo(X(q[0]), Y(q[1])); g.stroke(); }
+    if (f.lm[0][2]) { g.fillStyle = 'rgba(150,240,190,0.98)'; g.beginPath(); g.arc(X(f.lm[0][0]), Y(f.lm[0][1]), Math.max(5, cw / 40), 0, 7); g.fill(); }
     requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
+  return true;
+}
+function trainClip(clip) {
+  if (!clip) return;
+  TR.clip = clip; TR.clipT = performance.now();
+  drawJointClip($('tr-replay'), clip, () => TR.on && TR.clip === clip);
+}
+// the clip of the last try: the swing's own clip, or the last few seconds of joints for one the reader turned down
+function trainTakeClip() {
+  if (S.device !== 'solo' || !tracker) return;
+  const fallback = () => tracker.jointClip ? tracker.jointClip(3.2) : null;
+  tracker.takeClip(c => trainClip(c && c.frames && c.frames.length >= 5 ? c : fallback()));
 }
 // ---- the 30 second blocks ----
 function trainBlock(kind) {
@@ -4129,8 +4160,8 @@ function trainBlockSwing(sw) {
   // mix it up: freeze and ask
   b.paused = b.end - performance.now(); clearInterval(TR.blockTimer);
   TR.pending = { kind: 'mix', sw, counted: true, speed: sw.handSpeed || 0, rise: sw.rise, tempo: sw.backswing && sw.downswing ? sw.backswing / sw.downswing : null, t };
-  TR.step = 'ask'; trainPrompt('Was that a swing?'); $('calib-msg').textContent = 'Right hand up for yes, left hand up for no';
-  if (S.device === 'solo' && tracker) tracker.takeClip(c => trainClip(c));
+  TR.step = 'ask'; trainPrompt(''); $('calib-msg').textContent = 'Was that a swing? Right hand up for yes, left hand up for no';
+  trainTakeClip();
   renderTrain();
 }
 function trainAnswer(yes) {
@@ -4185,7 +4216,7 @@ function saveTrainSwing(r) {
 function trainZones(hold) {
   if (TR.step === 'run') return { highL: ['Missed it', trainSkip] };
   if (TR.step === 'review') return { highR: ['Keep', trainKeep], highL: ['Redo', trainRedo] };
-  if (TR.step === 'ask') return { highR: ['Yes, a swing', () => trainAnswer(true)], highL: ['No', () => trainAnswer(false)] };
+  if (TR.step === 'ask') return { highR: ['Yes', () => trainAnswer(true)], highL: ['No', () => trainAnswer(false)] };
   if (TR.step === 'done') return { top: ['Done', () => { stopAuto(); closeTraining(); }], ...hold };
   return null;
 }
@@ -4221,14 +4252,14 @@ function renderTrain() {
     $('tr-skip').onclick = trainSkip; $('tr-stop').onclick = () => closeTraining();
   } else if (TR.step === 'review') {
     const r = TR.pending;
-    el.innerHTML = `<h3>Swing ${at} of ${n}</h3>${bar}<canvas id="tr-replay" class="tr-replay empty"></canvas><p class="small">Right hand up keeps it, left hand up redoes it.</p>
+    el.innerHTML = `<h3>Swing ${at} of ${n}: ${TRAIN.ASK[r.kind].replace(/^A /, '').toLowerCase()}</h3>${bar}<canvas id="tr-replay" class="tr-replay big empty"></canvas><p class="tr-power">${r.power != null ? `Power ${r.power}%` : 'Got it'}</p>
       <div class="row"><button id="tr-keep" class="primary">Keep</button><button id="tr-redo">Redo</button></div>`;
     $('tr-keep').onclick = trainKeep; $('tr-redo').onclick = trainRedo;
     if (TR.clip) trainClip(TR.clip);
   } else if (TR.step === 'block' || TR.step === 'ask') {
     const b = TR.block || {};
     el.innerHTML = `<h3>${b.kind === 'not' ? 'Not a swing' : 'Mix it up'}</h3>${bar}<p>${b.kind === 'not' ? 'Do what the picture says. None of it is a swing, so there\'s nothing to answer.' : 'Move around and swing whenever you like. If I think I saw a swing, I\'ll ask.'}</p>
-      <p class="tr-ask" id="tr-left"></p>${TR.step === 'ask' ? '<canvas id="tr-replay" class="tr-replay empty"></canvas><div class="row"><button id="tr-yes" class="primary">Yes, a swing</button><button id="tr-no">No</button></div>' : ''}`;
+      <p class="tr-ask" id="tr-left"></p>${TR.step === 'ask' ? '<canvas id="tr-replay" class="tr-replay big empty"></canvas><div class="row"><button id="tr-yes" class="primary">Yes, a swing</button><button id="tr-no">No</button></div>' : ''}`;
     if ($('tr-yes')) { $('tr-yes').onclick = () => trainAnswer(true); $('tr-no').onclick = () => trainAnswer(false); }
   } else if (TR.step === 'done') {
     const s = TR.result || TRAIN.sums(TR.kept, TR.falseMoves, TR.askedNo, TR.missed || 0);
@@ -4236,6 +4267,48 @@ function renderTrain() {
     $('tr-close').onclick = () => { stopAuto(); closeTraining(); };
     $('tr-more').onclick = () => { stopAuto(); TR.step = 'intro'; TR.result = null; renderTrain(); };
   }
+}
+
+// ---------------- "Is this a swing?" after a round (the Swing Training plan, part 5) ----------------
+// Up to five moments the reader wasn't sure about, shown right after the round as stick figure replays: swings it
+// turned down for being slow, rushed or short of a follow-through, and odd ones it counted. Yes to one it turned down
+// teaches it that this player's swing looks like that; no to one it counted is learned as a false read. Joint positions
+// only, kept for this round alone. It can be skipped.
+const UNSURE_MAX = 5;
+function noteUnsure(kind, reason, e) {
+  if (!G || G.challenge || S.device !== 'solo' || !tracker || !tracker.jointClip || S.input === 'keyboard') return;
+  const clip = tracker.jointClip(3.2); if (!clip) return;
+  const keep = {}; for (const k of ['backswing', 'downswing', 'rise', 'follow', 'tempo', 'settle', 'waggles', 'addrSpread', 'shape', 'legs', 'putt']) if (e[k] != null) keep[k] = e[k];
+  (G.unsure = G.unsure || []).push({ kind, reason, at: performance.now() / 1000, clip, player: curPlayer().name, e: keep });
+  if (G.unsure.length > 12) G.unsure.shift();
+}
+function askUnsure() {
+  if (!G || !G.unsure || !G.unsure.length || $('unsure')) return;
+  // turned-down swings first (those are what a player misses most), newest first
+  const list = G.unsure.slice().sort((a, b) => (a.kind === 'reject' ? 0 : 1) - (b.kind === 'reject' ? 0 : 1) || b.at - a.at).slice(0, UNSURE_MAX);
+  G.unsure = [];
+  const box = document.createElement('div'); box.id = 'unsure'; box.className = 'unsure'; document.body.appendChild(box);
+  let i = 0;
+  const done = () => { box.remove(); save(); };
+  const show = () => {
+    if (i >= list.length) { done(); toast('Thanks. That helps me read your swing.'); return; }
+    const u = list[i];
+    box.innerHTML = `<div class="unsure-card"><div class="bar"><h2>Is this a swing?</h2><span class="small">${i + 1} of ${list.length}</span></div>
+      <p class="small">${esc(u.player)}: ${u.kind === 'reject' ? 'I didn\'t count this one.' : 'I counted this one.'}</p>
+      <canvas class="tr-replay big empty"></canvas>
+      <div class="row"><button class="primary" data-a="yes">Yes, a swing</button><button data-a="no">No</button><button data-a="skip">Skip the rest</button></div></div>`;
+    drawJointClip(box.querySelector('canvas'), u.clip, () => box.isConnected && list[i] === u);
+    box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+      const a = b.dataset.a; if (a === 'skip') { done(); return; }
+      const p = profile(u.player);
+      if (a === 'yes' && u.kind === 'reject') { learnRejected(p, { ...u.e, reason: u.reason }, u.at, limitsFor(p)); learnMissed(p, u.at + 0.01); learnAccepted(p, u.e, u.at + 0.02); }
+      if (a === 'no' && u.kind === 'swing') learnNotSwing(p, u.at);
+      S.profiles[u.player] = p;
+      if (tracker && tracker.setLimits && G && curPlayer() && curPlayer().name === u.player) tracker.setLimits(limitsFor(p));
+      i++; show();
+    });
+  };
+  show();
 }
 
 // ---------------- menu ----------------

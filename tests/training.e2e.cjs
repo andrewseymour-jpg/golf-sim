@@ -19,7 +19,7 @@ const SEED = +(process.env.SEED || 7); let fails = 0; const ok = (c, m) => { con
     window.__feed = seq => { const tr = __golf.tracker(); window.__tt = S.play(seq, f => tr.feedFrameTest(f), { t0: window.__tt }); };
   });
   const feed = expr => p.evaluate(e => { const S = window.__S; window.__feed(eval(e)); }, expr);
-  const tr = () => p.evaluate(() => { const T = __golf.TR, s = T.steps[T.i]; return { step: T.step, i: T.i, n: T.steps.length, kind: s && s.kind, block: s && s.block, kept: T.kept.length, got: document.getElementById('calib-got').textContent, pending: !!T.pending, zones: __golf.zoneLabels ? __golf.zoneLabels() : null }; });
+  const tr = () => p.evaluate(() => { const T = __golf.TR, s = T.steps[T.i]; return { step: T.step, i: T.i, n: T.steps.length, kind: s && s.kind, block: s && s.block, kept: T.kept.length, got: document.getElementById('calib-got').textContent, power: (document.querySelector('.tr-power') || {}).textContent || '', clip: !!(__golf.TR.clip), pending: !!T.pending, zones: __golf.zoneLabels ? __golf.zoneLabels() : null }; });
   await p.evaluate(() => __golf.openTraining('Ann'));
   for (let k = 0; k < 60 && !(await p.evaluate(() => __golf.tracker() && __golf.tracker().running)); k++) await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.getElementById('scr-calib').classList.contains('on') && /Swing Training/.test(document.querySelector('#scr-calib h2').textContent)), 'Swing Training opens');
@@ -28,7 +28,7 @@ const SEED = +(process.env.SEED || 7); let fails = 0; const ok = (c, m) => { con
   let s = await tr();
   ok(s.step === 'run' && s.kind === 'full' && /full swing/i.test(s.got), `the first ask: "${s.got}"`);
   const SEQ = { full: 'S.swingSeq()', half: 'S.swingSeq({ top: -95, speed: 0.6 })', chip: 'S.swingSeq({ top: -45, speed: 0.35, finish: 0.6 })', pitch: 'S.swingSeq({ top: -60, speed: 0.45, finish: 0.7 })' };
-  let missedOnes = 0, redone = false, slowTried = false, powers = [], sawBlock = false, reviewZones = null, swingsAsked = 0;
+  let handKept = false, handRedone = false, missedOnes = 0, redone = false, slowTried = false, powers = [], sawBlock = false, reviewZones = null, swingsAsked = 0;
   for (let guard = 0; guard < 60; guard++) {
     s = await tr();
     if (s.step === 'done') break;
@@ -57,7 +57,17 @@ const SEED = +(process.env.SEED || 7); let fails = 0; const ok = (c, m) => { con
       r = await tr();
     }
     if (!reviewZones) reviewZones = r.zones;
-    const m = /Power (\d+)%/.exec(r.got); if (m) powers.push({ kind: s.kind, pw: +m[1] });
+    const m = /Power (\d+)%/.exec(r.power); if (m) powers.push({ kind: s.kind, pw: +m[1] });
+    if (s.i === 3 && !handKept) {
+      handKept = true; const k0 = r.kept;
+      await feed('[S.standing(0.6), S.handAt("R", "high", 1.6), S.standing(0.6)]'); await p.waitForTimeout(500);
+      const q = await tr(); ok(q.kept === k0 + 1, `the right hand held up keeps the swing (kept ${k0} to ${q.kept}, ${q.step})`); continue;
+    }
+    if (s.i === 5 && !handRedone) {
+      handRedone = true; const i0 = r.i;
+      await feed('[S.standing(0.6), S.handAt("L", "high", 1.6), S.standing(0.6)]'); await p.waitForTimeout(500);
+      const q = await tr(); ok(q.step === 'run' && q.i === i0 && q.kept === r.kept, `the left hand held up redoes it (step ${q.step}, swing ${q.i})`); continue;
+    }
     if (!redone && s.i === 1) { redone = true; await p.evaluate(() => document.getElementById('tr-redo').click()); await p.waitForTimeout(300); const q = await tr(); ok(q.step === 'run' && q.i === 1 && q.kept === 1, `Redo asks for the same swing again (${q.step}, step ${q.i}, kept ${q.kept})`); continue; }
     await p.evaluate(() => document.getElementById('tr-keep').click()); await p.waitForTimeout(300);
   }

@@ -55,7 +55,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
   // the body's turn at address, for stance aiming (stance.js)
   const stance = createStanceReader();
   // hand controls: one hand held up at a marked spot round the body (zones.js)
-  let onZone = null, onZoneProgress = null, zoneLabels = null;
+  let onZone = null, onZoneProgress = null, zoneLabels = null, zoneBig = false;
   const zones = createZoneReader({ onFire: (id, rep) => onZone && onZone(id, rep), onProgress: (id, k) => onZoneProgress && onZoneProgress(id, k) });
   // ball reading: small grey crops kept for the last couple of seconds
   const work = document.createElement('canvas');
@@ -453,7 +453,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     if (labels) {
       const mk = glideMarks(zoneMarks(lm, vw / vh)), cur = zones.zone, k = zones.ringAt(lastT);
       for (const id in labels) { const m = mk[id]; if (!m || !labels[id]) continue;
-        const x = m.x * cw, y = m.y * ch, rr = Math.max(14, m.r * ch), on = id === cur;
+        const x = m.x * cw, y = m.y * ch, rr = Math.max(14, m.r * ch) * (zoneBig ? 1.45 : 1), on = id === cur;
         g.lineWidth = Math.max(2, cw / 200); g.strokeStyle = on ? 'rgba(255,222,89,0.95)' : 'rgba(255,255,255,0.55)'; g.fillStyle = on ? 'rgba(255,222,89,0.22)' : 'rgba(10,30,20,0.25)';
         g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); g.stroke();
         if (on && k > 0) { g.lineWidth = Math.max(4, cw / 90); g.strokeStyle = '#ffde59'; g.beginPath(); g.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.stroke(); }
@@ -465,9 +465,9 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     }
     g.restore();
     if (labels) {
-      const mk = markS || zoneMarks(lm, vw / vh); g.font = `600 ${Math.max(11, Math.round(cw / 34))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const mk = markS || zoneMarks(lm, vw / vh); g.font = `${zoneBig ? 800 : 600} ${Math.max(11, Math.round(cw / (zoneBig ? 14 : 34)))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const id in labels) { const m = mk[id]; if (!m || !labels[id]) continue; const x = (settings.mirror ? 1 - m.x : m.x) * cw, y = m.y * ch;
-        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeText(labels[id], x, y); g.fillStyle = '#fff'; g.fillText(labels[id], x, y); }
+        g.lineWidth = zoneBig ? 6 : 3; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeText(labels[id], x, y); g.fillStyle = '#fff'; g.fillText(labels[id], x, y); }
     }
   }
 
@@ -552,6 +552,14 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     zones,
     snapshot,
     setZoneLabels(fn) { zoneLabels = fn; },
+    // big hand spots and words, readable across a room (Swing Training's Keep and Redo)
+    setZoneBig(v) { zoneBig = !!v; },
+    // the body points of the last few seconds, no pictures: a replay where no swing clip was cut (a swing turned down,
+    // or a moment the player is asked about)
+    jointClip(secs = 3, endT) {
+      const t1 = endT != null ? endT : lastT, fr = jlog.filter(q => q.t >= t1 - secs && q.t <= t1 + 0.05 && q.p).map(q => ({ t: q.t, lm: q.p.slice(0, KEEP.length) }));
+      return fr.length >= 5 ? { frames: fr, mirror: !!settings.mirror, tStart: fr[0].t, tTop: fr[0].t, tImpact: fr[fr.length - 1].t, joints: true } : null;
+    },
     setPreview,
     get running() { return running; },
     // the replay of the last swing (pictures and body points), taken once

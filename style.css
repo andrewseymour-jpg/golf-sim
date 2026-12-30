@@ -873,8 +873,17 @@ body.phone .hud-handoff b { font-size: 24px; } body.phone .hud-handoff span { fo
 /* Swing Training: the big words sit low on the picture, under the figure's hands and the hand spots, and long ones wrap */
 .calib-got.tr { top: auto; bottom: 15%; transform: translateX(-50%); font-size: clamp(20px, 3.2vw, 40px); white-space: normal; width: max-content; max-width: 86%; text-align: center; animation: none; }
 .tr-replay.empty { display: none; }
+.tr-replay.big { max-width: none; aspect-ratio: auto; height: min(34vh, 300px); }
+body.phone .tr-replay.big { height: min(30vh, 260px); }
+.tr-power { font-size: 2.2em; font-weight: 900; margin: 4px 0 10px; color: var(--accent); }
 .tr-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; margin: 6px 0 10px; }
 .tr-bar i { display: block; height: 100%; background: #9fd8b4; }
 .tr-ask { font-size: 1.5em; font-weight: 700; margin: 8px 0; }
 .tr-replay { width: 100%; max-width: 320px; aspect-ratio: 4 / 3; display: block; background: rgba(13,34,25,0.6); border-radius: 10px; margin: 6px 0; }
 .choice span { display: block; font-size: 0.8em; opacity: 0.75; }
+
+/* "Is this a swing?" after a round */
+.unsure { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(8,20,14,0.55); }
+.unsure-card { background: var(--panel, #24382f); border-radius: 18px; padding: 18px 22px; width: min(560px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+.unsure-card .bar { display: flex; justify-content: space-between; align-items: center; }
+.unsure-card .tr-replay { width: 100%; }
