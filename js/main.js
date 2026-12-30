@@ -1,29 +1,29 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0022';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0022';
-import * as POKER from './poker.js?v=1230.0022';
-import * as GLASS from './glass.js?v=1230.0022';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0022';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0022';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0022';
-import { createView } from './render.js?v=1230.0022';
-import { createTracker, listCameras, errText } from './tracker.js?v=1230.0022';
-import { BUILD } from './build.js?v=1230.0022';
-import { openRoom, newCode, online } from './net.js?v=1230.0022';
-import * as SND from './sound.js?v=1230.0022';
-import * as CLOUD from './cloud.js?v=1230.0022';
-import * as BOARD from './board.js?v=1230.0022';
-import * as MATCH from './match.js?v=1230.0022';
-import * as CH from './challenge.js?v=1230.0022';
-import * as MP from './meterpaint.js?v=1230.0022';
-import * as RB from './replays.js?v=1230.0022';
-import * as WX from './weather.js?v=1230.0022';
-import { PAD_COL } from './props.js?v=1230.0022';
-import { THUMBS } from './thumbs.js?v=1230.0022';
-import { coverStart, coverStop } from './cover.js?v=1230.0022';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0022';
-import { stanceAim } from './stance.js?v=1230.0022';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0022';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0254';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0254';
+import * as POKER from './poker.js?v=1230.0254';
+import * as GLASS from './glass.js?v=1230.0254';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0254';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0254';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0254';
+import { createView } from './render.js?v=1230.0254';
+import { createTracker, listCameras, errText } from './tracker.js?v=1230.0254';
+import { BUILD } from './build.js?v=1230.0254';
+import { openRoom, newCode, online } from './net.js?v=1230.0254';
+import * as SND from './sound.js?v=1230.0254';
+import * as CLOUD from './cloud.js?v=1230.0254';
+import * as BOARD from './board.js?v=1230.0254';
+import * as MATCH from './match.js?v=1230.0254';
+import * as CH from './challenge.js?v=1230.0254';
+import * as MP from './meterpaint.js?v=1230.0254';
+import * as RB from './replays.js?v=1230.0254';
+import * as WX from './weather.js?v=1230.0254';
+import { PAD_COL } from './props.js?v=1230.0254';
+import { THUMBS } from './thumbs.js?v=1230.0254';
+import { coverStart, coverStop } from './cover.js?v=1230.0254';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0254';
+import { stanceAim } from './stance.js?v=1230.0254';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0254';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -58,6 +58,9 @@ async function cloudPull() {
 function profile(name) {
   if (!S.profiles[name]) S.profiles[name] = Object.assign(defaultPlayer(), { assist: S.assist || 'medium', hand: S.hand || 'right', units: S.units || 'yd', own: 1 });
   const p = S.profiles[name]; p.gimme = S.gimme; if (!p.hand) p.hand = 'right'; if (!p.assist) p.assist = 'medium';
+  // a player saved by an older build, imported or synced with a value missing gets the default for it (a missing
+  // driver speed stopped a round from starting)
+  if (!p.filled) { const d = defaultPlayer(); for (const k of Object.keys(d)) if (p[k] === undefined || (typeof d[k] === 'number' && !Number.isFinite(p[k]))) p[k] = d[k]; p.filled = 1; }
   return p;
 }
 // players saved before profiles had their own hand, help and units take the ones this device had
@@ -449,7 +452,7 @@ function shortAfterShot(shot, r, holed, A) {
   // a chip-in: watch it again from by the hole first
   const replayFirst = then => {
     if (holed && !A.auto && !A.replayed && H.surface(A.start.x, -A.start.z) !== 'green' && S.holeReplay !== false) {
-      G.phase = 'replay'; setTimeout(() => { if (!G || G.phase !== 'replay') return; playHoleReplay(A, () => { if (G && G.phase === 'replay') { G.phase = 'result'; then(); } }); }, 1500);
+      { const g0 = G; G.phase = 'replay'; setTimeout(() => { if (!G || G !== g0 || G.phase !== 'replay') return; playHoleReplay(A, () => { if (G === g0 && G.phase === 'replay') { G.phase = 'result'; then(); } }); }, 1500); }
     } else then();
   };
   G.phase = 'result'; hud();
@@ -1578,15 +1581,17 @@ function finishShot(A) {
   if (holed && !A.auto && !A.replayed && G.H.surface(A.start.x, -A.start.z) !== 'green' && S.holeReplay !== false) {
     // in an online match the others get the score now, not after the replay
     if (G.match) { curPlayer().scores[G.hole] = G.strokes; matchSend('hole', {}); G.match.sentEarly = G.hole; }
-    G.phase = 'replay'; setTimeout(() => { if (!G || G.phase !== 'replay') return; playHoleReplay(A, () => { if (G && G.phase === 'replay') { G.phase = 'holed'; holeOut(); } }); }, 1500); return;
+    { const g0 = G; G.phase = 'replay'; setTimeout(() => { if (!G || G !== g0 || G.phase !== 'replay') return; playHoleReplay(A, () => { if (G === g0 && G.phase === 'replay') { G.phase = 'holed'; holeOut(); } }); }, 1500); } return;
   }
-  if (holed) { setTimeout(() => holeOut(), 1400); G.phase = 'holed'; return; }
+  // (each delayed step checks it's still this round: quitting or starting another round meanwhile cancels it)
+  const g0 = G;
+  if (holed) { setTimeout(() => { if (G === g0 && G.phase === 'holed') holeOut(); }, 1400); G.phase = 'holed'; return; }
   const spec = holeSpecs[G.hole];
   const limit = G.format === 'stableford' ? spec.par + 2 : Math.max(10, spec.par + 5);
-  if (G.strokes >= limit) { toast(G.format === 'stableford' ? 'No points left on this hole: picked up' : 'Picked up'); G.phase = 'holed'; setTimeout(() => holeOut(true), 1500); return; }
+  if (G.strokes >= limit) { toast(G.format === 'stableford' ? 'No points left on this hole: picked up' : 'Picked up'); G.phase = 'holed'; setTimeout(() => { if (G === g0 && G.phase === 'holed') holeOut(true); }, 1500); return; }
   G.phase = 'result';
   setTimeout(() => {
-    if (!G || G.phase !== 'result') return;
+    if (!G || G !== g0 || G.phase !== 'result') return;
     courseNext();
   }, 2300);
 }
@@ -1672,7 +1677,9 @@ function landingCallout(shot, r, holed, A) {
   else if (shot.treeHits) setTimeout(() => callout('Timber!', 'bad', 1000), 150);
 }
 // only one thing on top at a time: anything that pops up by itself waits until the pause menu and screens are closed
-function whenFree(fn) { const go = () => { if (!G) return; if (G.paused || current !== null) { setTimeout(go, 300); return; } fn(); }; go(); }
+// (a step put off until the screen is free belongs to the round that asked for it: after a quit, or a new round
+// started meanwhile, it does nothing)
+function whenFree(fn) { const g0 = G; const go = () => { if (!G || G !== g0) return; if (G.paused || current !== null) { setTimeout(go, 300); return; } fn(); }; go(); }
 function holeOut(pickedUp) {
   const spec = holeSpecs[G.hole], P = curPlayer();
   P.scores[G.hole] = G.strokes;
@@ -2017,6 +2024,8 @@ window.addEventListener('keydown', e => {
   }
   if (current !== null || !G) { if (e.key === 'Escape' && current === 'scr-settings') $('scr-settings').querySelector('.back').click(); return; }
   if (e.target && e.target.tagName === 'INPUT') return;
+  // paused: P or Esc again carries on, as they paused it; the other game keys wait until then
+  if (G.paused && !$('pause').classList.contains('hidden')) { if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { e.preventDefault(); resumeGame(); } return; }
   // U (or Backspace): "Not a swing", the last shot taken back
   if ((e.key === 'u' || e.key === 'U' || e.key === 'Backspace') && canTakeBack() && M.phase === 'off') { e.preventDefault(); notASwing(); return; }
   // I: "Missed my swing", whatever the camera thought was going on (not during the handoff)
@@ -3424,8 +3433,9 @@ function applyResume() {
     placeForShot(); G.phase = 'holed'; hud();
     const turnNext = G.turn < G.players.length - 1;
     if (G.pb && G.pb[G.turn]) { G.pb[G.turn].done = true; G.pb[G.turn].strokes = G.strokes; }
+    const g0 = G;
     setTimeout(() => {
-      if (!G) return;
+      if (!G || G !== g0) return;
       if (G.style === 'turns' && G.pb) { if (!turnsMove()) holeOverAll(); return; }
       if (turnNext) { G.turn++; startTurn(false); return; }
       let final = G.hole === holeSpecs.length - 1;
