@@ -70,6 +70,16 @@ export function swingFactor(player) {
   for (const k of Object.keys(cal)) if (cal[k]) return cal[k].factor * IMPLEMENTS[impl].k / IMPLEMENTS[k].k;
   return player.factor * IMPLEMENTS[impl].k;
 }
+// The same clubs for everyone (Swing Training plan, part 2, Dec 30; Andrew, Dec 29: "all players hit the default
+// distance of the clubs like a video game"): the player's own swing still says how hard they swung, measured against
+// their own full swing, but a full swing carries the standard bag's distance, a driver about 250 yards. Each scale
+// from hand speed to club speed grows by the same share as the driver speed, so the power of a swing is unchanged
+// and only where a full one goes is the same for all. Their own club carries (bag) are set aside.
+export function standardBag(player, mph) {
+  const own = player.driverMph > 1 ? player.driverMph : mph, k = mph / own;
+  const cal = {}; for (const [i, c] of Object.entries(player.cal || {})) cal[i] = c ? { ...c, factor: c.factor * k } : c;
+  return { ...player, driverMph: mph, gamma: 1, factor: (player.factor || 6.2) * k, cal, bag: {}, std: true };
+}
 // body scale: the swing reader measures in torso lengths and assumes a 0.5 m torso; a known height fixes that
 export function bodyScale(player) { return player.heightCm ? (player.heightCm * 0.0029) / 0.5 : 1; }
 

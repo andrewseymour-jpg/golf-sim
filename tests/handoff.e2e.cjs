@@ -40,7 +40,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(/up next/.test(q.s) && q.zones[0] === 'Ready' && q.zones.every(z => /Ready|Not a swing/.test(z)) && !q.ms, `during the wait only the countdown shows ("${q.s}"), the hand spots are ${JSON.stringify(q.zones)}, and Missed my swing is hidden`);
   await P.keyboard.press(' '); await P.waitForTimeout(400);
   const s3 = await st(P);
-  ok(!s3.ho && s3.ph === 'ready' && /Address the ball/.test(s3.status), `Space ends the wait at once ("${s3.status}")`);
+  ok(!s3.ho && s3.ph === 'ready' && /Stand over the ball|Step into the picture|Ready/.test(s3.status), `Space ends the wait at once ("${s3.status}")`);
   await swing(P);
   s = await waitFor(P, s => s.turn === 0 && s.ph === 'ready');
   ok(s.shots[1] === 1 && s.ho, `Bo's swing counts after it, and Ann's turn opens with a wait (${JSON.stringify(s.shots)})`);
@@ -61,7 +61,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await P.evaluate(() => { __golf.zoneShow(null, 0); __golf.zoneFire('top'); });
   await P.waitForTimeout(300);
   const r2 = await st(P);
-  ok(r1.ho && !r2.ho && /Address the ball/.test(r2.status), `the Ready spot ends the wait once the hand has come down and gone up again (${r1.ho} then ${r2.ho}, "${r2.status}")`);
+  ok(r1.ho && !r2.ho && /Stand over the ball|Step into the picture|Ready/.test(r2.status), `the Ready spot ends the wait once the hand has come down and gone up again (${r1.ho} then ${r2.ho}, "${r2.status}")`);
   await P.close();
   // the glass field: the points from that ball and the total, gone again with Not a swing
   const Q = await open('camera', ['Ann', 'Bo']);

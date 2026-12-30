@@ -3,12 +3,13 @@ import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, drop
 import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=b06609db7a';
 import * as POKER from './poker.js?v=020b7a3156';
 import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js?v=19b2ae1211';
-import * as F from './formats.js';
-import { gpuTimer } from './gputime.js';
+import * as F from './formats.js?v=fc71cbe89c';
+import { createCalm } from './calm.js?v=064b0c9c2d';
+import { gpuTimer } from './gputime.js?v=3a39ff99a2';
 import { bendDeg, bendLabel, bendName } from './shape.js?v=ac2b2d40c1';
 import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=0f1d842e8c';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
 import { createView } from './render.js?v=a4560e8dcf';
 import { createTracker, listCameras, errText } from './tracker.js?v=24b91fc165';
@@ -30,6 +31,12 @@ import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed
 import { stanceAim } from './stance.js?v=87328d70bd';
 import { addRead, listReads, clearReads, readsFile } from './reads.js?v=f0cb47a922';
 import qrcode from '../vendor/qrcode.mjs';
+// the calm line under the play screen (js/calm.js): get set, ready, quiet for the swing, then the result. The big
+// screen's line, and the phone's own line when the phone is the camera
+let calmWriting = false;
+const CALM = createCalm((t, c) => { calmWriting = true; try { setStatus(t, c); } finally { calmWriting = false; } },
+  { enabled: () => !!(G && G.phase === 'ready' && !G.paused && !G.handoff && S.input !== 'keyboard' && !(G.clubId === 'P' && puttMode() === 'auto')) });
+const PCALM = createCalm(t => { if (current === 'scr-phone' && !phoneHandoff) $('phone-msg').textContent = t; });
 // the tests' shortcuts (where the ball stops or lands, the animation speed, the lucky hole-out) work only in a test
 // address (keepq=1 or norender=1), so nothing in the live game can use them to change a score
 const TST = /[?&](keepq|norender)=1/.test(location.search) ? window : {};
@@ -736,15 +743,22 @@ function distToPin() { const g = goal(); return g ? Math.hypot(g.x - G.ball.x, g
 
 // carries for each club: the player's own measured numbers where they have them, adjusted for the wind
 let tabCache = { key: '', tab: null };
-// keyboard play is the same for everyone (Andrew, Dec 25): a full driver carries 225 yards on a calm day, the other
-// clubs in proportion, and then wind, spin, lie and roll do the rest. Camera play follows each player's own swing.
-let KB_MPH = 0;
-function kbMph() {
-  if (KB_MPH) return KB_MPH;
-  let lo = 70, hi = 130;
-  for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; const d = clubDistances({ ...defaultPlayer(), driverMph: mid, gamma: 1 }).find(c => c.id === 'D').carry / YD; if (d < 225) lo = mid; else hi = mid; }
-  return (KB_MPH = (lo + hi) / 2);
+// The same clubs for everyone (Andrew, Dec 25 for the keyboard, Dec 29 for the camera): a full driver carries 250
+// yards on a calm day, the other clubs in proportion, and then wind, spin, lie and roll do the rest. A camera swing's
+// power is measured against the player's own full swing. December's challenge plays exactly as it opened: a 225 yard
+// keyboard driver, and camera swings going each player's own distances.
+const BAG_YDS = 250, OLD_KB_YDS = 225;
+const MPH_FOR = {};
+function mphFor(yds) {
+  if (MPH_FOR[yds]) return MPH_FOR[yds];
+  let lo = 60, hi = 140;
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; const d = clubDistances({ ...defaultPlayer(), driverMph: mid, gamma: 1 }).find(c => c.id === 'D').carry / YD; if (d < yds) lo = mid; else hi = mid; }
+  return (MPH_FOR[yds] = (lo + hi) / 2);
 }
+const oldBag = () => !!(G && G.challenge && CH.keepsOldWater(course && course.id));
+const kbMph = () => mphFor(oldBag() ? OLD_KB_YDS : BAG_YDS);
+// the profile a camera swing plays with: the standard bag, or in December's challenge the player's own
+const camProf = p => oldBag() ? p : standardBag(p, mphFor(BAG_YDS));
 // Keyboard play is the same for everyone: a clean default player, with only the player's own choices (left or right
 // handed, how much help, gimme length) kept. Nothing learned from camera swings (their usual swing, calibration,
 // height, what they swing) may reach a keyboard shot: a learned usual swing once read every keyboard swing as thin.
@@ -753,7 +767,7 @@ function kbProf(prof) {
   return { ...d, name: prof.name, hand: prof.hand || d.hand, assist: prof.assist || d.assist, gimme: prof.gimme != null ? prof.gimme : d.gimme, driverMph: kbMph(), gamma: 1, bag: {} };
 }
 function clubTable() {
-  const name = curPlayer().name, prof = S.input === 'keyboard' ? kbProf(profile(name)) : profile(name);
+  const name = curPlayer().name, prof = S.input === 'keyboard' ? kbProf(profile(name)) : camProf(profile(name));
   const g = goal(), hd = g ? Math.atan2(g.x - G.ball.x, g.d - G.ball.d) : 0;
   const w = G.wind && G.wind.speed > 0.3 ? windRel(hd) : null;
   const key = [course && course.id, name, S.input, prof.driverMph.toFixed(2), prof.gamma || 1, w ? w.tail.toFixed(1) + ',' + w.cross.toFixed(1) : '-', JSON.stringify(prof.bag || {})].join('|');
@@ -889,7 +903,9 @@ function ready() {
   else if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
   saveRound();
   const kb = S.input === 'keyboard';
-  setStatus(kb ? '' : S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen) ? 'Link a phone camera, or press Space' : (G.clubId === 'P' && puttMode() === 'auto') ? 'Putting for you' : 'Address the ball', kb ? 'go' : '');
+  if (!kb && S.device === 'screen' && !(performance.now() - peerSeen < 15000 && peerSeen)) setStatus('Link a phone camera, or press Space', '');
+  else if (kb || (G.clubId === 'P' && puttMode() === 'auto')) setStatus(kb ? '' : 'Putting for you', kb ? 'go' : '');
+  else CALM.fresh();
   if (tracker) tracker.setArmed(true);
   // a different player's turn in the same room, with the camera: a 10 second handoff first (Andrew, Dec 29)
   G.stance = 0; G.stanceDrawn = 0;
@@ -950,7 +966,7 @@ function endHandoff() {
   if (tracker) { if (tracker.resetReader) tracker.resetReader(); tracker.setArmed(true); }
   if (S.device === 'screen' && room) room.send('reset', {});
   applyLimits();
-  if (G.phase === 'ready') { setStatus(G.clubId === 'P' && puttMode() === 'auto' ? 'Putting for you...' : 'Address the ball', ''); SND.readyChime && SND.readyChime(); }
+  if (G.phase === 'ready') { if (G.clubId === 'P' && puttMode() === 'auto') setStatus('Putting for you...', ''); else CALM.fresh(); SND.readyChime && SND.readyChime(); }
   renderZones();
   sendState(); hud(); autoPuttSoon();
 }
@@ -973,7 +989,7 @@ function stanceTick() {
     stanceLearn = stanceLearn || { since: performance.now() };
     if (performance.now() - stanceLearn.since < 1200) return;
     S.stanceSq = { ...(S.stanceSq || {}), [sqKey()]: +raw.toFixed(2) }; save(); stanceLearn = null;
-    toast('Got your square stance. Now turn your feet, hips and shoulders together, as you aim your body on a course, and the line follows', 4200); setStatus('Address the ball', '');
+    toast('Got your square stance. Now turn your feet, hips and shoulders together, as you aim your body on a course, and the line follows', 4200); CALM.fresh();
     return;
   }
   // while standing or at address it follows; from the backswing on it holds (the reader keeps its last value)
@@ -1005,9 +1021,7 @@ function onTrackState(st, why) {
   if (!G || G.phase !== 'ready') return;
   if (st === 'backswing') view.golfer.backswing(G.clubId === 'P' ? 0.6 : 1, G.clubId === 'P' ? 0.6 : 0.85);
   else if (st === 'address' || st === 'idle' || st === 'nobody') { if (view.golfer.phase === 'held' || view.golfer.phase === 'back') view.golfer.address(); }
-  const idleText = { hands: 'Address the ball: I can\'t see your hands', low: 'Address the ball: hands down in front of you', still: 'Address the ball, then hold still a moment', apart: 'Hands together on the club to swing' }[why] || 'Address the ball';
-  const text = { nobody: 'Step into view of the camera', idle: idleText, address: 'Ready: swing when you like', backswing: 'Backswing...', downswing: '...', follow: '...', cooldown: '' }[st];
-  if (text) setStatus(text, st === 'address' ? 'go' : '');
+  CALM.state(st, why);
 }
 // ---- the ready sound: a chime when the camera is ready for a swing, then a calm pulse for as long as it stays ready.
 // It follows what the camera reads (address = ready), so silence means not ready. A waggle (back to address within a
@@ -1022,13 +1036,13 @@ function readyTick() {
   const now = performance.now();
   if (!readyWanted()) { readyStop(); return; }
   const st = trackSt;
-  if (st === 'address') {
+  if (st === 'address' && (RS.on || CALM.ready())) {
     RS.offAt = 0; RS.backAt = 0;
     if (!RS.on) { RS.on = true; SND.readyChime(); if (S.readySound === 'pulse') setTimeout(() => { if (RS.on && trackSt === 'address' && readyWanted()) SND.readyPulse(true); }, 900); }
     else SND.readyLevel(1);
     return;
   }
-  if (!RS.on) return;
+  if (!RS.on || st === 'address') return;
   if (st === 'backswing') { SND.readyLevel(0); if (!RS.backAt) RS.backAt = now; if (now - RS.backAt > 3000) readyStop(); return; }
   if (st === 'downswing' || st === 'follow') { readyStop(); return; }
   // idle, nobody or the pause after a swing: a moment's grace for a shuffle or a wobble, then it stops
@@ -1043,8 +1057,8 @@ function onReject(text, reason, e) {
   learnFromReject(reason, e);
   if (current === 'scr-setup') { $('swing-test').textContent = text; return; }
   if (reason === 'practice' && G && tracker && S.device === 'solo') tracker.takeClip(c => showReplay(c));
-  if (G && G.phase === 'ready') { setStatus(text, 'warn'); setTimeout(() => G && G.phase === 'ready' && setStatus('Address the ball', ''), 2200); }
-  if (S.device === 'camera' && !phoneHandoff) $('phone-msg').textContent = text;
+  if (G && G.phase === 'ready') { if (reason === 'practice') CALM.say(text, 'go', 2500); else CALM.miss(reason); }
+  if (S.device === 'camera' && !phoneHandoff) { if (reason === 'practice') PCALM.say(text, 'go', 2500); else PCALM.miss(reason); }
 }
 
 // learn a player's swing afresh: habits, the auto scale (from the next 8 full swings, not a quarter of 1% a swing)
@@ -1059,6 +1073,7 @@ function onSwing(sw, reading, src) {
   if (G && G.replay) { G.replay.skip = true; return; }   // a swing during the hole-out replay just skips it
   if (!G || G.phase !== 'ready' || G.paused) return;
   if (G.handoff && !sw.keyboard) return;   // the handoff between players: no camera swing counts yet
+  CALM.hit(); PCALM.hit();
   learnFromSwing(sw);
   if (view.look.on) lookBack();
   if (src === 'phone' && reading && reading.hit && G.clubBall == null) setTimeout(askClubBall, 2500);
@@ -1067,8 +1082,7 @@ function onSwing(sw, reading, src) {
     if (src === 'local' && tracker) tracker.takeClip(c => showReplay(c, sw));
     if (view.golfer.root.visible) { view.golfer.strike(() => SND.whoosh(1, G.clubId), { fast: true }); setTimeout(() => G && G.phase === 'ready' && view.golfer.address(), 1600); }
     const prof = profile(curPlayer().name), club = clubById(G.clubId === 'P' ? '7i' : G.clubId);
-    setStatus(`Practice swing: tempo ${sw.tempo.toFixed(1)} to 1, about ${Math.round(sw.handSpeed * swingFactor(prof) * lever(prof, club) * MPH)} mph`, 'go');
-    setTimeout(() => G && G.phase === 'ready' && setStatus('Address the ball', ''), 3500);
+    CALM.say(`Practice swing: about ${Math.round(sw.handSpeed * swingFactor(prof) * lever(prof, club) * MPH)} mph`, 'go', 3500);
     sendState();
     return;
   }
@@ -1155,7 +1169,7 @@ function watchBall(now) {
 let courseT = 0, movingT = 0; window.__setCourseT = v => { courseT = v; };
 function takeShot(sw, reading) {
   view.setPreview(null); G.preview = null;
-  const P = curPlayer(), prof = lockProf(sw.keyboard ? kbProf(profile(P.name)) : profile(P.name));
+  const P = curPlayer(), prof = lockProf(sw.keyboard ? kbProf(profile(P.name)) : camProf(profile(P.name)));
   const H = G.H, env = G.env;
   env.t0 = courseT;
   const b = G.ball, start = { x: b.x, y: H.height(b.x, b.d) + (lie() === 'tee' ? 0.03 : 0), z: -b.d };
@@ -1457,7 +1471,7 @@ function rpBack() {
   placeForShot();
   if (G.lastShot) showResult(G.lastShot, '', false);
   const kb = S.input === 'keyboard';
-  setStatus(kb ? '' : (G.clubId === 'P' && puttMode() === 'auto') ? 'Putting for you' : 'Address the ball', kb ? 'go' : '');
+  if (kb || (G.clubId === 'P' && puttMode() === 'auto')) setStatus(kb ? '' : 'Putting for you', kb ? 'go' : ''); else CALM.fresh();
   if (tracker) tracker.setArmed(true);
   showPreview(); hud(); autoPuttSoon();
 }
@@ -1798,7 +1812,7 @@ function command(c) {
   if ((c === 'spinUp' || c === 'spinDown') && G.clubId !== 'P') { G.spin = Math.max(-1, Math.min(1, (G.spin || 0) + (c === 'spinDown' ? 1 : -1))); placeForShot(); hud(); }
   if ((c === 'bendL' || c === 'bendR' || c === 'spinCycle') && shapeLocked() && S.input !== 'keyboard') { toast('This month\'s challenge is played without picked shapes or spin'); return; }
   if ((c === 'bendL' || c === 'bendR') && G.clubId !== 'P' && S.input !== 'keyboard') { bendStep(c === 'bendL' ? BEND_TAP : -BEND_TAP); }
-  if (c === 'practice') { G.practice = !G.practice; setStatus(G.practice ? 'Practice swing: this one won\'t count' : 'Address the ball', G.practice ? 'go' : ''); sendState(); }
+  if (c === 'practice') { G.practice = !G.practice; if (G.practice) CALM.say('Practice swing: this one won\'t count', 'go'); else CALM.fresh(); sendState(); }
   if (c === 'mulligan' && G.challenge) { toast('No mulligans in the monthly challenge'); return; }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
     { const n = curPlayer().name, p = profile(n); learnMulligan(p, performance.now() / 1000); S.profiles[n] = p; applyLimits(); }
@@ -3033,6 +3047,7 @@ function hud() {
   drawMinimap();
 }
 function setStatus(t, cls) { if (G && G.handoff && !/handoff/.test(cls || '')) return;   // the handoff's countdown is all that shows
+  if (!calmWriting) CALM.external(t);
   const s = $('hud-status'); s.textContent = t; s.className = 'hud-status' + (cls ? ' ' + cls : ''); s.classList.toggle('hidden', !t); }
 // big words for the moments that matter: impact, landing near the pin, holing out
 const PAD_SAY = { cannon: 'Boom! Fired at the green', geyser: 'The geyser blasts it on!', rocket: 'Lift off!', portal: 'Through the portal!', chimney: 'Up the chimney!', bounce: 'Boing!' };
@@ -4545,7 +4560,7 @@ function renderPlayers() {
     ${row('What you swing', seg('implement', Object.entries(IMPLEMENTS).map(([k, v]) => [k, v.short]), p.implement || ''), 'A real club with a wiffle ball reads best. Any stick works too.')}
     ${row('Shot help', seg('assist', SET.assist[1], p.assist || 'medium'), SET.assist[2])}
     ${row('Distances in', seg('units', SET.units[1], p.units || S.units))}
-    ${row('Your 7 iron carries', `<input id="pe-c7" type="number" min="60" max="230" value="${c7}" style="width:90px"> ${U()}`, `With the camera, your driver carries about ${Math.round(clubDistances(p).find(c => c.id === 'D').carry / (yd ? YD : 1))} ${U()}. Type your 7 iron if you know it; calibrating measures it. Keyboard play is the same for everyone: a full driver carries ${yd ? '225 yards' : Math.round(225 * YD) + ' metres'}.`)}
+    ${row('Clubs', 'The same for everyone', `A full driver carries about ${yd ? BAG_YDS + ' yards' : Math.round(BAG_YDS * YD) + ' metres'}, and the other clubs in proportion. How hard you swing still counts: it's measured against your own full swing.`)}
     <div class="set-block"><h3>Calibration</h3><p class="help">${cal ? 'Done: ' + esc(calInfo) + '. It is kept for every round you play.' : 'Not done yet. It takes about 2 minutes: five swings with a 7 iron, and three with a driver if you like. It is kept for every round you play.'}</p>
       <div class="row"><button id="pe-cal" class="${cal ? '' : 'primary'}">${cal ? 'Calibrate again' : 'Calibrate now'}</button></div></div>
     <div class="set-block"><h3>What I've learned about your swing</h3>${d.lines.map(x => `<p class="help">${esc(x)}</p>`).join('')}${d.changed.map(x => `<p class="help learned">${esc(x)}</p>`).join('')}${d.facts ? `<p class="small">${esc(d.facts)}</p>` : ''}
@@ -4571,7 +4586,6 @@ function renderPlayers() {
   const setH = cm => { if (cm >= 100 && cm <= 230) { p.heightCm = Math.round(cm); S.profiles[n] = p; save(); } };
   if ($('pe-cm')) $('pe-cm').onchange = () => setH(+$('pe-cm').value);
   if ($('pe-ft')) $('pe-ft').onchange = $('pe-in').onchange = () => setH(((+$('pe-ft').value || 0) * 12 + (+$('pe-in').value || 0)) * 2.54);
-  $('pe-c7').onchange = () => { const v = +$('pe-c7').value; if (v) { setCarry7(n, v); renderPlayers(); } };
   $('pe-cal').onclick = () => calibrateFor(n);
   $('pe-relearn').onclick = () => { relearn(p); S.profiles[n] = p; save(); applyLimits(); toast('I\'ll learn ' + n + '\'s swing again from the next swings'); renderPlayers(); };
   if ($('pe-bag')) $('pe-bag').onclick = () => { p.bag = {}; S.profiles[n] = p; save(); toast('Measured club distances cleared'); renderPlayers(); };
@@ -4772,7 +4786,7 @@ function bindPhoneTracker() {
   tracker.setPreview($('phone-cam'));
   tracker.setHandlers({
     onSwing: (s, r) => { if (current === 'scr-setup') { setupSwing(s, r); return; } if (!phoneArmed) { $('phone-msg').textContent = 'Swing seen, but the big screen isn\'t ready'; return; } room && room.send('swing', { s, reading: r }); $('phone-msg').textContent = 'Swing sent'; tracker.takeClip(cl => { if (cl && S.replay !== false) room && room.send('clip', { c: skeletonClip(cl) }); }); },
-    onState: (st, why) => { room && room.send('track', { state: st, why }); const t = { nobody: 'Step into view', idle: { hands: 'I can\'t see your hands', low: 'Hands down in front of you', still: 'Hold still at address', apart: 'Hands together on the club' }[why] || 'Stand still at address', address: 'Ready: swing!', backswing: 'Backswing...', downswing: '', follow: '', cooldown: '' }[st]; if (t != null && current === 'scr-phone' && !phoneHandoff) $('phone-msg').textContent = t; },
+    onState: (st, why) => { room && room.send('track', { state: st, why }); PCALM.state(st, why); },
     onReject: (t, reason, e) => { room && room.send('reject', { text: t, reason, m: e && e.backswing ? { backswing: e.backswing, downswing: e.downswing, tempo: e.tempo, rise: e.rise, follow: e.follow, slowDown: e.slowDown, shape: e.shape, legs: e.legs } : null }); if (current === 'scr-phone' && !phoneHandoff) $('phone-msg').textContent = t; },
     onZone: (id, rep) => { room && room.send('cmd', { c: 'zone', id, rep: !!rep }); },
     onZoneProgress: (id, k) => { const q = Math.floor(k * 4) / 4; if (id !== phoneZone.id || q !== phoneZone.k) { phoneZone = { id, k: q }; room && room.send('zone', { id, k: q }); } }

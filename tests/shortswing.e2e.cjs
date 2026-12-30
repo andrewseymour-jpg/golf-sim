@@ -1,14 +1,14 @@
 // A compact full swing (Andrew, Dec 29: his father-in-law's swing "is more limited in range of motion, the calibrator
 // says 'looked like a short swing' but that's exactly as he would swing on the course"). Made-up golfers whose hands
 // reach only about waist, chest or shoulder height at the top, slow and quick: calibration takes their swings, their own
-// full length is kept, their usual swing then carries the 7 iron distance typed, a half swing goes part way and a chip
+// full length is kept, their usual swing then carries the bag's full 7 iron (the same clubs for everyone), a half swing goes part way and a chip
 // stays a chip. A long-swinging golfer who makes one short swing by mistake is still asked for another.
 //   node tests/shortswing.e2e.cjs   (needs the game at http://localhost:8123/)
 const { chromium } = require(process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright');
 const EXE = process.env.CHROME || '/home/user/chrome-dl/chrome-headless-shell-linux64/chrome-headless-shell';
 const URL = process.env.URL || 'http://localhost:8123/';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-const CARRY = 120;
+const CARRY = 120, BAG7 = 162;   // the 7 iron typed in calibration, and the same clubs for everyone's full 7 iron (Dec 30)
 (async () => {
   const b = await chromium.launch({ executablePath: EXE, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const golfers = (process.env.ONLY ? process.env.ONLY.split('|') : null);
@@ -66,11 +66,11 @@ const CARRY = 120;
     const fm = full.filter(v => v != null), avg = fm.length ? fm.reduce((a, b) => a + b, 0) / fm.length : null;
     rows.push({ golfer: g.name, counted: g.slip ? '5 of 5 (+1 asked again)' : `${cb.n} of 5`, fullRise: prof.fullRise && +prof.fullRise.toFixed(2), full: avg && Math.round(avg), half: half[0] && Math.round(half[0]), chip: chip && Math.round(chip) });
     if (!g.slip) {
-      ok(avg && Math.abs(avg - CARRY) < CARRY * 0.12, `${g.name}: the usual swing carries about the ${CARRY} typed (${fm.map(v => Math.round(v)).join(', ')} yards)`);
+      ok(avg && Math.abs(avg - BAG7) < BAG7 * 0.12, `${g.name}: the usual swing carries about the bag's ${BAG7} for a full 7 iron (${fm.map(v => Math.round(v)).join(', ')} yards)`);
       ok(half[0] && avg && half[0] < avg * 0.85 && half[0] > avg * 0.25, `${g.name}: a half swing goes part way (${half[0] && Math.round(half[0])} yards)`);
       ok(chip != null && chip < (half[0] || 999) * 0.9, `${g.name}: a chip stays short of the half swing (${chip && Math.round(chip)} yards)`);
     } else {
-      ok(prof.minRise === 1 && avg && Math.abs(avg - CARRY) < CARRY * 0.12, `${g.name}: a long-swinging golfer sees no change (full needs ${prof.minRise}; carries ${avg && Math.round(avg)})`);
+      ok(prof.minRise === 1 && avg && Math.abs(avg - BAG7) < BAG7 * 0.12, `${g.name}: a long-swinging golfer sees no change (full needs ${prof.minRise}; carries ${avg && Math.round(avg)})`);
     }
     ok(!errs.length, `${g.name}: no page errors` + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
     await ctx.close();
