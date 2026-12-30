@@ -2,8 +2,10 @@
 import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=ea5a6dfae0';
 import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=b06609db7a';
 import * as POKER from './poker.js?v=020b7a3156';
-import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js';
-import { bendDeg, bendLabel, bendName } from './shape.js';
+import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js?v=19b2ae1211';
+import * as F from './formats.js';
+import { gpuTimer } from './gputime.js';
+import { bendDeg, bendLabel, bendName } from './shape.js?v=ac2b2d40c1';
 import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=0f1d842e8c';
@@ -2875,51 +2877,12 @@ function weekPostHook(gm) {
 }
 
 // ---------------- scoring formats ----------------
-// Stableford: 2 points for par, one more for each stroke under, none for double bogey or worse
-const stbl = (s, par, picked) => picked ? 0 : Math.max(0, 2 + par - s);
-function holeWinner(i) {
-  const sc = G.players.map(p => p.scores[i]);
-  if (sc.some(v => v == null)) return undefined;
-  const lo = Math.min(...sc);
-  return sc.filter(v => v === lo).length === 1 ? sc.indexOf(lo) : -1;
-}
-function matchState() {
-  let lead = 0, played = 0; const after = [];
-  for (let i = 0; i < holeSpecs.length; i++) {
-    const w = holeWinner(i); if (w === undefined) break;
-    played++; if (w === 0) lead++; else if (w === 1) lead--;
-    after[i] = lead;
-    if (Math.abs(lead) > holeSpecs.length - played) break;
-  }
-  const left = holeSpecs.length - played, nm = G.players.map(p => p.name);
-  const decided = Math.abs(lead) > left || left === 0;
-  let text;
-  if (decided) text = lead === 0 ? 'Match halved' : `${nm[lead > 0 ? 0 : 1]} wins ${Math.abs(lead)}${left ? ' & ' + left : ' up'}`;
-  else text = lead === 0 ? 'All square' : `${nm[lead > 0 ? 0 : 1]} ${Math.abs(lead)} up${Math.abs(lead) === left ? ' (dormie)' : ''}`;
-  return { lead, played, left, decided, text, after };
-}
-function skinsState() {
-  const won = G.players.map(() => 0), perHole = [], value = [];
-  let carry = 1;
-  for (let i = 0; i < holeSpecs.length; i++) {
-    const w = holeWinner(i); if (w === undefined) break;
-    perHole[i] = w; value[i] = carry;
-    if (w >= 0) { won[w] += carry; carry = 1; } else carry++;
-  }
-  return { won, perHole, value, carry };
-}
-function holeSummary() {
-  if (G.format === 'match') { const w = holeWinner(G.hole); const m = matchState(); return (w >= 0 ? `${G.players[w].name} wins the hole. ` : 'Hole halved. ') + m.text; }
-  if (G.format === 'skins') { const k = skinsState(), w = k.perHole[G.hole]; return w >= 0 ? `${G.players[w].name} wins ${k.value[G.hole] > 1 ? k.value[G.hole] + ' skins' : 'the skin'}` : `Tied: the skin carries over (${k.carry} on the next hole)`; }
-  return '';
-}
-function formatStanding(P, tp, par) {
-  const i = G.players.indexOf(P);
-  if (G.format === 'stableford') return holeSpecs.reduce((a, h, k) => a + (P.scores[k] != null ? stbl(P.scores[k], h.par, P.picked && P.picked[k]) : 0), 0) + ' pts';
-  if (G.format === 'match') return matchState().text;
-  if (G.format === 'skins') { const k = skinsState(); return `${k.won[i]} skin${k.won[i] === 1 ? '' : 's'}${k.carry > 1 ? ` · ${k.carry} on this hole` : ''}`; }
-  return par ? (tp > 0 ? '+' + tp : tp === 0 ? 'Even' : tp) : 'Even';
-}
+// scoring formats: the rules are in formats.js
+const stbl = F.stbl;
+const matchState = () => F.matchState(G.players, holeSpecs);
+const skinsState = () => F.skinsState(G.players, holeSpecs);
+const holeSummary = () => F.holeSummary(G, holeSpecs);
+const formatStanding = (P, tp, par) => F.formatStanding(G, holeSpecs, P, tp, par);
 
 // ---------------- swing replay ----------------
 // Plays the last swing in slow motion beside the course: the camera picture, the body lines and the hand path.
@@ -3553,22 +3516,7 @@ requestAnimationFrame(frame);
 const PERF = { cap: 60, still: 30, res: 1, win: 0, draws: 0, want: 0, gpu: 0, gpuN: 0, calm: 0, toNormal: false, q: null, ext: undefined, log: [] };
 const RES_STEPS = [1, 0.9, 0.8, 0.7], RES_FLOOR = 0.85;
 function perfGl() { try { return view.renderer.getContext(); } catch (e) { return null; } }
-function perfBegin() {
-  if (PERF.ext === undefined) { const gl = perfGl(); PERF.ext = gl && gl.getExtension && gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; }
-  if (!PERF.ext || PERF.q) return;
-  const gl = perfGl(); PERF.q = gl.createQuery(); gl.beginQuery(PERF.ext.TIME_ELAPSED_EXT, PERF.q); PERF.qOpen = true;
-}
-function perfEnd() {
-  const gl = perfGl(); if (!PERF.ext || !PERF.q || !gl) return;
-  if (PERF.qOpen) { gl.endQuery(PERF.ext.TIME_ELAPSED_EXT); PERF.qOpen = false; return; }
-}
-function perfPoll() {
-  const gl = perfGl(); if (!PERF.ext || !PERF.q || PERF.qOpen || !gl) return;
-  if (!gl.getQueryParameter(PERF.q, gl.QUERY_RESULT_AVAILABLE)) return;
-  const bad = gl.getParameter(PERF.ext.GPU_DISJOINT_EXT), ns = gl.getQueryParameter(PERF.q, gl.QUERY_RESULT);
-  gl.deleteQuery(PERF.q); PERF.q = null;
-  if (!bad) { PERF.gpu += ns / 1e6; PERF.gpuN++; }
-}
+const GPU_T = gpuTimer(perfGl, PERF), perfBegin = GPU_T.begin, perfEnd = GPU_T.end, perfPoll = GPU_T.poll;
 function setRes(k) {
   PERF.res = k; if (view.setResScale) view.setResScale(k);
 }
