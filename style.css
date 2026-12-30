@@ -909,3 +909,19 @@ body.phone #sc-body td.pk-cards .pk.spare { display: none; }
 body.phone #sc-body td.pk-cards .pk { font-size: 0.92em; }
 /* golf poker on an upright phone: the hand panel stops short of the replay, sound and menu buttons */
 body.phone.port .hud-bl:has(.hud-club.poker) { max-width: calc(100vw - 150px); }
+
+/* the quick level at the top of Settings and on the How will you be playing? screen */
+.level-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 14px; padding: 10px 12px; margin: 0 0 12px; border-radius: 14px; background: rgba(255,255,255,0.06); }
+.level-row .level-l { font-weight: 800; }
+.level-row .seg { flex-wrap: wrap; justify-self: end; }
+.level-row .seg button.custom { opacity: 0.55; cursor: default; }
+.level-row .seg button.custom.on { opacity: 1; }
+.level-row .level-says { grid-column: 1 / -1; margin: 0; }
+.how-level .level-row { margin: 6px 0 10px; }
+body.phone .level-row { grid-template-columns: 1fr; padding: 8px 10px; }
+body.phone .level-row .seg button { padding: 6px 9px; font-size: 14px; }
+.level-row .level-says { font-size: 0.88em; opacity: 0.8; }
+body.phone .level-row .seg { flex-wrap: nowrap; justify-content: flex-start; }
+body.phone .level-row .seg button.custom:not(.on) { display: none; }
+body.phone .level-row .seg button { padding: 6px 8px; font-size: 13px; }
+body.phone .level-row .seg { justify-self: start; }

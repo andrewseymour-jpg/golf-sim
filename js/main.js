@@ -4477,7 +4477,7 @@ function renderCourses() {
     const c = list[+b.dataset.i];
     if (matchPick) { newMatch(c, $('sel-holes').value); return; }
     const which = $('sel-holes').value, part = partName(c, which).replace(/^, /, ' · ');
-    playVia(async () => { await camForPlay(); askStyle(() => startRound(c, which)); }, c.name + part);
+    playVia(async () => { await camForPlay(); askStyle(() => startRound(c, which)); }, c.name + part, { level: true });
   });
   if (S.format === 'skins') S.format = 'stroke';   // (Skins is picked in the turns question now)
   $('sel-format').value = S.format || 'stroke';
@@ -4596,6 +4596,49 @@ const SET = {
   stanceSens: ['Stance sensitivity', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'How far the aim line moves when you turn your stance. On Normal, turned 15 degrees it aims about 8; High is the old, quicker setting.', () => isCam() && S.stanceAim !== false],
   speed: ['Speed readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
 };
+// ---- Beginner, Intermediate and Advanced (Andrew, Dec 30: "keeping all the granular settings but having 'beginner
+// intermediate and advanced' quick settings that toggle a bunch of these"). A level sets only what makes the game
+// easier or harder; every setting stays in its tab, and a change by hand afterwards reads as Custom. Nothing changes
+// until a level is tapped. Shot help is each player's own (Player setup), so a level sets it for every player on this
+// device; the rest are this device's settings. The monthly challenge keeps its own locked settings whatever the level.
+const LEVELS = {
+  beginner: { aimGuide: 'full', wind: 'off', gimme: 1.5, assist: 'high', greens: 'slow', firm: 'soft', putting: 'auto', nearGreen: true },
+  intermediate: { aimGuide: 'full', wind: 'light', gimme: 0.9, assist: 'medium', greens: 'medium', firm: 'normal', putting: 'auto', nearGreen: true },
+  advanced: { aimGuide: 'line', wind: 'windy', gimme: 0, assist: 'low', greens: 'fast', firm: 'firm', putting: 'swing', nearGreen: false }
+};
+const LEVEL_NAME = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' };
+const LEVEL_SAYS = {
+  beginner: 'Full aim guide, no wind, 5 ft gimmes, high shot help, slow greens, soft fairways, putts played for you, short swings near the green.',
+  intermediate: 'Full aim guide, light wind, 3 ft gimmes, medium shot help, medium greens, normal fairways, putts played for you, short swings near the green.',
+  advanced: 'Direction-only aim guide, windy, no gimmes, low shot help, fast greens, firm fairways, you make every putt, every swing full length.'
+};
+function levelValue(k) {
+  if (k === 'putting') return S.puttingSet ? S.putting : 'auto';
+  if (k === 'nearGreen') return S.nearGreen !== false;
+  if (k === 'assist') { const a = [...new Set(playersList().map(n => profile(n).assist || 'medium'))]; return a.length === 1 ? a[0] : null; }
+  return S[k];
+}
+function levelNow() {
+  for (const [key, L] of Object.entries(LEVELS)) if (Object.entries(L).every(([k, v]) => String(levelValue(k)) === String(v))) return key;
+  return 'custom';
+}
+function applyLevel(key) {
+  const L = LEVELS[key]; if (!L) return;
+  for (const [k, v] of Object.entries(L)) {
+    if (k === 'assist') { for (const n of playersList()) profile(n).assist = v; continue; }
+    if (k === 'putting') S.puttingSet = true;
+    S[k] = v;
+  }
+  save(); applySettings();
+}
+function levelHtml(id) {
+  const now = levelNow();
+  let says = now === 'custom' ? (id === 'set-level' ? 'Custom: set by hand in the tabs below. Tap a level to set them all at once.' : 'Custom: set by hand in Settings. Tap a level to set them all at once.') : LEVEL_NAME[now] + ': ' + LEVEL_SAYS[now];
+  if (!isCam()) says = says.replace(', putts played for you', '');
+  if (G && G.challenge) says += ' The monthly challenge keeps its own locked settings.';
+  return `<div class="level-row" id="${id}"><span class="level-l">Level</span><div class="seg">${Object.keys(LEVELS).map(k => `<button data-level="${k}" class="${now === k ? 'on' : ''}">${LEVEL_NAME[k]}</button>`).join('')}<button class="custom ${now === 'custom' ? 'on' : ''}" disabled>Custom</button></div><div class="help level-says">${says}</div></div>`;
+}
+function bindLevel(root, redraw) { root.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { applyLevel(b.dataset.level); redraw(); }); }
 const TABS = [
   ['play', 'Play', ['putting', 'gimme', 'nearGreen', 'aimGuide', 'holeReplay', 'ghosts', 'matchNudge']],
   ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext', 'stanceAim', 'stanceSens']],
@@ -4655,7 +4698,7 @@ function renderSettings() {
   const tabs = TABS.filter(t => t[0] !== 'swing' || isCam());
   if (!tabs.some(t => t[0] === setTab)) setTab = 'play';
   const cur = tabs.find(t => t[0] === setTab);
-  let html = `<div class="tabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-tab="${id}" class="${id === setTab ? 'on' : ''}">${name}</button>`).join('')}</div><div class="tab-body">`;
+  let html = levelHtml('set-level') + `<div class="tabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-tab="${id}" class="${id === setTab ? 'on' : ''}">${name}</button>`).join('')}</div><div class="tab-body">`;
   html += cur[2].map(ctrlHtml).join('');
   if (setTab === 'play') html += `<div class="set-row"><div class="set-l"><div class="set-name">Players</div><div class="help">Each golfer's name, hand, height, shot help, distances and calibration.</div></div><div class="set-c"><button id="set-players">Player setup</button></div></div>`;
   if (setTab === 'swing') html += `<div class="set-row"><div class="set-l"><div class="set-name">Camera setup</div><div class="help">Pick which camera, mark the ball on the mat, and try a test swing.</div></div><div class="set-c"><button id="set-camsetup">Camera setup</button></div></div>`;
@@ -4664,7 +4707,7 @@ function renderSettings() {
   html += '</div>';
   $('settings').innerHTML = html;
   $('settings').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { setTab = b.dataset.tab; renderSettings(); });
-  bindCtrls($('settings'), renderSettings);
+  bindCtrls($('settings'), renderSettings); bindLevel($('settings'), renderSettings);
   bindReadsRow();
   if ($('set-reset')) $('set-reset').onclick = () => {
     for (const k of Object.keys(SET)) { if (k in DEFAULTS) S[k] = DEFAULTS[k]; else delete S[k]; applySetting(k); }
@@ -4749,13 +4792,13 @@ const PIC = {
   stand: '<svg viewBox="0 0 80 56" aria-hidden="true"><rect x="8" y="10" width="16" height="30" rx="3"/><path d="M8 48h18l-4-8"/><circle cx="56" cy="10" r="5"/><path d="M56 15v18M56 33l-7 15M56 33l7 15M56 20l-9 9M56 20l7 10"/><path d="M24 25c8-3 16-3 22 0" class="d"/></svg>'
 };
 const howList = () => ON_PHONE ? ['touch', 'phonecam'] : ['webcam', 'phone', 'keys'];
-let howNext = null, howWhat = '', howBack = 'scr-menu', camCount = null;
+let howNext = null, howWhat = '', howBack = 'scr-menu', camCount = null, howLevel = false;
 const lead = () => playersList()[0];
 const calibrated = p => !!(p.cal && Object.keys(p.cal).some(k => p.cal[k]));
 // the first player's own units are the ones the round shows
 function syncLead() { const p = profile(lead()); if (p.units && p.units !== S.units) { S.units = p.units; save(); } }
-function playVia(go, what) {
-  howNext = go; howWhat = what || '';
+function playVia(go, what, opts) {
+  howNext = go; howWhat = what || ''; howLevel = !!(opts && opts.level);
   if (current !== 'scr-how' && current !== 'scr-pair' && current !== 'scr-check') howBack = current || 'scr-menu';
   renderHow(); show('scr-how');
   if (camCount == null && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(d => { camCount = d.filter(x => x.kind === 'videoinput').length; if (current === 'scr-how') renderHow(); }).catch(() => { });
@@ -4776,6 +4819,7 @@ function renderHow() {
       S.players = names.filter(x => S.players.includes(x)); save(); syncLead(); renderHow();
     });
   } else who.innerHTML = '';
+  $('how-level').innerHTML = howLevel ? levelHtml('how-lv') : ''; bindLevel($('how-level'), renderHow);
   $('how-cards').innerHTML = order.map(k => {
     const h = HOWS[k], none = k === 'webcam' && camCount === 0;
     return `<button class="how-card${k === last ? ' last' : ''}" data-how="${k}">${PIC[h.pic]}<span class="how-t"><b>${h.name}</b>${k === last ? '<em>Last time</em>' : ''}</span><span class="how-l">${h.line}</span>${none ? '<span class="how-warn">No camera found on this computer</span>' : ''}</button>`;
@@ -5787,7 +5831,7 @@ window.__golf = {
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
   ballInfo: () => view.ballInfo(), POKER, GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, onReject: (t, r, e) => onReject(t, r, e), zoneFire: (id, rep) => zoneFire(id, rep), zoneShow: (id, k) => zoneShow(id, k), showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
-  groundArrow, PERF, tracker: () => tracker, openCalib, openTraining, TR, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
+  groundArrow, PERF, tracker: () => tracker, openCalib, openTraining, levelNow, settingFor: k => setting(k), LEVELS, TR, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, kbShots,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),
