@@ -4287,12 +4287,14 @@ function renderTrain() {
   if (TR.step === 'intro') {
     const p = trainProf(), done = p.trained ? `<p class="small">${esc(TR.player)} has trained ${p.trained.total || p.trained.swings} swings so far. More always helps.</p>` : '';
     el.innerHTML = `
+      ${playersList().length > 1 ? `<h3>Who's training?</h3><div class="choices three">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${esc(n)}</b></button>`).join('')}</div>` : ''}
       <h3>${esc(TR.player)}: what are you swinging?</h3>
       <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${TR.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
       <h3>How many swings?</h3>
       <div class="choices three">${[15, 30, 50].map(n => `<button class="choice" data-tier="${n}"><b>${n}</b><span>${n === 15 ? 'about 5 minutes' : n === 30 ? 'about 10 minutes' : 'about 15 minutes'}</span></button>`).join('')}</div>
       <p class="small">First your stance, then the swings I ask for, with two short breaks of moves that aren't swings. Stopping early keeps what's done.</p>${done}`;
     el.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { TR.impl = b.dataset.impl; renderTrain(); });
+    el.querySelectorAll('[data-trp]').forEach(b => b.onclick = () => { const n = b.dataset.trp; if (!playersList().includes(n)) return; TR.player = n; CB.player = n; TR.impl = profile(n).implement || 'club'; if (tracker && tracker.setLimits) tracker.setLimits(calLimits(profile(n))); renderTrain(); });
     el.querySelectorAll('[data-tier]').forEach(b => b.onclick = () => {
       TR.tier = +b.dataset.tier; TR.steps = TRAIN.plan(TR.tier, TST.__trainSeed != null ? TST.__trainSeed : Date.now() % 1000); TR.missed = 0; TR.i = 0; TR.kept = [];
       const p = trainProf(); p.implement = TR.impl; S.profiles[TR.player] = p; save();
@@ -4436,6 +4438,8 @@ function renderChallenge() {
 }
 $('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
 $('btn-practice').onclick = () => { backTo = 'scr-menu'; show('scr-practice'); };
+// Swing Training straight from the front page (Andrew, Dec 30); with more than one player, it asks who first
+$('btn-training').onclick = () => { calibThen = null; openTraining(); };
 $('btn-range').onclick = () => { backTo = 'scr-practice'; show('scr-range'); };
 $('btn-short').onclick = () => { backTo = 'scr-practice'; show('scr-short'); };
 $('btn-games').onclick = () => { backTo = 'scr-practice'; show('scr-games'); };
