@@ -2,7 +2,7 @@
 // Works the same on a laptop webcam and an iPhone (Safari).
 import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=c6c211d77c';
 import { readLaunch, ballVisible, findBall } from './ball.js?v=1ab3dc2169';
-import { createStanceReader } from './stance.js?v=87328d70bd';
+import { createStanceReader } from './stance.js?v=d96398d3d3';
 import { createZoneReader, zoneMarks } from './zones.js?v=5f27a3b30f';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { createPosePicker } from './pose.js?v=7c0a74bb62';

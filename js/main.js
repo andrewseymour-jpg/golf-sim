@@ -13,7 +13,7 @@ import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpe
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
 import { createView } from './render.js?v=a4560e8dcf';
-import { createTracker, listCameras, errText } from './tracker.js?v=04587641fe';
+import { createTracker, listCameras, errText } from './tracker.js?v=342a4cbfd1';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
 import * as SND from './sound.js?v=a7d2f5941f';
@@ -29,7 +29,7 @@ import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
 import { coverStart, coverStop } from './cover.js?v=1fb1af584b';
 import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=c65c9394d3';
-import { stanceAim } from './stance.js?v=87328d70bd';
+import { stanceAim, heldTurn } from './stance.js?v=d96398d3d3';
 import { addRead, listReads, clearReads, readsFile, addTrainSwing } from './reads.js?v=d042b380fb';
 import qrcode from '../vendor/qrcode.mjs';
 // the calm line under the play screen (js/calm.js): get set, ready, quiet for the swing, then the result. The big
@@ -47,7 +47,7 @@ const MPH = 2.23694;
 
 // ---------------- settings ----------------
 const SKEY = 'homelinks_v1';
-const DEFAULTS = { aimGuide: 'full', readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1, speed: false, ghosts: true, matchNudge: true };
+const DEFAULTS = { aimGuide: 'full', stanceSens: 'normal', readySound: 'pulse', holeReplay: true, input: 'camera', sound: true, view: 'face-on', device: null, units: 'yd', assist: 'medium', hand: 'right', gimme: 0.9, putting: 'swing', readBall: true, cameraId: '', model: 'full', quality: 2, mirror: true, showCam: true, flyover: true, players: ['Player 1'], profiles: {}, ball: null, facing: 'user', room: '', wind: 'light', firm: 'normal', greens: 'medium', format: 'stroke', replay: true, ambience: true, music: true, windNoise: true, jolt: true, weather: 'changes', volSfx: 1, volAmb: 1, volMusic: 1, speed: false, ghosts: true, matchNudge: true };
 let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
@@ -909,7 +909,7 @@ function ready() {
   else CALM.fresh();
   if (tracker) tracker.setArmed(true);
   // a different player's turn in the same room, with the camera: a 10 second handoff first (Andrew, Dec 29)
-  G.stance = 0; G.stanceDrawn = 0;
+  G.stance = 0; G.stanceDrawn = 0; G.stanceTurn = null;
   const turnPassed = G.readyTurn != null && G.readyTurn !== G.turn;
   G.readyPrev = G.readyTurn; G.readyTurn = G.turn;
   if (turnPassed && handoffWanted()) { startHandoff(G.readyPrev); return; }
@@ -997,7 +997,9 @@ function stanceTick() {
   const was0 = G.stanceSay || '';
   G.stanceSay = raw == null ? 'settle' : '';
   if (raw == null || !(trackSt === 'address' || trackSt === 'idle')) { if (G.stanceSay !== was0) hud(); return; }
-  const want = stanceAim(raw, sq), was = G.stance || 0;
+  // (a small hold: a sway of a degree or two over the ball leaves the line where it is)
+  const turn = heldTurn(raw, G.stanceTurn); G.stanceTurn = turn;
+  const want = stanceAim(turn, sq, S.stanceSens), was = G.stance || 0;
   const next = Math.abs(want - was) < 0.05 ? want : was + (want - was) * 0.3;   // eased to its place
   if (Math.abs(next - was) > 0.01) { G.stance = Math.round(next * 100) / 100; if (Math.abs((G.stanceDrawn || 0) - G.stance) > 0.25) { G.stanceDrawn = G.stance; placeForShot(); hud(); } }
   else if (G.stanceSay !== was0) hud();
@@ -4527,12 +4529,13 @@ const SET = {
   quality: ['Graphics', [[0.6, 'Fast'], [1, 'Normal'], [2, 'Best']], 'Fast suits older laptops and projectors.'],
   flyover: ['Hole flyover', 'toggle', 'A look down each hole before you tee off.'],
   jolt: ['Perfect-strike jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.'],
-  stanceAim: ['Stance aiming', 'toggle', 'Turn your stance at address and the aim line follows: turned 10 degrees, it aims about 8 degrees. Small wobbles are ignored, and it holds once you start back. Not for putts.', isCam],
+  stanceAim: ['Stance aiming', 'toggle', 'Turn your stance at address and the aim line follows. Small wobbles are ignored, and it holds once you start back. Not for putts.', isCam],
+  stanceSens: ['Stance sensitivity', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'How far the aim line moves when you turn your stance. On Normal, turned 15 degrees it aims about 8; High is the old, quicker setting.', () => isCam() && S.stanceAim !== false],
   speed: ['Speed readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
 };
 const TABS = [
   ['play', 'Play', ['putting', 'gimme', 'nearGreen', 'aimGuide', 'holeReplay', 'ghosts', 'matchNudge']],
-  ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext', 'stanceAim']],
+  ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext', 'stanceAim', 'stanceSens']],
   ['course', 'Course', ['weather', 'wind', 'firm', 'greens']],
   ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'ambience', 'windNoise']],
   ['display', 'Display', ['quality', 'flyover', 'jolt', 'speed']]

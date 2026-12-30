@@ -61,9 +61,24 @@ export function createStanceReader({ keep = 40, need = 8, liveKeep = 0.6, liveNe
   };
 }
 // from the turn against square to the aim it gives: nothing inside the dead band (small wobbles), then the turn
-// beyond it, easing in from the band's edge so the line never jumps, at most max degrees
-export function stanceAim(turn, square, dead = 4, max = 30) {
+// beyond it, easing in from the band's edge so the line never jumps, at most max degrees.
+// Andrew, Dec 30, on his own camera: "the stance adjustment is a little too sensitive". Normal now gives about two
+// thirds of a degree of aim for each degree turned past a 5 degree band, growing gently, so a big turn on purpose still
+// reaches 30; High is how it was (nearly one for one past 4 degrees); Low is calmer again.
+export const SENS = {
+  low: { dead: 6, k: 0.45, grow: 70 },
+  normal: { dead: 5, k: 0.65, grow: 80 },
+  high: { dead: 4, old: true }
+};
+export function stanceAim(turn, square, sens = 'normal', max = 30) {
   if (turn == null || square == null) return 0;
-  const a = aimFrom(turn, square), m = Math.abs(a);
-  return m <= dead ? 0 : Math.sign(a) * Math.min(max, m - dead * dead / m);
+  const c = SENS[sens] || SENS.normal, a = aimFrom(turn, square), m = Math.abs(a);
+  if (m <= c.dead) return 0;
+  if (c.old) return Math.sign(a) * Math.min(max, m - c.dead * c.dead / m);
+  const e = m - c.dead;
+  return Math.sign(a) * Math.min(max, e * (c.k + e / c.grow));
 }
+// a small hold on the settled reading (degrees of turn): while the body stays within this of the turn last used, the
+// line stays where it is, so a 1 or 2 degree sway over the ball doesn't move it
+export const HOLD = 1.5;
+export function heldTurn(raw, last, hold = HOLD) { return last != null && raw != null && Math.abs(raw - last) < hold ? last : raw; }

@@ -42,24 +42,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await live(addr.replace('AIM', '15'), 2.6); await p.waitForTimeout(400);
   s = await G();
   const dh = (s.h - h0) * 180 / Math.PI;
-  ok(s.stance > 12 && s.stance < 15.5 && Math.abs(dh - s.stance) < 0.3 && /Stance1\d° right/.test(s.cond), `turned 15 degrees to aim right: the line moves ${dh.toFixed(1)} degrees right (stance ${s.stance}), shown as "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}"`);
+  ok(s.stance > 6 && s.stance < 10 && Math.abs(dh - s.stance) < 0.3 && /Stance\d+° right/.test(s.cond), `turned 15 degrees to aim right: the line moves ${dh.toFixed(1)} degrees right (stance ${s.stance}), shown as "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}"`);
   await live('[S.standing(0.8)]', 0.8);
   await live(addr.replace('AIM', '-10'), 2.6); await p.waitForTimeout(400);
   s = await G();
-  ok(s.stance < -7 && s.stance > -10.5, `then 10 degrees the other way: ${s.stance} (left)`);
+  ok(s.stance < -1.8 && s.stance > -5.5, `then 10 degrees the other way: ${s.stance} (left)`);
   await live(addr.replace('AIM', '2'), 2.6); await p.waitForTimeout(400);
   s = await G();
   ok(s.stance === 0, `a small wobble of 2 degrees reads as square: ${s.stance}`);
   // standing turned, before settling at address, the line already follows (Andrew, Dec 29: "nothing changed when I moved")
   await live('[{ ...S.standing(1.6), at: (u, x) => ({ ...S.standing(1.6).at(u, x), aim: 14 }) }]', 1.6); await p.waitForTimeout(400);
   s = await G();
-  ok(s.stance > 8 && /Stance\d+° right/.test(s.cond), `standing turned 14 degrees, before settling, the line follows (${s.stance}, "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}")`);
+  ok(s.stance > 4.5 && /Stance\d+° right/.test(s.cond), `standing turned 14 degrees, before settling, the line follows (${s.stance}, "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}")`);
   await live(addr.replace('AIM', '12'), 2.6); await p.waitForTimeout(300);
   const before = (await G()).stance;
   // a hand raised to aim, with the shoulders turned the other way: the stance aim doesn't move
   await live('[{ ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 12 }) }, { ...S.handAt("L", "out", 1.2), at: (u, x) => ({ ...S.handAt("L", "out", 1.2).at(u, x), aim: -20 }) }, { ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 12 }) }]', 2.4); await p.waitForTimeout(300);
   s = await G();
-  ok(Math.abs(s.stance - before) < 0.01 && before > 8, `a hand raised to aim (shoulders turned) leaves it (${before} to ${s.stance})`);
+  ok(Math.abs(s.stance - before) < 0.01 && before > 4.5, `a hand raised to aim (shoulders turned) leaves it (${before} to ${s.stance})`);
   // the shot goes where the line points
   const pre = await p.evaluate(() => ({ b: { ...__golf.G.ball }, h: __golf.headingNow(), st: __golf.G.stance }));
   await p.evaluate(() => { window.__golfFast = 8; });
@@ -72,6 +72,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await p.evaluate(() => { const G = __golf.G; G.clubId = 'P'; G.stance = 7; });
   const hp = await p.evaluate(() => { const G = __golf.G, a = __golf.headingNow(); G.stance = 0; const b = __golf.headingNow(); G.clubId = 'D'; return Math.abs(a - b); });
   ok(hp < 1e-9, 'with the putter the stance is left out');
+  // Stance sensitivity on High is the quicker setting it had before (Andrew, Dec 30: Normal "a little too sensitive")
+  await p.evaluate(() => { __golf.S.stanceSens = 'high'; });
+  await live('[S.standing(0.8)]', 0.8); await live(addr.replace('AIM', '15'), 2.6); await p.waitForTimeout(400);
+  s = await G();
+  ok(s.stance > 12 && s.stance < 15.5, `on High, turned 15 degrees aims ${s.stance} as before`);
+  await p.evaluate(() => { __golf.S.stanceSens = 'normal'; });
   // the setting turns it off
   await p.evaluate(() => { __golf.S.stanceAim = false; __golf.G.stance = 0; });
   await live(addr.replace('AIM', '15'), 2.6); await p.waitForTimeout(300);
