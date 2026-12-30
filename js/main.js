@@ -3094,6 +3094,7 @@ function hud() {
   $('t-swing').classList.toggle('hidden', S.input !== 'keyboard');
   document.querySelectorAll('.t-bend').forEach(b => b.classList.toggle('hidden', S.input !== 'keyboard' || club.id === 'P'));
   $('t-club').textContent = club.name + (G.autoClub && G.mode !== 'range' ? ' (auto)' : '');
+  $('t-club').classList.toggle('hidden', isPoker());   // (golf poker is played with the 9 iron alone: no club button)
   // the spin button shows the choice at a glance, like the club button (Andrew, Dec 28: it only said Spin, and he thought
   // spin had gone): a ball with the spin's arrow, and None, Backspin or Topspin under the word Spin
   { const sp = G.spin > 0 ? 'back' : G.spin < 0 ? 'top' : 'none', b = $('t-spin');

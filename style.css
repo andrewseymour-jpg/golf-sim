@@ -892,7 +892,8 @@ body.phone .tr-replay.big { height: min(30vh, 260px); }
 .hud-club.poker { font-size: 1em; font-weight: 700; cursor: default; }
 .pk-hand-name { font-size: 1.15em; font-weight: 800; margin-bottom: 0.25em; }
 .pk-hand .pk { font-size: clamp(16px, 1.7vw, 26px); min-width: 1.7em; text-align: center; margin-right: 0.12em; }
-body.phone .pk-hand .pk { font-size: 15px; min-width: 1.6em; }
+body.phone .pk-hand .pk { font-size: 13px; min-width: 1.5em; margin-right: 0.08em; }
+body.phone .pk-hand-name { font-size: 1.05em; }
 .pk.spare { opacity: 0.45; }
 .pk.empty { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.35); min-height: 1.35em; vertical-align: bottom; }
 .pk-beat { font-size: 0.8em; color: var(--accent); margin-left: 0.3em; }
@@ -906,3 +907,5 @@ body.phone .pk-hand .pk { font-size: 15px; min-width: 1.6em; }
 /* (on a phone the results card keeps to the five cards of each hand, so the points stay in view) */
 body.phone #sc-body td.pk-cards .pk.spare { display: none; }
 body.phone #sc-body td.pk-cards .pk { font-size: 0.92em; }
+/* golf poker on an upright phone: the hand panel stops short of the replay, sound and menu buttons */
+body.phone.port .hud-bl:has(.hud-club.poker) { max-width: calc(100vw - 150px); }
