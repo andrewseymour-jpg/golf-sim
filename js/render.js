@@ -1,15 +1,15 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1229.2313';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1229.2313';
-import { DEER_LEGS } from './deer.js?v=1229.2313';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1229.2313';
-import { createThemeFx } from './themefx.js?v=1229.2313';
-import { moodWith } from './weather.js?v=1229.2313';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1229.2313';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1229.2313';
-import { buildWarehouse, ROOM } from './warehouse.js?v=1229.2313';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1229.2313';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1230.0006';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1230.0006';
+import { DEER_LEGS } from './deer.js?v=1230.0006';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1230.0006';
+import { createThemeFx } from './themefx.js?v=1230.0006';
+import { moodWith } from './weather.js?v=1230.0006';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1230.0006';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1230.0006';
+import { buildWarehouse, ROOM } from './warehouse.js?v=1230.0006';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1230.0006';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1784,6 +1784,42 @@ export function createView(canvas, opts = {}) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t })); s.scale.set(8, 4, 1); return s;
   }
 
+  // ---------- golf poker's cards, painted on the field: one patch of ground per card, fanned out from the tee ----------
+  // (m: a0, a1 in degrees across, r0, r1 metres out, rank text, suit 0 to 3, dim = already held, hot = just taken)
+  const CARD_SUIT = ['\u2660', '\u2665', '\u2666', '\u2663'], CARD_INK = ['#4b5566', '#d9696d', '#d9696d', '#4b5566'];
+  function makeCard(m) {
+    const A0 = m.a0 * Math.PI / 180, A1 = m.a1 * Math.PI / 180, rm = (m.r0 + m.r1) / 2;
+    const wide = (A1 - A0) * rm, deep = m.r1 - m.r0, aspect = Math.max(0.35, Math.min(5, wide / Math.max(1, deep)));
+    const ch = 168, cw = Math.round(Math.max(72, Math.min(560, ch * aspect)));
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d');
+    const pad = Math.max(4, Math.min(cw, ch) * 0.05), rr = Math.min(cw, ch) * 0.12;
+    const round = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    round(pad, pad, cw - 2 * pad, ch - 2 * pad, rr);
+    g.fillStyle = m.dim ? 'rgba(226,222,210,0.5)' : '#f4ecd6'; g.fill();
+    g.lineWidth = m.hot ? 10 : 2.5; g.strokeStyle = m.hot ? '#f2c95b' : 'rgba(150,130,95,0.45)'; g.stroke();
+    // a soft inner line, as on a printed card
+    if (!m.dim) { const q = pad + Math.min(cw, ch) * 0.06; round(q, q, cw - 2 * q, ch - 2 * q, rr * 0.7); g.lineWidth = 1.5; g.strokeStyle = m.suit === 1 || m.suit === 2 ? 'rgba(217,105,109,0.35)' : 'rgba(75,85,102,0.3)'; g.stroke(); }
+    const ink = m.dim ? '#a7a39a' : CARD_INK[m.suit], s = Math.min(ch, cw * 0.9);
+    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `700 ${Math.round(s * 0.42)}px Georgia, serif`;
+    const two = cw / ch > 1.25;   // a wide card: rank and suit side by side; a narrow one: rank over suit
+    // (big, since seen from the tee a far card is only a sliver tall)
+    if (two) { g.font = `700 ${Math.round(s * 0.66)}px Georgia, serif`; g.fillText(m.rank, cw / 2 - s * 0.42, ch / 2 + s * 0.04); g.font = `${Math.round(s * 0.68)}px serif`; g.fillText(CARD_SUIT[m.suit], cw / 2 + s * 0.42, ch / 2 + s * 0.05); }
+    else { g.fillText(m.rank, cw / 2, ch * 0.36); g.font = `${Math.round(s * 0.42)}px serif`; g.fillText(CARD_SUIT[m.suit], cw / 2, ch * 0.7); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    // the patch itself, following the ground so it never sinks into a rise
+    const NA = Math.max(3, Math.ceil((A1 - A0) * 180 / Math.PI / 2.5)), NR = Math.max(2, Math.ceil(deep / 8)), pos = [], uv = [], idx = [];
+    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
+      const a = A0 + (A1 - A0) * i / NA, r = m.r0 + deep * j / NR, x = Math.sin(a) * r, d = Math.cos(a) * r;
+      pos.push(x, H.height(x, d) + 0.07, -d); uv.push(i / NA, j / NR);
+    }
+    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const k = j * (NA + 1) + i; idx.push(k, k + NA + 1, k + 1, k + 1, k + NA + 1, k + NA + 2); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: m.dim ? 0.45 : 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide });
+    mat.color.setScalar(0.93);
+    const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 2; mesh.frustumCulled = false; return mesh;
+  }
+
   // ---------- game marks: scoring rings, a pin for closest to the pin, the long drive grid ----------
   let marks = null;
   function setMarks(list) {
@@ -1811,6 +1847,8 @@ export function createView(canvas, opts = {}) {
         }
         const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: m.color || '#ffffff', transparent: true, opacity: 0.9 }));
         line.frustumCulled = false; marks.add(line);
+      } else if (m.kind === 'card') {
+        marks.add(makeCard(m));
       } else if (m.kind === 'label') {
         const sp = makeLabel(m.text, m.color || '#ffffff'); sp.position.set(m.x, H.height(m.x, m.d) + 3, -m.d); sp.scale.set(5, 2.5, 1); marks.add(sp);
       }

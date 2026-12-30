@@ -1,28 +1,29 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1229.2313';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1229.2313';
-import * as GLASS from './glass.js?v=1229.2313';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1229.2313';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1229.2313';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1229.2313';
-import { createView } from './render.js?v=1229.2313';
-import { createTracker, listCameras, errText } from './tracker.js?v=1229.2313';
-import { BUILD } from './build.js?v=1229.2313';
-import { openRoom, newCode, online } from './net.js?v=1229.2313';
-import * as SND from './sound.js?v=1229.2313';
-import * as CLOUD from './cloud.js?v=1229.2313';
-import * as BOARD from './board.js?v=1229.2313';
-import * as MATCH from './match.js?v=1229.2313';
-import * as CH from './challenge.js?v=1229.2313';
-import * as MP from './meterpaint.js?v=1229.2313';
-import * as RB from './replays.js?v=1229.2313';
-import * as WX from './weather.js?v=1229.2313';
-import { PAD_COL } from './props.js?v=1229.2313';
-import { THUMBS } from './thumbs.js?v=1229.2313';
-import { coverStart, coverStop } from './cover.js?v=1229.2313';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1229.2313';
-import { stanceAim } from './stance.js?v=1229.2313';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1229.2313';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0006';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0006';
+import * as POKER from './poker.js?v=1230.0006';
+import * as GLASS from './glass.js?v=1230.0006';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0006';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0006';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0006';
+import { createView } from './render.js?v=1230.0006';
+import { createTracker, listCameras, errText } from './tracker.js?v=1230.0006';
+import { BUILD } from './build.js?v=1230.0006';
+import { openRoom, newCode, online } from './net.js?v=1230.0006';
+import * as SND from './sound.js?v=1230.0006';
+import * as CLOUD from './cloud.js?v=1230.0006';
+import * as BOARD from './board.js?v=1230.0006';
+import * as MATCH from './match.js?v=1230.0006';
+import * as CH from './challenge.js?v=1230.0006';
+import * as MP from './meterpaint.js?v=1230.0006';
+import * as RB from './replays.js?v=1230.0006';
+import * as WX from './weather.js?v=1230.0006';
+import { PAD_COL } from './props.js?v=1230.0006';
+import { THUMBS } from './thumbs.js?v=1230.0006';
+import { coverStart, coverStop } from './cover.js?v=1230.0006';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0006';
+import { stanceAim } from './stance.js?v=1230.0006';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0006';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -321,9 +322,10 @@ const GLASS_WIND = 5;
 const isGlass = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'glass');
 // the practice games, and the courses for anyone who picks it, show only a short line for direction: no flight, no
 // landing spot, and nothing that allows for the wind (the monthly challenge keeps the full guide for everyone)
-const PRACTICE_GAMES = ['glass', 'flags'];
+const PRACTICE_GAMES = ['glass', 'flags', 'poker'];
 const courseForGame = k => k === 'glass' ? PRACTICE : FIELD;
 const isFlags = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'flags');
+const isPoker = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'poker');
 function hardAim() {
   if (!G) return false;
   if (G.mode === 'range') return !!(G.game && PRACTICE_GAMES.includes(G.game.kind));
@@ -760,6 +762,7 @@ function pickClub() {
     if (gm.kind === 'long') { G.clubId = 'D'; return; }
     if (gm.kind === 'bag') { G.clubId = BAG_ORDER[gm.state[G.turn].ci] || 'SW'; return; }
     if (gm.kind === 'glass' || gm.kind === 'flags') { if (!G.clubId || G.clubId === 'P') G.clubId = '7i'; G.autoClub = false; return; }
+    if (gm.kind === 'poker') { if (!G.clubId || G.clubId === 'P') G.clubId = 'D'; G.autoClub = false; return; }
     if (gm.kind === 'free') { if (!G.clubId || G.clubId === 'P' || !G.rangeLog.length && G.clubId === 'D') G.clubId = '7i'; G.autoClub = false; return; }
   }
   if (onGreen() && G.mode !== 'range') { G.clubId = 'P'; return; }
@@ -874,7 +877,7 @@ function ready() {
   applyLimits();
   if (view.setFlagIn) view.setFlagIn((G.mode !== 'course' && G.mode !== 'short') || lie() !== 'green');
   $('hud-result').classList.add('mini');
-  if (G.mode === 'range' && G.game && PRACTICE_GAMES.includes(G.game.kind)) { G.wind = GLASS.windFor(G.game.seed + (G.game.kind === 'flags' ? 31 : 0), G.game.state[G.turn].shots.length, GLASS_WIND); applyWind(); }
+  if (G.mode === 'range' && G.game && PRACTICE_GAMES.includes(G.game.kind)) { G.wind = GLASS.windFor(G.game.seed + (G.game.kind === 'flags' ? 31 : G.game.kind === 'poker' ? 57 : 0), G.game.state[G.turn].shots.length, GLASS_WIND); applyWind(); }
   else if (G.keepWind) G.keepWind = false; else gust();   // a resumed shot keeps the wind it was saved with
   saveRound();
   const kb = S.input === 'keyboard';
@@ -906,6 +909,7 @@ function handoffScore(prev) {
   const gm = G.game, P = G.players[prev]; if (G.mode !== 'range' || !gm || !P || !gm.state[prev]) return null;
   const st = gm.state[prev];
   if (gm.kind === 'glass' && st.shots.length) return { top: `${P.name}: +${(+st.shots[st.shots.length - 1] || 0).toLocaleString()}`, sub: `Total ${(bestOf(gm, st) || 0).toLocaleString()}` };
+  if (gm.kind === 'poker' && st.cards.length) { const h = POKER.bestHand(st.cards); return { top: `${P.name}: ${POKER.cardName(st.cards[st.cards.length - 1])}`, sub: `${POKER.handName(h)} · ${h.score}` }; }
   if (gm.kind === 'flags' && st.shots.length) {
     const row = flagStandings(gm).find(r => r.who === P.name), line = G.lastShot && G.lastShot.gameLine || '';
     return { top: `${P.name}: ${line ? line.charAt(0).toLowerCase() + line.slice(1) : 'no flag this time'}`, sub: `Flags ${row ? row.flags : 0}` };
@@ -1562,7 +1566,7 @@ function finishShot(A) {
       if (G.game.kind !== 'free' && G.players.length > 1) G.turn = nextRangeTurn();
       G.ball = { x: 0, d: 0 }; G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = !(G.game && PRACTICE_GAMES.includes(G.game.kind));
       if (isGlass()) view.setGlassSpent(G.game.state[G.turn].spent, glassHalf(G.game.state[G.turn]));
-      if (G.game.kind === 'target' || G.game.kind === 'flags') gameMarks();
+      if (G.game.kind === 'target' || G.game.kind === 'flags' || G.game.kind === 'poker') gameMarks();
       placeForShot(); view.snapCamera(); ready();
       if (G.game.kind !== 'free' && G.players.length > 1) { banner(curPlayer().name + ' to hit', ''); setTimeout(hideBanner, 1600); }
     }), 2800);
@@ -2363,12 +2367,13 @@ const RANGE_GAMES = {
   long: { name: 'Long drive', balls: 6, intro: () => `6 drives each. The ball has to stop inside the white lines. Longest wins.` },
   target: { name: 'Target points', balls: 10, intro: () => '10 balls each, moving through the targets. Land in the rings: 100, 50 or 20 points.' },
   flags: { name: 'Flag stealing', balls: 6, intro: () => '6 balls each. Finish inside a flag\'s ring to claim it, and finish closer to steal it. Most flags wins.' },
+  poker: { name: 'Golf poker', balls: POKER.BALLS, intro: () => `${POKER.BALLS} balls each. The field is a deck of cards: four suits side by side, 2s just off the tee up to aces past a great drive. Each ball takes the card it lands on, and your best five cards make your hand.` },
   glass: { name: 'Glass field', balls: GLASS.BALLS, intro: () => `${GLASS.BALLS} balls each. Land on the glass and skip across it: every block the ball touches scores, then goes dark and comes back over your next two shots (half lit after one). Pink blocks multiply what comes after them; aqua ones boost the ball on.` },
   bag: { name: 'Club distances', balls: 0, intro: () => `${BAG_SHOTS} good shots with each club, driver to sand wedge. Press N to skip a club. Your numbers set the club picks after.` }
 };
 function newRangeGame(kind, opts = {}) {
-  const gm = { kind, state: (opts.online ? [opts.online.nick] : playersList()).map(() => ({ shots: [], ci: 0, tries: 0, carries: [], spent: [], balls: kind === 'glass' ? GLASS.BALLS : 0 })) };
-  if (kind === 'glass' || kind === 'flags') { gm.seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e6) + 5000; gm.week = !!opts.week; }
+  const gm = { kind, state: (opts.online ? [opts.online.nick] : playersList()).map(() => ({ shots: [], ci: 0, tries: 0, carries: [], spent: [], cards: [], balls: kind === 'glass' ? GLASS.BALLS : 0 })) };
+  if (kind === 'glass' || kind === 'flags' || kind === 'poker') { gm.seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e6) + 5000; gm.week = !!opts.week; }
   if (kind === 'glass') gm.field = GLASS.makeField(gm.seed);
   if (kind === 'flags') { gm.flags = makeFlags(gm.seed); gm.claims = []; }
   if (kind === 'ctp') { const yd = 70 + Math.round(Math.random() * 22) * 5; gm.pin = { x: Math.round((Math.random() - 0.5) * 20), d: yd * YD }; }
@@ -2387,6 +2392,7 @@ function gameMarks() {
     const H = flagHolders(gm);
     gm.flags.forEach((f, i) => { const c = H[i] ? whoColor(H[i].who) : '#ffffff'; m.push({ kind: 'ring', x: f.x, d: f.d, r: f.r, color: c }, { kind: 'flag', x: f.x, d: f.d, color: H[i] ? c : '#f4f1e8', scale: 2.2 }, { kind: 'label', x: f.x + (f.x > 0 ? f.r + 4 : -f.r - 4), d: f.d, text: String(yds(f.d)), color: c }); if (H[i]) m.push({ kind: 'disc', x: f.x, d: f.d, r: f.r, color: c, opacity: 0.32 }); });
   }
+  if (gm.kind === 'poker') m.push(...pokerMarks());
   if (gm.kind === 'long') {
     const d0 = 120 * YD, d1 = 360 * YD;
     m.push({ kind: 'line', pts: [[-LONG_HALF, d0], [-LONG_HALF, d1]] }, { kind: 'line', pts: [[LONG_HALF, d0], [LONG_HALF, d1]] });
@@ -2419,6 +2425,17 @@ function scoreRangeShot(shot, r) {
     st.shots.push(out.gain);
     shot.gameLine = out.line;
     if (out.stole) callout('Stolen!', 'good', 1500);
+  } else if (gm.kind === 'poker') {
+    // where the ball first came down (its carry), not where it rolled: the card under it, or the next lower one in
+    // that suit if it's already held (tests may set the landing)
+    const L = window.__golfLandAt || shot.land, res = POKER.playBall(st.cards, L, pokerDrive(st));
+    if (res) {
+      st.cards.push(res.card); st.hot = res.card; st.shots.push(res.pts);
+      const nm = POKER.cardName(res.card), was = POKER.cardName(res.landed);
+      shot.gameLine = (res.moved ? `${nm} (you had the ${was})` : nm) + ` · ${POKER.handName(res.hand)}`;
+      callout(nm, res.pts >= 100 ? 'good' : '', 1700);
+    } else { st.shots.push(0); shot.gameLine = 'No card left there'; }
+    gameMarks();
   } else if (gm.kind === 'glass') {
     const sc = r.glassScore || { pts: 0, balls: 0, list: [] };
     st.shots.push(sc.pts); st.balls += sc.balls;
@@ -2475,7 +2492,7 @@ function bestOf(gm, st) {
   if (gm.kind === 'ctp') return Math.min(...v);
   if (gm.kind === 'long') return Math.max(...v);
   if (gm.kind === 'target' || gm.kind === 'glass') return v.reduce((a, b) => a + b, 0);
-  if (gm.kind === 'flags') return v.reduce((a, b) => a + b, 0);
+  if (gm.kind === 'flags' || gm.kind === 'poker') return v.reduce((a, b) => a + b, 0);
   return null;
 }
 function bestText(gm, b) { if (b == null) return '-'; if (gm.kind === 'ctp') return fmtNear(b); if (gm.kind === 'long') return yds(b) + ' ' + U(); return b + ' pts'; }
@@ -2489,7 +2506,12 @@ function rangeHudLines() {
   const n = ballsFor(gm, st);
   const lines = [`Ball ${Math.min(n, st.shots.length + 1)} of ${n}`];
   G.players.forEach((p, i) => lines.push(`${esc(p.name)}: ${gm.kind === 'target' || gm.kind === 'glass' ? 'total' : 'best'} ${bestText(gm, bestOf(gm, gm.state[i]))}`));
-  if (gm.kind === 'flags') { lines.length = 1; flagStandings(gm).forEach(r => lines.push(`<span style="color:${whoColor(r.who)}">⚑</span> ${esc(r.who)}: ${r.flags} flag${r.flags === 1 ? '' : 's'}`)); }
+  if (gm.kind === 'poker') {
+    lines.length = 1;
+    G.players.forEach((p, i) => { const h = POKER.bestHand(gm.state[i].cards); lines.push(`${esc(p.name)}: ${POKER.handName(h)} · ${h.score}`); });
+    if (st.cards.length) lines.push(pokerCardsHtml(st.cards));
+    lines.push(...pgHudLines());
+  } else if (gm.kind === 'flags') { lines.length = 1; flagStandings(gm).forEach(r => lines.push(`<span style="color:${whoColor(r.who)}">⚑</span> ${esc(r.who)}: ${r.flags} flag${r.flags === 1 ? '' : 's'}`)); }
   else lines.push(...pgHudLines());
   if (gm.kind === 'glass') lines.push(glassLegend());
   return lines.join('<br>');
@@ -2502,6 +2524,13 @@ function showRangeResults() {
     html += `<tr><th>Club</th>${G.players.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr>`;
     for (const id of BAG_ORDER) html += `<tr><td class="name">${clubById(id).name}</td>${G.players.map((p, i) => { const d = (gm.state[i].done || []).find(x => x.id === id); return `<td>${d && d.carry ? yds(d.carry) + ' ' + U() : '-'}</td>`; }).join('')}</tr>`;
     html += '</table></div><p class="small">These carries now set the club picks and the meter. You can clear them in Settings.</p>';
+  } else if (gm.kind === 'poker') {
+    const rows = G.players.map((p, i) => ({ who: p.name, cards: gm.state[i].cards, h: POKER.bestHand(gm.state[i].cards) })).sort((a, b) => b.h.score - a.h.score);
+    html += `<tr><th>Player</th><th>Cards</th><th>Hand</th><th>Points</th></tr>` + rows.map(r => `<tr><td class="name">${esc(r.who)}</td><td class="pk-cards">${pokerCardsHtml(r.cards, r.h.cards)}</td><td>${POKER.handName(r.h)}</td><td><b>${r.h.score}</b></td></tr>`).join('') + '</table></div>';
+    if (rows.length > 1) html += `<p class="lead">${rows[0].h.score === rows[1].h.score ? 'A tie at the top' : esc(rows[0].who) + ' wins with ' + POKER.handName(rows[0].h).replace(/^[A-Z]/, c => c.toLowerCase())}</p>`;
+    else html += `<p class="lead">${rows[0] ? POKER.handName(rows[0].h) + ': ' + rows[0].h.score + ' points' : ''}</p>`;
+    if (G.pg) { const ps = Object.entries(G.pg.peers); if (ps.length) html += '<h3>Online</h3>' + ps.sort((a, b) => b[1].total - a[1].total).map(([n, p]) => `<div class="lp"><span><b>${esc(n)}</b></span><span>${p.total.toLocaleString()}${p.done ? '' : ' (still playing)'}</span></div>`).join(''); }
+    if (gm.week) html += weekPostHtml(gm);
   } else if (gm.kind === 'flags') {
     const rows = flagStandings(gm);
     html += `<tr><th>Player</th><th>Flags</th><th>Points</th></tr>` + rows.map(r => `<tr><td class="name"><span style="color:${whoColor(r.who)}">⚑</span> ${esc(r.who)}</td><td><b>${r.flags}</b></td><td>${r.pts}</td></tr>`).join('') + '</table></div>';
@@ -2584,6 +2613,25 @@ function nearFactor() {
 // how far a full swing carries from here, when it is cut down (shown beside the club's full length)
 function nearFull() { const k = nearFactor(); if (k >= 0.995) return null; const key = nearCache.key + '|' + k.toFixed(3); if (nearCache.fkey !== key) { nearCache.fkey = key; nearCache.full = simReal(1, k).carry; } return nearCache.full; }
 
+// ---------------- golf poker ----------------
+// (Andrew, Dec 29: the range as a deck of cards, "big enough that every hit gets a card, but bad hits get bad cards
+// (a 2 is close right off the tee)", "no space to land and not get a card".) The rules are in poker.js. The rows
+// are set from each player's own driver carry, taken once when they first play, so the field stays put all game.
+// the tee view stands higher over the field, like looking down at a table, so the far cards can be read
+const POKER_CAM = { up: 4.5, back: 8, look: 0 };
+function pokerDrive(st) { if (!st.drv) st.drv = Math.round(clubStill('D') * 10) / 10; return st.drv; }
+function pokerMarks() {
+  if (G.H && G.H.teeCam !== POKER_CAM) G.H.teeCam = POKER_CAM;
+  const st = G.game.state[G.turn], D = pokerDrive(st), held = new Set(st.cards.map(c => c.lane * 13 + c.row)), hot = st.hot ? st.hot.lane * 13 + st.hot.row : -1, m = [];
+  for (let l = 0; l < 4; l++) for (let r = 0; r < 13; r++) { const c = POKER.cellOf(l, r, D), k = l * 13 + r; m.push({ kind: 'card', ...c, rank: POKER.RANKS[r], suit: l, dim: held.has(k) && k !== hot, hot: k === hot }); }
+  return m;
+}
+// cards as text, each in its suit's ink; the ones in the best hand bold
+function pokerCardsHtml(cards, best) {
+  const inBest = c => best && best.some(b => b.lane === c.lane && b.row === c.row);
+  return '<span class="pk-row">' + cards.map(c => `<span class="pk ${POKER.RED[c.lane] ? 'red' : ''}${inBest(c) ? ' best' : ''}">${POKER.cardName(c)}</span>`).join(' ') + '</span>';
+}
+
 // ---------------- flag stealing ----------------
 // Eight flags down the range, each with a ring. Finish inside a ring to claim that flag; finish closer than whoever
 // holds it to steal it. Most flags at the end wins, closeness breaking ties. The closest ball always holds a flag, so
@@ -2639,7 +2687,7 @@ function whoColor(who) {
 // from the game code), at their own pace. Each shot is sent to the others; when a friend has hit, you watch their
 // shot before your next one, but never more than one between your own: any others waiting fly at the same moment,
 // as tracers. A waiting shot never cuts into a replay or a look round; it plays when you come back to your shot.
-const PG_INFO = { flags: { name: 'Flag stealing' }, glass: { name: 'Glass field', what: 'Land on the glass and skip across it. Every block you touch scores, then comes back over your next two shots; pink blocks multiply what comes after them.' } };
+const PG_INFO = { poker: { name: 'Golf poker' }, flags: { name: 'Flag stealing' }, glass: { name: 'Glass field', what: 'Land on the glass and skip across it. Every block you touch scores, then comes back over your next two shots; pink blocks multiply what comes after them.' } };
 let pgKind = 'glass', pgLobby = null;
 const pgSeed = code => { let h = 2166136261; for (const ch of String(code)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return 20000 + ((h >>> 0) % 900000); };
 function openPGame(kind) {
@@ -2945,6 +2993,7 @@ function hud() {
     $('hud-player').textContent = P.name + (G.players.length > 1 ? ' to hit' : '');
     // (on a phone the lines above are hidden: the ball count and score go on the player's line)
     if (gm.kind === 'flags') { const st = gm.state[G.turn], n = ballsFor(gm, st); $('hud-player').innerHTML = `${esc(P.name)}${G.players.length > 1 ? ' to hit' : ''}<span class="strk phone-only"> · Ball ${Math.min(n, st.shots.length + 1)} of ${n} · ${flagStandings(gm).map(r => `${esc(r.who)} ${r.flags}⚑`).join(' ')}</span>`; }
+    if (gm.kind === 'poker') { const st = gm.state[G.turn], n = ballsFor(gm, st), h = POKER.bestHand(st.cards); $('hud-player').innerHTML = `${esc(P.name)}${G.players.length > 1 ? ' to hit' : ''}<span class="strk phone-only"> · Ball ${Math.min(n, st.shots.length + 1)} of ${n} · ${POKER.handName(h)}</span>`; }
     if (gm.kind === 'glass') { const st = gm.state[G.turn], n = ballsFor(gm, st); $('hud-player').innerHTML = `${esc(P.name)}<span class="strk phone-only"> · Ball ${Math.min(n, st.shots.length + 1)} of ${n} · ${bestOf(gm, st) || 0} pts</span>`; }
   } else if (G.mode === 'short') {
     const g = G.short, sp = g.spot;
@@ -3170,6 +3219,22 @@ function drawMinimap() {
       g.globalAlpha = sp.has(i) ? 0.25 : 0.92; g.fillStyle = b.sp ? GLASS.SPECIAL[b.sp].c : GLASS.TIERS[b.tier].c;
       g.fillRect(Math.min(a0, a1) + 0.25, Math.min(b0, b1) + 0.25, Math.abs(a1 - a0) - 0.5, Math.abs(b1 - b0) - 0.5);
     }
+    g.globalAlpha = 1;
+  }
+  if (isPoker()) {
+    // the cards on the map: each patch pale, the ones held in their suit's ink
+    const st = G.game.state[G.turn], held = new Set(st.cards.map(c => c.lane * 13 + c.row)), D = pokerDrive(st);
+    for (let l = 0; l < 4; l++) for (let r = 0; r < 13; r++) {
+      const c = POKER.cellOf(l, r, D), pts = [];
+      for (let k = 0; k <= 4; k++) { const a = (c.a0 + (c.a1 - c.a0) * k / 4) * Math.PI / 180; pts.push(P(Math.sin(a) * c.r1, Math.cos(a) * c.r1)); }
+      for (let k = 4; k >= 0; k--) { const a = (c.a0 + (c.a1 - c.a0) * k / 4) * Math.PI / 180; pts.push(P(Math.sin(a) * c.r0, Math.cos(a) * c.r0)); }
+      g.beginPath(); pts.forEach(([a, b], k) => k ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath();
+      const on = held.has(l * 13 + r); g.globalAlpha = on ? 0.95 : 0.4; g.fillStyle = on ? (POKER.RED[l] ? '#d9696d' : '#4b5566') : '#fbf5e6'; g.fill();
+      g.globalAlpha = 0.5; g.strokeStyle = 'rgba(90,80,60,0.6)'; g.lineWidth = 0.5; g.stroke();
+    }
+    // each row's rank down the middle, so the map says how far each card is
+    g.globalAlpha = 0.95; g.font = '700 8px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#4b5566';
+    for (let r = 1; r < 13; r++) { const c = POKER.cellOf(2, r, D), [a, b] = P(Math.sin(1.5 * Math.PI / 180) * (c.r0 + c.r1) / 2, (c.r0 + c.r1) / 2); if (c.r1 - c.r0 > 8) g.fillText(POKER.RANKS[r], a + 3, b); }
     g.globalAlpha = 1;
   }
   if (isFlags()) {
@@ -4682,7 +4747,7 @@ async function notASwing() {
     $('scorecard').classList.add('hidden');
     hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.clubId = u.club || G.clubId;
     if (isGlass()) view.setGlassSpent(G.game.state[G.turn].spent, glassHalf(G.game.state[G.turn]));
-    if (G.mode === 'range' && ['ctp', 'target', 'flags', 'long'].includes(G.game.kind)) gameMarks();
+    if (G.mode === 'range' && ['ctp', 'target', 'flags', 'long', 'poker'].includes(G.game.kind)) gameMarks();
     if (G.pg) pgSend('pg-undo', { sid: u.sid });
     placeForShot(); view.snapCamera && view.snapCamera(); ready(); hud(); saveRound();
     toast('Taken back: that ball is yours to hit again', 2200);
@@ -5348,7 +5413,7 @@ window.__golf = {
   nearFull: () => nearFull(), nearFactor: () => nearFactor(), openSettings: t => openSettings(t), notASwing: () => notASwing(), readsWhy: () => ({ can: canTakeBack(), cur: current }),
   pgPack: (p) => pgPack(G.lastRec, p || 0), pgUnpack: s => pgUnpack(s),
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
-  GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
+  POKER, GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, onReject: (t, r, e) => onReject(t, r, e), zoneFire: (id, rep) => zoneFire(id, rep), zoneShow: (id, k) => zoneShow(id, k), showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
