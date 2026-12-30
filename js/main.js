@@ -1,29 +1,29 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0254';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0254';
-import * as POKER from './poker.js?v=1230.0254';
-import * as GLASS from './glass.js?v=1230.0254';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0254';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0254';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0254';
-import { createView } from './render.js?v=1230.0254';
-import { createTracker, listCameras, errText } from './tracker.js?v=1230.0254';
-import { BUILD } from './build.js?v=1230.0254';
-import { openRoom, newCode, online } from './net.js?v=1230.0254';
-import * as SND from './sound.js?v=1230.0254';
-import * as CLOUD from './cloud.js?v=1230.0254';
-import * as BOARD from './board.js?v=1230.0254';
-import * as MATCH from './match.js?v=1230.0254';
-import * as CH from './challenge.js?v=1230.0254';
-import * as MP from './meterpaint.js?v=1230.0254';
-import * as RB from './replays.js?v=1230.0254';
-import * as WX from './weather.js?v=1230.0254';
-import { PAD_COL } from './props.js?v=1230.0254';
-import { THUMBS } from './thumbs.js?v=1230.0254';
-import { coverStart, coverStop } from './cover.js?v=1230.0254';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0254';
-import { stanceAim } from './stance.js?v=1230.0254';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0254';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0342';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0342';
+import * as POKER from './poker.js?v=1230.0342';
+import * as GLASS from './glass.js?v=1230.0342';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0342';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0342';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0342';
+import { createView } from './render.js?v=1230.0342';
+import { createTracker, listCameras, errText } from './tracker.js?v=1230.0342';
+import { BUILD } from './build.js?v=1230.0342';
+import { openRoom, newCode, online } from './net.js?v=1230.0342';
+import * as SND from './sound.js?v=1230.0342';
+import * as CLOUD from './cloud.js?v=1230.0342';
+import * as BOARD from './board.js?v=1230.0342';
+import * as MATCH from './match.js?v=1230.0342';
+import * as CH from './challenge.js?v=1230.0342';
+import * as MP from './meterpaint.js?v=1230.0342';
+import * as RB from './replays.js?v=1230.0342';
+import * as WX from './weather.js?v=1230.0342';
+import { PAD_COL } from './props.js?v=1230.0342';
+import { THUMBS } from './thumbs.js?v=1230.0342';
+import { coverStart, coverStop } from './cover.js?v=1230.0342';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0342';
+import { stanceAim } from './stance.js?v=1230.0342';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0342';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -55,6 +55,12 @@ async function cloudPull() {
 }
 // each player's own profile: hand, shot help, units, height, what they swing, calibration and habits are theirs;
 // the gimme distance is a house rule, so it comes from the settings
+// The game's small regular checks (the ready tone, the stance reading, the hand spots, the phone's link) run from
+// the frame loop at their own pace, not on timers of their own, so they stop with it while the page is hidden.
+const EVERY = [];
+function every(ms, fn) { EVERY.push({ ms, fn, at: 0 }); }
+function runEvery(now) { for (const e of EVERY) if (now - e.at >= e.ms - 4) { e.at = now; try { e.fn(); } catch (err) { console.error(err); } } }
+
 function profile(name) {
   if (!S.profiles[name]) S.profiles[name] = Object.assign(defaultPlayer(), { assist: S.assist || 'medium', hand: S.hand || 'right', units: S.units || 'yd', own: 1 });
   const p = S.profiles[name]; p.gimme = S.gimme; if (!p.hand) p.hand = 'right'; if (!p.assist) p.assist = 'medium';
@@ -980,7 +986,7 @@ function stanceTick() {
   if (Math.abs(next - was) > 0.01) { G.stance = Math.round(next * 100) / 100; if (Math.abs((G.stanceDrawn || 0) - G.stance) > 0.25) { G.stanceDrawn = G.stance; placeForShot(); hud(); } }
   else if (G.stanceSay !== was0) hud();
 }
-setInterval(stanceTick, 100);
+every(100, stanceTick);
 document.addEventListener('pointerdown', e => { if (G && G.handoff && current === null && !e.target.closest('button, input, .pop, #scorecard')) endHandoff(); });
 // on the green, with the putter, in course play and with automatic putting: putt by itself after a short look
 function autoPuttSoon() {
@@ -1030,7 +1036,7 @@ function readyTick() {
   if (!RS.offAt) RS.offAt = now;
   if (now - RS.offAt > 700) readyStop();
 }
-setInterval(readyTick, 100);
+every(100, readyTick);
 const EVENTS = [];
 function onReject(text, reason, e) {
   EVENTS.push({ t: Date.now(), reject: reason });
@@ -3455,7 +3461,7 @@ function applyResume() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRound(); });
 window.addEventListener('pagehide', () => saveRound());
 
-function quit() { if (G && G.pg) pgClose(); endReplays(); cancelMeter(true); stopAuto(); if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
+function quit() { setTimeout(() => { if (!G && view.unloadHole) view.unloadHole(); }, 0); if (G && G.pg) pgClose(); endReplays(); cancelMeter(true); stopAuto(); if (G && G.match) { clearInterval(G.match.timer); try { G.match.room && G.match.room.close(); } catch (e) { } } SND.stopScene(); G = null; $('hud').classList.add('hidden'); show(S.device === 'camera' ? 'scr-phone' : 'scr-menu'); renderMenu(); }
 
 // ---------------- state to the phone ----------------
 function sendState() {
@@ -3485,11 +3491,22 @@ let lastFrame = performance.now();
 const NORENDER = /[?&]norender=1/.test(location.search);
 // the screens where the camera reads you closely (tracking runs at full rate there)
 const TRACK_SCREENS = new Set(['scr-calib', 'scr-setup', 'scr-check', 'scr-phone']);
+// Between rounds the laptop's camera rests: 15 seconds after a round ends (time to start another at once), with the
+// menus showing, the camera and its body tracking stop and its light goes off. The tracking model stays loaded, so
+// the next round, the camera check or calibration starts it again in a second or so, before the ready tone can play.
+function camRest(now) {
+  const resting = S.device === 'solo' && S.input !== 'keyboard' && !G && !TRACK_SCREENS.has(current) && current !== 'scr-how' && trackerStarted && tracker && tracker.running;
+  if (!resting) { camRest.since = 0; return; }
+  if (!camRest.since) { camRest.since = now; return; }
+  if (now - camRest.since > 15000) { camRest.since = 0; tracker.stop(); trackerStarted = false; }
+}
 let viewDt = 0, lastPoke = -1e9;
 // anything you do (a key, a tap, a click) draws smoothly for a moment, so aiming and the meter always feel instant
 for (const ev of ['keydown', 'pointerdown', 'wheel']) window.addEventListener(ev, () => { lastPoke = performance.now(); }, { passive: true, capture: true });
 function frame(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  runEvery(now);
+  camRest(now);
   // the course clock: runs with the shot's own playback speed and stops while paused, so the moose is where
   // the physics said it would be when the ball gets there
   if (!(G && G.paused)) { courseT += dt * (window.__golfFast || 1) * (G && G.anim && G.anim.fast || 1); view.setCourseTime(courseT); }
@@ -3838,7 +3855,7 @@ function zonesClear(box) {
   zoneLay = { key: '', pos: null };
 }
 let zoneSent = '';
-setInterval(() => { if (!(G || current === 'scr-calib')) { $('hud-zones').classList.add('hidden'); return; } renderZones(); if (S.device === 'screen') { const k = JSON.stringify(zoneLabels()); if (k !== zoneSent) { zoneSent = k; sendState(); } } }, 500);
+every(500, () => { if (!(G || current === 'scr-calib')) { $('hud-zones').classList.add('hidden'); return; } renderZones(); if (S.device === 'screen') { const k = JSON.stringify(zoneLabels()); if (k !== zoneSent) { zoneSent = k; sendState(); } } });
 
 // ---------------- swing calibration ----------------
 // 1. what you swing, your height and the carries you really hit; 2. five smooth full 7 iron swings;
@@ -4130,7 +4147,7 @@ async function openSetup() {
 }
 $('btn-cam-restart').onclick = async () => { const bt = $('btn-cam-restart'); bt.textContent = 'Restarting...'; bt.disabled = true; try { const ok = await restartCamera($('setup-cam'), $('setup-msg')); if (ok && current === 'scr-setup') openSetup(); } finally { bt.textContent = 'Restart camera'; bt.disabled = false; } };
 $('btn-phone-restart').onclick = async () => { const bt = $('btn-phone-restart'); bt.textContent = 'Restarting...'; bt.disabled = true; try { const ok = await restartCamera($('phone-cam'), $('phone-msg')); if (ok) bindPhoneTracker(); } finally { bt.textContent = 'Restart camera'; bt.disabled = false; } };
-setInterval(() => { if (current === 'scr-phone') camDiag($('phone-diag')); }, 700);
+every(700, () => { if (current === 'scr-phone') camDiag($('phone-diag')); });
 function leaveSetup() { clearInterval(checkTimer); if (S.device === 'solo') { tracker && tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); }
 $('sel-camera').onchange = async () => { S.cameraId = $('sel-camera').value; save(); trackerStarted = false; await startCamera($('setup-cam'), $('setup-msg')); };
 $('setup-cam').addEventListener('click', e => {
@@ -4569,11 +4586,11 @@ function renderCheck() {
 
 // ---- the phone dropped out in the middle of a round: say so, and show how to link it again ----
 let lostShown = false;
-setInterval(() => {
+every(1000, () => {
   const lost = S.device === 'screen' && S.input !== 'keyboard' && G && !G.replay && current === null && peerSeen > 0 && !phoneLinked();
   if (lost && !lostShown) { drawQR($('lost-qr'), phoneUrl(roomCode || S.room)); $('lost-code').textContent = roomCode || S.room; }
   if (lost !== lostShown) { $('link-lost').classList.toggle('hidden', !lost); lostShown = lost; if (!lost && G) toast('Phone camera linked again'); }
-}, 1000);
+});
 
 // ---------------- player setup: a profile for each golfer ----------------
 // Name, hand, height, what they swing, shot help, distances, calibration (once per player) and what the game has
@@ -4800,7 +4817,7 @@ function renderReads() {
   if (ns || ms) { const q = document.querySelector('.hud-quick'), r = q && q.getBoundingClientRect();
     if (r && r.width) { box.style.top = Math.round(r.bottom + 8) + 'px'; box.style.right = Math.round(window.innerWidth - r.right) + 'px'; } }
 }
-setInterval(renderReads, 400);
+every(400, renderReads);
 $('btn-notswing').onclick = () => notASwing();
 $('btn-missed').onclick = () => missedSwing();
 // Settings, Camera: how many are kept, save them as one file, delete them
@@ -4940,8 +4957,15 @@ function layoutHud() {
     taken.push(r);
   }
 }
-addEventListener('resize', () => requestAnimationFrame(layoutHud));
-setInterval(layoutHud, 200);
+// laid out again when something on the panels changes (a line of text, a box shown or hidden) or the window does, and
+// once a second in case a change came some other way; while it lays out it doesn't watch its own changes
+const hudWatch = new MutationObserver(() => hudSoon());
+let hudQueued = false;
+function hudSoon() { if (hudQueued) return; hudQueued = true; requestAnimationFrame(() => { hudQueued = false; hudLayoutNow(); }); }
+function hudLayoutNow() { hudWatch.disconnect(); try { layoutHud(); } finally { hudWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden'] }); } }
+addEventListener('resize', hudSoon);
+every(1000, hudLayoutNow);
+hudLayoutNow();
 
 // ---------------- one panel at a time ----------------
 // The small panels (club list, sound, wind) and the full-screen ones (pause, scorecard, leaderboard) never stack:

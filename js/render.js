@@ -1,15 +1,15 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1230.0254';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1230.0254';
-import { DEER_LEGS } from './deer.js?v=1230.0254';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1230.0254';
-import { createThemeFx } from './themefx.js?v=1230.0254';
-import { moodWith } from './weather.js?v=1230.0254';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1230.0254';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1230.0254';
-import { buildWarehouse, ROOM } from './warehouse.js?v=1230.0254';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1230.0254';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1230.0342';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1230.0342';
+import { DEER_LEGS } from './deer.js?v=1230.0342';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1230.0342';
+import { createThemeFx } from './themefx.js?v=1230.0342';
+import { moodWith } from './weather.js?v=1230.0342';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1230.0342';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1230.0342';
+import { buildWarehouse, ROOM } from './warehouse.js?v=1230.0342';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1230.0342';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -246,6 +246,13 @@ export function createView(canvas, opts = {}) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
 
+  // back at the menu: the last hole's ground, trees, water and marks are let go (the menu shows its own picture); the
+  // next build makes its own. H stays, so anything still asking for the ground's height gets an answer.
+  function unloadHole() {
+    setMarks(null); setGhosts(null); setGlass(null); clearPeers(); nearAt = null; if (near) near.visible = false; clearDivots();
+    if (holeGroup) { scene.remove(holeGroup); freeObj(holeGroup); holeGroup = null; }
+    cups.length = 0; grassTiles.length = 0; flagsOf.g = null; flagsOf.list = null; mooseModels = []; SHD.dirty = true;
+  }
   function build(hole, course, extras = {}) {
     SHD.dirty = true;
     seaLevel = null; mooseModels = [];
@@ -3101,7 +3108,7 @@ void main(){
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
     aimPts: () => { const o = []; for (let i = 0; i < AIM_N; i++) o.push({ x: aimArr[i * 3], z: aimArr[i * 3 + 2] }); return o; },
     setGlass, glassHit, setGlassSpent, glassInfo: () => glassM ? { n: glassF.tiles.length, spent: glassSpent.size, icons: glassIcons ? glassIcons.children.filter(m => m.visible).length : 0, glow: glassGlow.filter(q => q.life > 0).length } : null,
-    build, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
+    build, unloadHole, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included
     get motion() { return fly || snap ? 99 : MOV.speed + Math.abs(zoomWant - zoomNow) * 2; },
