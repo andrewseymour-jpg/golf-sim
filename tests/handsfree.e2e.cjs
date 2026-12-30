@@ -28,7 +28,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const st = () => p.evaluate(() => { const G = __golf.G; return G ? { ph: G.phase, hole: G.hole, strokes: G.strokes, club: G.clubId, card: !document.getElementById('scorecard').classList.contains('hidden'), next: document.getElementById('sc-next').textContent, aim: G.aim, bend: G.bend, spin: G.spin, auto: !!__golf.autoNext, held: !!(__golf.autoNext && __golf.autoNext.held), final: !!G.finished, scores: G.players[0].scores.slice() } : null; });
   // first, calibration (it sets how hard the made-up swings hit, as it would for a real player); the menu button
   // and the carries typed in are the only touches
-  await p.evaluate(() => document.getElementById('btn-calib').click()); await p.waitForTimeout(2500);
+  await p.evaluate(() => __golf.openCalib()); await p.waitForTimeout(2500);
   await p.evaluate(() => { document.getElementById('cb-c7').value = '150'; document.getElementById('cb-c7').dispatchEvent(new Event('input')); document.getElementById('cb-cd').value = '230'; document.getElementById('cb-cd').dispatchEvent(new Event('input')); document.getElementById('cb-go').click(); });
   let sawGot = false;
   for (let i = 0; i < 5; i++) { await feed('S.swingSeq()'); sawGot = sawGot || await p.evaluate(() => !document.getElementById('calib-got').classList.contains('hidden') && /Got it/.test(document.getElementById('calib-got').textContent)); }

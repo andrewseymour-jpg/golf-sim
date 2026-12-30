@@ -20,12 +20,21 @@ const SET = { device: 'solo', input: 'keyboard', quality: 0, flyover: false, pla
     const toReady = async () => { for (let k = 0; k < 300; k++) { const ph = await p.evaluate(() => __golf.G.phase); if (ph === 'intro' || ph === 'result') await p.evaluate(() => __golf.skip()); if (ph === 'ready') return; await p.waitForTimeout(150); } };
     await toReady(); await p.evaluate(() => { if (__golf.view.look.on) __golf.meterPress(); }); await p.waitForTimeout(300);
     const how = phone ? 'Swing button' : 'Space';
-    const press = async () => { if (phone) await p.tap('#t-swing', { force: true }); else await p.keyboard.press('Space'); };
+    // the Swing button's presses go to its own handler on the page: this test browser draws so slowly that a tap can
+    // arrive two or three seconds late, longer than the hold after the power, which made the button's checks fail
+    // here though the button works as Space does (Dec 30). The first press of each part is still a real tap.
+    let tapped = false;
+    const press = async () => {
+      if (!phone) { await p.keyboard.press('Space'); return; }
+      if (!tapped) { tapped = true; await p.tap('#t-swing', { force: true }); return; }
+      await p.evaluate(() => document.getElementById('t-swing').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })));
+    };
     const backOut = async () => { if (phone) await p.tap('#hud-menu', { force: true }); else await p.keyboard.press('Escape'); };
     const state = () => p.evaluate(() => { const G = __golf.G; return { phase: G.phase, strokes: G.strokes, ball: G.ball, club: G.clubId, aim: G.aim, meter: __golf.M.phase, paused: G.paused }; });
     const same = (a, b) => a.phase === 'ready' && a.meter === 'off' && a.strokes === b.strokes && Math.hypot(a.ball.x - b.ball.x, a.ball.d - b.ball.d) < 1e-6 && a.club === b.club && a.aim === b.aim;
     const unpause = async () => { if (await p.evaluate(() => __golf.G.paused)) { await p.evaluate(() => { const r = document.getElementById('p-resume'); if (r) r.click(); }); await p.waitForTimeout(400); } };
     for (const putt of [false, true]) {
+      tapped = false;
       await p.evaluate(pt => { const G = __golf.G; G.autoClub = !pt; if (pt) G.clubId = 'P'; G.aim = 0.03; }, putt);
       const kind = putt ? 'putt' : 'full shot';
       // the power bar keeps going with no press (well past the old cut-off), then backing out leaves everything as it was

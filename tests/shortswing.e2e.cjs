@@ -28,7 +28,7 @@ const CARRY = 120, BAG7 = 162;   // the 7 iron typed in calibration, and the sam
     await p.evaluate(async () => { window.__S = await import('/tests/synth.mjs'); });
     const feed = expr => p.evaluate(e => { const S = window.__S, tr = __golf.tracker(); window.__tt = S.play(eval(e), f => tr.feedFrameTest(f), { t0: window.__tt || 100 }); }, expr);
     const sw = (top, speed, back) => `S.swingSeq({ top: ${top}, speed: ${speed}, back: ${back} })`;
-    await p.evaluate(() => document.getElementById('btn-calib').click()); await p.waitForTimeout(2500);
+    await p.evaluate(() => __golf.openCalib()); await p.waitForTimeout(2500);
     await p.evaluate(c => { const i = document.getElementById('cb-c7'); i.value = String(c); i.dispatchEvent(new Event('input')); document.getElementById('cb-go').click(); }, CARRY);
     await feed('[S.standing(1.5)]');
     const msgs = [];

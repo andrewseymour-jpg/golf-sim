@@ -869,3 +869,12 @@ body.phone .hud-handoff b { font-size: 24px; } body.phone .hud-handoff span { fo
 /* a sound's volume and its switch on one row in Settings */
 .set-row .set-c input[type=range] + .sw { margin-left: 12px; }
 .set-row .set-c { display: flex; align-items: center; }
+
+/* Swing Training: the big words sit low on the picture, under the figure's hands and the hand spots, and long ones wrap */
+.calib-got.tr { top: auto; bottom: 15%; transform: translateX(-50%); font-size: clamp(20px, 3.2vw, 40px); white-space: normal; width: max-content; max-width: 86%; text-align: center; animation: none; }
+.tr-replay.empty { display: none; }
+.tr-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; margin: 6px 0 10px; }
+.tr-bar i { display: block; height: 100%; background: #9fd8b4; }
+.tr-ask { font-size: 1.5em; font-weight: 700; margin: 8px 0; }
+.tr-replay { width: 100%; max-width: 320px; aspect-ratio: 4 / 3; display: block; background: rgba(13,34,25,0.6); border-radius: 10px; margin: 6px 0; }
+.choice span { display: block; font-size: 0.8em; opacity: 0.75; }

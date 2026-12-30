@@ -5,6 +5,7 @@ import * as POKER from './poker.js?v=020b7a3156';
 import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js?v=19b2ae1211';
 import * as F from './formats.js?v=fc71cbe89c';
 import { createCalm } from './calm.js?v=064b0c9c2d';
+import * as TRAIN from './training.js?v=8c02a2b8b3';
 import { gpuTimer } from './gputime.js?v=3a39ff99a2';
 import { bendDeg, bendLabel, bendName } from './shape.js?v=ac2b2d40c1';
 import * as GLASS from './glass.js?v=4e7676ed6b';
@@ -29,7 +30,7 @@ import { THUMBS } from './thumbs.js?v=ffd23e9787';
 import { coverStart, coverStop } from './cover.js?v=1fb1af584b';
 import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=c65c9394d3';
 import { stanceAim } from './stance.js?v=87328d70bd';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=f0cb47a922';
+import { addRead, listReads, clearReads, readsFile, addTrainSwing } from './reads.js?v=d042b380fb';
 import qrcode from '../vendor/qrcode.mjs';
 // the calm line under the play screen (js/calm.js): get set, ready, quiet for the swing, then the result. The big
 // screen's line, and the phone's own line when the phone is the camera
@@ -197,7 +198,7 @@ function onLink(ev, d, role) {
     else if (ev === 'track') onTrackState(d.state, d.why);
     else if (ev === 'cmd') { if (d.c === 'zone') zoneFire(d.id, d.rep); else command(d.c); }
     else if (ev === 'zone') zoneShow(d.id, d.k);
-    else if (ev === 'clip') { if (G && (G.phase === 'flight' || G.phase === 'result' || G.phase === 'ready')) showReplay(d.c); }
+    else if (ev === 'clip') { if (TR.on && current === 'scr-calib') trainClip(d.c); else if (G && (G.phase === 'flight' || G.phase === 'result' || G.phase === 'ready')) showReplay(d.c); }
     else if (ev === 'ping') room.send('pong', {});
     else if (ev === 'stance') { if (typeof d.a === 'number' && isFinite(d.a) && Math.abs(d.a) <= 180) phoneStance = { a: d.a, at: performance.now() }; }
     else if (ev === 'snapData') { const w = snapWait[d.id]; if (w) { delete snapWait[d.id]; w(d.data || null); } }
@@ -1017,6 +1018,7 @@ function autoPuttSoon() {
 
 // ---------------- swing handling ----------------
 function onTrackState(st, why) {
+  if (TR.on && current === 'scr-calib') { trackSt = st; TCALM.state(st, why); return; }
   trackSt = st; readyTick(); $('hud-zones').classList.toggle('dim', st !== 'idle');
   if (!G || G.phase !== 'ready') return;
   if (st === 'backswing') view.golfer.backswing(G.clubId === 'P' ? 0.6 : 1, G.clubId === 'P' ? 0.6 : 0.85);
@@ -1054,6 +1056,7 @@ const EVENTS = [];
 function onReject(text, reason, e) {
   EVENTS.push({ t: Date.now(), reject: reason });
   lastReject = { at: Date.now(), text, reason };
+  if (TR.on && current === 'scr-calib') { trainReject(text, reason, e); return; }
   learnFromReject(reason, e);
   if (current === 'scr-setup') { $('swing-test').textContent = text; return; }
   if (reason === 'practice' && G && tracker && S.device === 'solo') tracker.takeClip(c => showReplay(c));
@@ -1065,8 +1068,8 @@ function onReject(text, reason, e) {
 // and how far back their full swing goes. A calibration stays; only an uncalibrated player goes back to auto
 function relearn(p) { resetHabits(p); p.calSwings = []; p.autoN = 0; p.riseHist = []; delete p.fullRise; p.hot = 0; if (!calibrated(p)) p.autoCal = true; return p; }
 function onSwing(sw, reading, src) {
-  if (!sw.keyboard && !sw.scaled) { sw = Object.assign({}, sw, { handSpeed: sw.handSpeed * bodyScale(profile(current === 'scr-calib' && CB.player ? CB.player : G ? curPlayer().name : playersList()[0])), scaled: true }); }
-  if (current === 'scr-calib') { calibSwing(sw); return; }
+  if (!sw.keyboard && !sw.scaled) { sw = Object.assign({}, sw, { handSpeed: sw.handSpeed * bodyScale(profile(current === 'scr-calib' && (TR.on ? TR.player : CB.player) ? (TR.on ? TR.player : CB.player) : G ? curPlayer().name : playersList()[0])), scaled: true }); }
+  if (current === 'scr-calib') { if (TR.on) trainSwing(sw); else calibSwing(sw); return; }
   if (G && G.shotRP) return;   // swings don't count while a replay plays; the camera is ready again the moment it ends
   EVENTS.push({ t: Date.now(), swing: true, seen: sw.seen, tempo: sw.tempo });
   if (current === 'scr-setup') { setupSwing(sw, reading); return; }
@@ -3426,6 +3429,7 @@ function quit() { setTimeout(() => { if (!G && view.unloadHole) view.unloadHole(
 // ---------------- state to the phone ----------------
 function sendState() {
   if (!room || S.device !== 'screen') return;
+  if (current === 'scr-calib' && TR.on) { const on = ['run', 'block', 'stance'].includes(TR.step) && !TR.pending; room.send('state', { limits: calLimits(profile(TR.player)), armed: on, calib: true, putt: false, club: 'Training', mode: 'calib', zones: zoneLabels(), got: TR.kept.length, gotText: TR.gotText || '' }); return; }
   if (current === 'scr-calib') { const on = CB.step === 's7' || CB.step === 'sD'; room.send('state', { limits: calLimits(profile(CB.player)), armed: on, calib: true, putt: false, club: CB.step === 'sD' ? 'Driver' : '7 iron', mode: 'calib', zones: zoneLabels(), got: (CB.s7 || []).length + (CB.sD || []).length, gotText: CB.gotText || '' }); return; }
   if (!G) { room.send('state', { idle: true, setup: current === 'scr-check' || current === 'scr-pair' }); return; }
   const spec = holeSpecs[G.hole];
@@ -3638,6 +3642,7 @@ function zoneActions() {
   if (!zonesOn()) return null;
   const hold = autoNext && !autoNext.held ? { outL: ['Hold', holdAuto], outR: ['Hold', holdAuto] } : {};
   if (current === 'scr-calib') {
+    if (TR.on) return trainZones(hold);
     if (CB.step === 'askD') return { top: [autoNext ? 'Go now' : +CB.carryD ? 'Driver swings' : 'Finish', () => goAuto() || calibNext()], ...hold };
     if (CB.step === 'done') return { top: ['Done', () => { stopAuto(); closeCalib(); }], ...hold };
     return null;
@@ -3830,8 +3835,8 @@ async function openCalib(who) {
   tracker.setLimits && tracker.setLimits(calLimits(profile(name)));
 }
 function closeCalib() { if (S.device === 'solo' && tracker) { tracker.setPreview($('hud-cam')); bindPlayTracker(); } if (S.device === 'camera') bindPhoneTracker(); const then = calibThen; calibThen = null; if (then && !G) { then(); return; } show(G ? null : 'scr-menu'); if (G) resumeGame(); else renderMenu(); }
-$('calib-close').onclick = () => { stopAuto(); closeCalib(); };
-$('btn-calib').onclick = () => { leaveSetup(); openCalib(); };
+$('calib-close').onclick = () => { stopAuto(); if (TR.on) closeTraining(); else closeCalib(); };
+$('btn-calib').onclick = () => { leaveSetup(); openTraining(); };
 function calibSwing(sw) {
   if (CB.step !== 's7' && CB.step !== 'sD') return;
   if (sw.putt || sw.rise == null || sw.rise < CAL_SHORT) { calNote('That looked like a chip. Make your full, smooth swing.'); return; }
@@ -3948,6 +3953,288 @@ function renderCalib() {
       <div class="row"><button id="cb-close" class="primary">Done</button><button id="cb-again">Calibrate again</button></div>${zonesOn() ? '<p class="small">Hold a hand up over your head when you are done, or out to the side to keep reading.</p>' : ''}`;
     $('cb-close').onclick = () => { stopAuto(); closeCalib(); };
     $('cb-again').onclick = () => { stopAuto(); CB.step = 'intro'; renderCalib(); };
+  }
+}
+
+// ---------------- Swing Training ----------------
+// Replaces calibration (the plan of Dec 29 and 30, part 3; Andrew: calibration was "not helpful", "not clear what it's
+// collecting or why swings aren't registering"). Pick what you swing and 15, 30 or 50 swings; the stance first; then
+// each asked swing, which always counts, however slow or short, with a stick figure replay and the power read, kept with
+// a hand up on the right or redone with a hand up on the left; and 30 second blocks of moves that aren't swings. The
+// game says one calm line at a time and keeps the details out of sight. Stopping early keeps what's done.
+const TR = { on: false, step: 'intro', player: '', impl: 'club', tier: 15, steps: [], i: 0, kept: [], falseMoves: 0, askedNo: 0, pending: null,
+  block: null, stance: null, result: null, gotText: '', clipT: 0 };
+// the camera line on the training screen: get set, ready, quiet for the swing (js/calm.js)
+const TCALM = createCalm(t => { if (TR.on && current === 'scr-calib') $('calib-msg').textContent = t; },
+  { enabled: () => TR.on && current === 'scr-calib' && TR.step === 'run' && !TR.pending });
+const trainProf = () => profile(TR.player);
+// a try's ball speed with a 7 iron, as play would take it (0 when the reader measured no speed)
+function trainBall(sw) { if (!(sw.handSpeed > 0)) return 0; try { return makeShot({ ...sw, full: sw.rise == null || sw.rise >= 1, keyboard: false }, clubById('7i'), camProf(trainProf()), 'fairway', null).ballSpeed || 0; } catch (e) { return 0; } }
+const trainSay = (t, cls, hold) => TCALM.say(t, cls, hold);
+// the big words on the picture: what to do now, readable from a few metres away
+function trainPrompt(t) { TR.gotText = t || ''; const el = $('calib-got'); el.textContent = TR.gotText; el.classList.toggle('hidden', !TR.gotText); el.classList.toggle('tr', TR.on); clearTimeout(calibFlash.t); sendState(); }
+async function openTraining(who) {
+  const name = who && S.profiles[who] ? who : playersList()[0], prof = profile(name);
+  Object.assign(TR, { missed: 0, on: true, step: 'intro', player: name, impl: prof.implement || 'club', steps: [], i: 0, kept: [], falseMoves: 0, askedNo: 0, pending: null, block: null, stance: null, result: null });
+  CB.player = name;
+  const h2 = document.querySelector('#scr-calib .bar h2'); if (h2) h2.textContent = 'Swing Training';
+  show('scr-calib');
+  trainPrompt(''); $('calib-msg').textContent = '';
+  renderTrain();
+  if (S.device === 'screen') { $('calib-msg').textContent = 'Swing in front of the phone camera'; return; }
+  const ok = await startCamera($('calib-cam'), $('calib-msg'));
+  if (!ok) return;
+  tracker.setPreview($('calib-cam'));
+  tracker.setPutt(false);
+  tracker.setHandlers({
+    onSwing: s => onSwing(s, null, 'local'),
+    onState: (st, why) => { trackSt = st; TCALM.state(st, why); },
+    onReject: (t, r, e) => onReject(t, r, e),
+    onZone: (id, rep) => zoneFire(id, rep), onZoneProgress: (id, k) => zoneShow(id, k)
+  });
+  tracker.setZoneLabels && tracker.setZoneLabels(zoneLabels);
+  tracker.setArmed && tracker.setArmed(true);
+  tracker.setLimits && tracker.setLimits(calLimits(prof));
+}
+function closeTraining() {
+  clearInterval(TR.blockTimer); stopAuto();
+  if (TR.on && TR.kept.length && !TR.result) finishTraining();   // stopping early keeps what's done
+  TR.on = false; trainPrompt(''); $('calib-got').classList.remove('tr');
+  const h2 = document.querySelector('#scr-calib .bar h2'); if (h2) h2.textContent = 'Calibrate my swing';
+  closeCalib();
+}
+// the next step of the session
+function trainNext() {
+  stopAuto(); clearInterval(TR.blockTimer); TR.pending = null; TR.block = null;
+  if (TR.i >= TR.steps.length) { finishTraining(); TR.step = 'done'; trainPrompt('All done'); trainSay(''); startAuto(30, () => { if (current === 'scr-calib' && TR.on) closeTraining(); }, left => { const b = $('tr-close'); if (b) b.textContent = left ? `Done (${left})` : 'Done'; }); renderTrain(); return; }
+  const s = TR.steps[TR.i];
+  if (s.block) { trainBlock(s.block); return; }
+  TR.step = 'run';
+  trainPrompt(TRAIN.ASK[s.kind]);
+  TCALM.fresh();
+  renderTrain();
+}
+// ---- the stance: square, then a little left and a little right ----
+function trainStance() {
+  TR.step = 'stance'; TR.stance = { part: 'square', since: 0, seen: [] };
+  trainPrompt('Stand square to the camera');
+  $('calib-msg').textContent = 'Feet, hips and shoulders in line, as if aiming straight. Hold still.';
+  renderTrain();
+  clearInterval(TR.stanceTimer);
+  TR.stanceTimer = setInterval(stanceTrainTick, 150);
+}
+function stanceTrainTick() {
+  if (!TR.on || TR.step !== 'stance' || current !== 'scr-calib') { clearInterval(TR.stanceTimer); return; }
+  const st = TR.stance, raw = stanceRaw(), now = performance.now();
+  const key = sqCam() + ':' + TR.player;
+  if (raw == null || trackSt !== 'address' && st.part === 'square') { st.since = 0; return; }
+  if (st.part === 'square') {
+    if (!st.since) st.since = now;
+    if (now - st.since < 1500) return;
+    S.stanceSq = { ...(S.stanceSq || {}), [key]: +raw.toFixed(2) }; save();
+    st.part = 'left'; st.since = 0; SND.gotIt && SND.gotIt();
+    trainPrompt('Now turn a little left'); $('calib-msg').textContent = 'Turn your feet, hips and shoulders together, as if aiming left of the target';
+  } else {
+    const sq = (S.stanceSq || {})[key], d = raw - sq, want = st.part === 'left' ? -1 : 1;
+    if (Math.sign(d) === want && Math.abs(d) > 0.12) {
+      if (!st.since) st.since = now;
+      if (now - st.since < 800) return;
+      SND.gotIt && SND.gotIt();
+      if (st.part === 'left') { st.part = 'right'; st.since = 0; trainPrompt('Now a little right'); $('calib-msg').textContent = 'The same, aiming right of the target'; }
+      else { clearInterval(TR.stanceTimer); trainPrompt('Got your stance'); setTimeout(() => { if (TR.on && TR.step === 'stance') trainNext(); }, 1500); }
+    } else st.since = 0;
+  }
+  renderTrain();
+}
+// ---- a swing that was asked for: every try counts, however slow or short ----
+function trainTry(sw, counted, reason) {
+  if (TR.pending) return;
+  const s = TR.steps[TR.i]; if (!s || !s.kind) return;
+  // the power as play would take it: this swing's ball speed with a 7 iron, next to this player's full swings so far
+  const bs = trainBall(sw), ref = TRAIN.median(TR.kept.filter(k => k.kind === 'full' && k.ball > 0).map(k => k.ball));
+  const power = bs > 0 && ref ? Math.round(Math.min(1.2, bs / ref) * 100) : s.kind === 'full' && bs > 0 ? 100 : null;
+  TR.pending = { kind: s.kind, sw, counted, reason, speed: sw.handSpeed || 0, ball: bs, rise: sw.rise, tempo: sw.backswing && sw.downswing ? sw.backswing / sw.downswing : null, power, t: performance.now() / 1000 };
+  TR.step = 'review';
+  SND.whoosh && SND.whoosh(1, '7i');
+  trainPrompt(power != null ? `Power ${power}%` : 'Got it');
+  $('calib-msg').textContent = 'Right hand up to keep it, left hand up to redo it';
+  if (S.device === 'solo' && tracker) tracker.takeClip(c => trainClip(c));
+  startAuto(8, trainKeep, left => { const b = $('tr-keep'); if (b) b.textContent = left ? `Keep (${left})` : 'Keep'; });
+  renderTrain();
+}
+function trainKeep() {
+  const r = TR.pending; if (!r) return;
+  stopAuto();
+  const p = trainProf(), e = r.sw;
+  // everything asked for is a swing: what the reader turned down teaches it that this player's swing is a swing
+  if (!r.counted) { learnRejected(p, { ...e, reason: r.reason }, r.t, limitsFor(p)); learnMissed(p, r.t + 0.01); }
+  learnAccepted(p, e, r.t + 0.02);
+  S.profiles[TR.player] = p;
+  TR.kept.push({ kind: r.kind, speed: r.speed, ball: r.ball, rise: r.rise, tempo: r.tempo, counted: r.counted });
+  saveTrainSwing(r);
+  TR.i++; trainNext();
+}
+function trainRedo() { stopAuto(); TR.pending = null; trainNext(); }
+// a swing the reader didn't see at all: the player says so (a hand up on the left, or the button), and it moves on.
+// A near miss the reader turned down a moment ago then counts toward this player's swing, as "Missed my swing" does
+function trainSkip() {
+  if (TR.step !== 'run') return;
+  const p = trainProf(); learnMissed(p, performance.now() / 1000); S.profiles[TR.player] = p;
+  TR.missed = (TR.missed || 0) + 1; TR.i++; trainNext();
+}
+// the stick figure replay of the last try, in slow motion, on the side panel
+function trainClip(clip) {
+  const c = $('tr-replay'); if (!c || !clip || !clip.frames || clip.frames.length < 5) return;
+  c.classList.remove('empty');
+  TR.clip = clip; TR.clipT = performance.now();
+  const fr = clip.frames, t0 = fr[0].t, t1 = fr[fr.length - 1].t;
+  const draw = () => {
+    if (!TR.on || TR.clip !== clip || !c.isConnected) return;
+    const t = t0 + ((performance.now() - TR.clipT) / 1000 * 0.5) % (t1 - t0 + 0.6);
+    let i = 0; while (i < fr.length - 1 && fr[i + 1].t <= t) i++;
+    const f = fr[i], cw = c.width = c.clientWidth || 240, ch = c.height = Math.round(cw * 0.75), g = c.getContext('2d');
+    g.clearRect(0, 0, cw, ch);
+    if (f.lm) {
+      g.save(); if (clip.mirror) { g.translate(cw, 0); g.scale(-1, 1); }
+      g.strokeStyle = 'rgba(120,230,170,0.95)'; g.lineWidth = Math.max(2, cw / 70); g.lineCap = 'round';
+      for (const [a, b] of RBONES) { const p = f.lm[a], q = f.lm[b]; if (!p[2] || !q[2]) continue; g.beginPath(); g.moveTo(p[0] / 1000 * cw, p[1] / 1000 * ch); g.lineTo(q[0] / 1000 * cw, q[1] / 1000 * ch); g.stroke(); }
+      g.restore();
+    }
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}
+// ---- the 30 second blocks ----
+function trainBlock(kind) {
+  TR.step = 'block'; TR.block = { kind, end: performance.now() + TRAIN.BLOCK_SECONDS * 1000, move: 0, paused: 0 };
+  trainPrompt(kind === 'not' ? TRAIN.MOVES[0] : 'Move around, and swing whenever you like');
+  $('calib-msg').textContent = kind === 'not' ? 'None of these is a swing. Nobody has to answer.' : 'If I think I saw a swing, I\'ll ask';
+  blockRun();
+  renderTrain();
+}
+function blockRun() {
+  clearInterval(TR.blockTimer);
+  TR.blockTimer = setInterval(() => {
+    const b = TR.block; if (!TR.on || !b || TR.step !== 'block') return;
+    const left = b.end - performance.now();
+    if (left <= 0) { clearInterval(TR.blockTimer); TR.i++; trainNext(); return; }
+    if (b.kind === 'not') { const m = Math.floor((TRAIN.BLOCK_SECONDS * 1000 - left) / (TRAIN.MOVE_SECONDS * 1000)) % TRAIN.MOVES.length; if (m !== b.move) { b.move = m; trainPrompt(TRAIN.MOVES[m]); } }
+    const el = $('tr-left'); if (el) el.textContent = Math.ceil(left / 1000) + ' s';
+  }, 250);
+}
+// something the reader took for a swing in a block
+function trainBlockSwing(sw) {
+  const b = TR.block, p = trainProf(), t = performance.now() / 1000;
+  if (b.kind === 'not') { learnNotSwing(p, t); S.profiles[TR.player] = p; TR.falseMoves++; renderTrain(); return; }
+  // mix it up: freeze and ask
+  b.paused = b.end - performance.now(); clearInterval(TR.blockTimer);
+  TR.pending = { kind: 'mix', sw, counted: true, speed: sw.handSpeed || 0, rise: sw.rise, tempo: sw.backswing && sw.downswing ? sw.backswing / sw.downswing : null, t };
+  TR.step = 'ask'; trainPrompt('Was that a swing?'); $('calib-msg').textContent = 'Right hand up for yes, left hand up for no';
+  if (S.device === 'solo' && tracker) tracker.takeClip(c => trainClip(c));
+  renderTrain();
+}
+function trainAnswer(yes) {
+  const r = TR.pending, b = TR.block; if (!r || !b) return;
+  const p = trainProf();
+  if (yes) { learnAccepted(p, r.sw, r.t); TR.kept.push({ kind: 'mix', speed: r.speed, rise: r.rise, tempo: r.tempo, counted: true }); saveTrainSwing(r); }
+  else { learnNotSwing(p, r.t); TR.askedNo++; }
+  S.profiles[TR.player] = p;
+  TR.pending = null; TR.step = 'block'; b.end = performance.now() + Math.max(3000, b.paused);
+  trainPrompt('Move around, and swing whenever you like'); $('calib-msg').textContent = 'If I think I saw a swing, I\'ll ask';
+  blockRun(); renderTrain();
+}
+// what the camera sent while training
+function trainSwing(sw) {
+  if (TR.step === 'run') trainTry(sw, true, null);
+  else if (TR.step === 'block' && TR.block) trainBlockSwing(sw);
+}
+function trainReject(text, reason, e) {
+  if (reason === 'practice' || !e || !(e.backswing > 0)) return;
+  if (TR.step === 'run') {
+    const sw = { ...e, handSpeed: (e.handSpeed || 0) * bodyScale(trainProf()), scaled: true };
+    trainTry(sw, false, reason);
+  }
+}
+// the end: this player's full swing sets 100% (the same clubs for everyone, so a full swing goes the bag's distance),
+// their full swing's length is kept, and how long their chips and half swings go is kept for the power by size
+function finishTraining() {
+  const s = TRAIN.sums(TR.kept, TR.falseMoves, TR.askedNo, TR.missed || 0);
+  let p = trainProf();
+  const full = TR.kept.filter(k => k.kind === 'full');
+  if (s.fullSpeeds.length >= 3) {
+    const bag7 = clubDistances({ ...defaultPlayer(), driverMph: mphFor(BAG_YDS), gamma: 1 }).find(c => c.id === '7i').carry;
+    p = calibrateFrom(p, TR.impl, s.fullSpeeds, bag7, null, null);
+    const rs = full.map(k => k.rise).filter(v => v > 0).sort((a, b) => a - b);
+    if (rs.length >= 3) { p.riseHist = rs.slice(-10); p.fullRise = Math.max(FULL_RISE_FLOOR, Math.min(4.2, rs[Math.floor(rs.length / 2)])); }
+  }
+  p.trained = { at: Date.now(), tier: TR.tier, impl: TR.impl, swings: s.swings, caught: s.caught, falseMoves: s.falseMoves, halfRise: s.halfRise, chipRise: s.chipRise, pitchRise: s.pitchRise, tempo: s.tempo,
+    total: ((trainProf().trained || {}).total || 0) + s.swings };
+  S.profiles[TR.player] = p; save(); tabCache.key = '';
+  if (tracker && tracker.setLimits) tracker.setLimits(limitsFor(p));
+  TR.result = s; sendState();
+  return s;
+}
+// each kept try, as joint positions only (never a picture), on this computer
+function saveTrainSwing(r) {
+  const clip = TR.clip && performance.now() - TR.clipT < 15000 ? TR.clip : null;
+  const rec = { at: Date.now(), player: TR.player, kind: r.kind, counted: r.counted, reason: r.reason || '', speed: r.speed, rise: r.rise, tempo: r.tempo,
+    frames: clip ? clip.frames.map(f => ({ t: f.t, lm: f.lm })) : null };
+  // one at a time, so none is lost to another being written
+  TR.saveQ = (TR.saveQ || Promise.resolve()).then(() => addTrainSwing(rec)).catch(() => {});
+}
+function trainZones(hold) {
+  if (TR.step === 'run') return { highL: ['Missed it', trainSkip] };
+  if (TR.step === 'review') return { highR: ['Keep', trainKeep], highL: ['Redo', trainRedo] };
+  if (TR.step === 'ask') return { highR: ['Yes, a swing', () => trainAnswer(true)], highL: ['No', () => trainAnswer(false)] };
+  if (TR.step === 'done') return { top: ['Done', () => { stopAuto(); closeTraining(); }], ...hold };
+  return null;
+}
+function renderTrain() {
+  sendState();
+  const el = $('calib-side');
+  if (TR.step === 'intro') {
+    const p = trainProf(), done = p.trained ? `<p class="small">${esc(TR.player)} has trained ${p.trained.total || p.trained.swings} swings so far. More always helps.</p>` : '';
+    el.innerHTML = `
+      <h3>${esc(TR.player)}: what are you swinging?</h3>
+      <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${TR.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
+      <h3>How many swings?</h3>
+      <div class="choices three">${[15, 30, 50].map(n => `<button class="choice" data-tier="${n}"><b>${n}</b><span>${n === 15 ? 'about 5 minutes' : n === 30 ? 'about 10 minutes' : 'about 15 minutes'}</span></button>`).join('')}</div>
+      <p class="small">First your stance, then the swings I ask for, with two short breaks of moves that aren't swings. Stopping early keeps what's done.</p>${done}`;
+    el.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { TR.impl = b.dataset.impl; renderTrain(); });
+    el.querySelectorAll('[data-tier]').forEach(b => b.onclick = () => {
+      TR.tier = +b.dataset.tier; TR.steps = TRAIN.plan(TR.tier, TST.__trainSeed != null ? TST.__trainSeed : Date.now() % 1000); TR.missed = 0; TR.i = 0; TR.kept = [];
+      const p = trainProf(); p.implement = TR.impl; S.profiles[TR.player] = p; save();
+      if (S.device === 'solo' && S.stanceAim !== false) trainStance(); else trainNext();
+    });
+    return;
+  }
+  const n = TRAIN.swingsIn(TR.steps), at = Math.min(n, TR.kept.filter(k => k.kind !== 'mix').length + (TR.pending && TR.pending.kind !== 'mix' ? 1 : 0));
+  const bar = `<div class="tr-bar"><i style="width:${(100 * TR.i / Math.max(1, TR.steps.length)).toFixed(1)}%"></i></div>`;
+  if (TR.step === 'stance') {
+    const st = TR.stance || {};
+    el.innerHTML = `<h3>Your stance</h3><p>${st.part === 'square' ? 'Stand square to the camera, as if aiming straight at the target, and hold still.' : st.part === 'left' ? 'Turn a little left, as if aiming left of the target.' : 'Now a little right.'}</p>
+      <p class="small">In play, square means straight at the target, and turning your body turns the shot. Putts keep their own aim.</p><div class="row"><button id="tr-skip">Skip</button></div>`;
+    $('tr-skip').onclick = () => { clearInterval(TR.stanceTimer); trainNext(); };
+  } else if (TR.step === 'run') {
+    const s = TR.steps[TR.i];
+    el.innerHTML = `<h3>Swing ${at + 1} of ${n}</h3>${bar}<p class="tr-ask">${TRAIN.ASK[s.kind]}</p><canvas id="tr-replay" class="tr-replay empty"></canvas><p class="small">If I didn't catch a swing, raise your left hand or press Missed it.</p><div class="row"><button id="tr-skip">Missed it</button><button id="tr-stop">Stop here</button></div>`;
+    $('tr-skip').onclick = trainSkip; $('tr-stop').onclick = () => closeTraining();
+  } else if (TR.step === 'review') {
+    const r = TR.pending;
+    el.innerHTML = `<h3>Swing ${at} of ${n}</h3>${bar}<canvas id="tr-replay" class="tr-replay empty"></canvas><p class="small">Right hand up keeps it, left hand up redoes it.</p>
+      <div class="row"><button id="tr-keep" class="primary">Keep</button><button id="tr-redo">Redo</button></div>`;
+    $('tr-keep').onclick = trainKeep; $('tr-redo').onclick = trainRedo;
+    if (TR.clip) trainClip(TR.clip);
+  } else if (TR.step === 'block' || TR.step === 'ask') {
+    const b = TR.block || {};
+    el.innerHTML = `<h3>${b.kind === 'not' ? 'Not a swing' : 'Mix it up'}</h3>${bar}<p>${b.kind === 'not' ? 'Do what the picture says. None of it is a swing, so there\'s nothing to answer.' : 'Move around and swing whenever you like. If I think I saw a swing, I\'ll ask.'}</p>
+      <p class="tr-ask" id="tr-left"></p>${TR.step === 'ask' ? '<canvas id="tr-replay" class="tr-replay empty"></canvas><div class="row"><button id="tr-yes" class="primary">Yes, a swing</button><button id="tr-no">No</button></div>' : ''}`;
+    if ($('tr-yes')) { $('tr-yes').onclick = () => trainAnswer(true); $('tr-no').onclick = () => trainAnswer(false); }
+  } else if (TR.step === 'done') {
+    const s = TR.result || TRAIN.sums(TR.kept, TR.falseMoves, TR.askedNo, TR.missed || 0);
+    el.innerHTML = `<h3>Training done</h3><p>${esc(TRAIN.endLine(s))}</p><div class="row"><button id="tr-close" class="primary">Done</button><button id="tr-more">Train more</button></div>`;
+    $('tr-close').onclick = () => { stopAuto(); closeTraining(); };
+    $('tr-more').onclick = () => { stopAuto(); TR.step = 'intro'; TR.result = null; renderTrain(); };
   }
 }
 
@@ -4246,7 +4533,7 @@ function renderSettings() {
     for (const k of Object.keys(SET)) { if (k in DEFAULTS) S[k] = DEFAULTS[k]; else delete S[k]; applySetting(k); }
     toast('Settings back to their defaults'); renderSettings();
   };
-  if ($('set-calib')) $('set-calib').onclick = () => openCalib();
+  if ($('set-calib')) $('set-calib').onclick = () => openTraining();
   if ($('set-players')) $('set-players').onclick = () => openPlayers();
   if ($('set-camsetup')) $('set-camsetup').onclick = () => openSetup();
   $('settings').querySelectorAll('[data-cal]').forEach(inp => inp.onchange = () => {
@@ -4482,8 +4769,8 @@ function renderCheckSide() {
   if ($('check-impl')) $('check-impl').onclick = () => { delete p.implement; renderCheckSide(); };
   const cal = calibrated(p);
   $('check-calib').classList.toggle('hidden', cal);
-  $('check-calib').textContent = 'Calibrate first';
-  $('check-calib').onclick = () => { clearInterval(checkTimer2); calibThen = () => openCheck(); openCalib(lead()); };
+  $('check-calib').textContent = 'Swing Training first';
+  $('check-calib').onclick = () => { clearInterval(checkTimer2); calibThen = () => openCheck(); openTraining(lead()); };
   $('check-start').textContent = 'Start now';
   $('check-start').onclick = () => runHow();
   $('check-note').textContent = (S.device === 'screen' ? 'The phone shows its picture and the same checks. ' : '') + (cal ? '' : 'Calibrating once (about 2 minutes) makes your distances true to your swing. You can skip it, and do it any time in Player setup.');
@@ -4529,14 +4816,14 @@ function openPlayers(name) {
 const heightText = p => !p.heightCm ? 'height not set' : S.units === 'yd' ? `${Math.floor(p.heightCm / 2.54 / 12)} ft ${Math.round(p.heightCm / 2.54 % 12)} in` : `${p.heightCm} cm`;
 function playerLine(n) {
   const p = profile(n), h = p.habits && p.habits.seen;
-  return `${p.hand === 'left' ? 'Left' : 'Right'}-handed · ${heightText(p)} · ${p.implement ? IMPLEMENTS[p.implement].short : 'swing not set'} · ${calibrated(p) ? 'calibrated' : 'not calibrated yet'}${h ? ` · ${h} swing${h === 1 ? '' : 's'} learned` : ''}`;
+  return `${p.hand === 'left' ? 'Left' : 'Right'}-handed · ${heightText(p)} · ${p.implement ? IMPLEMENTS[p.implement].short : 'swing not set'} · ${p.trained ? 'trained' : calibrated(p) ? 'calibrated' : 'not trained yet'}${h ? ` · ${h} swing${h === 1 ? '' : 's'} learned` : ''}`;
 }
 function renderPlayers() {
   const names = Object.keys(S.profiles);
   $('players-list').classList.toggle('hidden', !!editing);
   $('player-edit').classList.toggle('hidden', !editing);
   if (!editing) {
-    $('players-list').innerHTML = `<p class="lead small">Each golfer gets their own profile. Calibrate once, and the game keeps learning your swing as you play.</p>` +
+    $('players-list').innerHTML = `<p class="lead small">Each golfer gets their own profile. Swing Training teaches the game your swing, and it keeps learning as you play.</p>` +
       names.map(n => `<button class="player-card" data-edit="${esc(n)}"><b>${esc(n)}</b><span>${esc(playerLine(n))}</span><em>Edit</em></button>`).join('') +
       (names.length < 8 ? '<button class="player-card add" id="pl-add"><b>+ Add a player</b><span>A name is all it needs to start.</span></button>' : '');
     $('players-list').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editing = b.dataset.edit; delArmed = false; renderPlayers(); });
@@ -4561,8 +4848,8 @@ function renderPlayers() {
     ${row('Shot help', seg('assist', SET.assist[1], p.assist || 'medium'), SET.assist[2])}
     ${row('Distances in', seg('units', SET.units[1], p.units || S.units))}
     ${row('Clubs', 'The same for everyone', `A full driver carries about ${yd ? BAG_YDS + ' yards' : Math.round(BAG_YDS * YD) + ' metres'}, and the other clubs in proportion. How hard you swing still counts: it's measured against your own full swing.`)}
-    <div class="set-block"><h3>Calibration</h3><p class="help">${cal ? 'Done: ' + esc(calInfo) + '. It is kept for every round you play.' : 'Not done yet. It takes about 2 minutes: five swings with a 7 iron, and three with a driver if you like. It is kept for every round you play.'}</p>
-      <div class="row"><button id="pe-cal" class="${cal ? '' : 'primary'}">${cal ? 'Calibrate again' : 'Calibrate now'}</button></div></div>
+    <div class="set-block"><h3>Swing Training</h3><p class="help">${p.trained ? `${p.trained.total || p.trained.swings} swings trained, last on ${new Date(p.trained.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}. More always helps.` : cal ? 'Calibrated: ' + esc(calInfo) + '. Swing Training teaches the game your swing, chips and moves that aren\'t swings.' : 'Not done yet. 15 swings take about 5 minutes, and the game can be played without it.'}</p>
+      <div class="row"><button id="pe-cal" class="${p.trained ? '' : 'primary'}">${p.trained ? 'Train more' : 'Start Swing Training'}</button></div></div>
     <div class="set-block"><h3>What I've learned about your swing</h3>${d.lines.map(x => `<p class="help">${esc(x)}</p>`).join('')}${d.changed.map(x => `<p class="help learned">${esc(x)}</p>`).join('')}${d.facts ? `<p class="small">${esc(d.facts)}</p>` : ''}
       <div class="row"><button id="pe-relearn">Start learning again</button>${p.bag && Object.keys(p.bag).length ? '<button id="pe-bag">Clear measured club distances</button>' : ''}</div></div>
     ${Object.keys(S.profiles).length > 1 ? `<div class="row"><button id="pe-del" class="${delArmed ? 'danger' : ''}">${delArmed ? 'Press again to delete ' + esc(n) : 'Delete this player'}</button></div>` : ''}`;
@@ -4609,11 +4896,11 @@ function setCarry7(name, v) {
 // calibrate one player, with whichever camera they play with (the phone's if that's the way, linking it first)
 function calibrateFor(name) {
   calibThen = () => openPlayers(name);
-  if (S.how === 'phone') { S.input = 'camera'; save(); if (phoneLinked()) openCalib(name); else openPair(() => openCalib(name)); return; }
+  if (S.how === 'phone') { S.input = 'camera'; save(); if (phoneLinked()) openTraining(name); else openPair(() => openTraining(name)); return; }
   if (S.device !== 'solo') setDevice('solo');
   if (S.how !== 'webcam' && S.how !== 'phonecam') { S.how = ON_PHONE ? 'phonecam' : 'webcam'; }
   S.input = 'camera'; save();
-  openCalib(name);
+  openTraining(name);
 }
 $('btn-players').onclick = () => openPlayers();
 
@@ -5363,7 +5650,7 @@ window.__golf = {
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
   ballInfo: () => view.ballInfo(), POKER, GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, onReject: (t, r, e) => onReject(t, r, e), zoneFire: (id, rep) => zoneFire(id, rep), zoneShow: (id, k) => zoneShow(id, k), showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
-  groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
+  groundArrow, PERF, tracker: () => tracker, openCalib, openTraining, TR, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, kbShots,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),

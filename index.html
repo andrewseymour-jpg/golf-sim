@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1230.1137">
+<meta name="build" content="1230.1258">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=b953f7fbdb">
+<link rel="stylesheet" href="style.css?v=c1b30b4188">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -99,7 +99,7 @@
         <div id="check-swing" class="check-swing"></div>
         <ul id="check-list" class="checks"></ul>
         <p id="check-go" class="check-go"></p>
-        <div class="row"><button id="check-start" class="primary">Start now</button><button id="check-calib" class="hidden">Calibrate first</button></div>
+        <div class="row"><button id="check-start" class="primary">Start now</button><button id="check-calib" class="hidden">Swing Training first</button></div>
         <p id="check-note" class="small"></p>
       </div>
     </div>
@@ -239,7 +239,7 @@
         <p class="small" id="ball-msg">Or tap the ball in the picture.</p>
         <h3>Distances</h3>
         <p class="small">A few swings with a 7 iron (and a driver if you like) set your distances to the ones you really hit.</p>
-        <div class="row"><button id="btn-calib" class="primary">Calibrate my swing</button></div>
+        <div class="row"><button id="btn-calib" class="primary">Swing Training</button></div>
         <h3>Try a swing</h3>
         <div id="swing-test" class="swing-test">Stand still with the club behind the ball, then swing.</div>
       </div>
@@ -377,6 +377,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=d9ce74a8b8"></script>
+<script type="module" src="js/main.js?v=f8b30b4576"></script>
 </body>
 </html>
