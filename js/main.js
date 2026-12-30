@@ -2,6 +2,8 @@
 import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=ea5a6dfae0';
 import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=b06609db7a';
 import * as POKER from './poker.js?v=020b7a3156';
+import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js';
+import { bendDeg, bendLabel, bendName } from './shape.js';
 import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=0f1d842e8c';
@@ -2153,15 +2155,12 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#club-pic
 // the ball left and curves it back right on screen (a fade for a right-hander). A tap on a button moves it a quarter;
 // a hand held on the draw or fade spot moves it 5% at a time (Andrew, Dec 29: "holding a hand on fade should keep
 // bumping the % by 5. Then holding 'draw' reduces fade by 5% until it's at 0, then begins adding draw").
-const BEND_TAP = 0.25, BEND_HAND = 0.05, BEND_MAX = 4.6;
-// degrees of bend for a share of the scale (small shares curl a little, the ends the most; the old two steps of
-// 2.8 and 4.6 degrees sit at about 55% and 100%)
+const BEND_TAP = 0.25, BEND_HAND = 0.05;
 // a camera swing's shape bends more than the keyboard's (about 16 yards of curl on a full 7 iron at 100%), as it is
 // all the swing has; small shares curl a little
 const BEND_CAM = 1.75;
 // December's challenge plays exactly as it opened, when picked shapes and spin did nothing on camera swings
 const shapeLocked = () => !!(G && G.challenge && CH.keepsOldWater(course && course.id));
-const bendDeg = f => { f = Math.max(-1, Math.min(1, +f || 0)); return Math.sign(f) * BEND_MAX * Math.pow(Math.abs(f), 0.8); };
 // one step along the scale; true when it has just come to straight (the hand controls rest there a moment)
 function bendStep(d) {
   const was = G.bend || 0; let v = Math.round((was + d) * 100) / 100;
@@ -2170,8 +2169,6 @@ function bendStep(d) {
   placeForShot(); hud();
   return !!was && !G.bend;
 }
-// "Fade 35%", "Draw 100%", "Straight"
-function bendLabel(f, left) { f = +f || 0; if (Math.abs(f) < 0.001) return 'Straight'; const draw = (f < 0) !== !!left; return (draw ? 'Draw ' : 'Fade ') + Math.round(Math.abs(f) * 100) + '%'; }
 // a shape from the keyboard meter, sized from this shot's own flight. Pf: the ball starts out to one side and curls
 // back at a steady rate, landing back on the line, with its widest swing Pf of the carry (+ = out to the right);
 // Ef: a slice that keeps curling and lands Ef of the carry off the line. Three quick trial flights (straight, turned
@@ -2215,12 +2212,6 @@ function shapeCurl(shot, curl, start, h, env) {
   else if (Math.abs(curl.Pf) >= 0.012) shot.label = bendName(-Math.sign(curl.Pf) * (Math.abs(curl.Pf) > 0.05 ? 2 : 1), lefty);
 }
 
-function bendName(b, left) {
-  if (!b) return 'Straight';
-  // for a right-hander a ball that bends left is a draw
-  const draw = (b < 0) !== !!left;
-  return Math.abs(b) > 1 ? (draw ? 'Big draw' : 'Big fade') : (draw ? 'Draw' : 'Fade');
-}
 // where a clean keyboard swing would land with this club, power, aim and shape (wind included, trees not)
 function simKb(p, real = false) {
   const prof = kbProf(profile(curPlayer().name)), club = clubById(G.clubId);
@@ -2667,29 +2658,11 @@ function pokerCardsHtml(cards, best) {
 // holds it to steal it. Most flags at the end wins, closeness breaking ties. The closest ball always holds a flag, so
 // the order shots arrive in never changes who holds it (online too: an exact tie goes to the earlier shot). Played
 // alone, each flag you hold scores up to 100 by how close you are, and that is your score for the week's board.
-function makeFlags(seed) {
-  const R = GLASS.rng(seed * 7 + 3), out = [];
-  const bands = [[42, 62], [60, 85], [82, 108], [105, 130], [128, 152], [148, 172], [168, 192], [185, 212]];
-  for (const [lo, hi] of bands) for (let t = 0; t < 120; t++) {
-    const d = lo + R() * (hi - lo), x = (R() - 0.5) * 58;
-    if (out.every(f => Math.hypot(f.x - x, f.d - d) > 30)) { out.push({ x: Math.round(x * 10) / 10, d: Math.round(d * 10) / 10, r: Math.round(Math.max(5, Math.min(11, d * 0.055)) * 10) / 10 }); break; }
-  }
-  return out;
-}
-const flagPts = (d, r) => Math.max(1, Math.round(100 * (1 - d / r)));
-// who holds each flag: the closest claim, an exact tie to the earlier shot
-function flagHolders(gm) {
-  const H = gm.flags.map(() => null);
-  for (const c of gm.claims) { const h = H[c.f]; if (!h || c.d < h.d - 1e-6 || (Math.abs(c.d - h.d) <= 1e-6 && (c.t < h.t || (c.t === h.t && c.who < h.who)))) H[c.f] = c; }
-  return H;
-}
 function flagStandings(gm) {
   const H = flagHolders(gm), names = new Set([...G.players.map(p => p.name), ...gm.claims.map(c => c.who)]), rows = [];
   for (const who of names) { let flags = 0, pts = 0; H.forEach((h, i) => { if (h && h.who === who) { flags++; pts += flagPts(h.d, gm.flags[i].r); } }); rows.push({ who, flags, pts }); }
   return rows.sort((a, b) => b.flags - a.flags || b.pts - a.pts);
 }
-// my own best at each flag, whoever holds it now: the solo score
-function ownBest(gm, who) { let pts = 0; gm.flags.forEach((f, i) => { let best = null; for (const c of gm.claims) if (c.f === i && c.who === who && (!best || c.d < best)) best = c.d; if (best != null) pts += flagPts(best, f.r); }); return pts; }
 function flagShot(gm, who, end, t, stopped) {
   const before = ownBest(gm, who), H = flagHolders(gm);
   let line = 'No flag this time', stole = false, cl = [];
