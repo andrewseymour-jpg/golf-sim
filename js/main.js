@@ -12,8 +12,8 @@ import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=a4560e8dcf';
-import { createTracker, listCameras, errText } from './tracker.js?v=342a4cbfd1';
+import { createView } from './render.js?v=eabaa2a09c';
+import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
 import * as SND from './sound.js?v=a7d2f5941f';
@@ -29,7 +29,7 @@ import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
 import { coverStart, coverStop } from './cover.js?v=1fb1af584b';
 import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=c65c9394d3';
-import { stanceAim, heldTurn } from './stance.js?v=d96398d3d3';
+import { stanceAim, aimFrom, createStanceLine } from './stance.js?v=00a7fa7346';
 import { addRead, listReads, clearReads, readsFile, addTrainSwing } from './reads.js?v=d042b380fb';
 import qrcode from '../vendor/qrcode.mjs';
 // the calm line under the play screen (js/calm.js): get set, ready, quiet for the swing, then the result. The big
@@ -909,10 +909,13 @@ function ready() {
   else CALM.fresh();
   if (tracker) tracker.setArmed(true);
   // a different player's turn in the same room, with the camera: a 10 second handoff first (Andrew, Dec 29)
-  G.stance = 0; G.stanceDrawn = 0; G.stanceTurn = null;
+  G.stance = 0; G.stanceDrawn = 0; G.stanceTurn = null; G.stanceLine = null;   // (a new shot starts straight)
   const turnPassed = G.readyTurn != null && G.readyTurn !== G.turn;
   G.readyPrev = G.readyTurn; G.readyTurn = G.turn;
-  if (turnPassed && handoffWanted()) { startHandoff(G.readyPrev); return; }
+  // (Andrew, Dec 30: "When auto putt is on, there is no need for the 10 second countdown"): the game putts for them,
+  // so there's nothing to hand over; it plays after its usual short look, with their name shown
+  if (turnPassed && handoffWanted() && autoPuttNext()) setStatus(`${curPlayer().name}: putting for you`, '');
+  else if (turnPassed && handoffWanted()) { startHandoff(G.readyPrev); return; }
   sendState();
   showPreview();
   hud();
@@ -926,6 +929,8 @@ function ready() {
 // wait can't finish as a shot. Space, a tap or a click starts it at once. Not for keyboard play or online play,
 // and not when the same player hits again. "Not a swing" still works during it and hands the turn back.
 const HANDOFF = 10;
+// the next shot is one the game takes for them: a putt on the green with automatic putting
+function autoPuttNext() { return !!G && (G.mode === 'course' || G.mode === 'short') && !!G.H.pin && G.clubId === 'P' && lie() === 'green' && puttMode() === 'auto'; }
 function handoffWanted() { return !!G && S.input !== 'keyboard' && G.players.length > 1 && !G.pg && !G.match; }
 // in the glass field and flag stealing, what the player who just hit got with that ball shows large for the whole
 // countdown, above who's next (Andrew, Dec 29): "Ann: +340" over "Total 1,120"; "Ann: stole the 120 yd flag" over
@@ -983,23 +988,14 @@ const sqCam = () => (S.view || 'face-on') + ':' + (S.device === 'screen' ? 'phon
 const sqKey = () => sqCam() + (G && curPlayer() ? ':' + curPlayer().name : '');
 function stanceTick() {
   if (!G || G.phase !== 'ready' || G.paused || G.handoff || !stanceOn()) return;
-  const raw = stanceRaw(), sq = (S.stanceSq || {})[sqKey()];
-  if (sq == null) {
-    // the first time with this camera: stand square once, and that still moment is square from now on
-    if (raw == null || trackSt !== 'address') { stanceLearn = null; if ((trackSt === 'idle' || trackSt === 'nobody') && !/square/.test($('hud-status').textContent)) setStatus('Stand square to the target once, feet, hips and shoulders in line, so I learn what square looks like', 'go'); return; }
-    stanceLearn = stanceLearn || { since: performance.now() };
-    if (performance.now() - stanceLearn.since < 1200) return;
-    S.stanceSq = { ...(S.stanceSq || {}), [sqKey()]: +raw.toFixed(2) }; save(); stanceLearn = null;
-    toast('Got your square stance. Now turn your feet, hips and shoulders together, as you aim your body on a course, and the line follows', 4200); CALM.fresh();
-    return;
-  }
-  // while standing or at address it follows; from the backswing on it holds (the reader keeps its last value)
-  const was0 = G.stanceSay || '';
-  G.stanceSay = raw == null ? 'settle' : '';
-  if (raw == null || !(trackSt === 'address' || trackSt === 'idle')) { if (G.stanceSay !== was0) hud(); return; }
-  // (a small hold: a sway of a degree or two over the ball leaves the line where it is)
-  const turn = heldTurn(raw, G.stanceTurn); G.stanceTurn = turn;
-  const want = stanceAim(turn, sq, S.stanceSens), was = G.stance || 0;
+  // (Dec 30, Andrew: "always seems to start far right of the target despite being square"): no square is kept from
+  // day to day any more. Each shot starts with the line straight at the target; the first still address of the shot
+  // is square, and only turning from there moves it (stance.js, createStanceLine)
+  if (!G.stanceLine) G.stanceLine = createStanceLine((turn, base) => stanceAim(turn, base, S.stanceSens));
+  const raw = stanceRaw(), was0 = G.stanceSay || '';
+  const want = G.stanceLine.step(performance.now() / 1000, raw, trackSt);
+  G.stanceSay = G.stanceLine.base == null ? 'settle' : '';
+  const was = G.stance || 0;
   const next = Math.abs(want - was) < 0.05 ? want : was + (want - was) * 0.3;   // eased to its place
   if (Math.abs(next - was) > 0.01) { G.stance = Math.round(next * 100) / 100; if (Math.abs((G.stanceDrawn || 0) - G.stance) > 0.25) { G.stanceDrawn = G.stance; placeForShot(); hud(); } }
   else if (G.stanceSay !== was0) hud();
@@ -1384,7 +1380,11 @@ function animateAutoPutt(start, n, h) {
     t += dur;
     if (k < pts.length - 2) { path.push({ ...path[path.length - 1], t: t + 0.45 }); t += 0.45; }
   }
-  G.anim = { path, i: 0, t: 0, tFly: 0, end: t, shot: G.lastShot, r: { result: 'holed', end: cup }, f: { land: start }, start, trail: [], auto: true };
+  // the last few inches: it tips over the rim and drops to the bottom of the cup (Andrew, Dec 30: "The ball isn't
+  // animating into the hole fully, it sits at the top of the cup"), as a holed putt and the roll-in do
+  { const cr = CUP_R * cupScale(); for (const q of path) { const near = Math.hypot(q.x - cup.x, q.z - cup.z); if (near < cr) q.y -= (cr - near) * 1.6; } }
+  path.push({ x: cup.x, y: cup.y - 0.045, z: cup.z, t: t + 0.07 }, { x: cup.x, y: cup.y - 0.09, z: cup.z, t: t + 0.2 }); t += 0.2;
+  G.anim = { path, i: 0, t: 0, tFly: 0, end: t, shot: G.lastShot, r: { result: 'holed', end: { x: cup.x, y: cup.y - 0.09, z: cup.z } }, f: { land: start }, start, trail: [], auto: true };
   G.phase = 'flight';
   view.setAim(null, 0, 0, false);
   setStatus(G.lastShot.label, 'go');
@@ -1514,6 +1514,7 @@ function stepAnim(dt) {
   // the spin the physics gives (a rolling velocity), so the drawn ball turns the way it really spins
   const spin = A.t > A.tFly && p.sx != null ? { x: p.sx + ((q.sx ?? p.sx) - p.sx) * k, z: p.sz + ((q.sz ?? p.sz) - p.sz) * k } : null;
   view.setBall(x, y, z, true, spin, dt * (A.fast || 1));
+  if (isPoker() && A.pkHot === undefined && A.t >= (A.tFly || 0) && A.shot) { A.pkHot = pokerSpotOf(A.shot); if (A.pkHot != null) gameMarks(A.pkHot); }
   if (A.evs) for (const e of A.evs) if (!e.done && A.t >= e.at) {
     e.done = true;
     const pan = Math.max(-1, Math.min(1, (x - A.start.x) / 40));
@@ -2409,7 +2410,8 @@ function targetFor(gm) {
   return { x: t.side, d: t.yd * YD };
 }
 function ringsFor(d) { return [Math.max(2.2, 0.035 * d), Math.max(4.5, 0.075 * d), Math.max(7.5, 0.12 * d)]; }
-function gameMarks() {
+function gameMarks(hot) {
+  if (hot != null && TST.__pkLog) TST.__pkLog.push({ hot, phase: G.phase, card: POKER.cardName(POKER.cardOf(G.game.state[G.turn].table[hot])) });   // (tests)
   const gm = G.game, m = [];
   if (gm.kind === 'ctp') { const p = gm.pin; m.push({ kind: 'ring', x: p.x, d: p.d, r: 3, color: '#ffffff' }, { kind: 'ring', x: p.x, d: p.d, r: 6, color: '#ffe36b' }); }
   if (gm.kind === 'target') { const t = targetFor(gm), rr = ringsFor(t.d); m.push({ kind: 'ring', x: t.x, d: t.d, r: rr[0], color: '#e8322c' }, { kind: 'ring', x: t.x, d: t.d, r: rr[1], color: '#ffe36b' }, { kind: 'ring', x: t.x, d: t.d, r: rr[2], color: '#ffffff' }); }
@@ -2417,7 +2419,7 @@ function gameMarks() {
     const H = flagHolders(gm);
     gm.flags.forEach((f, i) => { const c = H[i] ? whoColor(H[i].who) : '#ffffff'; m.push({ kind: 'ring', x: f.x, d: f.d, r: f.r, color: c }, { kind: 'flag', x: f.x, d: f.d, color: H[i] ? c : '#f4f1e8', scale: 2.2 }, { kind: 'label', x: f.x + (f.x > 0 ? f.r + 4 : -f.r - 4), d: f.d, text: String(yds(f.d)), color: c }); if (H[i]) m.push({ kind: 'disc', x: f.x, d: f.d, r: f.r, color: c, opacity: 0.32 }); });
   }
-  if (gm.kind === 'poker') m.push(...pokerMarks());
+  if (gm.kind === 'poker') m.push(...pokerMarks(hot));
   if (gm.kind === 'long') {
     const d0 = 120 * YD, d1 = 360 * YD;
     m.push({ kind: 'line', pts: [[-LONG_HALF, d0], [-LONG_HALF, d1]] }, { kind: 'line', pts: [[LONG_HALF, d0], [LONG_HALF, d1]] });
@@ -2427,6 +2429,13 @@ function gameMarks() {
 }
 const fmtNear = m => S.units === 'yd' ? (m < 9.1 ? (i => i < 12 ? `${i} in` : `${Math.floor(i / 12)} ft ${i % 12} in`)(Math.round(m * 39.37)) : `${Math.round(m / YD)} yd`) : (m < 9 ? m.toFixed(1) + ' m' : Math.round(m) + ' m');
 // records the shot for the game; returns true when the game is over
+// golf poker: the spot whose card a shot takes, where the ball first came down (after a wall, if it hit one), not
+// where it rolled to (Andrew, Dec 30: "the card that switches should be the one the player got"); null if short
+function pokerSpotOf(shot) {
+  if (!isPoker() || !shot || !shot.land) return null;
+  const st = G.game.state[G.turn], T = pokerTable(st), L = TST.__golfLandAt || { x: shot.land.x, d: shot.land.d };
+  const at = POKER.spotAt(L.x, L.d, T); return at.short && !(shot.walled || TST.__golfWalled) ? null : at.slot;
+}
 function scoreRangeShot(shot, r) {
   const gm = G.game, st = gm.state[G.turn];
   if (gm.kind === 'free') return false;
@@ -2458,12 +2467,13 @@ function scoreRangeShot(shot, r) {
     gm.redo = false;
     if (res && res.redo) { gm.redo = true; shot.gameLine = 'Short of the cards: hit that one again'; callout('Do-over', '', 1500); }
     else if (res) {
-      st.hot = res.card; st.shots.push(res.pts);
+      st.hot = res.card; st.shots.push(res.pts); st.hotSlot = res.slot;
       const nm = POKER.cardName(res.card);
       shot.gameLine = nm + ' · ' + POKER.handName(res.hand);
       callout(nm, res.pts >= 100 ? 'good' : '', 1700);
     } else { st.shots.push(0); shot.gameLine = 'No card there'; }
-    gameMarks();
+    // the ball has stopped: the card it came down on flips to the new one dealt there, lit for a moment
+    gameMarks(res && !res.redo ? res.slot : null);
   } else if (gm.kind === 'glass') {
     const sc = r.glassScore || { pts: 0, balls: 0, list: [] };
     st.shots.push(sc.pts); st.balls += sc.balls;
@@ -2663,14 +2673,15 @@ function pokerWalls() {
   G.env.inBounds = (x, z) => { if (isPoker()) { const t = T(); if (Math.abs(x) < t.wallX + 2 && -z < t.wallD + 2) return true; } return in0 ? in0(x, z) : true; };
   G.env.pokerWalls = true;
 }
-function pokerMarks() {
+// hot: a spot whose card is drawn lit (the card the ball came down on, then the new card dealt there)
+function pokerMarks(hot) {
   if (G.H && G.H.teeCam !== POKER_CAM) G.H.teeCam = POKER_CAM;
   pokerWalls();
   const st = G.game.state[G.turn], T = pokerTable(st), m = [{ kind: 'felt', ...T, d0: 5 }];
   for (let i = 0; i < POKER.ON_TABLE; i++) {
     const id = st.table[i]; if (id == null) continue;
     const c = POKER.cardOf(id), cell = POKER.cellOf(i % POKER.COLS, Math.floor(i / POKER.COLS), T);
-    m.push({ kind: 'card', ...cell, rank: POKER.RANKS[c.row], suit: c.lane });
+    m.push({ kind: 'card', ...cell, rank: POKER.RANKS[c.row], suit: c.lane, hot: i === hot });
   }
   return m;
 }
@@ -3023,7 +3034,7 @@ function hud() {
   if (gs && (club.id === 'P' || ls === 'green' || ls === 'fringe')) cond.push(row('Green', gs.pct < 0.4 ? 'Flat' : gs.pct.toFixed(1) + '%', gs.pct < 0.4 ? '' : groundArrow(gs.ang, { tilt: Math.min(1, gs.pct / 3), cls: 'green' })));
   if (G.aim && club.id !== 'P') cond.push(row('Aim', `${G.aim > 0 ? 'R' : 'L'} ${Math.abs(G.aim).toFixed(1)}°`));
   // what stance aiming reads, calmly: the turn as it follows, "square", or a word to settle (Andrew, Dec 29)
-  if (club.id !== 'P' && stanceOn() && (S.stanceSq || {})[sqKey()] != null) cond.push(row('Stance', G.stanceSay === 'settle' && !G.stance ? 'settle to set it' : Math.abs(G.stance || 0) < 0.5 ? 'square' : `${Math.abs(G.stance).toFixed(0)}° ${G.stance > 0 ? 'right' : 'left'}`));
+  if (club.id !== 'P' && stanceOn()) cond.push(row('Stance', G.stanceSay === 'settle' && !G.stance ? 'straight' : Math.abs(G.stance || 0) < 0.5 ? 'straight' : `${Math.abs(G.stance).toFixed(0)}° ${G.stance > 0 ? 'right' : 'left'}`));
   const pr = G.preview;
   if (pr && S.input === 'keyboard' && club.id !== 'P') {
     const sh = bendName(Math.sign(G.bend || 0) * (Math.abs(G.bend || 0) > 0.6 ? 2 : 1), handOf() === 'left') + (G.spin ? (G.spin > 0 ? ' · back spin' : ' · top spin') : '');
@@ -4025,29 +4036,27 @@ function trainNext() {
   TCALM.fresh();
   renderTrain();
 }
-// ---- the stance: square, then a little left and a little right ----
+// ---- the stance: stand at address, then turn a little left and a little right and watch the line follow ----
+// (Dec 30: nothing is saved here now; each shot in play starts straight, and this shows how turning moves it)
 function trainStance() {
-  TR.step = 'stance'; TR.stance = { part: 'square', since: 0, seen: [] };
-  trainPrompt('Stand square to the camera');
-  $('calib-msg').textContent = 'Feet, hips and shoulders in line, as if aiming straight. Hold still.';
+  TR.step = 'stance'; TR.stance = { part: 'address', since: 0, line: createStanceLine(aimFrom) };
+  trainPrompt('Stand at address');
+  $('calib-msg').textContent = 'Set up to the ball as if aiming straight at the target, and hold still.';
   renderTrain();
   clearInterval(TR.stanceTimer);
   TR.stanceTimer = setInterval(stanceTrainTick, 150);
 }
 function stanceTrainTick() {
   if (!TR.on || TR.step !== 'stance' || current !== 'scr-calib') { clearInterval(TR.stanceTimer); return; }
-  const st = TR.stance, raw = stanceRaw(), now = performance.now();
-  const key = sqCam() + ':' + TR.player;
-  if (raw == null || trackSt !== 'address' && st.part === 'square') { st.since = 0; return; }
-  if (st.part === 'square') {
-    if (!st.since) st.since = now;
-    if (now - st.since < 1500) return;
-    S.stanceSq = { ...(S.stanceSq || {}), [key]: +raw.toFixed(2) }; save();
+  const st = TR.stance, now = performance.now(), aim = st.line.step(now / 1000, stanceRaw(), trackSt);
+  if (st.part === 'address') {
+    if (st.line.base == null) return;
     st.part = 'left'; st.since = 0; SND.gotIt && SND.gotIt();
     trainPrompt('Now turn a little left'); $('calib-msg').textContent = 'Turn your feet, hips and shoulders together, as if aiming left of the target';
   } else {
-    const sq = (S.stanceSq || {})[key], d = raw - sq, want = st.part === 'left' ? -1 : 1;
-    if (Math.sign(d) === want && Math.abs(d) > 0.12) {
+    // a turn of 6 degrees or more the way asked, held for a moment (aim: + is right of the target)
+    const want = st.part === 'left' ? -1 : 1;
+    if (Math.sign(aim) === want && Math.abs(aim) >= 6) {
       if (!st.since) st.since = now;
       if (now - st.since < 800) return;
       SND.gotIt && SND.gotIt();
@@ -4245,8 +4254,8 @@ function renderTrain() {
   const bar = `<div class="tr-bar"><i style="width:${(100 * TR.i / Math.max(1, TR.steps.length)).toFixed(1)}%"></i></div>`;
   if (TR.step === 'stance') {
     const st = TR.stance || {};
-    el.innerHTML = `<h3>Your stance</h3><p>${st.part === 'square' ? 'Stand square to the camera, as if aiming straight at the target, and hold still.' : st.part === 'left' ? 'Turn a little left, as if aiming left of the target.' : 'Now a little right.'}</p>
-      <p class="small">In play, square means straight at the target, and turning your body turns the shot. Putts keep their own aim.</p><div class="row"><button id="tr-skip">Skip</button></div>`;
+    el.innerHTML = `<h3>Your stance</h3><p>${st.part === 'address' ? 'Set up to the ball as if aiming straight at the target, and hold still.' : st.part === 'left' ? 'Turn a little left, as if aiming left of the target.' : 'Now a little right.'}</p>
+      <p class="small">In play, every shot starts straight at the target, and turning your body from there turns the shot. Putts keep their own aim.</p><div class="row"><button id="tr-skip">Skip</button></div>`;
     $('tr-skip').onclick = () => { clearInterval(TR.stanceTimer); trainNext(); };
   } else if (TR.step === 'run') {
     const s = TR.steps[TR.i];
@@ -4596,7 +4605,6 @@ function renderSettings() {
   html += cur[2].map(ctrlHtml).join('');
   if (setTab === 'play') html += `<div class="set-row"><div class="set-l"><div class="set-name">Players</div><div class="help">Each golfer's name, hand, height, shot help, distances and calibration.</div></div><div class="set-c"><button id="set-players">Player setup</button></div></div>`;
   if (setTab === 'swing') html += `<div class="set-row"><div class="set-l"><div class="set-name">Camera setup</div><div class="help">Pick which camera, mark the ball on the mat, and try a test swing.</div></div><div class="set-c"><button id="set-camsetup">Camera setup</button></div></div>`;
-  if (setTab === 'swing' && S.stanceAim !== false) html += `<div class="set-row"><div class="set-l"><div class="set-name">Square stance</div><div class="help">${Object.keys(S.stanceSq || {}).some(k => k.startsWith(sqCam())) ? 'Learned for this camera, for each player who has stood square.' : 'Not learned yet: the next round asks each player to stand square once.'} Set it again after moving the camera.</div></div><div class="set-c"><button id="set-square">Set square again</button></div></div>`;
   if (setTab === 'swing') html += `<div class="set-row" id="set-reads"><div class="set-l"><div class="set-name">Swing reader recordings</div><div class="help">Kept when you press Not a swing or Missed my swing: the last 20, on this device. Each holds about 10 seconds of the positions of your joints and what the reader decided. No pictures or video. <span class="rd-n"></span></div></div><div class="set-c"><button id="reads-save">Save as a file</button><button id="reads-clear">Delete</button></div></div>`;
   if (setTab === 'play') html += `<div class="set-foot"><button id="set-reset">Reset settings to defaults</button><span class="help">Keeps your players, calibration and club distances.</span></div>`;
   html += '</div>';
@@ -4604,7 +4612,6 @@ function renderSettings() {
   $('settings').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { setTab = b.dataset.tab; renderSettings(); });
   bindCtrls($('settings'), renderSettings);
   bindReadsRow();
-  if ($('set-square')) $('set-square').onclick = () => { const o = { ...(S.stanceSq || {}) }; for (const k of Object.keys(o)) if (k.startsWith(sqCam())) delete o[k]; S.stanceSq = o; save(); toast('Next time you stand at address, stand square once'); renderSettings(); };
   if ($('set-reset')) $('set-reset').onclick = () => {
     for (const k of Object.keys(SET)) { if (k in DEFAULTS) S[k] = DEFAULTS[k]; else delete S[k]; applySetting(k); }
     toast('Settings back to their defaults'); renderSettings();

@@ -1,5 +1,5 @@
-// Stance aiming in the game: the first time, standing square once teaches square; then a turned stance at address
-// moves the aim line live (and the shot goes there), a hand raised to aim doesn't move it, putts ignore it, and the
+// Stance aiming in the game: every shot starts straight at the target, whatever the body's angle to the camera when
+// it first settles; turning from there moves the aim line (and the shot goes there), a hand raised to aim doesn't move it, putts ignore it, and the
 // setting turns it off.
 //   node tests/stance.e2e.cjs   (needs the game at http://localhost:8123/)
 const { chromium } = require(process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright');
@@ -32,49 +32,54 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await feed('[S.standing(3)]');
   let s; for (let k = 0; k < 120; k++) { s = await G(); if (s.ph === 'ready') break; await p.waitForTimeout(500); }
   await p.waitForTimeout(600); s = await G();
-  ok(s.ph === 'ready' && /stand square/i.test(s.status) && !s.sq, `the first time, it asks to stand square once ("${s.status}")`);
+  ok(s.ph === 'ready' && !/stand square/i.test(s.status) && Math.abs(s.stance) < 0.01, `no square to learn first; the line starts straight ("${s.status}", ${s.stance})`);
   const addr = '[S.still(2.6, S.arc(0), { aim: AIM })]';
-  await live(addr.replace('AIM', '0'), 2.6); await p.waitForTimeout(400);
+  // (Dec 30, Andrew: "always seems to start far right of the target despite being square"): a player who settles
+  // turned 20 degrees from what the camera sees as square still starts straight at the target
+  await live('[{ ...S.standing(1.2), at: (u, x) => ({ ...S.standing(1.2).at(u, x), aim: -30 + 50 * u }) }]', 1.2);
   s = await G();
-  ok(s.sq && s.sq['face-on:here:Ann'] != null && Math.abs(s.sq['face-on:here:Ann']) < 2 && Math.abs(s.stance) < 0.5, `standing square teaches square (${JSON.stringify(s.sq)}), and the line doesn't move (${s.stance})`);
+  ok(Math.abs(s.stance) < 0.01, `walking in, turning every way, leaves the line straight (${s.stance})`);
+  await live(addr.replace('AIM', '20'), 2.6); await p.waitForTimeout(400);
+  s = await G();
+  ok(Math.abs(s.stance) < 0.01 && /Stance\s*straight/i.test(s.cond), `settled turned 20 degrees from the camera's square, the line still starts at the target (${s.stance}, "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}")`);
   const h0 = s.h;
-  await live('[S.standing(0.8)]', 0.8);
-  await live(addr.replace('AIM', '15'), 2.6); await p.waitForTimeout(400);
+  // then turning from there moves it: 15 degrees more to the right
+  await live(addr.replace('AIM', '35'), 2.6); await p.waitForTimeout(400);
   s = await G();
   const dh = (s.h - h0) * 180 / Math.PI;
-  ok(s.stance > 6 && s.stance < 10 && Math.abs(dh - s.stance) < 0.3 && /Stance\d+° right/.test(s.cond), `turned 15 degrees to aim right: the line moves ${dh.toFixed(1)} degrees right (stance ${s.stance}), shown as "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}"`);
-  await live('[S.standing(0.8)]', 0.8);
-  await live(addr.replace('AIM', '-10'), 2.6); await p.waitForTimeout(400);
+  ok(s.stance > 6 && s.stance < 10 && Math.abs(dh - s.stance) < 0.3 && /Stance\d+° right/.test(s.cond), `turned 15 degrees right from there: the line moves ${dh.toFixed(1)} degrees right (stance ${s.stance}), shown as "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}"`);
+  await live(addr.replace('AIM', '10'), 2.6); await p.waitForTimeout(400);
   s = await G();
-  ok(s.stance < -1.8 && s.stance > -5.5, `then 10 degrees the other way: ${s.stance} (left)`);
-  await live(addr.replace('AIM', '2'), 2.6); await p.waitForTimeout(400);
+  ok(s.stance < -1.8 && s.stance > -5.5, `then 10 degrees left of where it started: ${s.stance} (left)`);
+  await live(addr.replace('AIM', '22'), 2.6); await p.waitForTimeout(400);
   s = await G();
-  ok(s.stance === 0, `a small wobble of 2 degrees reads as square: ${s.stance}`);
-  // standing turned, before settling at address, the line already follows (Andrew, Dec 29: "nothing changed when I moved")
-  await live('[{ ...S.standing(1.6), at: (u, x) => ({ ...S.standing(1.6).at(u, x), aim: 14 }) }]', 1.6); await p.waitForTimeout(400);
-  s = await G();
-  ok(s.stance > 4.5 && /Stance\d+° right/.test(s.cond), `standing turned 14 degrees, before settling, the line follows (${s.stance}, "${(s.cond.match(/Stance[^A-Z]*/) || [''])[0]}")`);
-  await live(addr.replace('AIM', '12'), 2.6); await p.waitForTimeout(300);
+  ok(s.stance === 0, `back within a couple of degrees of the start reads as straight: ${s.stance}`);
+  await live(addr.replace('AIM', '32'), 2.6); await p.waitForTimeout(300);
   const before = (await G()).stance;
   // a hand raised to aim, with the shoulders turned the other way: the stance aim doesn't move
-  await live('[{ ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 12 }) }, { ...S.handAt("L", "out", 1.2), at: (u, x) => ({ ...S.handAt("L", "out", 1.2).at(u, x), aim: -20 }) }, { ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 12 }) }]', 2.4); await p.waitForTimeout(300);
+  await live('[{ ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 32 }) }, { ...S.handAt("L", "out", 1.2), at: (u, x) => ({ ...S.handAt("L", "out", 1.2).at(u, x), aim: -20 }) }, { ...S.standing(0.6), at: (u, x) => ({ ...S.standing(0.6).at(u, x), aim: 32 }) }]', 2.4); await p.waitForTimeout(300);
   s = await G();
-  ok(Math.abs(s.stance - before) < 0.01 && before > 4.5, `a hand raised to aim (shoulders turned) leaves it (${before} to ${s.stance})`);
+  ok(Math.abs(s.stance - before) < 0.01 && before > 4, `a hand raised to aim (shoulders turned) leaves it (${before} to ${s.stance})`);
   // the shot goes where the line points
   const pre = await p.evaluate(() => ({ b: { ...__golf.G.ball }, h: __golf.headingNow(), st: __golf.G.stance }));
   await p.evaluate(() => { window.__golfFast = 8; });
-  await feed('S.swingSeq({ speed: 1.0 }).map(st => ({ ...st, at: (u, x) => ({ ...st.at(u, x), aim: 12 }) }))');
+  await feed('S.swingSeq({ speed: 1.0 }).map(st => ({ ...st, at: (u, x) => ({ ...st.at(u, x), aim: 32 }) }))');
   for (let k = 0; k < 120; k++) { s = await G(); if (s.ph === 'result' || (s.ph === 'ready' && k > 4)) break; await p.waitForTimeout(500); }
   const land = await p.evaluate(() => __golf.lastLand);
   const dirTo = land ? Math.atan2(land.x - pre.b.x, -land.z - pre.b.d) : 0, dT = Math.abs(dirTo - pre.h) * 180 / Math.PI, dS = Math.abs(dirTo - (pre.h - pre.st * Math.PI / 180)) * 180 / Math.PI;
   ok(land && dT < dS && dT < 4, `the shot goes where the turned line points (${dT.toFixed(1)} degrees off it, ${dS.toFixed(1)} off the straight one)`);
+  // the next shot starts straight again, however the body is turned when it settles
+  for (let k = 0; k < 60; k++) { s = await G(); if (s.ph === 'ready') break; await p.waitForTimeout(500); }
+  await live('[S.standing(0.8)]', 0.8); await live(addr.replace('AIM', '-12'), 2.6); await p.waitForTimeout(400);
+  s = await G();
+  ok(s.ph === 'ready' && Math.abs(s.stance) < 0.01, `the next shot starts straight again, set up turned 12 degrees the other way (${s.stance})`);
   // putts ignore it
   await p.evaluate(() => { const G = __golf.G; G.clubId = 'P'; G.stance = 7; });
   const hp = await p.evaluate(() => { const G = __golf.G, a = __golf.headingNow(); G.stance = 0; const b = __golf.headingNow(); G.clubId = 'D'; return Math.abs(a - b); });
   ok(hp < 1e-9, 'with the putter the stance is left out');
   // Stance sensitivity on High is the quicker setting it had before (Andrew, Dec 30: Normal "a little too sensitive")
   await p.evaluate(() => { __golf.S.stanceSens = 'high'; });
-  await live('[S.standing(0.8)]', 0.8); await live(addr.replace('AIM', '15'), 2.6); await p.waitForTimeout(400);
+  await live(addr.replace('AIM', '3'), 2.6); await p.waitForTimeout(400);
   s = await G();
   ok(s.stance > 12 && s.stance < 15.5, `on High, turned 15 degrees aims ${s.stance} as before`);
   await p.evaluate(() => { __golf.S.stanceSens = 'normal'; });

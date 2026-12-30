@@ -700,9 +700,9 @@ export function createView(canvas, opts = {}) {
       }
       im2.count = k2; holeGroup.add(im2);
     }
-    // tee markers: two simple painted blocks
-    // tee markers: a pair of small painted balls either side, a stride ahead (a big box near the camera read as a glitch)
-    for (const sx of H.perch ? [-2.2, 2.2] : H.teeBox ? [-Math.min(3.2, H.teeBox.hw - 0.5), Math.min(3.2, H.teeBox.hw - 0.5)] : [-3.2, 3.2]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), toon('#2f7be0')); const yw = H.teeBox ? H.teeBox.yaw : 0, mx = sx * Math.cos(yw) + 2.4 * Math.sin(yw) * (H.teeBox ? 1 : 0), md = H.teeBox ? H.teeBox.cd - sx * Math.sin(yw) + 2.4 * Math.cos(yw) : 1.4; m.position.set(mx, hgt(mx, md) + 0.07, -md); m.castShadow = quality >= 1; holeGroup.add(m); }
+    // tee markers: a pair of small painted pegs either side, a stride ahead (a big box near the camera read as a glitch,
+    // and small balls read as golf balls: Dec 30)
+    for (const sx of H.perch ? [-2.2, 2.2] : H.teeBox ? [-Math.min(3.2, H.teeBox.hw - 0.5), Math.min(3.2, H.teeBox.hw - 0.5)] : [-3.2, 3.2]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.2, 8), toon('#2f7be0')); const yw = H.teeBox ? H.teeBox.yaw : 0, mx = sx * Math.cos(yw) + 2.4 * Math.sin(yw) * (H.teeBox ? 1 : 0), md = H.teeBox ? H.teeBox.cd - sx * Math.sin(yw) + 2.4 * Math.cos(yw) : 1.4; m.position.set(mx, hgt(mx, md) + 0.09, -md); m.castShadow = quality >= 1; holeGroup.add(m); }
 
     // ---------- water ----------
     const waterMat = toon(st.water, K.water, { flat: false, mat: { transparent: true, opacity: 0.94, side: THREE.DoubleSide } });
@@ -2082,15 +2082,18 @@ export function createView(canvas, opts = {}) {
   function setGhosts(list) {
     SHD.dirty = true;
     if (ghostG) { scene.remove(ghostG); freeObj(ghostG); ghostG = null; }
+    otherBalls = otherBalls.filter(b => b.userData.kind !== 'ghost');
     if (!list || !list.length || !H) return;
     ghostG = new THREE.Group(); ghostL = [];
-    const ballGeo = new THREE.SphereGeometry(0.11, 12, 8), ringGeo = new THREE.RingGeometry(0.22, 0.3, 24);
+    // (every ball in view is one size, the player's own: see ballSize(); the colour is a thin ring on the ground and
+    // the name tag, never anything that reads as a bigger ball)
+    const ballGeo = new THREE.SphereGeometry(1, 12, 8), ringGeo = new THREE.RingGeometry(0.46, 0.5, 40);
     for (const m of list.slice(0, 48)) {
       const y = H.height(m.x, m.d);
-      const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
-      b.userData.op = 0.6; b.position.set(m.x, y + 0.11, -m.d); ghostG.add(b);
+      const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, fog: false })); b.userData.kind = 'ghost';
+      b.userData.op = 0.6; b.userData.at = { x: m.x, y }; b.position.set(m.x, y + ballSize(), -m.d); b.scale.setScalar(ballSize()); ghostG.add(b); otherBalls.push(b);
       const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false }));
-      r.userData.op = 0.85; r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.05, -m.d); ghostG.add(r);
+      r.userData.op = 0.7; r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.03, -m.d); ghostG.add(r);
       const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
       const text = `${String(m.name).slice(0, 12)} ${m.n}`; g.font = '600 34px system-ui, sans-serif';
       const w = Math.min(248, g.measureText(text).width + 34);
@@ -2110,16 +2113,16 @@ export function createView(canvas, opts = {}) {
   let peerG = null, peerKey = '', peerL = [];
   function setPeers(list) {
     const key = JSON.stringify(list || []); if (key === peerKey) return; peerKey = key; SHD.dirty = true;
-    if (peerG) { scene.remove(peerG); freeObj(peerG); peerG = null; } peerL = [];
+    if (peerG) { scene.remove(peerG); freeObj(peerG); peerG = null; } peerL = []; otherBalls = otherBalls.filter(b => b.userData.kind !== 'peer');
     if (!list || !list.length || !H) return;
     peerG = new THREE.Group();
-    const ballGeo = new THREE.SphereGeometry(0.12, 12, 8), ringGeo = new THREE.RingGeometry(0.3, 0.42, 28);
+    const ballGeo = new THREE.SphereGeometry(1, 16, 10), ringGeo = new THREE.RingGeometry(0.46, 0.5, 40);
     for (const m of list.slice(0, 8)) {
       const y = H.height(m.x, m.d);
-      const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
-      b.position.set(m.x, y + 0.12, -m.d); peerG.add(b);
+      const b = new THREE.Mesh(ballGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9a9a9a, fog: false })); b.userData.kind = 'peer'; b.userData.at = { x: m.x, y };
+      b.position.set(m.x, y + ballSize(), -m.d); b.scale.setScalar(ballSize()); peerG.add(b); otherBalls.push(b);
       const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, fog: false }));
-      r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.05, -m.d); peerG.add(r);
+      r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.03, -m.d); peerG.add(r);
       const c = document.createElement('canvas'); c.width = 320; c.height = 72; const g = c.getContext('2d');
       const text = String(m.name).slice(0, 22); g.font = '700 36px system-ui, sans-serif';
       const w = Math.min(312, g.measureText(text).width + 44);
@@ -2196,6 +2199,16 @@ export function createView(canvas, opts = {}) {
   // the smallest the ball is drawn: its width as a share of the picture's height (with the old flight size folded in)
   const BALL_SHARE = 0.0105;
   let cupK = 1.25, puttOn = false, ballRNow = 0, ballT = 0, ballSnap = true, ballWp = 0;
+  // One size for every ball in the picture (Andrew, Dec 30, the third time: "golf balls are STILL weird and different
+  // sizes ... With 2 balls on the green, one is massive, the other tiny"): the player's own ball sets it by the rule
+  // below, and the others on the hole (the room's other players, online friends, ghosts) are drawn at that same size,
+  // every frame, so any two balls in view are the same size in the world and nearer simply looks bigger.
+  let otherBalls = [];
+  function ballSize() { return ballRNow || BALL_REAL * cupK; }
+  function sizeOthers() {
+    const r = ballSize();
+    for (const b of otherBalls) { if (b.scale.x !== r) { b.scale.setScalar(r); b.position.y = b.userData.at.y + r; } }
+  }
   function setCupScale(k) { cupK = k || 1; ballSnap = true; for (const c of cups) for (const m of [c.userData.punch, c.userData.inside, c.userData.rim, c.userData.dark]) if (m) m.scale.set(cupK, m === c.userData.inside ? 1 : cupK, cupK); }
   function scaleBall() {
     scaleAimMark();
@@ -2223,8 +2236,13 @@ export function createView(canvas, opts = {}) {
     shadow.scale.setScalar(r / 0.055 * Math.max(0.3, 1 - ballAt.above / 60));
     const moving = camMode === 'shot' || camMode === 'follow' || camMode === 'land';
     flyK += ((moving ? 1 : 0) - flyK) * 0.12;
-    glow.material.opacity = Math.min(0.85 - 0.6 * flyK, Math.max(0, (dist - 9) / 26)) * (ballGroup.visible ? 1 : 0);
-    glow.scale.setScalar(dist * (0.03 - 0.01 * flyK));
+    // the finder glow: only when the ball itself would be too small to see (under about 4 pixels across), and never on or
+    // near a green, so it can't read as a bigger ball (it is a small soft light then, not a disc)
+    const px = r / (dist * tanH) * (renderer.domElement.clientHeight || 600), nearGreen = !!(H && H.pin && Math.hypot(ballAt.x - H.pin.x, -ballAt.z - H.pin.d) < 40);
+    const gw = !nearGreen && px < 4 ? Math.min(0.7, (4 - px) / 2) : 0;
+    glow.material.opacity += ((gw * (ballGroup.visible ? 1 : 0)) - glow.material.opacity) * 0.2;
+    glow.scale.setScalar(dist * tanH * 2 * 10 / (renderer.domElement.clientHeight || 600));
+    sizeOthers();
     // the hole: only drawn open when you are near enough to see into it (its size never changes)
     for (const c of cups) {
       const cd = camera.position.distanceTo(c.position);
@@ -2239,7 +2257,7 @@ export function createView(canvas, opts = {}) {
   }
   let flyK = 0;
   // (tests: the ball's drawn size and the camera, every frame)
-  function ballInfo() { return { pinD: H && H.pin ? Math.hypot(ballGroup.position.x - H.pin.x, -ballGroup.position.z - H.pin.d) : null, r: ballR, dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
+  function ballInfo() { return { others: otherBalls.filter(b => b.parent && b.parent.visible !== false).map(b => b.scale.x), glow: glow.material.opacity, y: ballGroup.position.y, pinD: H && H.pin ? Math.hypot(ballGroup.position.x - H.pin.x, -ballGroup.position.z - H.pin.d) : null, r: ballR, dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
     const m = Math.min(MAXP, n != null ? n : pts.length);
@@ -2295,7 +2313,7 @@ export function createView(canvas, opts = {}) {
   prevGroup.add(arcLine);
   const landRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }));
   landRing.rotation.x = -Math.PI / 2; landRing.renderOrder = 6; prevGroup.add(landRing);
-  const landDot = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
+  const landDot = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.35, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
   landDot.rotation.x = -Math.PI / 2; landDot.renderOrder = 6; prevGroup.add(landDot);
   const rollArr = new Float32Array(2 * 3);
   const rollLine = fatLine(2, { width: 2.5, color: 0xffffff, edge: 0x24331f, opacity: 0.8, depthTest: false, order: 6 });

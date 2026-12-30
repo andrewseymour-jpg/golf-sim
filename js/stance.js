@@ -82,3 +82,48 @@ export function stanceAim(turn, square, sens = 'normal', max = 30) {
 // line stays where it is, so a 1 or 2 degree sway over the ball doesn't move it
 export const HOLD = 1.5;
 export function heldTurn(raw, last, hold = HOLD) { return last != null && raw != null && Math.abs(raw - last) < hold ? last : raw; }
+
+// The stance line for one shot (Dec 30, Andrew: "always seems to start far right of the target despite being square
+// to the camera"). A square saved once, from another day or another spot for the laptop, made a steady offset. Now
+// every shot starts with the line straight at the target: the first still address of the shot is square for that shot,
+// and only turning from there moves the line. Walking in and settling never move it. Once turned and still for about a
+// second, the line locks until a clear turn again; stepping out of view and setting up again starts straight.
+//   step(t, raw, state): t in seconds, raw the body's turn now (degrees, or null), state the tracker's (address, idle,
+//   nobody, backswing ...); returns the aim in degrees (+ = right), 0 until the shot's square is set.
+export const LINE = { settle: 0.8, still: 2, lockAfter: 1, unlock: 4, away: 1, smooth: 0.5 };
+export function createStanceLine(aimOf, opts = {}) {
+  const C = { ...LINE, ...opts };
+  let base = null, cand = null, used = null, locked = null, still = null, away = null, aim = 0, win = [];
+  const reset = () => { base = null; cand = null; used = null; locked = null; still = null; aim = 0; win = []; };
+  // the middle of the last half second of readings, so a webcam's flicker and the odd wild reading don't count
+  const med = (t, a) => { win.push({ t, a }); while (win.length && t - win[0].t > C.smooth) win.shift(); const s = win.map(q => q.a).sort((x, y) => x - y); return s[s.length >> 1]; };
+  return {
+    step(t, raw, state) {
+      if (state === 'nobody') { if (away == null) away = t; if (t - away >= C.away) reset(); return aim; }
+      away = null;
+      if (raw == null) return aim;
+      raw = med(t, raw);
+      if (base == null) {
+        // the shot's square: the first address held still for a moment (a reading that wanders starts the wait again)
+        if (state !== 'address') { cand = null; return 0; }
+        if (!cand || Math.abs(raw - cand.a) > C.still) { cand = { a: raw, t, n: 1, sum: raw }; return 0; }
+        cand.n++; cand.sum += raw;
+        if (t - cand.t >= C.settle) { base = cand.sum / cand.n; used = base; still = { a: base, t }; }
+        return 0;
+      }
+      if (state !== 'address' && state !== 'idle') return aim;   // (from the backswing on the reader holds its value)
+      let turn = raw;
+      if (locked != null) { if (Math.abs(turn - locked) < C.unlock) turn = locked; else { locked = null; still = { a: turn, t }; } }
+      if (locked == null) {
+        if (Math.abs(turn - used) < 1.5) turn = used;                         // a sway of a degree or so: no change
+        if (!still || Math.abs(turn - still.a) > C.still) still = { a: turn, t };
+        else if (t - still.t >= C.lockAfter) locked = turn;
+      }
+      used = turn; aim = aimOf(turn, base);
+      return aim;
+    },
+    get base() { return base; },
+    get locked() { return locked != null; },
+    reset
+  };
+}
