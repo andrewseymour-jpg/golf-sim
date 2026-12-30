@@ -301,6 +301,9 @@ export function turfBounce(v, S, n, Q) {
 // or a skid), or rolling true. Points come out at 240 Hz around every contact and 60 Hz otherwise, each with s:
 // the rolling velocity, so the drawn ball can turn the way it really spins.
 export function bounceRoll(f, env) {
+  // the hole's size for this shot: env.cupScale scales the hole and the ball in it together (Dec 30: the hole that
+  // is drawn is the hole that catches the ball, and both keep one size); 1 is a real hole
+  const csk = env.cupScale || 1, CRk = CUP_R * csk, RBk = R * csk;
   const G = env.g || G0;
   const pts = [], events = [];
   let { x, y, z } = f.land;
@@ -331,7 +334,7 @@ export function bounceRoll(f, env) {
     let nearCup = false;
     if (cup && (s === 'green' || s === 'fringe') && y < cup.y + 0.6) {
       const rho = Math.hypot(x - cup.x, z - cup.z);
-      if (rho < CUP_R + R + 0.03 || (flagIn && rho < 0.0125 + R + 0.03)) {
+      if (rho < CRk + RBk + 0.03 || (flagIn && rho < 0.0125 + RBk + 0.03)) {
         nearCup = true;
         const st = { x, y, z, vx, vy, vz, mode, Sx: mode === 'roll' ? vx : Sx, Sz: mode === 'roll' ? vz : Sz };
         const res = cupStep(st, cup, flagIn, dt, events, t, env);
@@ -448,6 +451,7 @@ export function bounceRoll(f, env) {
 // A ball over the hole with nothing under it just falls, which is what makes fast putts hop the hole and slow ones drop.
 const CUP_DEPTH = 0.102, POLE_R = 0.0125;
 function cupStep(st, cup, flagIn, dt, events, t, env, settling) {
+  const csk = env.cupScale || 1, CRk = CUP_R * csk, RBk = R * csk;
   const n = 12, h = dt / n;
   let out = null;
   for (let k = 0; k < n; k++) {
@@ -464,16 +468,16 @@ function cupStep(st, cup, flagIn, dt, events, t, env, settling) {
     const ux = rho > 1e-7 ? cx / rho : 1, uz = rho > 1e-7 ? cz / rho : 0;
     const gy = env.height(st.x, st.z);
     // the green around the hole
-    if (rho >= CUP_R && st.y <= gy) {
+    if (rho >= CRk && st.y <= gy) {
       st.y = gy; onGreen = true;
       if (st.vy < -0.6) { st.vy = -st.vy * 0.3; st.mode = 'air'; events.push({ t, kind: 'bounce', surf: 'green', speed: -st.vy / 0.3 }); }
       else { st.vy = 0; st.mode = 'roll'; st.Sx = st.vx; st.Sz = st.vz; }
-    } else if (rho < CUP_R && st.mode !== 'cup') st.mode = 'cup';
+    } else if (rho < CRk && st.mode !== 'cup') st.mode = 'cup';
     // the rim edge, a circle at the top of the hole
-    const cy = st.y + R, pr = rho - CUP_R, dy = cy - cup.y, dist = Math.hypot(pr, dy);
-    if (dist < R && dist > 1e-7 && !(onGreen && pr > 0)) {
+    const cy = st.y + RBk, pr = rho - CRk, dy = cy - cup.y, dist = Math.hypot(pr, dy);
+    if (dist < RBk && dist > 1e-7 && !(onGreen && pr > 0)) {
       const nr = pr / dist, ny = dy / dist;
-      const push = R - dist;
+      const push = RBk - dist;
       st.x += ux * nr * push; st.z += uz * nr * push; st.y += ny * push;
       const vr = st.vx * ux + st.vz * uz, vn = vr * nr + st.vy * ny;
       if (vn < 0) {
@@ -495,14 +499,14 @@ function cupStep(st, cup, flagIn, dt, events, t, env, settling) {
       }
     }
     // the wall of the cup
-    if (cy < cup.y && rho > CUP_R - R) {
+    if (cy < cup.y && rho > CRk - RBk) {
       const vr = st.vx * ux + st.vz * uz;
-      st.x = cup.x + ux * (CUP_R - R); st.z = cup.z + uz * (CUP_R - R);
+      st.x = cup.x + ux * (CRk - RBk); st.z = cup.z + uz * (CRk - RBk);
       if (vr > 0) { st.vx -= ux * vr * 1.3; st.vz -= uz * vr * 1.3; st.vx *= 0.8; st.vz *= 0.8; }
     }
     // the flagstick
     if (flagIn && st.y < cup.y + 2.13) {
-      const rr = POLE_R + R;
+      const rr = POLE_R + RBk;
       if (rho < rr) {
         const vr = st.vx * ux + st.vz * uz;
         st.x = cup.x + ux * rr; st.z = cup.z + uz * rr;
@@ -519,9 +523,9 @@ function cupStep(st, cup, flagIn, dt, events, t, env, settling) {
       if (st.vy < -0.4 && !settling) events.push({ t, kind: 'cup', surf: 'green', speed: -st.vy });
       st.vy = Math.abs(st.vy) * 0.12; st.vx *= 0.4; st.vz *= 0.4;
     }
-    if (!settling && cy < cup.y - 0.5 * R && rho < CUP_R) out = 'holed';
+    if (!settling && cy < cup.y - 0.5 * RBk && rho < CRk) out = 'holed';
     // wedged between the flagstick and the edge with part of it below the surface: that counts as holed (Rule 13.2c)
-    if (!settling && flagIn && rho < POLE_R + R + 0.004 && st.y < cup.y - 0.004 && Math.hypot(st.vx, st.vz) < 0.2) out = 'holed';
+    if (!settling && flagIn && rho < POLE_R + RBk + 0.004 && st.y < cup.y - 0.004 && Math.hypot(st.vx, st.vz) < 0.2) out = 'holed';
   }
   if (out) {
     if (!events.some(e => e.kind === 'drop')) events.push({ t, kind: 'drop', surf: 'green', speed: Math.hypot(st.vx, st.vz) });

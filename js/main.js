@@ -1,29 +1,29 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0342';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0342';
-import * as POKER from './poker.js?v=1230.0342';
-import * as GLASS from './glass.js?v=1230.0342';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0342';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0342';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0342';
-import { createView } from './render.js?v=1230.0342';
-import { createTracker, listCameras, errText } from './tracker.js?v=1230.0342';
-import { BUILD } from './build.js?v=1230.0342';
-import { openRoom, newCode, online } from './net.js?v=1230.0342';
-import * as SND from './sound.js?v=1230.0342';
-import * as CLOUD from './cloud.js?v=1230.0342';
-import * as BOARD from './board.js?v=1230.0342';
-import * as MATCH from './match.js?v=1230.0342';
-import * as CH from './challenge.js?v=1230.0342';
-import * as MP from './meterpaint.js?v=1230.0342';
-import * as RB from './replays.js?v=1230.0342';
-import * as WX from './weather.js?v=1230.0342';
-import { PAD_COL } from './props.js?v=1230.0342';
-import { THUMBS } from './thumbs.js?v=1230.0342';
-import { coverStart, coverStop } from './cover.js?v=1230.0342';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0342';
-import { stanceAim } from './stance.js?v=1230.0342';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0342';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0426';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0426';
+import * as POKER from './poker.js?v=1230.0426';
+import * as GLASS from './glass.js?v=1230.0426';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0426';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0426';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0426';
+import { createView } from './render.js?v=1230.0426';
+import { createTracker, listCameras, errText } from './tracker.js?v=1230.0426';
+import { BUILD } from './build.js?v=1230.0426';
+import { openRoom, newCode, online } from './net.js?v=1230.0426';
+import * as SND from './sound.js?v=1230.0426';
+import * as CLOUD from './cloud.js?v=1230.0426';
+import * as BOARD from './board.js?v=1230.0426';
+import * as MATCH from './match.js?v=1230.0426';
+import * as CH from './challenge.js?v=1230.0426';
+import * as MP from './meterpaint.js?v=1230.0426';
+import * as RB from './replays.js?v=1230.0426';
+import * as WX from './weather.js?v=1230.0426';
+import { PAD_COL } from './props.js?v=1230.0426';
+import { THUMBS } from './thumbs.js?v=1230.0426';
+import { coverStart, coverStop } from './cover.js?v=1230.0426';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0426';
+import { stanceAim } from './stance.js?v=1230.0426';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0426';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -367,7 +367,7 @@ function loadHole(i) {
   } else { view.setWeather(WX.onHole(G.cond, i)); view.build(H, course); showGhosts(i); }
   // with no flyover card, the tide is said once a round, on the first hole with a beach
   if (H.tideBeach && !S.flyover && !G.tideSaid && G.mode === 'course') { G.tideSaid = true; const t = WX.tideWords(H.tide); setTimeout(() => toast(t.charAt(0).toUpperCase() + t.slice(1)), 1200); }
-  G.H = H; G.env = worldEnv(H);
+  G.H = H; G.env = worldEnv(H); G.env.cupScale = cupScale(); view.setCupScale && view.setCupScale(G.env.cupScale);
   if (CH.keepsOldWater(course.id)) G.env.noKick = true;   // (this month's challenge keeps the bounce it opened with)
   // a course can change the air (the Mars course: lower gravity, thinner air)
   if (course && course.air) { G.env.g = 9.81 * course.air.g; G.env.rho = 1.2 * course.air.rho; }
@@ -1257,7 +1257,7 @@ function takeShot(sw, reading) {
   if (window.__golfStopAt) { const q = window.__golfStopAt, ex = q.x, ez = -q.d, n = 20, pts = []; for (let k = 0; k <= n; k++) { const u = 1 - (1 - k / n) ** 2, x = start.x + (ex - start.x) * u, z = start.z + (ez - start.z) * u; pts.push({ x, y: H.height(x, -z), z, t: k * 0.08, sx: 0, sz: 0 }); } f = { pts: [start], t: 0, land: start, treeHits: 0 }; r = { pts, end: { x: ex, y: H.height(ex, -ez), z: ez }, result: 'stop', events: [] }; }
   if (r.result === 'stop' && H.pin && (G.mode === 'course' || G.mode === 'short')) {
     const left = Math.hypot(r.end.x - H.pin.x, -r.end.z - H.pin.d);
-    if (left <= ROLL_IN) { r = rollIn(r, H); shot.rolledIn = true; }
+    if (left <= rollInAt()) { r = rollIn(r, H); shot.rolledIn = true; }
     else if (left < setting('gimme')) { shot.gimme = true; shot.gimmeFt = left; }
   }
   SND.strike(club.id, shot.strike || 'pure', lie(), club.id === 'P' ? Math.min(1, (shot.ballSpeed || 2) / 4) : Math.min(1.1, (shot.ballSpeed || 40) / (expectedClubSpeed(prof, club) * club.smash || 1)));
@@ -1284,8 +1284,14 @@ function glassShot(f) {
   r.glassScore = sc;
   return r;
 }
-// 6 inches from the cup's edge to the ball's nearest side
-const ROLL_IN = CUP_R + 0.02135 + 0.1524;
+// 6 inches from the cup's edge to the ball's nearest side (the hole and the ball at the round's scale)
+const rollInAt = () => (CUP_R + 0.02135) * cupScale() + 0.1524;
+// The hole's size (Dec 30): drawn and caught at 1.25 times a real hole, with the ball in it to scale, so it is easy to
+// see and the drawn hole is the one that catches the ball. December's challenge keeps a real hole, so its putts play
+// exactly as they did. (Measured on a flat green with a keyboard-like miss: holed from 2 m 74% to 88%, 3 m 57% to 64%,
+// 5 m 29% to 35%.)
+const CUP_K = 1.25;
+const cupScale = () => (G && G.challenge ? 1 : CUP_K);
 // the ball's path after it has stopped by the hole: a pause on the lip (about a second, never quite the same), then a
 // slow roll that picks up speed into the cup and drops; part of the shot's path, so the replay and saved round agree
 function rollIn(r, H) {
@@ -1296,7 +1302,7 @@ function rollIn(r, H) {
   pts.push({ x: last.x, y: last.y, z: last.z, t: t0 + wait, sx: 0, sz: 0 });
   for (let k = 1; k <= n; k++) {
     const u = k / n, e = u * u, x = last.x + dx * e, z = last.z + dz * e, near = Math.hypot(cx - x, cz - z);
-    let y = H.height(x, -z) + lift; if (near < CUP_R) y -= (CUP_R - near) * 1.6;
+    const cr = CUP_R * cupScale(); let y = H.height(x, -z) + lift; if (near < cr) y -= (cr - near) * 1.6;
     const v = 2 * u * L / dur; pts.push({ x, y, z, t: t0 + wait + dur * u, sx: dx / L * v, sz: dz / L * v });
   }
   pts.push({ x: cx, y: gy - 0.09, z: cz, t: t0 + wait + dur + 0.14, sx: 0, sz: 0 });
@@ -5447,7 +5453,7 @@ window.__golf = {
   nearFull: () => nearFull(), nearFactor: () => nearFactor(), openSettings: t => openSettings(t), notASwing: () => notASwing(), readsWhy: () => ({ can: canTakeBack(), cur: current }),
   pgPack: (p) => pgPack(G.lastRec, p || 0), pgUnpack: s => pgUnpack(s),
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
-  POKER, GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
+  ballInfo: () => view.ballInfo(), POKER, GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, onReject: (t, r, e) => onReject(t, r, e), zoneFire: (id, rep) => zoneFire(id, rep), zoneShow: (id, k) => zoneShow(id, k), showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),

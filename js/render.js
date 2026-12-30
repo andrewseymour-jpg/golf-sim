@@ -1,15 +1,15 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1230.0342';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1230.0342';
-import { DEER_LEGS } from './deer.js?v=1230.0342';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1230.0342';
-import { createThemeFx } from './themefx.js?v=1230.0342';
-import { moodWith } from './weather.js?v=1230.0342';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1230.0342';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1230.0342';
-import { buildWarehouse, ROOM } from './warehouse.js?v=1230.0342';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1230.0342';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1230.0426';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1230.0426';
+import { DEER_LEGS } from './deer.js?v=1230.0426';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1230.0426';
+import { createThemeFx } from './themefx.js?v=1230.0426';
+import { moodWith } from './weather.js?v=1230.0426';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1230.0426';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1230.0426';
+import { buildWarehouse, ROOM } from './warehouse.js?v=1230.0426';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1230.0426';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -254,6 +254,7 @@ export function createView(canvas, opts = {}) {
     cups.length = 0; grassTiles.length = 0; flagsOf.g = null; flagsOf.list = null; mooseModels = []; SHD.dirty = true;
   }
   function build(hole, course, extras = {}) {
+    puttOn = false; ballSnap = true;
     SHD.dirty = true;
     seaLevel = null; mooseModels = [];
     setMarks(null); setGhosts(null); setGlass(null); clearPeers(); nearAt = null; if (near) near.visible = false; clearDivots(); golfer.hide();
@@ -1774,6 +1775,7 @@ export function createView(canvas, opts = {}) {
       far.rotation.x = -Math.PI / 2; far.position.y = 0.03;
       gp.add(punch, inside, far, rim, halo);
       gp.userData.punch = punch; gp.userData.inside = inside; gp.userData.far = far; gp.userData.rim = rim; gp.userData.halo = halo;
+      for (const m of [punch, inside, rim]) m.scale.set(cupK, m === inside ? 1 : cupK, cupK);
       cups.push(gp);
     }
     gp.position.set(x, y, -d);
@@ -2116,50 +2118,58 @@ export function createView(canvas, opts = {}) {
     shadow.position.set(x, ballAt.surfY + 0.02, z); shadow.visible = visible && ballAt.above < 60 && ballAt.above > -0.004;
     scaleBall();
   }
-  // Real size up close, so it fits the real 4.25 in hole; it grows with distance so it stays easy to follow on the
-  // projector, and a soft halo (a fixed size on screen) marks it far off. Near the cup it is always real size.
-  const BALL_REAL = 0.02135; let flyK = 0;
-  // the smallest the ball is drawn: its width as a share of the picture's height
-  const BALL_SHARE = 0.0095;
+  // The ball and the hole, one rule (Andrew, Dec 30: "It's huge, then it's small. When putting, it started huge and
+  // shrunk as it approached the cup ... it needs to be uniform, visible and done right"):
+  //  - the hole is always drawn at one size, cupK times a real hole, and the game catches the ball in exactly that
+  //    hole (physics: env.cupScale), with the ball in it drawn at the same scale, so the two keep their real proportion
+  //  - putting, from the moment the putt is set up until the ball drops or stops, the ball keeps that one size
+  //  - otherwise the ball is never smaller on screen than a set share of the picture (so a far ball stays easy to
+  //    follow on a projector) and never smaller than its putting size; there is no extra size in flight, on a tee
+  //    or near the hole any more. Going to and from the putting size is eased over about a fifth of a second, so
+  //    nothing pops, except when the camera cuts to a new view
+  const BALL_REAL = 0.02135;
+  // the smallest the ball is drawn: its width as a share of the picture's height (with the old flight size folded in)
+  const BALL_SHARE = 0.0105;
+  let cupK = 1.25, puttOn = false, ballRNow = 0, ballT = 0, ballSnap = true, ballWp = 0;
+  function setCupScale(k) { cupK = k || 1; ballSnap = true; for (const c of cups) for (const m of [c.userData.punch, c.userData.inside, c.userData.rim]) if (m) m.scale.set(cupK, m === c.userData.inside ? 1 : cupK, cupK); }
   function scaleBall() {
     scaleAimMark();
     const p = new THREE.Vector3(ballAt.x, ballAt.surfY + ballAt.above + ballR, ballAt.z);
     const dist = camera.position.distanceTo(p);
-    // in flight the ball itself is drawn a little bigger and its far-off halo kept faint, so it reads as a ball, not a light
-    const moving = camMode === 'shot' || camMode === 'follow' || camMode === 'land';
-    flyK += ((moving ? 1 : 0) - flyK) * 0.12;
-    // never smaller on screen than about 1% of the picture's height (Andrew, Dec 29: on a big screen "the ball seems
-    // incredibly small"): eased in with distance, with no cap for a far ball; up close it is its real size, as before
-    const tanH = Math.tan((camera.fov || 55) * Math.PI / 360);
-    let r = Math.max(BALL_REAL, BALL_SHARE * dist * tanH) * (1 + 0.25 * flyK);
-    // on a framed hole's tee the camera stands further back than it did (over the rough behind the tee): the ball is
-    // drawn as big on screen as it was from the old, closer spot
-    if (H && H.frameNo && camMode === 'aim' && Math.hypot(ballAt.x, ballAt.z) < 3) r = Math.max(r, BALL_REAL * dist / 4.4);
-    if (H && H.pin) {
+    const tanH = Math.tan((camera.fov || 55) * Math.PI / 360), small = BALL_REAL * cupK;
+    const base = Math.max(small, BALL_SHARE * dist * tanH);
+    // how far it is drawn at its putting size: all the way while putting; on a ball rolling up to the hole after a
+    // chip or an approach, more the nearer it gets, so it never looks bigger than the hole it drops into
+    let wp = puttOn ? 1 : 0;
+    if (!puttOn && H && H.pin && ballAt.above < 0.3) {
       const dc = Math.hypot(ballAt.x - H.pin.x, -ballAt.z - H.pin.d);
-      // real size beside the cup so it fits the hole, but only when the camera is close enough to see into the
-      // hole; from further back (an approach finishing by the pin) it stays big enough to follow
-      const near = 1 - Math.max(0, Math.min(1, (dist - 12) / 14));
-      r = BALL_REAL + (r - BALL_REAL) * (1 - near * (1 - Math.max(0, Math.min(1, (dc - 0.2) / 1.2))));
+      if (dc < 3) wp = 1 - Math.max(0, Math.min(1, (dc - 0.6) / 2.4));
     }
+    // that share is eased (the size itself follows the camera's distance at once, so a ball in flight never lags), and
+    // settles exactly, so a putt's set-up comes to rest at one size
+    const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - ballT)); ballT = now;
+    if (ballSnap || Math.abs(ballWp - wp) < 0.01) { ballWp = wp; ballSnap = false; }
+    else ballWp += (wp - ballWp) * Math.min(1, dt / 0.2);
+    ballRNow = base + (small - base) * ballWp;
+    const r = ballRNow;
     ballR = r;
     ball.scale.setScalar(r);
     ballGroup.position.set(ballAt.x, ballAt.surfY + ballAt.above + r, ballAt.z);
     shadow.scale.setScalar(r / 0.055 * Math.max(0.3, 1 - ballAt.above / 60));
+    const moving = camMode === 'shot' || camMode === 'follow' || camMode === 'land';
+    flyK += ((moving ? 1 : 0) - flyK) * 0.12;
     glow.material.opacity = Math.min(0.85 - 0.6 * flyK, Math.max(0, (dist - 9) / 26)) * (ballGroup.visible ? 1 : 0);
     glow.scale.setScalar(dist * (0.03 - 0.01 * flyK));
-    // the hole: only drawn open when you are near enough to see into it
+    // the hole: only drawn open when you are near enough to see into it (its size never changes)
     for (const c of cups) {
       const cd = camera.position.distanceTo(c.position);
       c.userData.punch.visible = c.userData.inside.visible = c.userData.rim.visible = c.userData.halo.visible = cd < 45;
-      // on a long putt the hole shows bigger (12% more for each metre past 2.5 m, up to just over double at 12 m),
-      // easing back to its real size as the ball comes within 2.5 m, so the ball always drops where the hole looks to be
-      const bd = Math.hypot(ballGroup.position.x - c.position.x, ballGroup.position.z - c.position.z);
-      const k = 1 + 0.12 * Math.max(0, Math.min(10, bd - 2.5));
-      for (const m of [c.userData.punch, c.userData.inside, c.userData.rim]) m.scale.set(k, m === c.userData.inside ? 1 : k, k);
       if (c.userData.far) c.userData.far.material.opacity = Math.min(0.45, Math.max(0, (cd - 20) / 40));
     }
   }
+  let flyK = 0;
+  // (tests: the ball's drawn size and the camera, every frame)
+  function ballInfo() { return { r: ballR, dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
     const m = Math.min(MAXP, n != null ? n : pts.length);
@@ -2773,6 +2783,7 @@ void main(){
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
   let camMode = 'aim', snap = true, fly = null, zoomWant = 1, zoomNow = 1, baseFov = BASE_FOV;
   function aimCamera(ball, heading, putting, lookDist) {
+    puttOn = !!putting;
     nearGrass(ball.x, -ball.z, heading);
     // on a perched cliff-top tee the camera stands a little higher and looks further down, over the drop to the sea
     const perched = !putting && H.perch && Math.hypot(ball.x, ball.z) < 6;
@@ -2949,7 +2960,7 @@ void main(){
     prepInfo = { ms: Math.round(performance.now() - t0), programs: (renderer.info.programs ? renderer.info.programs.length : 0) - p0 };
   }
   let prepInfo = null, drawsOff = false, calm = false;
-  function snapCamera() { snap = true; }
+  function snapCamera() { snap = true; ballSnap = true; }
   // a set camera spot looking at a point (the hole-out replay)
   function director(pos, look) { wantPos.set(pos.x, pos.y, pos.z); wantLook.set(look.x, look.y, look.z); camMode = 'shot'; }
   function stepMoose(dt) {
@@ -3108,7 +3119,7 @@ void main(){
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
     aimPts: () => { const o = []; for (let i = 0; i < AIM_N; i++) o.push({ x: aimArr[i * 3], z: aimArr[i * 3 + 2] }); return o; },
     setGlass, glassHit, setGlassSpent, glassInfo: () => glassM ? { n: glassF.tiles.length, spent: glassSpent.size, icons: glassIcons ? glassIcons.children.filter(m => m.visible).length : 0, glow: glassGlow.filter(q => q.life > 0).length } : null,
-    build, unloadHole, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
+    build, unloadHole, setCupScale, ballInfo, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },
     // how fast the view is turning or moving (radians a second, roughly), the putting zoom's easing included
     get motion() { return fly || snap ? 99 : MOV.speed + Math.abs(zoomWant - zoomNow) * 2; },
