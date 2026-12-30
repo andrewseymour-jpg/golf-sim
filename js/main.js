@@ -19,11 +19,11 @@ import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
 import * as SND from './sound.js?v=a7d2f5941f';
 // (cloud saves on hold: js/cloud.js is not loaded)
 // import * as CLOUD from './cloud.js?v=5fe4345a70';
-import * as BOARD from './board.js?v=2bfba806f7';
-import * as MATCH from './match.js?v=7fbd121b65';
+import * as BOARD from './board.js?v=38517382a9';
+import * as MATCH from './match.js?v=9a6df0343f';
 import * as CH from './challenge.js?v=91f41aa319';
 import * as MP from './meterpaint.js?v=baefc94b78';
-import * as RB from './replays.js?v=7807ba99ae';
+import * as RB from './replays.js?v=69298aab41';
 import * as WX from './weather.js?v=81b9e9612c';
 import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
@@ -1128,7 +1128,16 @@ function findHoleOut(shot, start, h, env, base) {
 // How each shot was played, easiest first: keyboard or touch, any stick, a real club with a ball the camera saw.
 // A round is labelled by the easiest way used in it, so no score can claim a harder badge than it earned.
 const INPUTS = ['keys', 'stick', 'club'];
+// the level each player's round is played at: the level of the settings at each shot, or Custom once they differ
+// or change partway (the board shows it beside the score; supabase/levels.sql)
+function levelOfPlayer(P) {
+  const a = (P && (P.assist || (S.profiles[P.name] && S.profiles[P.name].assist))) || 'medium';
+  for (const [key, L] of Object.entries(LEVELS)) if (Object.entries(L).every(([k, v]) => k === 'assist' ? a === v : String(levelValue(k)) === String(v))) return key;
+  return 'custom';
+}
+function noteLevel(P) { if (!P || !G || G.challenge) return; const lv = levelOfPlayer(P); P.lvl = P.lvl == null || P.lvl === lv ? lv : 'custom'; }
 function noteInput(sw, reading, club) {
+  noteLevel(curPlayer());
   if (sw.autoPutt) { const P0 = curPlayer(); P0.used = P0.used || {}; P0.used.autoPutt = true; return; }   // putting for you: noted with the round (see postRound)
   const kind = sw.keyboard ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
   const P = curPlayer(); P.used = P.used || {}; P.used[kind] = (+P.used[kind] || 0) + 1;   // (a count; rounds saved before Dec 28 hold true, read as 1)
@@ -4287,14 +4296,16 @@ function renderTrain() {
   if (TR.step === 'intro') {
     const p = trainProf(), done = p.trained ? `<p class="small">${esc(TR.player)} has trained ${p.trained.total || p.trained.swings} swings so far. More always helps.</p>` : '';
     el.innerHTML = `
-      ${playersList().length > 1 ? `<h3>Who's training?</h3><div class="choices three">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${esc(n)}</b></button>`).join('')}</div>` : ''}
+      <h3>Who's training?</h3><div class="choices three tr-who">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${n === TR.player ? TICK_SVG : ''}${esc(n)}</b></button>`).join('')}<button class="choice add" id="tr-add" aria-label="Add new player"><b>${PLUS_SVG}New player</b></button></div>
       <h3>${esc(TR.player)}: what are you swinging?</h3>
       <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${TR.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
       <h3>How many swings?</h3>
       <div class="choices three">${[15, 30, 50].map(n => `<button class="choice" data-tier="${n}"><b>${n}</b><span>${n === 15 ? 'about 5 minutes' : n === 30 ? 'about 10 minutes' : 'about 15 minutes'}</span></button>`).join('')}</div>
       <p class="small">First your stance, then the swings I ask for, with two short breaks of moves that aren't swings. Stopping early keeps what's done.</p>${done}`;
     el.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { TR.impl = b.dataset.impl; renderTrain(); });
-    el.querySelectorAll('[data-trp]').forEach(b => b.onclick = () => { const n = b.dataset.trp; if (!playersList().includes(n)) return; TR.player = n; CB.player = n; TR.impl = profile(n).implement || 'club'; if (tracker && tracker.setLimits) tracker.setLimits(calLimits(profile(n))); renderTrain(); });
+    const pickTr = n => { if (!playersList().includes(n)) return; TR.player = n; CB.player = n; TR.impl = profile(n).implement || 'club'; if (tracker && tracker.setLimits) tracker.setLimits(calLimits(profile(n))); renderTrain(); };
+    el.querySelectorAll('[data-trp]').forEach(b => b.onclick = () => pickTr(b.dataset.trp));
+    if ($('tr-add')) $('tr-add').onclick = () => addPlayerBox($('tr-add'), n => { if (n && playersList().includes(n)) pickTr(n); else renderTrain(); });
     el.querySelectorAll('[data-tier]').forEach(b => b.onclick = () => {
       TR.tier = +b.dataset.tier; TR.steps = TRAIN.plan(TR.tier, TST.__trainSeed != null ? TST.__trainSeed : Date.now() % 1000); TR.missed = 0; TR.i = 0; TR.kept = [];
       const p = trainProf(); p.implement = TR.impl; S.profiles[TR.player] = p; save();
@@ -4803,14 +4814,40 @@ function playVia(go, what, opts) {
   renderHow(); show('scr-how');
   if (camCount == null && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(d => { camCount = d.filter(x => x.kind === 'videoinput').length; if (current === 'scr-how') renderHow(); }).catch(() => { });
 }
+// "Add new player" beside the names (Andrew, Dec 30): a name is all it takes, and the new player joins the round
+// straight away without leaving the screen. A round holds 4 at most, so with 4 already in it the new player is kept
+// (in Player setup too) and shows untucked, to swap in with a tap.
+const PLUS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 5v14M5 12h14"/></svg>';
+const TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function addPlayerBox(btn, after) {
+  const box = document.createElement('span'); box.className = 'add-who';
+  box.innerHTML = `<input type="text" maxlength="16" placeholder="Name" aria-label="New player's name" autocomplete="off"><button class="primary" aria-label="Add this player">Add</button>`;
+  btn.replaceWith(box);
+  const inp = box.querySelector('input'); inp.focus();
+  inp.onkeyup = e => e.stopPropagation();
+  const add = () => {
+    const v = inp.value.replace(/\s+/g, ' ').trim().slice(0, 16);
+    if (!v) { after(null); return; }
+    const have = Object.keys(S.profiles || {}).find(n => n.toLowerCase() === v.toLowerCase());
+    const lv = levelNow(), n = have || v; profile(n);
+    // a new player starts on the level everyone is on, so the round doesn't turn Custom
+    if (!have && LEVELS[lv]) profile(n).assist = LEVELS[lv].assist;
+    if (!S.players.includes(n)) { if (S.players.length < 4) S.players.push(n); else toast('4 players at most in a round: tap a name to swap'); }
+    const order = Object.keys(S.profiles); S.players = order.filter(x => S.players.includes(x));
+    save(); syncLead(); after(n);
+  };
+  box.querySelector('button').onclick = add;
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') add(); else if (e.key === 'Escape') after(null); };
+}
 function renderHow() {
   const list = howList(), last = S.how && list.includes(S.how) ? S.how : null;
   const order = last ? [last, ...list.filter(k => k !== last)] : list;
   $('how-what').textContent = howWhat;
   const names = Object.keys(S.profiles || {});
   const who = $('how-who');
-  if (names.length > 1) {
-    who.innerHTML = '<span class="small">Who\'s playing?</span>' + names.map(n => `<button class="who ${S.players.includes(n) ? 'on' : ''}" data-who="${esc(n)}" aria-pressed="${S.players.includes(n)}">${esc(n)}</button>`).join('') + '<span class="small who-note">Tap names to add or take off. Up to 4.</span>';
+  if (names.length >= 1) {
+    who.innerHTML = '<span class="small">Who\'s playing?</span>' + names.map(n => `<button class="who ${S.players.includes(n) ? 'on' : ''}" data-who="${esc(n)}" aria-pressed="${S.players.includes(n)}">${S.players.includes(n) ? TICK_SVG : ''}${esc(n)}</button>`).join('') + `<button class="who add" id="how-add" aria-label="Add new player">${PLUS_SVG}<span>New player</span></button>`;
+    $('how-add').onclick = () => addPlayerBox($('how-add'), () => renderHow());
     who.querySelectorAll('[data-who]').forEach(b => b.onclick = () => {
       const n = b.dataset.who, i = S.players.indexOf(n);
       if (i >= 0) { if (S.players.length > 1) S.players.splice(i, 1); }
@@ -5409,7 +5446,7 @@ function addPending(P, i) {
   const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
   l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
     courseName: G.challenge ? chBoardName(G.challenge) : course.name + partName(course, G.which),
-    input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
+    input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), level: G.challenge ? null : P.lvl || null, card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
   setPending(l); return id;
 }
 const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
@@ -5447,7 +5484,7 @@ function bindPostRows(root, after) {
       if (isDefaultName(nick)) { msg.textContent = 'Use your own name, not a stand-in like Player 1.'; inp.focus(); return; }
       inp.value = nick; btn.disabled = true; no.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
-        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0, back: rec.back || 0 }), place = res.place;
+        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0, back: rec.back || 0, level: rec.level || null }), place = res.place;
         rememberPostName(rec.player, nick); dropPending(id); forgetGhosts(rec.key);
         const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
         if (P) P.posted = done;
@@ -5522,7 +5559,7 @@ async function drawBoard() {
     }
     const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
     if (at !== boardAt) return;
-    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span></td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
+    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span>${BOARD.LEVEL[r.level] ? `<span class="lvl lvl-${r.level}" title="${BOARD.LEVEL[r.level]}" aria-label="Level: ${BOARD.LEVEL[r.level]}"><span class="lvl-w">${BOARD.LEVEL[r.level]}</span><span class="lvl-s">${BOARD.LEVEL_SHORT[r.level]}</span></span>` : ''}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
       : `<p class="empty">No rounds posted here yet${boardIn ? ' with ' + BOARD.BADGE[boardIn].toLowerCase() : ''}. Finish a round and post it from the final scorecard.</p>`;
   } catch (e) { if (at === boardAt) body.innerHTML = `<p class="empty">${esc(e.message)}. The game works the same without it.</p>`; }
 }
@@ -5831,7 +5868,7 @@ window.__golf = {
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
   ballInfo: () => view.ballInfo(), POKER, GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, onReject: (t, r, e) => onReject(t, r, e), zoneFire: (id, rep) => zoneFire(id, rep), zoneShow: (id, k) => zoneShow(id, k), showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
-  groundArrow, PERF, tracker: () => tracker, openCalib, openTraining, levelNow, settingFor: k => setting(k), LEVELS, TR, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
+  groundArrow, PERF, tracker: () => tracker, openCalib, openTraining, levelNow, levelOfPlayer: P => levelOfPlayer(P), settingFor: k => setting(k), LEVELS, TR, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
   applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, kbShots,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),

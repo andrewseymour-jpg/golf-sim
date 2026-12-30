@@ -6,6 +6,9 @@ import { CONFIG } from './config.js?v=59d2fa6ed7';
 
 const base = () => (CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
 export const BADGE = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
+// the level a round was played at, shown small beside the way of playing (supabase/levels.sql)
+export const LEVEL = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced', custom: 'Custom' };
+export const LEVEL_SHORT = { beginner: 'Beg', intermediate: 'Int', advanced: 'Adv', custom: 'Cust' };
 export let boardState = 'unknown';   // 'on', 'missing' (not set up on the server), 'offline'
 
 // one id per browser, so the server can stop one browser posting too often
@@ -45,32 +48,43 @@ export async function rpc(fn, body) {
 // A round with automatic putting goes on its own way of playing's board with an "automatic putts" note, once the
 // server knows about that note (supabase/ghosts-and-auto-putt.sql). Until then it goes with the keyboard rounds,
 // since putting for you is like the keyboard's help. Returns { place, board } (the board it went on).
-export async function postRound({ course, courseName, nickname, input, card, pars, seconds, autoPutt, shots, kb, back }) {
+// Each post sends its level too once the server knows about it (supabase/levels.sql); until then, or for a round
+// with no level, it posts just as before.
+let levelsMissing = false;
+async function submit(body, level) {
+  if (level && !levelsMissing) {
+    try { return await rpc('hl_board_submit', Object.assign({}, body, { p_level: level })); }
+    catch (e) { if (boardState !== 'missing') throw e; levelsMissing = true; }
+  }
+  return rpc('hl_board_submit', body);
+}
+export async function postRound({ course, courseName, nickname, input, card, pars, seconds, autoPutt, shots, kb, back, level }) {
+  if (level && !LEVEL[level]) level = null;
   const body = { p_course: course, p_course_name: String(courseName).slice(0, 60), p_nickname: cleanNick(nickname), p_input: input, p_card: card, p_pars: pars, p_seconds: Math.round(seconds), p_device: deviceId() };
   // shots taken back with "Not a swing", shown with an asterisk like keyboard shots, once the server knows about them
   // (supabase/practice-games.sql); until then the round posts as before, without the note
   if (back > 0 && Array.isArray(shots) && shots.length === card.length) {
-    try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt && input !== 'keys', p_kb_shots: input === 'keys' ? 0 : Math.round(kb || 0), p_taken_back: Math.round(back) })); return { place: +place, board: input, noted: !!autoPutt, kb, back }; }
+    try { const place = await submit(Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt && input !== 'keys', p_kb_shots: input === 'keys' ? 0 : Math.round(kb || 0), p_taken_back: Math.round(back) }), level); return { place: +place, board: input, noted: !!autoPutt, kb, back }; }
     catch (e) { if (boardState !== 'missing') throw e; }
   }
   // keyboard shots in a camera round, shown on the board with an asterisk, once the server knows about them
   // (supabase/keyboard-shots.sql); until then the round posts just as before
   if (kb > 0 && input !== 'keys' && Array.isArray(shots) && shots.length === card.length) {
-    try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt, p_kb_shots: Math.round(kb) })); return { place: +place, board: input, noted: !!autoPutt, kb }; }
+    try { const place = await submit(Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt, p_kb_shots: Math.round(kb) }), level); return { place: +place, board: input, noted: !!autoPutt, kb }; }
     catch (e) { if (boardState !== 'missing') throw e; }
   }
   // where each shot came to rest, for the ghosts, once the server knows about them (supabase/ghosts-and-auto-putt.sql)
   if (Array.isArray(shots) && shots.length === card.length) {
-    try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt && input !== 'keys' })); return { place: +place, board: input, noted: !!autoPutt }; }
+    try { const place = await submit(Object.assign({}, body, { p_shots: shots, p_auto_putt: !!autoPutt && input !== 'keys' }), level); return { place: +place, board: input, noted: !!autoPutt }; }
     catch (e) { if (boardState !== 'missing') throw e; }
   }
   if (autoPutt && input !== 'keys') {
-    try { const place = await rpc('hl_board_submit', Object.assign({}, body, { p_auto_putt: true })); return { place: +place, board: input, noted: true }; }
+    try { const place = await submit(Object.assign({}, body, { p_auto_putt: true }), level); return { place: +place, board: input, noted: true }; }
     catch (e) { if (boardState !== 'missing') throw e; }
-    const place = await rpc('hl_board_submit', Object.assign({}, body, { p_input: 'keys' }));
+    const place = await submit(Object.assign({}, body, { p_input: 'keys' }), level);
     return { place: +place, board: 'keys', noted: false };
   }
-  const place = await rpc('hl_board_submit', body);
+  const place = await submit(body, level);
   return { place: typeof place === 'number' ? place : +place, board: input };
 }
 // the best rounds on a board: [{ place, nickname, input, strokes, to_par, played }]
