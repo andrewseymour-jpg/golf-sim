@@ -14,7 +14,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     const p = await ctx.newPage(); p.setDefaultTimeout(120000); p.on('pageerror', e => errs.push(nick + ': ' + e.message));
     await p.route(/supabase/, r => r.abort());
     await p.addInitScript(n => { localStorage.setItem('homelinks_v1', JSON.stringify({ device: 'solo', input: 'keyboard', quality: 0, flyover: false, players: ['Player 1'], sound: false, nick: n })); }, nick);
-    await p.goto('http://localhost:8123/?keepq=1&local=1', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__golf, null, { timeout: 60000 }); await p.waitForTimeout(600);
+    await p.goto('http://localhost:8123/?keepq=1&local=1', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__golf, null, { timeout: 60000 }); await p.waitForTimeout(1300);   // (a tab saves its settings up to a second after it loads; two tabs share them)
     return p;
   };
   const A = await open('Ann'), B = await open('Bo');

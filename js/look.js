@@ -1186,15 +1186,19 @@ export function createPost(renderer) {
   }
   function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); }
   return {
-    render(scene, camera) {
+    // glow: false skips the soft glow's five passes (nothing in the picture is bright enough to glow); the colour,
+    // contrast and vignette are the same either way
+    render(scene, camera, glow = true) {
       size();
       renderer.setRenderTarget(main); renderer.render(scene, camera);
-      bright.uniforms.tSrc.value = main.texture; pass(bright, a);
-      for (const k of [1, 2]) {
-        blur.uniforms.tSrc.value = a.texture; blur.uniforms.uDir.value.set(k / a.width, 0); pass(blur, b);
-        blur.uniforms.tSrc.value = b.texture; blur.uniforms.uDir.value.set(0, k / a.height); pass(blur, a);
+      if (glow) {
+        bright.uniforms.tSrc.value = main.texture; pass(bright, a);
+        for (const k of [1, 2]) {
+          blur.uniforms.tSrc.value = a.texture; blur.uniforms.uDir.value.set(k / a.width, 0); pass(blur, b);
+          blur.uniforms.tSrc.value = b.texture; blur.uniforms.uDir.value.set(0, k / a.height); pass(blur, a);
+        }
       }
-      comp.uniforms.tSrc.value = main.texture; comp.uniforms.tBloom.value = a.texture; pass(comp, null);
+      comp.uniforms.tSrc.value = main.texture; comp.uniforms.tBloom.value = a.texture; comp.uniforms.uBloom.value = glow ? 0.45 : 0; pass(comp, null);
     },
     dispose() { [main, a, b].forEach(t => t && t.dispose()); main = a = b = null; w = h = 0; }
   };

@@ -1,15 +1,15 @@
 // 3D view of a hole: low-poly ground, trees, water, flag, ball, tracer and cameras.
 import * as THREE from '../vendor/three.module.min.js';
-import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=1230.0426';
-import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=1230.0426';
-import { DEER_LEGS } from './deer.js?v=1230.0426';
-import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=1230.0426';
-import { createThemeFx } from './themefx.js?v=1230.0426';
-import { moodWith } from './weather.js?v=1230.0426';
-import { gullGeometry, gullFlight, softShadow } from './gull.js?v=1230.0426';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=1230.0426';
-import { buildWarehouse, ROOM } from './warehouse.js?v=1230.0426';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=1230.0426';
+import { U, moodFor, toon, K, makeSky, treeModels, leafCardMaterial, grassTuft, longGrassTuft, flowerGeo, mountains, createPost, merge } from './look.js?v=415efc387b';
+import { buildProp, buildPad, PAD_COL, decorateTree, iceMat, buildDeer, animateDeer, buildSeal } from './props.js?v=d10893dc62';
+import { DEER_LEGS } from './deer.js?v=64a12ae098';
+import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=360172b885';
+import { createThemeFx } from './themefx.js?v=dbd36c4095';
+import { moodWith } from './weather.js?v=81b9e9612c';
+import { gullGeometry, gullFlight, softShadow } from './gull.js?v=f49910128d';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=ea5a6dfae0';
+import { buildWarehouse, ROOM } from './warehouse.js?v=9c9234bdbb';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=4e7676ed6b';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours
@@ -1719,7 +1719,7 @@ export function createView(canvas, opts = {}) {
       });
     }
     // indoors (the glass field's neon warehouse): the hole as built is put away and the room stands in its place
-    room = null; indoor = !!(course && course.indoor);
+    room = null; indoor = !!(course && course.indoor); glowStyle = GLOW_STYLES.has(H.styleName || (course && course.style) || '');
     if (indoor) {
       for (const c of holeGroup.children) c.visible = false;
       room = buildWarehouse(H.height(0, 150), H.height(0, 0)); holeGroup.add(room.group);
@@ -2125,7 +2125,7 @@ export function createView(canvas, opts = {}) {
   //  - putting, from the moment the putt is set up until the ball drops or stops, the ball keeps that one size
   //  - otherwise the ball is never smaller on screen than a set share of the picture (so a far ball stays easy to
   //    follow on a projector) and never smaller than its putting size; there is no extra size in flight, on a tee
-  //    or near the hole any more. Going to and from the putting size is eased over about a fifth of a second, so
+  //    or near the hole any more. Going to and from the putting size is eased over about a second, so
   //    nothing pops, except when the camera cuts to a new view
   const BALL_REAL = 0.02135;
   // the smallest the ball is drawn: its width as a share of the picture's height (with the old flight size folded in)
@@ -2149,7 +2149,7 @@ export function createView(canvas, opts = {}) {
     // settles exactly, so a putt's set-up comes to rest at one size
     const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - ballT)); ballT = now;
     if (ballSnap || Math.abs(ballWp - wp) < 0.01) { ballWp = wp; ballSnap = false; }
-    else ballWp += (wp - ballWp) * Math.min(1, dt / 0.2);
+    else ballWp += (wp - ballWp) * Math.min(1, dt / 0.45);
     ballRNow = base + (small - base) * ballWp;
     const r = ballRNow;
     ballR = r;
@@ -2164,12 +2164,12 @@ export function createView(canvas, opts = {}) {
     for (const c of cups) {
       const cd = camera.position.distanceTo(c.position);
       c.userData.punch.visible = c.userData.inside.visible = c.userData.rim.visible = c.userData.halo.visible = cd < 45;
-      if (c.userData.far) c.userData.far.material.opacity = Math.min(0.45, Math.max(0, (cd - 20) / 40));
+      if (c.userData.far) c.userData.far.material.opacity = Math.min(0.4, Math.max(0, (cd - 8) / 20));
     }
   }
   let flyK = 0;
   // (tests: the ball's drawn size and the camera, every frame)
-  function ballInfo() { return { r: ballR, dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
+  function ballInfo() { return { pinD: H && H.pin ? Math.hypot(ballGroup.position.x - H.pin.x, -ballGroup.position.z - H.pin.d) : null, r: ballR, dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
     const m = Math.min(MAXP, n != null ? n : pts.length);
@@ -2801,6 +2801,9 @@ void main(){
     // on screen with the ball still in the picture
     const L = putting ? Math.min(pd, 12) * (pd > 3 ? 0.6 : 1) : onTee ? 95 : 70;
     zoomWant = putting && pd > 3 ? Math.max(0.7, 1 - (Math.min(pd, 12) - 3) * 0.05) : 1;
+    // on an upright phone the picture is tall and narrow, so the putting view comes in closer, or the ball is only a few
+    // pixels wide (Dec 30)
+    if (putting && camera.aspect < 1) zoomWant *= 0.72;
     // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
     // the aim buttons on a laptop screen) and a little more of the fairway shows
     wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : tc && tc.look != null ? tc.look : onTee ? -3.6 : -2.5), ball.z - Math.cos(heading) * L);
@@ -2898,6 +2901,26 @@ void main(){
       shotCam = { start, from: camPos.clone(), wait: new THREE.Vector3(wx, Math.max(H.height(wx, -wz), H.height(land.x, -land.z)) + up, wz), short: L < 30 };
     }
     camMode = 'shot';
+    // a putt (Dec 30, Andrew: the ball "started huge and shrunk as it approached the cup"): the camera glides along
+    // the putt's line behind the ball, keeping the distance it had at the set-up (a touch behind the ball, never
+    // locked to it), so the ball stays one size on screen from the strike to the drop. It stops that far behind the
+    // hole, so the drop is watched from a still camera, looking down into the cup. The putting zoom is kept too.
+    if (shotCam.short && puttOn && H.pin) {
+      const hx = H.pin.x, hz = -H.pin.d;
+      if (!shotCam.putt) {
+        const lx = hx - start.x, lz = hz - start.z, ll = Math.hypot(lx, lz) || 1, ux = lx / ll, uz = lz / ll;
+        const back = Math.max(1.8, -((camPos.x - start.x) * ux + (camPos.z - start.z) * uz));
+        const upG = Math.max(1.1, camPos.y - H.height(camPos.x, -camPos.z));
+        shotCam.putt = { ux, uz, L: ll, back, upG };
+      }
+      const P = shotCam.putt, s = (ball.x - start.x) * P.ux + (ball.z - start.z) * P.uz;
+      const sc = (s > P.L + 1 ? s - 1 : Math.min(s, P.L)) - P.back;
+      const cx = start.x + P.ux * sc, cz = start.z + P.uz * sc;
+      wantPos.set(cx, H.height(cx, -cz) + P.upG, cz);
+      const ahead = Math.min(12, Math.max(0, P.L - s)) * (P.L - s > 3 ? 0.6 : 1) * 0.6 + 0.4;
+      wantLook.set(ball.x + P.ux * ahead, ball.y - 0.2, ball.z + P.uz * ahead);
+      return;
+    }
     if (shotCam.short) {
       // short shots and putts: stay behind, rise a touch, and once the ball is well away walk after it,
       // so a long putt is watched into the hole and not from 20 m back
@@ -3014,14 +3037,25 @@ void main(){
     SHD.half = half; const cam = sun.shadow.camera; cam.left = -half; cam.right = half; cam.top = half; cam.bottom = -half; cam.far = Math.max(700, 300 + half * 1.5); cam.updateProjectionMatrix();
     sun.shadow.normalBias = 0.03 * half / 90;
   }
-  function drawNow() { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera); else renderer.render(scene, camera); }
+  function drawNow() { if ((usePost && quality >= 1) || !canvasAA) post.render(scene, camera, glowNow()); else renderer.render(scene, camera); }
+  // The soft glow (five passes over the picture) runs only where something is bright enough to glow: the glass
+  // field's neon, a perfect hit's flash and sparks, a sunset, and the styles in GLOW_STYLES (measured Dec 30 with pictures
+  // taken with and without it). Everywhere else nothing passes its brightness bar, so leaving it out changes nothing
+  // you can see. (Tests: window.__glow 'on' or 'off' forces it, to compare pictures.)
+  // (measured: the lanterns of the haunted course and the storm's lightning glow; so does the sun at sunset)
+  const GLOW_STYLES = new Set(['haunted', 'storm']);
+  let glowStyle = false;
+  function glowNow() {
+    const f = window.__glow; if (f === 'on') return true; if (f === 'off') return false;
+    return indoor || glowStyle || flashT < 0.9 || !!(weatherNow && weatherNow.time === 'sunset');
+  }
   function update(dt, noDraw) {
     drawsOff = !!noDraw;
     if (!indoor) cullGrass(dt); else { if (near) near.visible = false; if (nearLong) nearLong.visible = false; room && room.update(dt); }
     fadeGhosts(); declutterGhosts(); stepPeerTrails(); stepGlass(dt);
     stepMoose(dt);
     // the putting zoom eases in and out; any camera but the aim view (and the look-around camera) is not zoomed
-    { const want = camMode === 'aim' && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
+    { const want = (camMode === 'aim' || (camMode === 'shot' && shotCam && shotCam.putt && puttOn)) && !look && !fly ? zoomWant : 1; if (Math.abs(want - zoomNow) > 0.002) { zoomNow += (want - zoomNow) * Math.min(1, dt * 4); camera.fov = baseFov * zoomNow; camera.updateProjectionMatrix(); } }
     if (fly) {
       // (by the real time between pictures, but never a jump of more than a twentieth of a second after a slow one)
       if (noDraw || (!fly.hold && fly.drawn > 0)) fly.t += Math.min(dt, 0.05);
@@ -3034,10 +3068,11 @@ void main(){
       if (look.orbit) { orbOff.subVectors(camPos, camLook).lerp(tmpOrb.subVectors(wantPos, wantLook), r); camLook.copy(wantLook); camPos.copy(camLook).add(orbOff); const gy = H.height(camPos.x, -camPos.z); if (camPos.y < gy + 0.6) camPos.y = gy + 0.6; }
       else { camPos.lerp(wantPos, r); camLook.lerp(wantLook, r); } }
     else {
-      let r = camMode === 'follow' ? 1 - Math.pow(0.02, dt) : camMode === 'shot' ? 1 - Math.pow(0.12, dt) : 1 - Math.pow(0.08, dt);
+      const pf = camMode === 'shot' && shotCam && shotCam.putt && puttOn;
+      let r = pf ? 1 - Math.pow(0.0025, dt) : camMode === 'follow' ? 1 - Math.pow(0.02, dt) : camMode === 'shot' ? 1 - Math.pow(0.12, dt) : 1 - Math.pow(0.08, dt);
       // coming back from looking around: quick, so the shot is in front of you again at once
       if (fastBack > 0 && camMode === 'aim') { fastBack -= dt; r = 1 - Math.pow(0.0006, dt); }
-      const rl = camMode === 'follow' ? 1 - Math.pow(0.001, dt) : camMode === 'shot' ? 1 - Math.pow(0.004, dt) : r;
+      const rl = pf ? r : camMode === 'follow' ? 1 - Math.pow(0.001, dt) : camMode === 'shot' ? 1 - Math.pow(0.004, dt) : r;
       camPos.lerp(wantPos, r); camLook.lerp(wantLook, rl);
     }
     { const gy = H ? H.height(camPos.x, -camPos.z) + 1.2 : -Infinity; if (camPos.y < gy) camPos.y = gy; }   // never under the ground, even partway between two spots

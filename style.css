@@ -865,3 +865,7 @@ body.phone .hud-handoff b { font-size: 24px; } body.phone .hud-handoff span { fo
 .pk.red { color: #d9696d; }
 .pk.best { box-shadow: 0 0 0 2px #f2c95b; }
 .card td.pk-cards { white-space: normal; text-align: left; }
+
+/* a sound's volume and its switch on one row in Settings */
+.set-row .set-c input[type=range] + .sw { margin-left: 12px; }
+.set-row .set-c { display: flex; align-items: center; }

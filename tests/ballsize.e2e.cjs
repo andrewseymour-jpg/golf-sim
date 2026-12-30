@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 (async () => {
   const b = await chromium.launch({ executablePath: EXE, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const errs = [];
-  for (const [w, h, name] of (process.env.ONE ? [[1920, 1080, 'big screen']] : [[1920, 1080, 'big screen'], [390, 844, 'phone']])) {
+  for (const [w, h, name] of (process.env.PXONLY ? [[1920, 1080, 'big screen']] : process.env.PHONE ? [[390, 844, 'phone']] : process.env.ONE ? [[1920, 1080, 'big screen']] : [[1920, 1080, 'big screen'], [390, 844, 'phone']])) {
     const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => errs.push(e.message));
     await p.route(/supabase/, r => r.abort());
     await p.addInitScript(() => localStorage.setItem('homelinks_v1', JSON.stringify({ device: 'solo', input: 'keyboard', quality: 0, flyover: false, players: ['Ann'], sound: false, nick: 'Ann', autoPutt: false })));
@@ -22,11 +22,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await p.evaluate(() => { window.__bl = []; const tick = () => { const G = __golf.G; if (G) { const i = __golf.ballInfo(); __bl.push({ t: performance.now(), ...i, phase: G.phase, club: G.clubId, anim: !!G.anim, putt: !!(G.anim && G.anim.shot && G.anim.shot.putt), hole: G.hole, tag: window.__tag || '' }); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const shot = async (tag, stop, putter) => {
       await p.evaluate(([tag, stop]) => { window.__tag = tag; window.__golfStopAt = stop; window.__golfFast = 1; }, [tag, stop]);
-      await p.waitForTimeout(1800);   // the view settles (and a putt's set up stays still)
+      await p.waitForTimeout(2700);   // the view settles (and a putt's set up stays still)
       await p.evaluate(([tag, putter]) => { window.__tag = tag + ':shot'; __golf.readyAt(); __golf.keyboardSwing(putter ? 0.5 : 0.95, 0, 'straight'); }, [tag, putter]);
       await p.waitForTimeout(400); await ready(); await p.evaluate(tag => { window.__tag = tag + ':after'; }, tag);
     };
     const pin = await p.evaluate(() => ({ x: __golf.G.H.pin.x, d: __golf.G.H.pin.d }));
+    if (!process.env.PXONLY) {
     await shot('drive', { x: pin.x * 0.6, d: pin.d - 120 });
     await shot('approach', { x: pin.x + 1.5, d: pin.d - 7 });
     await shot('long putt', { x: pin.x + 0.3, d: pin.d - 1.4 }, true);
@@ -43,17 +44,18 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
       if (c.hole !== a.hole) continue;
       const moved = Math.hypot(c.cam.x - a.cam.x, c.cam.y - a.cam.y, c.cam.z - a.cam.z);
       if (moved > 2.5) { cuts++; continue; }   // the camera cut to another view
-      // a sudden change: the drawn size jumping by more than the ball's distance from the camera changed (a ball
-      // flying away or coming closer changes on screen as it should; a jump in the drawn size itself is a pop)
-      const kw = Math.abs(c.r / a.r - 1), kd = Math.abs(c.dist / a.dist - 1);
-      const sudden = Math.max(0, kw - kd - 0.005);
+      // a sudden change in the ball's size on screen, beyond what the camera's distance and zoom explain: a ball
+      // flying away or coming closer, or a view zooming in or out, changes it on screen as it should; a jump in the
+      // size it is drawn at is a pop (per 1/30 s: a slow test browser draws fewer frames, so each one moves further)
+      const ks = Math.abs(scr(c) / scr(a) - 1), kd = Math.abs(c.dist / a.dist - 1), kz = Math.abs(c.tanH / a.tanH - 1);
+      const sudden = Math.max(0, ks - kd - kz - 0.005) / Math.max(1, (c.t - a.t) / 33);
       if (sudden > worst.k) worst = { k: sudden, at: c.tag, phase: c.phase, r0: a.r, r1: c.r };
     }
     ok(worst.k < 0.06, `${name}: no sudden change in the ball's size (largest ${(worst.k * 100).toFixed(1)}% in one frame${worst.at ? ', ' + worst.at : ''}; ${L.length} frames, ${cuts} camera cuts)`);
     // putting: one size from the set-up (after the view settles) to the drop
     for (const tag of ['long putt', 'short putt']) {
       const t0 = L.find(z => z.tag === tag).t, hole = L.find(z => z.tag === tag).hole, seg = [];
-      for (const q of L) { if (q.hole !== hole || q.t < t0 + 1200 || !(q.tag === tag || q.tag === tag + ':shot')) continue; if (q.phase !== 'ready' && !q.anim) break; seg.push(q); }
+      for (const q of L) { if (q.hole !== hole || q.t < t0 + 2300 || !(q.tag === tag || q.tag === tag + ':shot')) continue; if (q.phase !== 'ready' && !q.anim) break; seg.push(q); }
       const rs = seg.map(q => q.r), lo = Math.min(...rs), hi = Math.max(...rs);
       ok(seg.length > 20 && hi / lo - 1 < 0.005, `${name}, ${tag}: the ball keeps one size from set-up to the end (${(lo * 1000).toFixed(1)} to ${(hi * 1000).toFixed(1)} mm, ${seg.length} frames)`);
     }
@@ -61,6 +63,27 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(Math.abs(last.cups[0] - last.cupK) < 1e-6 && last.cupK === 1.25, `${name}: the hole is drawn at the size that catches the ball (${last.cupK} times a real hole)`);
     const drive = L.filter(q => q.tag === 'drive:shot');
     ok(drive.length && Math.min(...drive.map(scr)) > 0.004, `${name}: the ball stays visible in flight (at least ${(Math.min(...drive.map(scr)) * 100).toFixed(2)}% of the picture)`);
+    }   // (PXONLY: the putts below only)
+    // putts of 6, 18 and 40 feet: the ball's width on screen, in pixels, from the strike to the drop
+    for (const ft of [6, 18, 40]) {
+      // a hole and a line to the pin that are all green for this length
+      let spot = null;
+      for (let hi = 0; hi < 18 && !spot; hi++) {
+        await p.evaluate(hi => { __golf.G.strokes = 0; __golf.goHole(hi); }, hi); await ready();
+        spot = await p.evaluate(ft => { const H = __golf.G.H, pin = H.pin, L = ft * 0.3048;
+          for (let k = 0; k < 24; k++) { const a = Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12, x = pin.x + Math.sin(a) * L, d = pin.d + Math.cos(a) * L;
+            let all = true; for (let j = 0; j <= 20; j++) { const u = j / 20; if (H.surface(pin.x + (x - pin.x) * u, pin.d + (d - pin.d) * u) !== 'green') { all = false; break; } }
+            if (all) return { x, d }; } return null; }, ft);
+      }
+      await p.evaluate(sp => { const G = __golf.G; G.ball = { x: sp.x, d: sp.d }; __golf.readyAt(); __golf.view.snapCamera(); }, spot);
+      await p.waitForTimeout(2000);
+      await p.evaluate(() => { const pin = __golf.G.H.pin; window.__tag = 'px'; const b = __golf.G.ball, L = Math.hypot(b.x - pin.x, b.d - pin.d); window.__golfStopAt = { x: pin.x + (b.x - pin.x) * 0.15 / L, d: pin.d + (b.d - pin.d) * 0.15 / L, real: true }; window.__golfFast = 1; __bl.length = 0; __golf.readyAt(); __golf.keyboardSwing(0.5, 0, 'straight'); });
+      await p.waitForTimeout(400); await ready();
+      const F = await p.evaluate(() => __bl.filter(q => q.putt && q.anim && q.pinD > 0.12));
+      const px = F.map(q => 2 * q.r / (2 * q.dist * q.tanH) * h);
+      const lo = Math.min(...px), hi = Math.max(...px), minPx = h >= 1000 ? 12 : 9;
+      ok(F.length > 10 && hi / lo <= 1.25 && lo >= minPx, `${name}, ${ft} ft putt: the ball is ${lo.toFixed(1)} to ${hi.toFixed(1)} pixels wide from the strike to the hole (at most 25% apart, at least ${minPx}; ${F.length} frames)`);
+    }
     await p.close();
   }
   // December's challenge: a real hole, and the ball at its real size for putts

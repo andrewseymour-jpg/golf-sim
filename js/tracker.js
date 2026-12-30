@@ -1,11 +1,11 @@
 // Camera + body tracking + swing detector + wiffle ball frames.
 // Works the same on a laptop webcam and an iPhone (Safari).
-import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=1230.0426';
-import { readLaunch, ballVisible, findBall } from './ball.js?v=1230.0426';
-import { createStanceReader } from './stance.js?v=1230.0426';
-import { createZoneReader, zoneMarks } from './zones.js?v=1230.0426';
-import { BUILD } from './build.js?v=1230.0426';
-import { createPosePicker } from './pose.js?v=1230.0426';
+import { createSwingDetector, STATES, REJECT_TEXT } from './swing.js?v=c6c211d77c';
+import { readLaunch, ballVisible, findBall } from './ball.js?v=1ab3dc2169';
+import { createStanceReader } from './stance.js?v=87328d70bd';
+import { createZoneReader, zoneMarks } from './zones.js?v=5f27a3b30f';
+import { BUILD } from './build.js?v=27f3dca8b0';
+import { createPosePicker } from './pose.js?v=7c0a74bb62';
 
 const MP_BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MODELS = { lite: new URL('../vendor/models/pose_landmarker_lite.task', import.meta.url).href, full: new URL('../vendor/models/pose_landmarker_full.task', import.meta.url).href };
@@ -186,7 +186,7 @@ export function createTracker({ video, preview: preview0, onSwing, onState, onRe
     return new Promise(res => {
       try {
         if (!worker) {
-          worker = new Worker(new URL('./trackworker.js?v=' + BUILD, import.meta.url), { type: 'module' });
+          worker = new Worker(new URL('./trackworker.js?v=369fc039e9', import.meta.url), { type: 'module' });
           worker.onmessage = onWorkerMsg;
           worker.onerror = ev => { console.warn('Tracking worker failed', ev && ev.message); lastError = 'Background tracking failed: ' + (ev && ev.message || 'error'); fallBack(); };
         }

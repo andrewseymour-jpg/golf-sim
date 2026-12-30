@@ -1,30 +1,34 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0426';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0426';
-import * as POKER from './poker.js?v=1230.0426';
-import * as GLASS from './glass.js?v=1230.0426';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0426';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0426';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0426';
-import { createView } from './render.js?v=1230.0426';
-import { createTracker, listCameras, errText } from './tracker.js?v=1230.0426';
-import { BUILD } from './build.js?v=1230.0426';
-import { openRoom, newCode, online } from './net.js?v=1230.0426';
-import * as SND from './sound.js?v=1230.0426';
-import * as CLOUD from './cloud.js?v=1230.0426';
-import * as BOARD from './board.js?v=1230.0426';
-import * as MATCH from './match.js?v=1230.0426';
-import * as CH from './challenge.js?v=1230.0426';
-import * as MP from './meterpaint.js?v=1230.0426';
-import * as RB from './replays.js?v=1230.0426';
-import * as WX from './weather.js?v=1230.0426';
-import { PAD_COL } from './props.js?v=1230.0426';
-import { THUMBS } from './thumbs.js?v=1230.0426';
-import { coverStart, coverStop } from './cover.js?v=1230.0426';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0426';
-import { stanceAim } from './stance.js?v=1230.0426';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0426';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=ea5a6dfae0';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=b4a62c262c';
+import * as POKER from './poker.js?v=527bf15e06';
+import * as GLASS from './glass.js?v=4e7676ed6b';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=c5a7bd6f17';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=b1f0f8c66f';
+import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
+import { createView } from './render.js?v=551bb00c1c';
+import { createTracker, listCameras, errText } from './tracker.js?v=24b91fc165';
+import { BUILD } from './build.js?v=27f3dca8b0';
+import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
+import * as SND from './sound.js?v=a7d2f5941f';
+// (cloud saves on hold: js/cloud.js is not loaded)
+// import * as CLOUD from './cloud.js?v=5fe4345a70';
+import * as BOARD from './board.js?v=938d8e9ded';
+import * as MATCH from './match.js?v=b79675024e';
+import * as CH from './challenge.js?v=c1d84a819b';
+import * as MP from './meterpaint.js?v=baefc94b78';
+import * as RB from './replays.js?v=00a8ee39ba';
+import * as WX from './weather.js?v=81b9e9612c';
+import { PAD_COL } from './props.js?v=d10893dc62';
+import { THUMBS } from './thumbs.js?v=ffd23e9787';
+import { coverStart, coverStop } from './cover.js?v=1fb1af584b';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=c65c9394d3';
+import { stanceAim } from './stance.js?v=87328d70bd';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=f0cb47a922';
 import qrcode from '../vendor/qrcode.mjs';
+// the tests' shortcuts (where the ball stops or lands, the animation speed, the lucky hole-out) work only in a test
+// address (keepq=1 or norender=1), so nothing in the live game can use them to change a score
+const TST = /[?&](keepq|norender)=1/.test(location.search) ? window : {};
 
 const $ = id => document.getElementById(id);
 const MPH = 2.23694;
@@ -36,23 +40,16 @@ let S = load();
 // a first visit on a phone starts on Normal graphics, which a phone can keep smooth
 try { if (!localStorage.getItem(SKEY) && Math.min(innerWidth, innerHeight) < 560) S.quality = 1; } catch (e) { }
 function load() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { return Object.assign({}, DEFAULTS); } }
-function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } cloudPush(); }
-// cloud save of the parts that follow a player between devices
-function cloudPush() { if (!online() || S.cloud === false || cloudPulling) return; S.cloudAt = Date.now(); try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } CLOUD.saveProfile({ profiles: S.profiles, players: S.players, units: S.units, hand: S.hand, at: S.cloudAt }); }
-let cloudPulling = false;
-async function cloudPull() {
-  if (!online() || S.cloud === false) return;
-  cloudPulling = true;
-  try {
-    const row = await CLOUD.loadProfile();
-    if (row && row.data && (row.data.at || 0) > (S.cloudAt || 0)) {
-      Object.assign(S, { profiles: row.data.profiles || S.profiles, players: row.data.players && row.data.players.length ? row.data.players : S.players, units: row.data.units || S.units, hand: row.data.hand || S.hand, cloudAt: row.data.at });
-      try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { }
-      if (current === 'scr-menu') renderMenu();
-    }
-  } finally { cloudPulling = false; }
-  if (CLOUD.cloudState().state === 'on') cloudPush();
-}
+// Saved at most once a second: a burst of changes (a shot's learning, a slider dragged) is written once, and at once
+// when the page is hidden, left or closed, so a profile or a calibration is never lost (Safari on an iPhone fires
+// pagehide or visibilitychange rather than unload).
+let saveDue = 0;
+function save() { if (!saveDue) saveDue = setTimeout(saveNow, 1000); }
+function saveNow() { if (saveDue) { clearTimeout(saveDue); saveDue = 0; } try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
+addEventListener('pagehide', saveNow); addEventListener('beforeunload', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+// Cloud saves are on hold (Dec 23): js/cloud.js stays in the repository, but the game doesn't load it, and nothing
+// calls the server for them (it tried an anonymous sign-in, which this project has off, about once a minute).
 // each player's own profile: hand, shot help, units, height, what they swing, calibration and habits are theirs;
 // the gimme distance is a house rule, so it comes from the settings
 // The game's small regular checks (the ready tone, the stance reading, the hand spots, the phone's link) run from
@@ -79,7 +76,6 @@ const yds = m => S.units === 'yd' ? Math.round(m / YD) : Math.round(m);
 const U = () => S.units === 'yd' ? 'yd' : 'm';
 // with the putter in hand every distance is in feet, to match the putter meter (Andrew, Dec 24)
 const feet = m => Math.round(m * 3.281) + ' ft';
-const shortDist = m => S.units === 'yd' ? (m < 9 ? Math.round(m * 3.281) + ' ft' : Math.round(m / YD) + ' yd') : (m < 9 ? m.toFixed(1) + ' m' : Math.round(m) + ' m');
 
 // ---------------- screens ----------------
 const screens = ['scr-menu', 'scr-how', 'scr-pair', 'scr-check', 'scr-players', 'scr-courses', 'scr-practice', 'scr-games', 'scr-pgame', 'scr-range', 'scr-short', 'scr-setup', 'scr-calib', 'scr-phone', 'scr-settings', 'scr-online', 'scr-style'];
@@ -145,9 +141,8 @@ function gpuName() {
   } catch (e) { return ''; }
 }
 { const b = document.getElementById('build-no'), g = gpuName(); if (b) b.innerHTML = 'Build ' + BUILD + (g ? ' · ' + g.replace(/[<>&]/g, '') : '') + ' · <a href="camtest.html" style="color:inherit">camera test</a>'; }
-// the page and its scripts must be from the same build: a cached mix of old and new files shows here, with a way out
-{ const m = document.querySelector('meta[name="build"]'), page = m && m.content;
-  if (page && page !== BUILD) { const b = document.getElementById('build-no'); if (b) b.innerHTML = `Old files are cached (page ${page}, scripts ${BUILD}). <a href="?r=${Date.now()}" style="color:#ffd34d">Reload</a>`; console.warn('build mismatch', page, BUILD); } }
+// (each script's address carries a hash of its own contents and of what it loads, so a page can't mix old and new
+// files: the old check of the page's build against the scripts' is no longer needed)
 // the small line under the picture: frames a second, engine, model and the last problem, to read out if it goes wrong
 function camDiag(el) {
   if (!el || !tracker) return;
@@ -1110,7 +1105,6 @@ function findHoleOut(shot, start, h, env, base) {
 // How each shot was played, easiest first: keyboard or touch, any stick, a real club with a ball the camera saw.
 // A round is labelled by the easiest way used in it, so no score can claim a harder badge than it earned.
 const INPUTS = ['keys', 'stick', 'club'];
-const INPUT_NAME = { keys: 'Keyboard', stick: 'Stick', club: 'Club and ball' };
 function noteInput(sw, reading, club) {
   if (sw.autoPutt) { const P0 = curPlayer(); P0.used = P0.used || {}; P0.used.autoPutt = true; return; }   // putting for you: noted with the round (see postRound)
   const kind = sw.keyboard ? 'keys' : G.clubBall === true && (club.id === 'P' || (reading && reading.hit && reading.conf >= 0.5)) ? 'club' : 'stick';
@@ -1221,7 +1215,7 @@ function takeShot(sw, reading) {
     }
     // a launch pad (a cannon, a geyser, a rocket...) fires a ball that stops in it on toward the green
     { const pl = padLaunch(r, env); if (pl) { r = pl; shot.launched = pl.launched; } }
-    if (sw.kbPerfect && inReach && r.result !== 'holed' && Math.random() < (window.__golfLucky != null ? window.__golfLucky : 0.1)) {
+    if (sw.kbPerfect && inReach && r.result !== 'holed' && Math.random() < (TST.__golfLucky != null ? TST.__golfLucky : 0.1)) {
       const found = findHoleOut(shot, start, h, env, r);
       if (found) { f = found.f; r = found.r; shot.ballSpeed = found.speed; shot.dir = found.dir; shot.luckyHole = true; }
     }
@@ -1254,7 +1248,7 @@ function takeShot(sw, reading) {
   // on the lip and then drops, from whichever side it stopped (a real hole-out, no tap-in); further out but within
   // the gimme distance it is a gimme, and the tap-in counts as a stroke
   // (tests only: make the ball stop at a set spot, rolling there in a straight line)
-  if (window.__golfStopAt) { const q = window.__golfStopAt, ex = q.x, ez = -q.d, n = 20, pts = []; for (let k = 0; k <= n; k++) { const u = 1 - (1 - k / n) ** 2, x = start.x + (ex - start.x) * u, z = start.z + (ez - start.z) * u; pts.push({ x, y: H.height(x, -z), z, t: k * 0.08, sx: 0, sz: 0 }); } f = { pts: [start], t: 0, land: start, treeHits: 0 }; r = { pts, end: { x: ex, y: H.height(ex, -ez), z: ez }, result: 'stop', events: [] }; }
+  if (TST.__golfStopAt) { const q = TST.__golfStopAt, ex = q.x, ez = -q.d, n = 20, pts = [], T = q.real ? 2 * Math.hypot(ex - start.x, ez - start.z) / Math.max(0.3, puttSpeed(Math.hypot(ex - start.x, ez - start.z))) : 1.6; for (let k = 0; k <= n; k++) { const u = 1 - (1 - k / n) ** 2, x = start.x + (ex - start.x) * u, z = start.z + (ez - start.z) * u; pts.push({ x, y: H.height(x, -z), z, t: k * T / n, sx: 0, sz: 0 }); } f = { pts: [start], t: 0, land: start, treeHits: 0 }; r = { pts, end: { x: ex, y: H.height(ex, -ez), z: ez }, result: 'stop', events: [] }; }
   if (r.result === 'stop' && H.pin && (G.mode === 'course' || G.mode === 'short')) {
     const left = Math.hypot(r.end.x - H.pin.x, -r.end.z - H.pin.d);
     if (left <= rollInAt()) { r = rollIn(r, H); shot.rolledIn = true; }
@@ -1912,16 +1906,6 @@ function finishMeter(u) {
   swingThenShoot(() => keyboardSwing(pw, 0, grade, 0, 1, shank, curl), false);
 }
 // what a golfer reads on the green: uphill or down, and which way it breaks, from the slope at the ball
-function greenSlopeText() {
-  if (!G || !G.H.pin) return '';
-  const h = heading(), sl = G.env.slope(G.ball.x, -G.ball.d);
-  // slope along the line (+ = uphill) and across it (+ = falls to the right)
-  const up = -(sl.gx * Math.sin(h) - sl.gz * Math.cos(h)) * -1, across = sl.gx * Math.cos(h) + sl.gz * Math.sin(h);
-  const parts = [];
-  if (Math.abs(up) > 0.004) parts.push(`${up > 0 ? 'uphill' : 'downhill'} ${(Math.abs(up) * 100).toFixed(1)}%`);
-  if (Math.abs(across) > 0.004) parts.push(`breaks ${across < 0 ? 'right' : 'left'}`);
-  return parts.length ? ' · ' + parts.join(', ') : ' · flat';
-}
 // the putter meter's full scale in feet: a round number comfortably past the putt, so short putts get fine control
 function puttScale() {
   const ft = distToPin() / 0.3048;
@@ -2449,7 +2433,7 @@ function scoreRangeShot(shot, r) {
   } else if (gm.kind === 'poker') {
     // where the ball first came down (its carry), not where it rolled: the card under it, or the next lower one in
     // that suit if it's already held (tests may set the landing)
-    const L = window.__golfLandAt || shot.land, res = POKER.playBall(st.cards, L, pokerDrive(st));
+    const L = TST.__golfLandAt || shot.land, res = POKER.playBall(st.cards, L, pokerDrive(st));
     if (res) {
       st.cards.push(res.card); st.hot = res.card; st.shots.push(res.pts);
       const nm = POKER.cardName(res.card), was = POKER.cardName(res.landed);
@@ -2937,10 +2921,6 @@ function formatStanding(P, tp, par) {
   if (G.format === 'match') return matchState().text;
   if (G.format === 'skins') { const k = skinsState(); return `${k.won[i]} skin${k.won[i] === 1 ? '' : 's'}${k.carry > 1 ? ` · ${k.carry} on this hole` : ''}`; }
   return par ? (tp > 0 ? '+' + tp : tp === 0 ? 'Even' : tp) : 'Even';
-}
-function bagHtml() {
-  const rows = playersList().map(n => { const b = profile(n).bag || {}; const ids = BAG_ORDER.filter(id => b[id]); return ids.length ? `<p class="help"><b>${esc(n)}</b>, measured on the range: ${ids.map(id => id + ' ' + yds(b[id].carry)).join(' · ')} ${U()}</p>` : ''; }).join('');
-  return rows || '<p class="help">For club picks that match your own bag, play Club distances on the range.</p>';
 }
 
 // ---------------- swing replay ----------------
@@ -3515,12 +3495,12 @@ function frame(now) {
   camRest(now);
   // the course clock: runs with the shot's own playback speed and stops while paused, so the moose is where
   // the physics said it would be when the ball gets there
-  if (!(G && G.paused)) { courseT += dt * (window.__golfFast || 1) * (G && G.anim && G.anim.fast || 1); view.setCourseTime(courseT); }
+  if (!(G && G.paused)) { courseT += dt * (TST.__golfFast || 1) * (G && G.anim && G.anim.fast || 1); view.setCourseTime(courseT); }
   // something on the hole moves (the moose): keep the shot preview showing where it will be when you swing
   if (G && G.phase === 'ready' && G.H && G.H.moose && G.H.moose.length && !G.paused && (movingT += dt) > 0.4) { movingT = 0; showPreview(); }
-  if (G && G.anim && !G.paused) stepAnim(dt * (window.__golfFast || 1));
-  if (G && G.replay && !G.paused) stepReplay(dt * (window.__golfFast || 1));
-  if (G && G.shotRP) stepShotRP(dt * (window.__golfFast || 1));
+  if (G && G.anim && !G.paused) stepAnim(dt * (TST.__golfFast || 1));
+  if (G && G.replay && !G.paused) stepReplay(dt * (TST.__golfFast || 1));
+  if (G && G.shotRP) stepShotRP(dt * (TST.__golfFast || 1));
   if (G && G.pg) pgTick();
   rpButton();
   // while the ball is moving the screen belongs to the shot: the pre-shot panel and buttons step aside
@@ -4223,6 +4203,7 @@ const SET = {
   volSfx: ['Shots and the ball', 'slider'],
   music: ['Music', 'toggle'], volMusic: ['Music volume', 'slider'],
   ambience: ['Course sounds', 'toggle', 'Birds, water and wind.'], volAmb: ['Course sounds volume', 'slider'],
+  // (in Settings each of these two shows its volume and its switch on one row, as in the sound panel on the course)
   windNoise: ['Wind noise', 'toggle', 'Turn the wind off and keep the birds.'],
   quality: ['Graphics', [[0.6, 'Fast'], [1, 'Normal'], [2, 'Best']], 'Fast suits older laptops and projectors.'],
   flyover: ['Hole flyover', 'toggle', 'A look down each hole before you tee off.'],
@@ -4234,17 +4215,18 @@ const TABS = [
   ['play', 'Play', ['putting', 'gimme', 'nearGreen', 'aimGuide', 'holeReplay', 'ghosts', 'matchNudge']],
   ['swing', 'Camera', ['view', 'mirror', 'facing', 'model', 'readBall', 'replay', 'zones', 'autoNext', 'stanceAim']],
   ['course', 'Course', ['weather', 'wind', 'firm', 'greens']],
-  ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'volMusic', 'ambience', 'volAmb', 'windNoise']],
+  ['sound', 'Sound', ['readySound', 'sound', 'volSfx', 'music', 'ambience', 'windNoise']],
   ['display', 'Display', ['quality', 'flyover', 'jolt', 'speed']]
 ];
 // (in the glass field's warehouse the music is off unless it is turned on there: Andrew, Dec 29)
 const ON = k => k === 'music' && isGlass() ? S.glassMusic === true : S[k] !== false;
+const SET_VOL = { music: 'volMusic', ambience: 'volAmb' };
 function ctrlHtml(k) {
   const d = SET[k]; if (!d) return '';
   const [label, opts, help, when] = d;
   if (when && !when()) return '';
   let c;
-  if (opts === 'toggle') c = `<button class="sw ${ON(k) ? 'on' : ''}" data-tog="${k}" role="switch" aria-checked="${ON(k)}"><span></span></button>`;
+  if (opts === 'toggle') c = (SET_VOL[k] ? `<input type="range" min="0" max="100" step="5" data-vol="${SET_VOL[k]}" value="${Math.round((S[SET_VOL[k]] ?? 1) * 100)}" aria-label="${label} volume">` : '') + `<button class="sw ${ON(k) ? 'on' : ''}" data-tog="${k}" role="switch" aria-checked="${ON(k)}" aria-label="${label}"><span></span></button>`;
   else if (opts === 'slider') c = `<input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round((S[k] ?? 1) * 100)}" aria-label="${label}">`;
   else c = `<div class="seg">${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(k === 'putting' ? (S.puttingSet ? S.putting : 'auto') : S[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   return `<div class="set-row"><div class="set-l"><div class="set-name">${label}</div>${help ? `<div class="help">${help}</div>` : ''}</div><div class="set-c">${c}</div></div>`;
@@ -4277,28 +4259,6 @@ function bindCtrls(root, redraw) {
   root.querySelectorAll('[data-vol]').forEach(r => r.oninput = () => { S[r.dataset.vol] = +r.value / 100; applySetting(r.dataset.vol); });
 }
 let setTab = 'play';
-function cloudHtml() {
-  if (!online()) return '';
-  const c = CLOUD.cloudState();
-  const line = S.cloud === false ? 'Off: everything stays in this browser.' : c.state === 'on' ? (c.email ? `On, signed in as ${esc(c.email)}.` : 'On for this browser. Sign in with your email to have the same players, calibration and distances on every device.') : `Not connected${c.error ? ': ' + esc(c.error) : ''}. The game keeps working, and saves in this browser.`;
-  return `<div class="full"><h3>Cloud save</h3><p class="help">${line} Course records show on the course list. Rounds played with the keyboard don't count for records.</p>
-    <div class="row"><label style="border:0">Email <input id="cl-email" type="text" inputmode="email" placeholder="you@example.com" style="width:220px"></label><button id="cl-send">Email me a code</button></div>
-    <div class="row"><label style="border:0">Code <input id="cl-code" type="text" inputmode="numeric" style="width:120px"></label><button id="cl-verify">Sign in</button><button id="cl-toggle">${S.cloud === false ? 'Turn cloud save on' : 'Turn cloud save off'}</button></div></div>`;
-}
-function bindCloud() {
-  if (!$('cl-send')) return;
-  $('cl-send').onclick = async () => { const e = $('cl-email').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { toast('Type your email first'); return; } try { await CLOUD.sendCode(e); toast('Code sent. Check your email.'); } catch (err) { toast('Could not send the code: ' + err.message, 5000); } };
-  $('cl-verify').onclick = async () => { const e = $('cl-email').value.trim(), c = $('cl-code').value.trim(); if (!e || !c) { toast('Type your email and the code'); return; } try { await CLOUD.verifyCode(e, c); toast('Signed in'); await cloudPull(); openSettings(); } catch (err) { toast('That code did not work: ' + err.message, 5000); } };
-  $('cl-toggle').onclick = () => { S.cloud = S.cloud === false; save(); if (S.cloud) cloudPull(); openSettings(); };
-}
-function playersHtml() {
-  const P = playersList()[0], prof = profile(P), tab = clubDistances(prof);
-  return `<div class="set-block"><h3>Your distances</h3><p class="help">The game learns your normal swing from your first few full swings. ${isCam() ? 'For your real distances, run Calibrate my swing in Camera setup, or ' : 'You can also '}type how far your 7 iron usually carries.</p>
-    <div class="row">${playersList().map((n, i) => `<label class="inl">${esc(n)}: 7 iron <input type="number" min="60" max="230" data-cal="${i}" value="${Math.round(clubDistances(profile(n)).find(c => c.id === '7i').carry / (S.units === 'yd' ? YD : 1))}"> ${U()}</label>`).join('')}</div>
-    <p class="help">${esc(P)}: ${tab.filter(c => ['D', '5i', '7i', '9i', 'SW'].includes(c.id)).map(c => c.id + ' ' + yds(c.carry)).join(' · ')} ${U()} carry</p>
-    ${bagHtml()}
-    <div class="row">${isCam() ? '<button id="set-calib">Calibrate my swing</button>' : ''}<button id="reset-learn">Learn my swing again</button>${playersList().some(n => profile(n).bag && Object.keys(profile(n).bag).length) ? '<button id="reset-bag">Clear measured distances</button>' : ''}</div></div>` + cloudHtml();
-}
 function openSettings(tab) {
   backTo = G ? null : (S.device === 'camera' ? 'scr-phone' : 'scr-menu');
   if (tab) setTab = tab;
@@ -4342,7 +4302,6 @@ function renderSettings() {
     S.profiles[name] = p; save(); toast(`${name}: 7 iron set to ${v} ${U()}`);
     if (G && G.phase === 'ready') { placeForShot(); hud(); }
   });
-  bindCloud();
   if ($('reset-bag')) $('reset-bag').onclick = () => { for (const n of playersList()) { const p = profile(n); p.bag = {}; } save(); toast('Measured club distances cleared'); renderSettings(); };
   if ($('reset-learn')) $('reset-learn').onclick = () => { for (const n of playersList()) { const p = profile(n); relearn(p); S.profiles[n] = p; } save(); applyLimits(); toast('I\'ll learn your swing again from the next few full swings'); };
 }
@@ -4895,15 +4854,7 @@ $('phone-setup').onclick = () => { openSetup(); };
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
 // finished rounds go to the player's history, and a full stroke round to the course records
-function cloudRound() {
-  if (!online() || S.cloud === false || G.mode !== 'course') return;
-  const n = holeSpecs.length, par = holeSpecs.reduce((a, h) => a + h.par, 0);
-  for (const P of G.players) {
-    if (P.scores.filter(x => x != null).length !== n) continue;
-    const strokes = P.scores.reduce((a, b) => a + b, 0);
-    CLOUD.saveRound({ player: P.name.slice(0, 24), course: course.name.slice(0, 60), holes: n, strokes, par, format: G.format || 'stroke', card: P.scores });
-  }
-}
+function cloudRound() { }   // (cloud saves on hold: the round history isn't sent; js/cloud.js keeps how)
 
 // ---------------- floating things go where there is room ----------------
 // The meter, the status line, the shot result, banners and Back to shot each have a preferred spot; if that
@@ -5442,12 +5393,11 @@ if (qs.get('device')) S.device = qs.get('device');
 if (!S.device) { S.device = 'solo'; save(); }
 if (S.device === 'camera') { setDevice('camera'); openPhone(); if (S.room && qs.get('join') !== '0') { openLink(S.room, 'camera'); $('phone-info').textContent = 'Linking to room ' + S.room + '...'; } }
 else { setDevice(S.device); show('scr-menu'); renderMenu(); }
-if (S.device !== 'camera') cloudPull();
 
 // test hooks (used by the automated browser tests)
 window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
-  get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), get S() { return S; }, COURSES, generateCourse, RANGE,
+  get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), COURSES, generateCourse, RANGE,
   startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'field' ? FIELD : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
   camSwing: p => { const prof = profile(curPlayer().name), club = clubById(G.clubId); onSwing({ handSpeed: expectedClubSpeed(prof, club) * p / (swingFactor(prof) * lever(prof, club)), scaled: true, full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: 0, lift: 0, headLift: 0, sway: 0.15, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: 0, early: 0.2, putt: false }, null, 'test'); },
   nearFull: () => nearFull(), nearFactor: () => nearFactor(), openSettings: t => openSettings(t), notASwing: () => notASwing(), readsWhy: () => ({ can: canTakeBack(), cur: current }),
@@ -5457,7 +5407,7 @@ window.__golf = {
   BOARD, openBoard, onReject: (t, r, e) => onReject(t, r, e), zoneFire: (id, rep) => zoneFire(id, rep), zoneShow: (id, k) => zoneShow(id, k), showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),
-  applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, roundInput, kbShots, showCard, openBoard,
+  applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, kbShots,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),
   goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; }, specsNow: () => holeSpecs.map(h => h._no), partName: (c, w) => partName(c, w), turnsMove: () => turnsMove(), peerMarkersNow: () => peerMarkers(), askStyle: go => askStyle(go), cardReplays: () => cardReplays(), canSaveReplay: () => canSaveReplay(), get lastPath() { return G && G.lastFlight; }, placeForShot: () => placeForShot(), aimPts: () => view.aimPts(),
   simLand: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const r = simKb(p); G.clubId = keep; return { carry: r.carry, vel: r.f.vel, t: r.f.t, shot: { speed: r.shot.ballSpeed, launch: r.shot.launch, dir: r.shot.dir, back: r.shot.back, side: r.shot.side } }; },
