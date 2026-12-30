@@ -1,29 +1,29 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0006';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0006';
-import * as POKER from './poker.js?v=1230.0006';
-import * as GLASS from './glass.js?v=1230.0006';
-import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0006';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0006';
-import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0006';
-import { createView } from './render.js?v=1230.0006';
-import { createTracker, listCameras, errText } from './tracker.js?v=1230.0006';
-import { BUILD } from './build.js?v=1230.0006';
-import { openRoom, newCode, online } from './net.js?v=1230.0006';
-import * as SND from './sound.js?v=1230.0006';
-import * as CLOUD from './cloud.js?v=1230.0006';
-import * as BOARD from './board.js?v=1230.0006';
-import * as MATCH from './match.js?v=1230.0006';
-import * as CH from './challenge.js?v=1230.0006';
-import * as MP from './meterpaint.js?v=1230.0006';
-import * as RB from './replays.js?v=1230.0006';
-import * as WX from './weather.js?v=1230.0006';
-import { PAD_COL } from './props.js?v=1230.0006';
-import { THUMBS } from './thumbs.js?v=1230.0006';
-import { coverStart, coverStop } from './cover.js?v=1230.0006';
-import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0006';
-import { stanceAim } from './stance.js?v=1230.0006';
-import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0006';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=1230.0022';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD } from './courses.js?v=1230.0022';
+import * as POKER from './poker.js?v=1230.0022';
+import * as GLASS from './glass.js?v=1230.0022';
+import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, greenRoll, puttSpeed, CUP_R } from './physics.js?v=1230.0022';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust } from './shot.js?v=1230.0022';
+import { greenSlopeAt, puttClimb } from './slope.js?v=1230.0022';
+import { createView } from './render.js?v=1230.0022';
+import { createTracker, listCameras, errText } from './tracker.js?v=1230.0022';
+import { BUILD } from './build.js?v=1230.0022';
+import { openRoom, newCode, online } from './net.js?v=1230.0022';
+import * as SND from './sound.js?v=1230.0022';
+import * as CLOUD from './cloud.js?v=1230.0022';
+import * as BOARD from './board.js?v=1230.0022';
+import * as MATCH from './match.js?v=1230.0022';
+import * as CH from './challenge.js?v=1230.0022';
+import * as MP from './meterpaint.js?v=1230.0022';
+import * as RB from './replays.js?v=1230.0022';
+import * as WX from './weather.js?v=1230.0022';
+import { PAD_COL } from './props.js?v=1230.0022';
+import { THUMBS } from './thumbs.js?v=1230.0022';
+import { coverStart, coverStop } from './cover.js?v=1230.0022';
+import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=1230.0022';
+import { stanceAim } from './stance.js?v=1230.0022';
+import { addRead, listReads, clearReads, readsFile } from './reads.js?v=1230.0022';
 import qrcode from '../vendor/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
@@ -2237,7 +2237,7 @@ function showPreview() {
 }
 
 // p: power (0 to 1.1 of a full swing), e: timing error (- early, + late, 0 perfect)
-function keyboardSwing(p, e = 0, grade = null, bendDeg = null, startK = 1, shank = 0, curl = null) {
+function keyboardSwing(p, e = 0, grade = null, bendIn = null, startK = 1, shank = 0, curl = null) {
   if (!G || G.phase !== 'ready') return;
   const prof = kbProf(profile(curPlayer().name)), club = clubById(G.clubId);
   // swinging past full power makes timing harder
@@ -2253,7 +2253,7 @@ function keyboardSwing(p, e = 0, grade = null, bendDeg = null, startK = 1, shank
     handDip: early * 3 - late * 2.5, lift: late * 1.0, headLift: 0, sway: 0.15, handLead: e * 0.4,
     shOpen: 0.9, hipOpen: 0.6, pathDeg: null, early: 0.2, putt: club.id === 'P', kbPutt: club.id === 'P', keyboard: true, kbPerfect: grade ? grade === 'perfect' : e === 0, kbJolt: grade === 'perfect' || grade === 'shape' || grade === 'straight', kbGrade: grade || (e === 0 ? 'good' : 'miss'),
     // (the meter's last press sets the shape; the old draw and fade buttons are only for the camera now)
-    kb: { face: e * 16, path: -e * 6, bend: bendDeg != null ? bendDeg : S.input === 'keyboard' ? 0 : bendDeg(G.bend), startK, shank, curl, spin: G.spin || 0 }
+    kb: { face: e * 16, path: -e * 6, bend: bendIn != null ? bendIn : S.input === 'keyboard' ? 0 : bendDeg(G.bend), startK, shank, curl, spin: G.spin || 0 }
   };
   takeShot(sw, null);
 }
