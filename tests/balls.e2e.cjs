@@ -29,7 +29,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     // ghosts on the hole too: two on the green, one short of it
     await p.evaluate(([x, d]) => __golf.view.setGhosts([{ x: x + 2, d: d - 1, name: 'Gus', n: 3, color: '#e8b83a' }, { x: x - 1.5, d: d + 1, name: 'Fay', n: 2, color: '#7b3fa0' }, { x: x + 4, d: d - 40, name: 'Eli', n: 2, color: '#2f8a5a' }]), [s.pin.x, s.pin.d]);
     // every frame: the player's ball, the others, the glow and where the camera is
-    await p.evaluate(() => { window.__bf = []; const tick = () => { const G = __golf.G; if (G) { const i = __golf.ballInfo(); __bf.push({ t: performance.now(), r: i.r, others: i.others, glow: i.glow, pinD: i.pinD, ph: G.phase, club: G.clubId, tag: window.__tag || '' }); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    await p.evaluate(() => { window.__bf = []; const tick = () => { const G = __golf.G; if (G) { const i = __golf.ballInfo(); __bf.push({ t: performance.now(), r: i.r, world: i.world, othersPx: i.othersPx, px: i.px, others: i.others, glow: i.glow, pinD: i.pinD, ph: G.phase, club: G.clubId, tag: window.__tag || '' }); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const shot = async (tag, stop, pw) => {
       await p.evaluate(([tag, stop]) => { window.__tag = tag; window.__golfStopAt = stop; window.__golfFast = 1; }, [tag, stop]);
       await p.waitForTimeout(1800);
@@ -52,8 +52,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     }
     const L = await p.evaluate(() => __bf.slice());
     const withOthers = L.filter(q => q.others && q.others.length >= 2);
-    const bad = withOthers.filter(q => q.others.some(r => Math.abs(r / q.r - 1) > 1e-6));
-    ok(withOthers.length > 100 && !bad.length, `${name}: every frame, every other ball is the player's ball size (${withOthers.length} frames with 2 to ${Math.max(...withOthers.map(q => q.others.length))} others; ${bad.length} off${bad[0] ? ', e.g. ' + bad[0].tag + ' ' + bad[0].r.toFixed(3) + ' vs ' + bad[0].others.map(r => r.toFixed(3)).join(' ') : ''})`);
+    // (Dec 30: one world size for every ball; a far ball, the player's or another's, is only held at 2.5 px across)
+    const same = (r, px, q) => Math.abs(r / q.world - 1) < 1e-6 || px < 2.6;
+    const bad = withOthers.filter(q => q.others.some((r, i) => !same(r, q.othersPx[i], q)) || !same(q.r, q.px, q));
+    ok(withOthers.length > 100 && !bad.length, `${name}: every frame, every ball is the one world size (${withOthers.length} frames with 2 to ${Math.max(...withOthers.map(q => q.others.length))} others; ${bad.length} off${bad[0] ? ', e.g. ' + bad[0].tag + ' ' + bad[0].r.toFixed(3) + ' vs ' + bad[0].others.map(r => r.toFixed(3)).join(' ') : ''})`);
     const putts = L.filter(q => q.club === 'P' && /putt/.test(q.tag) && q.others && q.others.length);
     const small = putts.length ? Math.min(...putts.map(q => q.r)) : 0;
     ok(putts.length > 20 && small > 0.025 && small < 0.0285 && putts.slice(Math.floor(putts.length / 2)).every(q => q.others.every(r => Math.abs(r - small) < 1e-4)), `${name}: on a putt every ball on the green is the putting size, ${(small * 1000).toFixed(1)} mm (1.25 times real)`);

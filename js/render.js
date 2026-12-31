@@ -79,10 +79,19 @@ export function createView(canvas, opts = {}) {
     g.fillStyle = '#d43a2f'; g.beginPath(); g.arc(32, 22, 3.2, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(96, 42, 3.2, 0, Math.PI * 2); g.fill();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshLambertMaterial({ color: 0xffffff, map: ballTex, emissive: 0x9a9a9a, emissiveMap: ballTex }));
+  // a bright white ball (Andrew, Dec 30: "maybe giving it more contrast would help?"): it read mid grey on grass and
+  // vanished on cloud, so it is lit nearly white all round, with a thin soft dark edge right at its outline (drawn
+  // behind it, a few percent wider, so it scales with the ball and never reads as a bigger ball or a ring)
+  const BALL_EMISSIVE = 0xd2d2d2;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshLambertMaterial({ color: 0xffffff, map: ballTex, emissive: BALL_EMISSIVE, emissiveMap: ballTex }));
+  const edgeMat = new THREE.MeshBasicMaterial({ color: 0x1c2a24, side: THREE.BackSide, transparent: true, opacity: 0.55, depthWrite: false });
+  const ballEdgeGeo = new THREE.SphereGeometry(1, 16, 10); ballEdgeGeo.userData.keep = true;
+  function addEdge(m, op = 0.55) { const e = new THREE.Mesh(ballEdgeGeo, op === 0.55 ? edgeMat : edgeMat.clone()); if (op !== 0.55) e.material.opacity = op; e.scale.setScalar(1.09); e.renderOrder = (m.renderOrder || 0) - 1; e.userData.edge = true; m.add(e); return e; }
+  addEdge(ball);
   if (window.__debugScene) { window.__cam = camera; window.__ballMesh = ball; }   // (test pictures check the ball stays in view)
   ball.renderOrder = 4;
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+  // a clearer contact shadow on the ground under it
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), new THREE.MeshBasicMaterial({ color: 0x0c140c, transparent: true, opacity: 0.5, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   ballGroup.add(ball);
   // the marker that finds the ball from far off: a soft white glow inside a thin dark ring, a fixed size on screen,
@@ -167,9 +176,10 @@ export function createView(canvas, opts = {}) {
   const trailGeo = new THREE.BufferGeometry();
   trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXP * 3), 3));
   trailGeo.setDrawRange(0, 0);
-  // the thin gold tracer, a few pixels wide with a dark edge so it stays easy to follow against bright grass and sky
-  // (a one-pixel line disappeared on a sunlit fairway, above all from a raised replay camera)
-  const trail = fatLine(MAXP, { width: 2.6, color: 0xffd447, edge: 0x3a2804, opacity: 0.96, order: 5 });
+  // the tracer in flight, in the aim ribbon's blue (Andrew, Dec 30: "Remove all trajectory lines that aren't the new
+  // blue style"), a few pixels wide with a dark edge so it stays easy to follow against bright grass and sky
+  const LINE_BLUE = 0xa9e4ff, LINE_EDGE = 0x2c3d4a;
+  const trail = fatLine(MAXP, { width: 2.8, color: LINE_BLUE, edge: LINE_EDGE, opacity: 0.96, order: 5 });
   scene.add(trail);
   // aim line on the ground
   // dashes that drift gently toward the target
@@ -185,6 +195,7 @@ export function createView(canvas, opts = {}) {
     const m = base.material;
     m.uniforms.uColor.value.set(0xfffaf0); m.uniforms.uEdge.value.set(0x2c3d4a);
     m.uniforms.uGlow = { value: new THREE.Color(0x9fe0ff) }; m.uniforms.uHole = { value: new THREE.Vector3(0, -999, 0) };
+    m.uniforms.uIn = { value: new THREE.Vector2(0.35, 1.6) }; m.uniforms.uClear = { value: new THREE.Vector2(0.9, 2.4) };
     m.uniforms.uWidth.value = 20; m.uniforms.uOpacity.value = 0.95; m.uniforms.uSpeed.value = 5;
     m.vertexShader = `attribute vec3 aPrev; attribute vec3 aNext; attribute float aSide; attribute float aDist;
       uniform vec2 uRes; uniform float uWidth; varying float vSide; varying float vDist; varying vec3 vW;
@@ -201,7 +212,7 @@ export function createView(canvas, opts = {}) {
         vSide = aSide; vDist = aDist; vW = position; gl_Position = c;
       }`;
     m.fragmentShader = `uniform vec3 uColor; uniform vec3 uEdge; uniform vec3 uGlow; uniform vec3 uHole; uniform float uOpacity;
-      uniform float uSpeed; uniform float uTime; uniform float uLen;
+      uniform float uSpeed; uniform float uTime; uniform float uLen; uniform vec2 uIn; uniform vec2 uClear;
       varying float vSide; varying float vDist; varying vec3 vW;
       void main() {
         float a = abs(vSide);
@@ -215,9 +226,9 @@ export function createView(canvas, opts = {}) {
         col = mix(col, uEdge, rim * 0.5);
         float al = uOpacity * max(core, halo * 0.68 + rim * 0.5) * (0.82 + 0.18 * f);
         // in just past the ball, out at the end, and out round the hole
-        al *= smoothstep(0.35, 1.6, vDist);
-        al *= mix(0.45, 1.0, 1.0 - smoothstep(uLen - 4.0, uLen, vDist));
-        al *= smoothstep(0.9, 2.4, length(vW.xz - uHole.xz));
+        al *= smoothstep(uIn.x, uIn.y, vDist);
+        al *= mix(0.45, 1.0, 1.0 - smoothstep(uLen - min(4.0, uLen * 0.3), uLen, vDist));
+        al *= smoothstep(uClear.x, uClear.y, length(vW.xz - uHole.xz));
         if (al < 0.01) discard;
         gl_FragColor = vec4(col, al);
       }`;
@@ -2074,7 +2085,7 @@ export function createView(canvas, opts = {}) {
     if (Math.abs(ghostA - ghostWant) < 0.004) ghostA = ghostWant;
     if (ghostA === was && ghostG.userData.a === ghostA) return;
     ghostG.userData.a = ghostA; ghostG.visible = ghostA > 0.01; SHD.dirty = true;
-    for (const o of ghostG.children) if (o.material) o.material.opacity = (o.userData.op || 1) * ghostA;
+    for (const o of ghostG.children) if (o.material) { o.material.opacity = (o.userData.op || 1) * ghostA; for (const e of o.children) if (e.userData.edge) e.material.opacity = 0.25 * ghostA; }
   }
   // labels that would sit on top of one another show only the first (the better player's), the rest keep their ball
   const gV = new THREE.Vector3();
@@ -2102,7 +2113,7 @@ export function createView(canvas, opts = {}) {
     for (const m of list.slice(0, 48)) {
       const y = H.height(m.x, m.d);
       const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, fog: false })); b.userData.kind = 'ghost';
-      b.userData.op = 0.6; b.userData.at = { x: m.x, y }; b.position.set(m.x, y + ballSize(), -m.d); b.scale.setScalar(ballSize()); ghostG.add(b); otherBalls.push(b);
+      b.userData.op = 0.6; b.userData.at = { x: m.x, y }; addEdge(b, 0.25); b.position.set(m.x, y + ballSize(), -m.d); b.scale.setScalar(ballSize()); ghostG.add(b); otherBalls.push(b);
       const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false }));
       r.userData.op = 0.7; r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.03, -m.d); ghostG.add(r);
       const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
@@ -2130,7 +2141,7 @@ export function createView(canvas, opts = {}) {
     const ballGeo = new THREE.SphereGeometry(1, 16, 10), ringGeo = new THREE.RingGeometry(0.46, 0.5, 40);
     for (const m of list.slice(0, 8)) {
       const y = H.height(m.x, m.d);
-      const b = new THREE.Mesh(ballGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9a9a9a, fog: false })); b.userData.kind = 'peer'; b.userData.at = { x: m.x, y };
+      const b = new THREE.Mesh(ballGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: BALL_EMISSIVE, fog: false })); b.userData.kind = 'peer'; b.userData.at = { x: m.x, y }; addEdge(b);
       b.position.set(m.x, y + ballSize(), -m.d); b.scale.setScalar(ballSize()); peerG.add(b); otherBalls.push(b);
       const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, fog: false }));
       r.rotation.x = -Math.PI / 2; r.position.set(m.x, y + 0.03, -m.d); peerG.add(r);
@@ -2155,7 +2166,8 @@ export function createView(canvas, opts = {}) {
     if (!tr) { if (peerTrails.length >= 4) tr = peerTrails.reduce((a, b) => a.t0 < b.t0 ? a : b); else { const line = fatLine(64, { width: 2, color: 0xffffff, edge: 0x1d3340, opacity: 0.9, order: 5 }); scene.add(line); tr = { line }; peerTrails.push(tr); } }
     const flat = []; for (const q of pts.slice(0, 64)) flat.push(q[0], q[1], q[2]);
     tr.flat = flat; tr.n = flat.length / 3; tr.t0 = performance.now() / 1000; tr.live = true; tr.dur = Math.min(3.2, Math.max(0.8, tr.n * 0.07));
-    tr.line.material.uniforms.uColor.value.set(color || '#ffffff'); tr.line.material.uniforms.uOpacity.value = 0.9; tr.line.visible = true;
+    // the same blue as every other line; the friend's own colour is its edge, beside their name marker
+    tr.line.material.uniforms.uColor.value.set(LINE_BLUE); tr.line.material.uniforms.uEdge.value.set(color || LINE_EDGE); tr.line.material.uniforms.uOpacity.value = 0.9; tr.line.visible = true;
     tr.line.set(flat, 1); SHD.dirty = true;
   }
   function stepPeerTrails() {
@@ -2216,9 +2228,23 @@ export function createView(canvas, opts = {}) {
   // every frame, so any two balls in view are the same size in the world and nearer simply looks bigger.
   let otherBalls = [];
   function ballSize() { return ballRNow || BALL_REAL * cupK; }
+  // the size a ball is drawn at this far from the camera: its one real size, never under BALL_MIN_PX across
+  // The world size off the green is a fixed 2.4 times a real ball, so it reads at address on a phone (at true size it
+  // was 3 or 4 pixels across); near the hole and on putts it eases to the hole's own scale, so it never looks bigger
+  // than the cup. Only a far ball is held at BALL_MIN_PX across.
+  const BALL_MIN_PX = 2.5, BALL_FULL = 2.4;
+  let ballWorld = BALL_REAL * BALL_FULL;
+  function ballRAt(dist) {
+    const tanH = Math.tan((camera.fov || 55) * Math.PI / 360), hpx = renderer.domElement.clientHeight || 600;
+    return Math.max(ballWorld, BALL_MIN_PX / 2 * dist * tanH * 2 / hpx);
+  }
+  const _ob = new THREE.Vector3();
   function sizeOthers() {
-    const r = ballSize();
-    for (const b of otherBalls) { if (b.scale.x !== r) { b.scale.setScalar(r); b.position.y = b.userData.at.y + r; } }
+    for (const b of otherBalls) {
+      _ob.set(b.position.x, b.userData.at.y, b.position.z);
+      const r = ballRAt(camera.position.distanceTo(_ob));
+      if (b.scale.x !== r) { b.scale.setScalar(r); b.position.y = b.userData.at.y + r; }
+    }
   }
   function setCupScale(k) { cupK = k || 1; ballSnap = true; for (const c of cups) for (const m of [c.userData.punch, c.userData.inside, c.userData.rim, c.userData.dark]) if (m) m.scale.set(cupK, m === c.userData.inside ? 1 : cupK, cupK); }
   function scaleBall() {
@@ -2226,7 +2252,9 @@ export function createView(canvas, opts = {}) {
     const p = new THREE.Vector3(ballAt.x, ballAt.surfY + ballAt.above + ballR, ballAt.z);
     const dist = camera.position.distanceTo(p);
     const tanH = Math.tan((camera.fov || 55) * Math.PI / 360), small = BALL_REAL * cupK;
-    const base = Math.max(small, BALL_SHARE * dist * tanH);
+    // One world size through address, flight, bounce, roll, rest, chips, putts and replays (Andrew, Dec 30: it "becomes
+    // the size of a basketball" in the air). It used to be kept at least 1% of the picture's height, so it grew as
+    // the camera fell back. Now only a far ball is held at a couple of pixels, and the blue tracer shows the flight.
     // how far it is drawn at its putting size: all the way while putting; on a ball rolling up to the hole after a
     // chip or an approach, more the nearer it gets, so it never looks bigger than the hole it drops into
     let wp = puttOn ? 1 : 0;
@@ -2239,7 +2267,8 @@ export function createView(canvas, opts = {}) {
     const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - ballT)); ballT = now;
     if (ballSnap || Math.abs(ballWp - wp) < 0.01) { ballWp = wp; ballSnap = false; }
     else ballWp += (wp - ballWp) * Math.min(1, dt / 0.45);
-    ballRNow = base + (small - base) * ballWp;
+    ballWorld = BALL_REAL * BALL_FULL + (small - BALL_REAL * BALL_FULL) * ballWp;
+    ballRNow = ballRAt(dist);
     const r = ballRNow;
     ballR = r;
     ball.scale.setScalar(r);
@@ -2250,7 +2279,8 @@ export function createView(canvas, opts = {}) {
     // the finder glow: only when the ball itself would be too small to see (under about 4 pixels across), and never on or
     // near a green, so it can't read as a bigger ball (it is a small soft light then, not a disc)
     const px = r / (dist * tanH) * (renderer.domElement.clientHeight || 600), nearGreen = !!(H && H.pin && Math.hypot(ballAt.x - H.pin.x, -ballAt.z - H.pin.d) < 40);
-    const gw = !nearGreen && px < 4 ? Math.min(0.7, (4 - px) / 2) : 0;
+    // (the finder glow is off: it made a far ball look bigger; the blue tracer and the ball's dark edge do that job)
+    const gw = 0 * px * (nearGreen ? 0 : 1);
     glow.material.opacity += ((gw * (ballGroup.visible ? 1 : 0)) - glow.material.opacity) * 0.2;
     glow.scale.setScalar(dist * tanH * 2 * 10 / (renderer.domElement.clientHeight || 600));
     sizeOthers();
@@ -2268,7 +2298,7 @@ export function createView(canvas, opts = {}) {
   }
   let flyK = 0;
   // (tests: the ball's drawn size and the camera, every frame)
-  function ballInfo() { return { others: otherBalls.filter(b => b.parent && b.parent.visible !== false).map(b => b.scale.x), glow: glow.material.opacity, y: ballGroup.position.y, pinD: H && H.pin ? Math.hypot(ballGroup.position.x - H.pin.x, -ballGroup.position.z - H.pin.d) : null, r: ballR, dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
+  function ballInfo() { const ob = otherBalls.filter(b => b.parent && b.parent.visible !== false), hp = renderer.domElement.clientHeight || 600, th = Math.tan((camera.fov || 55) * Math.PI / 360); return { world: ballWorld, othersPx: ob.map(b => b.scale.x * hp / (camera.position.distanceTo(b.position) * th)), others: ob.map(b => b.scale.x), glow: glow.material.opacity, y: ballGroup.position.y, pinD: H && H.pin ? Math.hypot(ballGroup.position.x - H.pin.x, -ballGroup.position.z - H.pin.d) : null, r: ballR, px: ballR * (renderer.domElement.clientHeight || 600) / (camera.position.distanceTo(ballGroup.position) * Math.tan((camera.fov || 55) * Math.PI / 360)), dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
     const m = Math.min(MAXP, n != null ? n : pts.length);
@@ -2281,6 +2311,10 @@ export function createView(canvas, opts = {}) {
     aimLine.visible = visible; target.visible = visible && !putting;
     if (!visible || !H) return;
     aimLine.material.uniforms.uWidth.value = putting ? 9 : 20;
+    // (a putt fades in just past the ball and keeps clear of the cup only: a 6 ft putt's whole line used to sit inside
+    // the fades, so it showed nothing)
+    aimLine.material.uniforms.uIn.value.set(putting ? 0.06 : 0.35, putting ? 0.3 : 1.6);
+    aimLine.material.uniforms.uClear.value.set(putting ? 0.12 : 0.9, putting ? 0.3 : 2.4);
     const a = aimArr, bend = opts && opts.bend ? Math.max(-1, Math.min(1, opts.bend)) : 0;
     // the shape: out the other side, then back to the line at the end (about how far out a full shot starts)
     const bulge = -Math.sign(bend) * Math.pow(Math.abs(bend), 0.8) * Math.min(dist * 0.06, 14);
@@ -2358,11 +2392,42 @@ export function createView(canvas, opts = {}) {
     const d = camera.position.distanceTo(landRing.position), k = Math.max(0.6, d * 0.045);
     landMark.scale.set(k, k, 1); landMark.position.set(landRing.position.x, landRing.position.y + 0.1, landRing.position.z);
   }
+  // The full guide (Andrew, Dec 30): the blue ribbon on the ground and the white arch above it for the shot's height;
+  // putts show the ribbon alone. The old yellow dashes, ring and white roll line are gone.
+  //   pr.pts: the keyboard's clean full swing (the ribbon follows it on the ground, carry and roll, wind and all)
+  //   pr.hts: [[share of the carry, height]] only, laid over the ribbon as it is (camera and touch play)
   function setPreview(pr) {
     prevGroup.visible = !!pr && !!H;
+    prevLine.visible = landRing.visible = landDot.visible = rollLine.visible = landMark.visible = false;
+    target.material.color.set(0xffffff);
     if (!pr || !H) return;
-    aimLine.visible = false; target.visible = false;
-    const pts = pr.pts, n = Math.min(120, pts.length), a = prevArr, b2 = arcArr;
+    if (pr.hts) {
+      // the arch over the ribbon already drawn: its ground points, lifted by the flight's height at that share
+      const m = Math.min(120, AIM_N), b3 = arcArr;
+      const at = u => { let lo = 0; while (lo < pr.hts.length - 2 && pr.hts[lo + 1][0] < u) lo++; const A = pr.hts[lo], B = pr.hts[Math.min(pr.hts.length - 1, lo + 1)]; const f = B[0] > A[0] ? Math.max(0, Math.min(1, (u - A[0]) / (B[0] - A[0]))) : 0; return A[1] + (B[1] - A[1]) * f; };
+      for (let i = 0; i < m; i++) { const u = i / (m - 1), j = Math.round(u * (AIM_N - 1)) * 3; b3[i * 3] = aimArr[j]; b3[i * 3 + 1] = aimArr[j + 1] - 0.15 + at(u); b3[i * 3 + 2] = aimArr[j + 2]; }
+      arcLine.set(arcArr, m); arcLine.visible = true;
+      return;
+    }
+    const pts = pr.pts, n = Math.min(120, pts.length), b2 = arcArr;
+    for (let i = 0; i < n; i++) { const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))]; b2[i * 3] = p.x; b2[i * 3 + 1] = p.y; b2[i * 3 + 2] = p.z; }
+    arcLine.set(arcArr, n); arcLine.visible = true;
+    // the ribbon along the ground under the flight to the landing, then on along the roll
+    const gp = pts.map(p => ({ x: p.x, z: p.z })); if (!pr.out && pr.end) gp.push({ x: pr.end.x, z: pr.end.z });
+    const cum = [0]; for (let i = 1; i < gp.length; i++) cum.push(cum[i - 1] + Math.hypot(gp[i].x - gp[i - 1].x, gp[i].z - gp[i - 1].z));
+    const T = cum[cum.length - 1] || 1;
+    for (let i = 0, k = 0; i < AIM_N; i++) {
+      const s = T * i / (AIM_N - 1); while (k < gp.length - 2 && cum[k + 1] < s) k++;
+      const f = cum[k + 1] > cum[k] ? (s - cum[k]) / (cum[k + 1] - cum[k]) : 0, x = gp[k].x + (gp[k + 1].x - gp[k].x) * f, z = gp[k].z + (gp[k + 1].z - gp[k].z) * f;
+      aimArr[i * 3] = x; aimArr[i * 3 + 1] = groundY(x, -z) + 0.15; aimArr[i * 3 + 2] = z;
+    }
+    aimLine.set(aimArr, AIM_N); aimLine.visible = true;
+    // the landing mark where it comes down (a soft red when it would go out)
+    const L = pr.land; target.position.set(L.x, groundY(L.x, -L.z) + 0.12, L.z); target.visible = true;
+    if (pr.out) target.material.color.set(0xff8a7a);
+    aimMarkAt = { dist: pr.carry, hole: aimMarkAt && aimMarkAt.hole }; scaleAimMark();
+    if (false) {
+    const a = prevArr;
     for (let i = 0; i < n; i++) {
       const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))];
       a[i * 3] = p.x; a[i * 3 + 1] = groundY(p.x, -p.z) + 0.15; a[i * 3 + 2] = p.z;
@@ -2378,6 +2443,7 @@ export function createView(canvas, opts = {}) {
     r[0] = L.x; r[1] = groundY(L.x, -L.z) + 0.14; r[2] = L.z; r[3] = E.x; r[4] = groundY(E.x, -E.z) + 0.14; r[5] = E.z;
     rollLine.set(rollArr, 2);
     landRing.material.color.set(pr.out ? 0xff5a4a : 0xffe066);
+    }
   }
 
   // ---------- the golfer ----------

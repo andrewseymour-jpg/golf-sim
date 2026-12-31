@@ -12,7 +12,7 @@ import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=12219e2674';
+import { createView } from './render.js?v=fe27c02363';
 import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
@@ -2264,14 +2264,25 @@ function simKb(p, real = false) {
 // the preview is a full, clean swing with this club, aim and shape: choosing how much of it to use is yours
 function predictShot() {
   if (!G) return null;
-  if (G.clubId === 'P' || S.input !== 'keyboard' || G.phase !== 'ready' || hardAim()) return null;
+  if (G.clubId === 'P' || G.phase !== 'ready' || hardAim()) return null;
+  if (S.input !== 'keyboard') return null;
   const sim = simKb(1, true), f = sim.f, env = { ...G.env, t0: courseT }, r = f.out ? null : bounceRoll(f, env);
   return { pts: f.pts, land: f.land, end: r ? r.end : f.land, carry: sim.carry, out: f.out, result: r && r.result, power: 1, treeHits: f.treeHits || 0 };
 }
 function showPreview() {
   const pr = predictShot();
   G.preview = pr;
-  view.setPreview(pr);
+  view.setPreview(pr || camArch());
+}
+// camera and touch play: the white arch for the shot's height over the blue ribbon (Andrew, Dec 30), from a clean
+// full swing with this club; it shows how high, not where it lands, so it adds no help the aim guide doesn't give
+function camArch() {
+  if (!G || S.input === 'keyboard' || G.clubId === 'P' || G.phase !== 'ready' || hardAim() || !G.H) return null;
+  const sim = simKb(1, false), pts = sim.f.pts, s0 = sim.start, carry = sim.carry || 1, hts = [];
+  for (const p of pts) { const u = Math.hypot(p.x - s0.x, p.z - s0.z) / carry; if (u > 1.001) break; hts.push([u, Math.max(0, p.y - G.H.height(p.x, -p.z))]); }
+  if (hts.length < 3) return null;
+  hts.push([1, 0]);
+  return { hts };
 }
 
 // p: power (0 to 1.1 of a full swing), e: timing error (- early, + late, 0 perfect)
@@ -3319,15 +3330,15 @@ function drawMinimap() {
   if (G.phase === 'ready') {
     if (G.preview && G.preview.pts) {
       // the shot as it will fly, and where it lands
-      g.strokeStyle = 'rgba(255,224,102,0.95)'; g.lineWidth = 1.6; g.setLineDash([4, 3]); g.beginPath();
+      g.strokeStyle = 'rgba(169,228,255,0.95)'; g.lineWidth = 1.6; g.setLineDash([4, 3]); g.beginPath();
       G.preview.pts.forEach((p, i) => { const [a, b] = P(p.x, -p.z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]);
-      const [lx, ly] = P(G.preview.land.x, -G.preview.land.z); g.strokeStyle = G.preview.out ? '#ff5a4a' : '#ffe066'; g.lineWidth = 1.5; g.beginPath(); g.arc(lx, ly, 3.5, 0, 7); g.stroke();
+      const [lx, ly] = P(G.preview.land.x, -G.preview.land.z); g.strokeStyle = G.preview.out ? '#ff5a4a' : '#a9e4ff'; g.lineWidth = 1.5; g.beginPath(); g.arc(lx, ly, 3.5, 0, 7); g.stroke();
     } else {
-      const hh = heading(), L = G.clubId === 'P' ? distToPin() : Math.min(clubCarry(G.clubId), 400); const [tx, ty] = P(G.ball.x + Math.sin(hh) * L, G.ball.d + Math.cos(hh) * L); g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
+      const hh = heading(), L = G.clubId === 'P' ? distToPin() : Math.min(clubCarry(G.clubId), 400); const [tx, ty] = P(G.ball.x + Math.sin(hh) * L, G.ball.d + Math.cos(hh) * L); g.strokeStyle = 'rgba(169,228,255,0.9)'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
     }
   }
   // the last shot's path
-  if (G.lastShot && G.lastShot.land && G.prev && G.phase !== 'ready') { const [ax, ay] = P(G.prev.x, G.prev.d), [lx, ly] = P(G.lastShot.land.x, G.lastShot.land.d); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ax, ay); g.lineTo(lx, ly); g.stroke(); }
+  if (G.lastShot && G.lastShot.land && G.prev && G.phase !== 'ready') { const [ax, ay] = P(G.prev.x, G.prev.d), [lx, ly] = P(G.lastShot.land.x, G.lastShot.land.d); g.strokeStyle = 'rgba(169,228,255,0.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ax, ay); g.lineTo(lx, ly); g.stroke(); }
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.2; g.beginPath(); g.arc(bx, by, 3.6, 0, 7); g.fill(); g.stroke();
 }
 
