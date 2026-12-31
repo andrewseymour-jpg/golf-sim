@@ -88,8 +88,10 @@ export function createView(canvas, opts = {}) {
   const ballEdgeGeo = new THREE.SphereGeometry(1, 16, 10); ballEdgeGeo.userData.keep = true;
   function addEdge(m, op = 0.55) { const e = new THREE.Mesh(ballEdgeGeo, op === 0.55 ? edgeMat : edgeMat.clone()); if (op !== 0.55) e.material.opacity = op; e.scale.setScalar(1.09); e.renderOrder = (m.renderOrder || 0) - 1; e.userData.edge = true; m.add(e); return e; }
   addEdge(ball);
+  // drawn after the aim line and its landing mark, so the line never covers the ball
+  ball.material.transparent = true; ball.renderOrder = 9; ball.children[0].renderOrder = 8; ball.children[0].material.depthTest = true;
   if (window.__debugScene) { window.__cam = camera; window.__ballMesh = ball; }   // (test pictures check the ball stays in view)
-  ball.renderOrder = 4;
+  // (the ball draws after the aim line: renderOrder 9, set above)
   // a clearer contact shadow on the ground under it
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), new THREE.MeshBasicMaterial({ color: 0x0c140c, transparent: true, opacity: 0.5, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
@@ -193,8 +195,8 @@ export function createView(canvas, opts = {}) {
   const aimLine = (() => {
     const base = fatLine(AIM_N, { width: 1, order: 6, depthTest: false });
     const m = base.material;
-    m.uniforms.uColor.value.set(0xfffaf0); m.uniforms.uEdge.value.set(0x2c3d4a);
-    m.uniforms.uGlow = { value: new THREE.Color(0x9fe0ff) }; m.uniforms.uHole = { value: new THREE.Vector3(0, -999, 0) };
+    m.uniforms.uColor.value.set(0xa9e4ff); m.uniforms.uEdge.value.set(0x2c3d4a);
+    m.uniforms.uGlow = { value: new THREE.Color(0x6cbfeb) }; m.uniforms.uHole = { value: new THREE.Vector3(0, -999, 0) };
     m.uniforms.uIn = { value: new THREE.Vector2(0.35, 1.6) }; m.uniforms.uClear = { value: new THREE.Vector2(0.9, 2.4) };
     m.uniforms.uWidth.value = 20; m.uniforms.uOpacity.value = 0.95; m.uniforms.uSpeed.value = 5;
     m.vertexShader = `attribute vec3 aPrev; attribute vec3 aNext; attribute float aSide; attribute float aDist;
@@ -222,7 +224,7 @@ export function createView(canvas, opts = {}) {
         // soft light flowing out along the ribbon toward the target
         float f = 0.5 + 0.5 * sin(vDist * 0.42 - uTime * uSpeed);
         f = f * f * f;
-        vec3 col = mix(uGlow, uColor, core) + vec3(0.16, 0.13, 0.06) * f * (0.4 + core);
+        vec3 col = mix(uGlow, uColor, core) + vec3(0.09, 0.09, 0.08) * f * core;
         col = mix(col, uEdge, rim * 0.5);
         float al = uOpacity * max(core, halo * 0.68 + rim * 0.5) * (0.82 + 0.18 * f);
         // in just past the ball, out at the end, and out round the hole
@@ -2232,11 +2234,13 @@ export function createView(canvas, opts = {}) {
   // The world size off the green is a fixed 2.4 times a real ball, so it reads at address on a phone (at true size it
   // was 3 or 4 pixels across); near the hole and on putts it eases to the hole's own scale, so it never looks bigger
   // than the cup. Only a far ball is held at BALL_MIN_PX across.
-  const BALL_MIN_PX = 2.5, BALL_FULL = 2.4;
+  const BALL_FULL = 2.4;
+  // (a far ball is held at about 5.5 px across on a phone or laptop, scaled up a little on a big screen)
+  const ballMinPx = hpx => 5.5 * Math.max(0.85, Math.min(1.6, hpx / 720));
   let ballWorld = BALL_REAL * BALL_FULL;
   function ballRAt(dist) {
     const tanH = Math.tan((camera.fov || 55) * Math.PI / 360), hpx = renderer.domElement.clientHeight || 600;
-    return Math.max(ballWorld, BALL_MIN_PX / 2 * dist * tanH * 2 / hpx);
+    return Math.max(ballWorld, ballMinPx(hpx) / 2 * dist * tanH * 2 / hpx);
   }
   const _ob = new THREE.Vector3();
   function sizeOthers() {
@@ -2298,7 +2302,7 @@ export function createView(canvas, opts = {}) {
   }
   let flyK = 0;
   // (tests: the ball's drawn size and the camera, every frame)
-  function ballInfo() { const ob = otherBalls.filter(b => b.parent && b.parent.visible !== false), hp = renderer.domElement.clientHeight || 600, th = Math.tan((camera.fov || 55) * Math.PI / 360); return { world: ballWorld, othersPx: ob.map(b => b.scale.x * hp / (camera.position.distanceTo(b.position) * th)), others: ob.map(b => b.scale.x), glow: glow.material.opacity, y: ballGroup.position.y, pinD: H && H.pin ? Math.hypot(ballGroup.position.x - H.pin.x, -ballGroup.position.z - H.pin.d) : null, r: ballR, px: ballR * (renderer.domElement.clientHeight || 600) / (camera.position.distanceTo(ballGroup.position) * Math.tan((camera.fov || 55) * Math.PI / 360)), dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
+  function ballInfo() { const ob = otherBalls.filter(b => b.parent && b.parent.visible !== false), hp = renderer.domElement.clientHeight || 600, th = Math.tan((camera.fov || 55) * Math.PI / 360); return { world: ballWorld, minPx: ballMinPx(hp), othersPx: ob.map(b => b.scale.x * hp / (camera.position.distanceTo(b.position) * th)), others: ob.map(b => b.scale.x), glow: glow.material.opacity, y: ballGroup.position.y, pinD: H && H.pin ? Math.hypot(ballGroup.position.x - H.pin.x, -ballGroup.position.z - H.pin.d) : null, r: ballR, px: ballR * (renderer.domElement.clientHeight || 600) / (camera.position.distanceTo(ballGroup.position) * Math.tan((camera.fov || 55) * Math.PI / 360)), dist: camera.position.distanceTo(ballGroup.position), tanH: Math.tan((camera.fov || 55) * Math.PI / 360), putt: puttOn, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, cupK, cups: cups.map(c => c.userData.rim ? c.userData.rim.scale.x : 1) }; }
   function setTrail(pts, n) {
     const a = trailGeo.attributes.position.array;
     const m = Math.min(MAXP, n != null ? n : pts.length);
@@ -2313,14 +2317,17 @@ export function createView(canvas, opts = {}) {
     aimLine.material.uniforms.uWidth.value = putting ? 9 : 20;
     // (a putt fades in just past the ball and keeps clear of the cup only: a 6 ft putt's whole line used to sit inside
     // the fades, so it showed nothing)
-    aimLine.material.uniforms.uIn.value.set(putting ? 0.06 : 0.35, putting ? 0.3 : 1.6);
+    aimLine.material.uniforms.uIn.value.set(0, putting ? 0.25 : 3.0);
     aimLine.material.uniforms.uClear.value.set(putting ? 0.12 : 0.9, putting ? 0.3 : 2.4);
     const a = aimArr, bend = opts && opts.bend ? Math.max(-1, Math.min(1, opts.bend)) : 0;
     // the shape: out the other side, then back to the line at the end (about how far out a full shot starts)
     const bulge = -Math.sign(bend) * Math.pow(Math.abs(bend), 0.8) * Math.min(dist * 0.06, 14);
     const rx = Math.cos(heading), rz = Math.sin(heading);
+    // the line itself starts just ahead of the ball (a metre on full shots, a hand's width on putts), so nothing of it
+    // is drawn at the ball (Dec 30: its wide start covered the ball on the tee)
+    const s0 = Math.min(dist * 0.3, putting ? 0.18 : 2.5);
     for (let i = 0; i < AIM_N; i++) {
-      const u = i / (AIM_N - 1), s = dist * u, off = bulge * 4 * u * (1 - u) * (1 + 0.35 * (1 - 2 * u));
+      const u = i / (AIM_N - 1), s = s0 + (dist - s0) * u, off = bulge * 4 * u * (1 - u) * (1 + 0.35 * (1 - 2 * u));
       const x = from.x + Math.sin(heading) * s + rx * off, z = from.z - Math.cos(heading) * s + rz * off;
       a[i * 3] = x; a[i * 3 + 1] = H.height(x, -z); a[i * 3 + 2] = z;
     }
@@ -2328,8 +2335,10 @@ export function createView(canvas, opts = {}) {
     { const raw = []; for (let i = 0; i < AIM_N; i++) raw.push(a[i * 3 + 1]);
       for (let i = 0; i < AIM_N; i++) { let sm = 0, w = 0; for (let k = -5; k <= 5; k++) { const j = Math.max(0, Math.min(AIM_N - 1, i + k)); sm += raw[j]; w++; } a[i * 3 + 1] = Math.max(raw[i] - 0.1, sm / w) + 0.15; }
       // off a raised tee, the first stretch runs straight down to the ground ahead rather than over the tee's edge
+      // (from the height of the ball's own ground, not the ground where the line starts: off a raised tee that was lower
+      // and the line's start folded back over the ball)
       const j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, dist) * (AIM_N - 1)));
-      if (j12 > 1) { const y0 = raw[0] + 0.15, y1 = a[j12 * 3 + 1]; for (let i = 0; i < j12; i++) a[i * 3 + 1] = y0 + (y1 - y0) * i / j12; } }
+      if (j12 > 1) { const y0 = Math.max(raw[0], from.y - 0.02) + 0.15, y1 = a[j12 * 3 + 1]; for (let i = 0; i < j12; i++) a[i * 3 + 1] = Math.max(raw[i] + 0.15, y0 + (y1 - y0) * i / j12); } }
     aimLine.set(aimArr, AIM_N);
     const hole = opts && opts.hole;
     aimLine.material.uniforms.uHole.value.set(hole ? hole.x : 0, hole ? 0 : -999, hole ? hole.z : 1e6);
@@ -2416,11 +2425,15 @@ export function createView(canvas, opts = {}) {
     const gp = pts.map(p => ({ x: p.x, z: p.z })); if (!pr.out && pr.end) gp.push({ x: pr.end.x, z: pr.end.z });
     const cum = [0]; for (let i = 1; i < gp.length; i++) cum.push(cum[i - 1] + Math.hypot(gp[i].x - gp[i - 1].x, gp[i].z - gp[i - 1].z));
     const T = cum[cum.length - 1] || 1;
+    const s0 = Math.min(T * 0.3, 2.5);
     for (let i = 0, k = 0; i < AIM_N; i++) {
-      const s = T * i / (AIM_N - 1); while (k < gp.length - 2 && cum[k + 1] < s) k++;
+      const s = s0 + (T - s0) * i / (AIM_N - 1); while (k < gp.length - 2 && cum[k + 1] < s) k++;
       const f = cum[k + 1] > cum[k] ? (s - cum[k]) / (cum[k + 1] - cum[k]) : 0, x = gp[k].x + (gp[k + 1].x - gp[k].x) * f, z = gp[k].z + (gp[k + 1].z - gp[k].z) * f;
       aimArr[i * 3] = x; aimArr[i * 3 + 1] = groundY(x, -z) + 0.15; aimArr[i * 3 + 2] = z;
     }
+    // off a raised tee, the first 12 m run from the tee's height down to the ground ahead (as setAim does)
+    { const by = pts[0].y - 0.03, j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, T) * (AIM_N - 1)));
+      if (j12 > 1) { const y1 = aimArr[j12 * 3 + 1]; for (let i = 0; i < j12; i++) aimArr[i * 3 + 1] = Math.max(aimArr[i * 3 + 1], by + 0.15 + (y1 - by - 0.15) * i / j12); } }
     aimLine.set(aimArr, AIM_N); aimLine.visible = true;
     // the landing mark where it comes down (a soft red when it would go out)
     const L = pr.land; target.position.set(L.x, groundY(L.x, -L.z) + 0.12, L.z); target.visible = true;

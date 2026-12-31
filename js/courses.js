@@ -476,14 +476,14 @@ COURSES.splice(COURSES.findIndex(c => c.id === 'margaree'), 0, VALLEY);
 // The short game area: one big, gently tilted green with bunkers left, right and behind it, a collar of fringe, rough
 // round it and a short fairway in front for pitches of 30 to 60 yards. The game puts the ball at spots around it.
 export const SHORT = {
-  id: 'short', name: 'Short game area', where: 'Chip, pitch, splash and putt', style: 'parkland', short: true,
-  holes: [{ par: 3, yd: 95, name: 'Short game green', width: 70, fw: 34, fwStart: 20, trees: 0.7, treeGap: 22, amp: 0.7,
+  id: 'short', name: 'Short Game Area', where: 'Chip, pitch, splash and putt', style: 'parkland', short: true,
+  holes: [{ par: 3, yd: 95, name: 'Short Game Green', width: 70, fw: 34, fwStart: 20, trees: 0.7, treeGap: 22, amp: 0.7,
     hz: [GB('FL', 6.5), GB('R', 5.5), GB('BL', 5), { t: 'mound', at: 70, side: 23, r: 7, h: 1.2 }, { t: 'mound', at: 84, side: -26, r: 6, h: 0.9 }],
     green: { r: 16, shape: 1.15, rot: 0.35, tilt: [0.007, -0.012] } }]
 };
 
 export const RANGE = {
-  id: 'range', name: 'Driving range', where: 'Warm up and set your distances', style: 'parkland', range: true,
+  id: 'range', name: 'Driving Range', where: 'Warm up and set your distances', style: 'parkland', range: true,
   holes: [{ par: 0, yd: 330, fw: 95, fwStart: 15, width: 75, green: { r: 9 }, trees: 0.6, treeGap: 30,
     hz: [50, 100, 150, 200, 250].map((y, i) => ({ t: 'mound', at: y, side: [-16, 14, -8, 18, -4][i], r: 3, h: 0.01 }))
   }],
@@ -491,14 +491,14 @@ export const RANGE = {
 };
 // the outdoor practice field (flag stealing, golf poker): the range without its targets, a little longer and wider
 export const FIELD = {
-  id: 'field', name: 'Practice field', where: 'Games on the range', style: 'parkland', range: true,
+  id: 'field', name: 'Practice Field', where: 'Games on the range', style: 'parkland', range: true,
   holes: [{ par: 0, yd: 365, fw: 100, fwStart: 6, width: 88, green: { r: 9 }, trees: 0.55, treeGap: 34, hz: [] }],
   targets: []
 };
 // golf poker's card table (Dec 30): flat under the felt, wide enough for the table and its rail; drawn as a dark card
 // room (render puts the course away)
 export const TABLE = {
-  id: 'table', name: 'Card table', where: 'Golf poker', style: 'parkland', range: true, cardRoom: true,
+  id: 'table', name: 'Card Table', where: 'Golf Poker', style: 'parkland', range: true, cardRoom: true,
   holes: [{ par: 0, yd: 230, fw: 110, fwStart: 6, width: 104, green: { r: 9 }, trees: 0.5, treeGap: 40, hz: [], flatFloor: true }],
   targets: []
 };
@@ -506,7 +506,7 @@ export const TABLE = {
 // longer and wider, flat under the blocks
 export const PRACTICE = {
   // (the glass field's neon warehouse, Andrew Dec 29: indoors, flat, no trees; the room itself is drawn by render)
-  id: 'practice', name: 'Practice field', where: 'Games on the range', style: 'warehouse', indoor: true, range: true,
+  id: 'practice', name: 'Practice Field', where: 'Games on the range', style: 'warehouse', indoor: true, range: true,
   holes: [{ par: 0, yd: 455, fw: 110, fwStart: 6, width: 120, green: { r: 9 }, trees: 0, treeGap: 60, hz: [], flatFloor: true }],
   targets: []
 };

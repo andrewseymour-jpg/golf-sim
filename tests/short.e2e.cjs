@@ -12,7 +12,7 @@ const { chromium } = require('/opt/node-tools/node_modules/playwright');
   await p.click('#btn-short'); await p.waitForTimeout(400);
   
   await p.click('[data-short="free"]'); await p.waitForTimeout(400);
-  ok(/Short game · Free practice/.test(await p.textContent('#how-what')), 'it asks how you will play, for the short game');
+  ok(/Short game( area)? · Free practice/i.test(await p.textContent('#how-what')), 'it asks how you will play, for the short game');
   await p.evaluate(() => __golf.startRound('short', 'all', 'free'));
   await p.waitForFunction(() => __golf.G && __golf.G.phase === 'ready', null, { timeout: 60000 });
   const seen = [];

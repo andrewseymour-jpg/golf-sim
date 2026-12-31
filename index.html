@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1231.0316">
+<meta name="build" content="1231.0519">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=c5117090c0">
+<link rel="stylesheet" href="style.css?v=1a1597c6ae">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -30,16 +30,16 @@
     <div id="post-pending" class="resume post-pending hidden"></div>
     <div id="mc-box" class="mc hidden"></div>
     <div class="menu-grid">
-      <button id="btn-play" class="big primary">Play a course</button>
+      <button id="btn-play" class="big primary">Play a Course</button>
       <button id="btn-practice" class="big">Practice</button>
       <button id="btn-training" class="big">Swing Training</button>
-      <button id="btn-online" class="big">Play online</button>
+      <button id="btn-online" class="big">Play Online</button>
       <button id="btn-replays" class="big">Replays</button>
-      <button id="btn-players" class="big">Player setup</button>
+      <button id="btn-players" class="big">Player Setup</button>
       <button id="btn-settings" class="big">Settings</button>
-      <button id="btn-be-camera" class="big">Use this phone as the camera</button>
-      <button id="btn-setup" class="big hidden">Camera setup</button>
-      <button id="btn-input" class="big hidden">Controls: camera</button>
+      <button id="btn-be-camera" class="big">Use This Phone as the Camera</button>
+      <button id="btn-setup" class="big hidden">Camera Setup</button>
+      <button id="btn-input" class="big hidden">Controls: Camera</button>
     </div>
     <div id="build-no" class="build-no"></div>
     <div id="link-box" class="link-box hidden"></div>
@@ -51,11 +51,11 @@
 <!-- how will you be playing? (after picking a course, a range game or teeing off in a match) -->
 <section id="scr-style" class="screen">
   <div class="panel wide">
-    <div class="bar"><h2>How will you take turns?</h2><button class="back">Back</button></div>
+    <div class="bar"><h2>How Will You Take Turns?</h2><button class="back">Back</button></div>
     <div class="choices style-choices">
-      <button class="choice" data-style="turns"><b>Turn based</b><span>Everyone tees off, then whoever is farthest from the hole plays next. Lowest score wins.</span><em class="style-k">1</em></button>
+      <button class="choice" data-style="turns"><b>Turn Based</b><span>Everyone tees off, then whoever is farthest from the hole plays next. Lowest score wins.</span><em class="style-k">1</em></button>
       <button class="choice" data-style="skins"><b>Skins</b><span>Shot by shot too. The lowest score on a hole wins it, and a tie carries over.</span><em class="style-k">2</em></button>
-      <button class="choice" data-style="hole"><b>Whole hole each</b><span>One player finishes the hole before the next one starts.</span><em class="style-k">3</em></button>
+      <button class="choice" data-style="hole"><b>Whole Hole Each</b><span>One player finishes the hole before the next one starts.</span><em class="style-k">3</em></button>
     </div>
     <p class="small" id="style-hint"></p>
   </div>
@@ -63,7 +63,7 @@
 
 <section id="scr-how" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2>How will you be playing?</h2><button class="back">Back</button></div>
+    <div class="bar"><h2>How Will You Be Playing?</h2><button class="back">Back</button></div>
     <p id="how-what" class="lead small"></p>
     <div id="how-who" class="how-who"></div>
     <div id="how-level" class="how-level"></div>
@@ -74,7 +74,7 @@
 <!-- phone as the camera: the big screen shows a QR code and the room code -->
 <section id="scr-pair" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2>Link your phone</h2><button class="back">Back</button></div>
+    <div class="bar"><h2>Link Your Phone</h2><button class="back">Back</button></div>
     <div class="pair-grid">
       <div class="qr-box"><canvas id="pair-qr" width="360" height="360"></canvas><div class="pair-code-l">Room code</div><div id="pair-code" class="pair-code"></div></div>
       <div class="pair-steps">
@@ -85,7 +85,7 @@
         </ol>
         <p id="pair-status" class="pair-status">Waiting for your phone...</p>
         <p class="small" id="pair-alt"></p>
-        <div class="row"><button id="pair-keys">Play with the keyboard instead</button></div>
+        <div class="row"><button id="pair-keys">Play with the Keyboard Instead</button></div>
       </div>
     </div>
   </div>
@@ -94,14 +94,14 @@
 <!-- a quick look that the camera sees you, before the first shot -->
 <section id="scr-check" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2 id="check-title">Stand in your golf spot</h2><button class="back">Back</button></div>
+    <div class="bar"><h2 id="check-title">Stand in Your Golf Spot</h2><button class="back">Back</button></div>
     <div class="check-grid">
       <div class="cam-wrap" id="check-camwrap"><canvas id="check-cam"></canvas><div id="check-msg" class="cam-msg"></div></div>
       <div class="check-side">
         <div id="check-swing" class="check-swing"></div>
         <ul id="check-list" class="checks"></ul>
         <p id="check-go" class="check-go"></p>
-        <div class="row"><button id="check-start" class="primary">Start now</button><button id="check-calib" class="hidden">Swing Training first</button></div>
+        <div class="row"><button id="check-start" class="primary">Start Now</button><button id="check-calib" class="hidden">Swing Training First</button></div>
         <p id="check-note" class="small"></p>
       </div>
     </div>
@@ -111,7 +111,7 @@
 <!-- player setup: profiles -->
 <section id="scr-players" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2>Player setup</h2><button class="back">Done</button></div>
+    <div class="bar"><h2>Player Setup</h2><button class="back">Done</button></div>
     <div id="players-list" class="players-list"></div>
     <div id="player-edit" class="player-edit hidden"></div>
   </div>
@@ -120,10 +120,10 @@
 <!-- online matches -->
 <section id="scr-online" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2>Play online</h2><button class="back">Back</button></div>
+    <div class="bar"><h2>Play Online</h2><button class="back">Back</button></div>
     <p class="lead small">Same course and wind for everyone, live or in your own time.</p>
-    <div class="row"><label>Your nickname <input id="on-nick" type="text" maxlength="16" autocomplete="nickname"></label></div>
-    <div class="row"><button id="on-new" class="primary">Start a match</button><label>Match code <input id="on-code" type="text" maxlength="5" placeholder="ABCDE" class="code-in" autocomplete="off" autocapitalize="characters"></label><button id="on-join">Join</button></div>
+    <div class="row"><label>Your Nickname <input id="on-nick" type="text" maxlength="16" autocomplete="nickname"></label></div>
+    <div class="row"><button id="on-new" class="primary">Start a Match</button><label>Match Code <input id="on-code" type="text" maxlength="5" placeholder="ABCDE" class="code-in" autocomplete="off" autocapitalize="characters"></label><button id="on-join">Join</button></div>
     <p id="on-msg" class="small on-msg"></p>
     <div id="on-lobby" class="lobby hidden"></div>
     <div id="on-list" class="match-list"></div>
@@ -133,12 +133,12 @@
 <!-- course picker -->
 <section id="scr-courses" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2>Choose a course</h2><button id="btn-board">Leaderboards</button><button class="back">Back</button></div>
+    <div class="bar"><h2>Choose a Course</h2><button id="btn-board">Leaderboards</button><button class="back">Back</button></div>
     <div class="row">
       <div class="holes-pick"><span>Holes</span><button data-hn="3">3</button><button data-hn="9">9</button><button data-hn="18">18</button>
         <select id="sel-holes" aria-label="Which holes"><option value="all">All 18</option><optgroup label="9 holes"><option value="front">Front 9</option><option value="back">Back 9</option></optgroup><optgroup label="3 holes"><option value="t1">Holes 1 to 3</option><option value="t2">Holes 4 to 6</option><option value="t3">Holes 7 to 9</option><option value="t4">Holes 10 to 12</option><option value="t5">Holes 13 to 15</option><option value="t6">Holes 16 to 18</option></optgroup></select></div>
       <label>Game <select id="sel-format"><option value="stroke">Stroke play</option><option value="stableford">Stableford (points)</option><option value="match">Match play (2 players)</option></select></label>
-      <button id="btn-random">New random course</button>
+      <button id="btn-random">New Random Course</button>
     </div>
     <div id="course-jump" class="tabs course-jump"></div>
     <div id="course-list" class="course-list"></div>
@@ -149,10 +149,10 @@
 <section id="scr-practice" class="screen">
   <div class="panel wide">
     <div class="bar"><h2>Practice</h2><button class="back">Back</button></div>
-    <div class="choices">
-      <button class="choice" id="btn-range"><b>Driving range</b><span>Free hitting and range games</span></button>
-      <button class="choice" id="btn-short"><b>Short game</b><span>Chips, bunkers and putts</span></button>
-      <button class="choice" id="btn-games"><b>Games</b><span>Poker, flags and glass</span></button>
+    <div class="choices rows">
+      <button class="choice row-thumb" id="btn-range"><div class="ct"><b>Driving Range</b><span>Free hitting and range games</span></div><img class="thumb" data-thumb="range" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" id="btn-short"><div class="ct"><b>Short Game</b><span>Chips, bunkers and putts</span></div><img class="thumb" data-thumb="short" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" id="btn-games"><div class="ct"><b>Games</b><span>Poker, flags and glass</span></div><img class="thumb" data-thumb="games" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
     </div>
   </div>
 </section>
@@ -160,10 +160,10 @@
 <section id="scr-games" class="screen">
   <div class="panel wide">
     <div class="bar"><h2>Games</h2><button class="back">Back</button></div>
-    <div class="choices">
-      <button class="choice" data-pg="poker"><b>Golf poker</b><span>7 balls, 9 iron. Best five cards win.</span></button>
-      <button class="choice" data-pg="flags"><b>Flag stealing</b><span>Land in a ring to claim a flag. Most flags win.</span></button>
-      <button class="choice" data-pg="glass"><b>Glass field</b><span>Skip across glass blocks. Pink ones multiply.</span></button>
+    <div class="choices rows">
+      <button class="choice row-thumb" data-pg="poker"><div class="ct"><b>Golf Poker</b><span>7 balls, 9 iron. Best five cards win.</span></div><img class="thumb" data-thumb="poker" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-pg="flags"><div class="ct"><b>Flag Stealing</b><span>Land in a ring to claim a flag. Most flags win.</span></div><img class="thumb" data-thumb="flags" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-pg="glass"><div class="ct"><b>Glass Field</b><span>Skip across glass blocks. Pink ones multiply.</span></div><img class="thumb" data-thumb="glass" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
     </div>
     
   </div>
@@ -171,16 +171,21 @@
 
 <section id="scr-pgame" class="screen">
   <div class="panel wide tall">
-    <div class="bar"><h2 id="pg-title">Glass field</h2><button class="back">Back</button></div>
-    <div class="choices">
-      <button class="choice" id="pg-play"><b>Play here</b><span>Alone or taking turns</span></button>
-      <button class="choice" id="pg-week"><b>This week's field</b><span>Same for everyone until Sunday. Leaderboard.</span></button>
+    <div class="bar"><h2 id="pg-title">Glass Field</h2><button class="back">Back</button></div>
+    <div class="choices squares">
+      <button class="choice sq" id="pg-play"><img class="thumb" data-thumb-pg="play" alt="" loading="lazy" decoding="async" width="160" height="100"><b>Free Play</b><span>Alone or taking turns</span></button>
+      <button class="choice sq" id="pg-week"><img class="thumb" data-thumb-pg="week" alt="" loading="lazy" decoding="async" width="160" height="100"><svg class="sq-badge" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><b>Weekly Challenge</b><span>Same for everyone until Sunday</span></button>
     </div>
     <div id="pg-board" class="pg-board"></div>
-    <h3>Online with friends</h3>
-    
-    <div class="row"><input id="pg-nick" type="text" placeholder="Your nickname" maxlength="16" autocomplete="nickname"><button id="pg-new">Start a game</button></div>
-    <div class="row"><input id="pg-code" type="text" placeholder="Game code" maxlength="5" autocapitalize="characters"><button id="pg-join">Join</button></div>
+    <h3>Online with Friends</h3>
+    <div class="pg-online">
+      <label class="fld"><span>Your Name</span><input id="pg-nick" type="text" placeholder="Nickname" maxlength="16" autocomplete="nickname"></label>
+      <div class="pg-or">
+        <div class="pg-start"><button id="pg-new" class="primary">Start a Game</button><span class="small">Friends join with its code</span></div>
+        <div class="pg-sep" aria-hidden="true">or</div>
+        <div class="pg-join"><label class="fld"><span>Game Code</span><input id="pg-code" type="text" placeholder="ABCDE" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" class="code-in"></label><button id="pg-join">Join</button></div>
+      </div>
+    </div>
     <div id="pg-lobby" class="lobby hidden"></div>
     <p class="small" id="pg-msg"></p>
   </div>
@@ -188,13 +193,13 @@
 
 <section id="scr-range" class="screen">
   <div class="panel wide">
-    <div class="bar"><h2>Driving range</h2><button class="back">Back</button></div>
-    <div class="choices">
-      <button class="choice" data-game="free"><b>Free practice</b><span>Any club, as many as you like</span></button>
-      <button class="choice" data-game="ctp"><b>Closest to the pin</b><span>5 balls, nearest the flag wins</span></button>
-      <button class="choice" data-game="long"><b>Long drive</b><span>6 drives, must stop in the grid</span></button>
-      <button class="choice" data-game="target"><b>Target points</b><span>10 balls, rings score 100, 50, 20</span></button>
-      <button class="choice" data-game="bag"><b>Club distances</b><span>Set your own club distances</span></button>
+    <div class="bar"><h2>Driving Range</h2><button class="back">Back</button></div>
+    <div class="choices rows">
+      <button class="choice row-thumb" data-game="free"><div class="ct"><b>Free Practice</b><span>Any club, as many as you like</span></div><img class="thumb" data-thumb="free" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-game="ctp"><div class="ct"><b>Closest to the Pin</b><span>5 balls, nearest the flag wins</span></div><img class="thumb" data-thumb="ctp" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-game="long"><div class="ct"><b>Long Drive</b><span>6 drives, must stop in the grid</span></div><img class="thumb" data-thumb="long" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-game="target"><div class="ct"><b>Target Points</b><span>10 balls, rings score 100, 50, 20</span></div><img class="thumb" data-thumb="target" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-game="bag"><div class="ct"><b>Club Distances</b><span>Set your own club distances</span></div><img class="thumb" data-thumb="bag" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
     </div>
     
   </div>
@@ -202,11 +207,11 @@
 
 <section id="scr-short" class="screen">
   <div class="panel wide">
-    <div class="bar"><h2>Short game area</h2><button class="back">Back</button></div>
-    <div class="choices">
-      <button class="choice" data-short="free"><b>Free practice</b><span>Spot after spot round the green</span></button>
-      <button class="choice" data-short="updown"><b>Up and down</b><span>6 spots, down in two from each</span></button>
-      <button class="choice" data-short="closest"><b>Closest to the hole</b><span>5 spots, nearest the hole wins</span></button>
+    <div class="bar"><h2>Short Game Area</h2><button class="back">Back</button></div>
+    <div class="choices rows">
+      <button class="choice row-thumb" data-short="free"><div class="ct"><b>Free Practice</b><span>Spot after spot round the green</span></div><img class="thumb" data-thumb="short" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-short="updown"><div class="ct"><b>Up and Down</b><span>6 spots, down in two from each</span></div><img class="thumb" data-thumb="updown" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
+      <button class="choice row-thumb" data-short="closest"><div class="ct"><b>Closest to the Hole</b><span>5 spots, nearest the hole wins</span></div><img class="thumb" data-thumb="closest" alt="" loading="lazy" decoding="async" width="160" height="100"></button>
     </div>
     
   </div>
@@ -215,9 +220,9 @@
 <!-- camera setup -->
 <section id="scr-setup" class="screen">
   <div class="panel wide tall setup">
-    <div class="bar"><h2>Camera setup</h2><button class="back">Done</button></div>
+    <div class="bar"><h2>Camera Setup</h2><button class="back">Done</button></div>
     <div class="setup-grid">
-      <div><div class="cam-wrap"><canvas id="setup-cam"></canvas><div id="setup-msg" class="cam-msg">Starting camera...</div></div><div class="row"><button id="btn-cam-restart" onclick="this.textContent='Restarting...'">Restart camera</button><div id="setup-diag" class="cam-diag"></div></div></div>
+      <div><div class="cam-wrap"><canvas id="setup-cam"></canvas><div id="setup-msg" class="cam-msg">Starting camera...</div></div><div class="row"><button id="btn-cam-restart" onclick="this.textContent='Restarting...'">Restart Camera</button><div id="setup-diag" class="cam-diag"></div></div></div>
       <div class="setup-side">
         <svg viewBox="0 0 260 150" class="diagram" aria-label="Where to put the camera">
           <rect x="0" y="0" width="260" height="150" rx="10" fill="#1d4d36"/>
@@ -232,17 +237,17 @@
         <div class="row">
           <select id="sel-camera"></select>
         </div>
-        <h3>Wiffle ball (optional)</h3>
+        <h3>Wiffle Ball (Optional)</h3>
         <p class="small">With a ball on the mat, only real hits count, and the camera reads how high it launched.</p>
         <div class="row">
-          <button id="btn-findball">Find my ball</button>
-          <button id="btn-noball">No ball</button>
+          <button id="btn-findball">Find My Ball</button>
+          <button id="btn-noball">No Ball</button>
         </div>
         <p class="small" id="ball-msg">Or tap the ball in the picture.</p>
         <h3>Distances</h3>
         <p class="small">A few swings with a 7 iron (and a driver if you like) set your distances to the ones you really hit.</p>
         <div class="row"><button id="btn-calib" class="primary">Swing Training</button></div>
-        <h3>Try a swing</h3>
+        <h3>Try a Swing</h3>
         <div id="swing-test" class="swing-test">Stand still with the club behind the ball, then swing.</div>
       </div>
     </div>
@@ -252,7 +257,7 @@
 <!-- swing calibration -->
 <section id="scr-calib" class="screen">
   <div class="panel wide tall calib">
-    <div class="bar"><h2>Calibrate my swing</h2><button id="calib-close" class="back-calib">Close</button></div>
+    <div class="bar"><h2>Calibrate My Swing</h2><button id="calib-close" class="back-calib">Close</button></div>
     <div class="calib-grid">
       <div class="cam-wrap"><canvas id="calib-cam"></canvas><div id="calib-msg" class="cam-msg"></div><div id="calib-got" class="calib-got hidden"></div></div>
       <div id="calib-side" class="calib-side"></div>
@@ -264,18 +269,18 @@
 <section id="scr-phone" class="screen">
   <div class="phone">
     <div class="phone-top"><b id="phone-room">Not linked</b><span id="phone-link"></span></div>
-    <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div><div id="phone-got" class="calib-got hidden"></div></div><div class="row"><button id="btn-phone-restart" onclick="this.textContent='Restarting...'">Restart camera</button><div id="phone-diag" class="cam-diag"></div></div>
+    <div class="cam-wrap"><canvas id="phone-cam"></canvas><div id="phone-msg" class="cam-msg"></div><div id="phone-got" class="calib-got hidden"></div></div><div class="row"><button id="btn-phone-restart" onclick="this.textContent='Restarting...'">Restart Camera</button><div id="phone-diag" class="cam-diag"></div></div>
     <div id="phone-info" class="phone-info"></div>
     <ul id="phone-place" class="checks phone-place hidden"></ul>
     <div class="phone-pad">
-      <button data-cmd="aimL">Aim left</button><button data-cmd="aimR">Aim right</button>
-      <button data-cmd="clubDown">Club down</button><button data-cmd="clubUp">Club up</button>
-      <button data-cmd="practice">Practice swing</button><button data-cmd="mulligan">Mulligan</button>
-      <button data-cmd="next">Next</button><button data-cmd="autoClub">Auto club</button>
-      <button data-cmd="replay">Replay swing</button>
+      <button data-cmd="aimL">Aim Left</button><button data-cmd="aimR">Aim Right</button>
+      <button data-cmd="clubDown">Club Down</button><button data-cmd="clubUp">Club Up</button>
+      <button data-cmd="practice">Practice Swing</button><button data-cmd="mulligan">Mulligan</button>
+      <button data-cmd="next">Next</button><button data-cmd="autoClub">Auto Club</button>
+      <button data-cmd="replay">Replay Swing</button>
       <button data-cmd="bendL" aria-label="Start it left and curve it back right"><svg class="bend-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="21" r="1.8" fill="currentColor"/><path d="M13 18.4 C5 14 5.5 6.5 14.2 3.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9.6 2.4 L15.2 3.6 L11.4 7.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-cmd="bendR" aria-label="Start it right and curve it back left"><svg class="bend-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="21" r="1.8" fill="currentColor"/><path d="M11 18.4 C19 14 18.5 6.5 9.8 3.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14.4 2.4 L8.8 3.6 L12.6 7.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-cmd="spinCycle">Spin</button>
     </div>
-    <div class="row"><button id="phone-ball">Find ball</button><button id="phone-setup">Settings</button><button id="phone-stop">Stop being the camera</button></div>
+    <div class="row"><button id="phone-ball">Find Ball</button><button id="phone-setup">Settings</button><button id="phone-stop">Stop Being the Camera</button></div>
   </div>
 </section>
 
@@ -304,18 +309,18 @@
   </div>
   <div id="hud-handoff" class="hud-handoff hidden"></div>
   <div id="hud-status" class="hud-status hidden"></div>
-  <div id="hud-reads" class="hud-reads hidden"><button id="btn-notswing" class="hidden" title="Take this shot back: the camera read something that wasn't a swing">Not a swing</button><button id="btn-missed" class="hidden" title="The camera didn't take a real swing">Missed my swing</button></div>
+  <div id="hud-reads" class="hud-reads hidden"><button id="btn-notswing" class="hidden" title="Take this shot back: the camera read something that wasn't a swing">Not a Swing</button><button id="btn-missed" class="hidden" title="The camera didn't take a real swing">Missed My Swing</button></div>
   <div id="hud-result" class="hud-result hidden"></div>
-  <button id="hud-lookback" class="hud-lookback hidden">&#8617; Back to shot</button>
-  <div id="hud-ask" class="hud-ask hidden"><div>I can see a ball. Are you swinging a real club at it?</div><div class="ask-row"><button id="ask-yes">Yes, real club (Y)</button><button id="ask-no">No, a stick (N)</button></div></div>
+  <button id="hud-lookback" class="hud-lookback hidden">&#8617; Back to Shot</button>
+  <div id="hud-ask" class="hud-ask hidden"><div>I can see a ball. Are you swinging a real club at it?</div><div class="ask-row"><button id="ask-yes">Yes, Real Club (Y)</button><button id="ask-no">No, a Stick (N)</button></div></div>
   <div id="hud-banner" class="hud-banner hidden"></div>
   <div id="link-lost" class="link-lost hidden"><canvas id="lost-qr" width="160" height="160"></canvas><div><b>The phone camera dropped out</b><span>Your round is kept. Open the game on the phone again, or scan this code. Room <b id="lost-code"></b></span></div></div>
   <div id="hud-callout" class="hud-callout"></div>
   <div class="hud-br"><canvas id="hud-cam"></canvas></div>
   <div id="hud-replay-tag" class="hud-replay-tag hidden">REPLAY<small>tap or press a key to skip</small></div>
-  <button id="hr-save" class="hud-hr-save hidden">Save replay</button>
+  <button id="hr-save" class="hud-hr-save hidden">Save Replay</button>
   <div id="hud-replay" class="hud-replay hidden"><canvas></canvas></div>
-  <div id="hud-rpbar" class="hud-rpbar hidden"><span class="rp-tag">Replay</span><button id="rp-pause">Pause</button><button id="rp-slow">Slow</button><button id="rp-again">Again</button><button id="rp-save">Save</button><button id="rp-back" class="primary">Back to shot</button><span class="rp-tip">drag to circle the ball · pinch or scroll to zoom</span></div>
+  <div id="hud-rpbar" class="hud-rpbar hidden"><span class="rp-tag">Replay</span><button id="rp-pause">Pause</button><button id="rp-slow">Slow</button><button id="rp-again">Again</button><button id="rp-save">Save</button><button id="rp-back" class="primary">Back to Shot</button><span class="rp-tip">drag to circle the ball · pinch or scroll to zoom</span></div>
   <div id="hud-meter" class="meter hidden"><div class="track"><canvas class="pb-paper"></canvas><div class="pb-clip"><canvas class="pb-gold"></canvas></div><canvas class="pb-contact"></canvas><div class="ticks"></div><canvas class="mark"></canvas></div><div id="meter-tip" class="tip"></div></div>
   <div class="hud-quick"><button id="hud-rp" class="hud-qb hidden" title="Replay the last shot (V)" aria-label="Replay the last shot"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.6 4.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.6 4.6 5.2 10l5.2-1.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg></button><button id="hud-sound" class="hud-qb" title="Sound (O)" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="w1" d="M16 9a4 4 0 0 1 0 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="w2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button><button id="hud-menu" class="hud-qb hud-menu" title="Menu (P)" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
   <div id="pop-sound" class="pop pop-tr hidden"></div><div id="pop-wind" class="pop pop-bl hidden"></div>
@@ -337,24 +342,24 @@
   <div id="hud-keys" class="hud-keys">Arrows aim · Q/E club · X practice swing · M mulligan · N next · C camera · Space keyboard swing</div>
 </div>
 
-<div id="scorecard" class="overlay hidden"><div class="panel wide"><div id="sc-body"></div><div class="row"><button id="sc-next" class="primary">Next hole</button><button id="sc-menu">Menu</button></div></div></div>
+<div id="scorecard" class="overlay hidden"><div class="panel wide"><div id="sc-body"></div><div class="row"><button id="sc-next" class="primary">Next Hole</button><button id="sc-menu">Menu</button></div></div></div>
 <div id="board" class="overlay hidden"><div class="panel wide tall"><div class="bar"><h2>Leaderboard</h2><button id="bd-close">Close</button></div>
   <div class="row bd-pick"><label>Course <select id="bd-course"></select></label></div>
-  <div id="bd-tabs" class="tabs"><button data-in="" class="on">Everyone</button><button data-in="keys">Keyboard</button><button data-in="stick">Stick</button><button data-in="club">Club and ball</button></div>
+  <div id="bd-tabs" class="tabs"><button data-in="" class="on">Everyone</button><button data-in="keys">Keyboard</button><button data-in="stick">Stick</button><button data-in="club">Club and Ball</button></div>
   <div id="bd-body" class="bd-body"></div>
   <p class="help">Best round per nickname and way of playing. <button class="info inline" data-more-help aria-expanded="false" aria-label="More about the leaderboard">i</button><span class="more-help hid"> A round counts the easiest way used in it: keyboard, then stick, then a real club and ball. Rounds with a mulligan or a picked-up hole aren't posted.</span></p></div></div>
 <div id="bank" class="overlay hidden"><div class="panel wide tall"><div class="bar"><h2>Replays</h2><button id="rb-close">Close</button></div>
   <div class="row bd-pick"><label>Course <select id="rb-course"></select></label></div>
-  <div id="rb-tabs" class="tabs"><button data-sort="date" class="on">Newest</button><button data-sort="player">By player</button><button data-sort="course">By course</button></div>
+  <div id="rb-tabs" class="tabs"><button data-sort="date" class="on">Newest</button><button data-sort="player">By Player</button><button data-sort="course">By Course</button></div>
   <div id="rb-body" class="bd-body rb-body"></div>
   <p class="help">Only the ball's flight is saved, never the camera. Drag to circle, pinch or scroll to zoom.</p></div></div>
-<div id="rpsave" class="overlay hidden"><div class="panel"><div class="bar"><h2>Save this replay</h2></div>
+<div id="rpsave" class="overlay hidden"><div class="panel"><div class="bar"><h2>Save This Replay</h2></div>
   <label class="rs-l">Title <input id="rs-title" type="text" maxlength="40" autocomplete="off"></label>
   <label class="rs-l">Your name <input id="rs-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name"></label>
   <p id="rs-msg" class="msg"></p>
   <div class="row rs-btns"><button id="rs-cancel">Cancel</button><button id="rs-go" class="primary">Save</button></div>
   <p class="help">Everyone can watch it in Replays. Only the ball's flight is saved, never the camera. You can delete it from this device.</p></div></div>
-<div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div id="p-quick" class="p-quick"></div><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip hole</button><button id="p-setup">Camera setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to menu</button></div></div></div>
+<div id="pause" class="overlay hidden"><div class="panel"><h2>Paused</h2><div id="p-quick" class="p-quick"></div><div class="col"><button id="p-resume" class="primary">Resume</button><button id="p-card">Scorecard</button><button id="p-skip">Skip Hole</button><button id="p-setup">Camera Setup</button><button id="p-settings">Settings</button><button id="p-quit">Quit to Menu</button></div></div></div>
 <div id="hud-zones" class="hud-zones hidden"><div class="zp" data-z="top"><i></i><span></span></div><div class="zp" data-z="highL"><i></i><span></span></div><div class="zp" data-z="outL"><i></i><span></span></div><div class="zp" data-z="highR"><i></i><span></span></div><div class="zp" data-z="outR"><i></i><span></span></div><div class="zp zb" data-z="both"><i></i><span></span></div><div class="zv hidden"></div></div>
 <div id="toast" class="toast hidden"></div>
 <video id="video" playsinline muted></video>
@@ -368,7 +373,7 @@
   function show(msg) {
     if (shown || window.__golf) return; shown = true;
     var el = document.getElementById('boot-fail'), b = (document.querySelector('meta[name=build]') || {}).content || '';
-    el.innerHTML = '<div class="panel"><h2>Cozy Links couldn\'t start</h2><p>' + msg + '</p>' + (first ? '<p class="small">What went wrong: ' + first.replace(/[<>&]/g, '') + '</p>' : '') + '<p class="small">Build ' + b + '</p><div class="row"><button onclick="location.reload()" class="primary">Try again</button></div></div>';
+    el.innerHTML = '<div class="panel"><h2>Cozy Links couldn\'t start</h2><p>' + msg + '</p>' + (first ? '<p class="small">What went wrong: ' + first.replace(/[<>&]/g, '') + '</p>' : '') + '<p class="small">Build ' + b + '</p><div class="row"><button onclick="location.reload()" class="primary">Try Again</button></div></div>';
     el.classList.remove('hidden');
   }
   window.__bootFail = show;
@@ -379,6 +384,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=79995bbf0b"></script>
+<script type="module" src="js/main.js?v=c048819954"></script>
 </body>
 </html>

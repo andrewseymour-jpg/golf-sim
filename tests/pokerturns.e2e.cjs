@@ -54,7 +54,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(chase.length >= 1 && /^Beat .+ to (take the lead|win outright)$/.test(chase[0]), `a chase line on a last ball (${chase.join(' | ')})`);
   ok(order.some(s => /to beat/.test(s.top)), 'the hand to beat is marked');
   const card = await p.evaluate(() => document.getElementById('sc-body').textContent);
-  ok(/Golf poker: results/.test(card), 'the results card comes up');
+  ok(/Golf poker: results/i.test(card), 'the results card comes up');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

@@ -35,7 +35,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   // the rest of the balls, missing everything, then the card
   for (let k = 0; k < 10; k++) { if ((await S.evaluate(() => __golf.G.phase)) === 'card' || await S.evaluate(() => !document.getElementById('scorecard').classList.contains('hidden'))) break; await shootAt(S, 0, 40); }
   const card = await S.evaluate(() => document.getElementById('sc-body').textContent);
-  ok(/Flag stealing: results/.test(card) && /Bo wins/.test(card), 'the results card: Bo wins on flags');
+  ok(/Flag stealing: results/i.test(card) && /Bo wins/.test(card), 'the results card: Bo wins on flags');
   await S.close();
   // ---- online
   const A = await open('Ann', ['Player 1']), B = await open('Bo', ['Player 1']);

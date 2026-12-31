@@ -1,6 +1,6 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
 import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=ea5a6dfae0';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=82d2a656a7';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=062203accd';
 import * as POKER from './poker.js?v=282eb1d75e';
 import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js?v=19b2ae1211';
 import * as F from './formats.js?v=fc71cbe89c';
@@ -12,7 +12,7 @@ import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=fe27c02363';
+import { createView } from './render.js?v=46f87c97d8';
 import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
@@ -21,12 +21,13 @@ import * as SND from './sound.js?v=a7d2f5941f';
 // import * as CLOUD from './cloud.js?v=5fe4345a70';
 import * as BOARD from './board.js?v=38517382a9';
 import * as MATCH from './match.js?v=9a6df0343f';
-import * as CH from './challenge.js?v=91f41aa319';
+import * as CH from './challenge.js?v=b633e33a4e';
 import * as MP from './meterpaint.js?v=baefc94b78';
 import * as RB from './replays.js?v=69298aab41';
 import * as WX from './weather.js?v=81b9e9612c';
 import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
+import { MENU_THUMBS } from './menuthumbs.js?v=c3f03292e4';
 import { coverStart, coverStop } from './cover.js?v=1fb1af584b';
 import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=c65c9394d3';
 import { stanceAim, aimFrom, createStanceLine } from './stance.js?v=00a7fa7346';
@@ -400,9 +401,9 @@ function loadHole(i) {
 // out on the short fairway for a pitch. Free practice plays each spot out and moves on (N for the next one now); Up
 // and down counts how often you get down in two from 6 spots; Closest to the hole is one shot from each of 5 spots.
 const SHORT_GAMES = {
-  free: { name: 'Short game practice', n: 0, intro: () => 'Chip, pitch, splash and putt from all round the green. Hole out, or press N, for the next spot.' },
-  updown: { name: 'Up and down', n: 6, intro: () => '6 spots round the green. Get down in two from each: one shot on, one putt.' },
-  closest: { name: 'Closest to the hole', n: 5, intro: () => 'One shot from each of 5 spots round the green. The closest finishes win; a holed one counts as nothing.' }
+  free: { name: 'Short Game Practice', n: 0, intro: () => 'Chip, pitch, splash and putt from all round the green. Hole out, or press N, for the next spot.' },
+  updown: { name: 'Up and Down', n: 6, intro: () => '6 spots round the green. Get down in two from each: one shot on, one putt.' },
+  closest: { name: 'Closest to the Hole', n: 5, intro: () => 'One shot from each of 5 spots round the green. The closest finishes win; a holed one counts as nothing.' }
 };
 const SPOT_SAY = { fringe: 'from the fringe', rough: 'from the rough', sand: 'from the bunker', pitch: 'a pitch from the fairway' };
 const SPOT_ORDER = { free: ['fringe', 'rough', 'sand', 'pitch'], updown: ['fringe', 'rough', 'sand', 'pitch', 'rough', 'sand'], closest: ['fringe', 'rough', 'sand', 'pitch', 'rough'] };
@@ -488,7 +489,7 @@ function showShortResults() {
   G.phase = 'card';
   const n = g.n, score = st => g.kind === 'updown' ? st.res.filter(v => v != null && v <= 2).length : st.res.reduce((a, v) => a + (v || 0), 0);
   const order = G.players.map((p, i) => i).sort((a, b) => g.kind === 'updown' ? score(g.state[b]) - score(g.state[a]) : score(g.state[a]) - score(g.state[b]));
-  let html = `<h2>${esc(name)}: results</h2><div class="sc-scroll"><table class="card"><tr><th>Player</th>${Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>${g.kind === 'updown' ? 'Up and downs' : 'Total'}</th></tr>`;
+  let html = `<h2>${esc(name)}: Results</h2><div class="sc-scroll"><table class="card"><tr><th>Player</th>${Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>${g.kind === 'updown' ? 'Up and downs' : 'Total'}</th></tr>`;
   for (const i of order) {
     const st = g.state[i];
     html += `<tr><td class="name">${esc(G.players[i].name)}</td>${Array.from({ length: n }, (_, k) => { const v = st.res[k]; return `<td>${g.kind === 'updown' ? (v == null ? 'x' : v) : v == null ? '-' : v === 0 ? 'In' : fmtNear(v)}</td>`; }).join('')}<td><b>${g.kind === 'updown' ? score(st) + ' of ' + n : fmtNear(score(st))}</b></td></tr>`;
@@ -497,7 +498,7 @@ function showShortResults() {
   html += `<p class="small">${g.kind === 'updown' ? 'Each number is the strokes to hole out from that spot; 2 or fewer is an up and down. x: picked up at 5.' : 'How far each shot finished from the hole. The total is all five added up; lowest wins.'}</p>`;
   if (G.players.length > 1) { const a = score(g.state[order[0]]), b = score(g.state[order[1]]); html += `<p class="lead">${Math.abs(a - b) < 1e-6 ? 'A tie at the top' : esc(G.players[order[0]].name) + ' wins'}</p>`; }
   $('sc-body').innerHTML = html;
-  $('sc-next').textContent = 'Play again';
+  $('sc-next').textContent = 'Play Again';
   $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); startRound(SHORT, 'all', g.kind); };
   $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
   $('scorecard').classList.remove('hidden');
@@ -631,7 +632,7 @@ async function drawBank(more = false) {
       const inp = BOARD.BADGE[r.input] ? r.input : 'keys';
       html += `<div class="rb-row"><div class="rb-t"><b>${esc(r.title)}</b><span>${esc(r.nickname)} · ${esc(r.course_name)}, hole ${+r.hole_no} · ${esc(bankDate(r.created_at))}</span></div><span class="badge ${inp}">${BOARD.BADGE[inp]}</span><button data-rbwatch="${+r.id}" class="primary">Watch</button>${mine.has(+r.id) ? `<button data-rbdel="${+r.id}">Delete</button>` : ''}</div>`;
     }
-    if (rows.length === 40) html += '<button class="rb-more" id="rb-more">Show more</button>';
+    if (rows.length === 40) html += '<button class="rb-more" id="rb-more">Show More</button>';
     body.innerHTML = html;
     body.querySelectorAll('[data-rbwatch]').forEach(b => b.onclick = () => watchSaved(+b.dataset.rbwatch, b));
     body.querySelectorAll('[data-rbdel]').forEach(b => b.onclick = async () => {
@@ -1822,8 +1823,8 @@ function command(c) {
   if (c === 'replay') { replayAgain(); return; }
   if (G.phase !== 'ready') return;
   if (c === 'aimL' || c === 'aimR') { G.aim += (c === 'aimL' ? -1 : 1) * aimStep(c); placeForShot(); hud(); }
-  if ((c === 'clubUp' || c === 'clubDown') && G.game && G.game.kind === 'bag') { toast('Club distances goes through the bag in order. Press N to skip a club.'); return; }
-  if ((c === 'clubUp' || c === 'clubDown') && isPoker()) { toast('Golf poker is played with the 9 iron'); return; }
+  if ((c === 'clubUp' || c === 'clubDown') && G.game && G.game.kind === 'bag') { toast('Club Distances goes through the bag in order. Press N to skip a club.'); return; }
+  if ((c === 'clubUp' || c === 'clubDown') && isPoker()) { toast('Golf Poker is played with the 9 iron'); return; }
   if (c === 'clubUp' || c === 'clubDown') {
     const ids = CLUBS.map(x => x.id); let i = ids.indexOf(G.clubId);
     i = Math.max(0, Math.min(ids.length - 1, i + (c === 'clubUp' ? -1 : 1)));
@@ -2177,7 +2178,7 @@ function toggleClubPick() {
   const el = $('club-pick');
   if (!el.classList.contains('hidden')) { closeClubPick(); return; }
   if (!G || G.phase !== 'ready' || M.phase !== 'off') return;
-  if (G.game && (G.game.kind === 'bag' || G.game.kind === 'long' || G.game.kind === 'poker')) { toast(G.game.kind === 'bag' ? 'Club distances goes through the bag in order' : G.game.kind === 'poker' ? 'Golf poker is played with the 9 iron' : 'Long drive is driver only'); return; }
+  if (G.game && (G.game.kind === 'bag' || G.game.kind === 'long' || G.game.kind === 'poker')) { toast(G.game.kind === 'bag' ? 'Club Distances goes through the bag in order' : G.game.kind === 'poker' ? 'Golf poker is played with the 9 iron' : 'Long drive is driver only'); return; }
   const tab = clubTable();
   el.innerHTML = `<div class="cp-h"><span>Pick a club${H_PIN() ? ' · ' + H_PIN() : ''}</span><button class="x" data-close aria-label="Close">&times;</button></div><button data-c="auto" class="${G.autoClub ? 'on' : ''}"><b>Auto</b><span>picks for the distance</span></button>` + CLUBS.map(c => { const t = tab.find(x => x.id === c.id); return `<button data-c="${c.id}" class="${!G.autoClub && G.clubId === c.id ? 'on' : ''}"><b>${c.name}</b><span>${c.id === 'P' ? 'on the green' : (t ? yds(t.carry) + ' ' + U() + ' carry' : '')}</span></button>`; }).join('');
   el.querySelector('[data-close]').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeClubPick(); });
@@ -2411,14 +2412,14 @@ const LONG_HALF = 22;   // half the long drive grid width, in metres
 const BAG_ORDER = ['D', '3W', '5W', '4H', '5i', '6i', '7i', '8i', '9i', 'PW', 'GW', 'SW'];
 const BAG_SHOTS = 3;
 const RANGE_GAMES = {
-  free: { name: 'Driving range', balls: 0, intro: () => 'Hit as many as you like. Change clubs with Q and E or the phone.' },
-  ctp: { name: 'Closest to the pin', balls: 5, intro: () => `5 balls each at a pin ${yds(G.game.pin.d)} ${U()} away. Closest finish wins.` },
-  long: { name: 'Long drive', balls: 6, intro: () => `6 drives each. The ball has to stop inside the white lines. Longest wins.` },
-  target: { name: 'Target points', balls: 10, intro: () => '10 balls each, moving through the targets. Land in the rings: 100, 50 or 20 points.' },
-  flags: { name: 'Flag stealing', balls: 6, intro: () => '6 balls each. Finish inside a flag\'s ring to claim it, and finish closer to steal it. Most flags wins.' },
-  poker: { name: 'Golf poker', balls: POKER.BALLS, intro: () => `${POKER.BALLS} balls each with the 9 iron. The table is dealt face up: aim at the card you want. The ball takes the card it comes down on, short of the cards is a do-over, and your best five cards make your hand.` },
-  glass: { name: 'Glass field', balls: GLASS.BALLS, intro: () => `${GLASS.BALLS} balls each. Land on the glass and skip across it: every block the ball touches scores, then goes dark and comes back over your next two shots (half lit after one). Pink blocks multiply what comes after them; aqua ones boost the ball on.` },
-  bag: { name: 'Club distances', balls: 0, intro: () => `${BAG_SHOTS} good shots with each club, driver to sand wedge. Press N to skip a club. Your numbers set the club picks after.` }
+  free: { name: 'Driving Range', balls: 0, intro: () => 'Hit as many as you like. Change clubs with Q and E or the phone.' },
+  ctp: { name: 'Closest to the Pin', balls: 5, intro: () => `5 balls each at a pin ${yds(G.game.pin.d)} ${U()} away. Closest finish wins.` },
+  long: { name: 'Long Drive', balls: 6, intro: () => `6 drives each. The ball has to stop inside the white lines. Longest wins.` },
+  target: { name: 'Target Points', balls: 10, intro: () => '10 balls each, moving through the targets. Land in the rings: 100, 50 or 20 points.' },
+  flags: { name: 'Flag Stealing', balls: 6, intro: () => '6 balls each. Finish inside a flag\'s ring to claim it, and finish closer to steal it. Most flags wins.' },
+  poker: { name: 'Golf Poker', balls: POKER.BALLS, intro: () => `${POKER.BALLS} balls each with the 9 iron. The table is dealt face up: aim at the card you want. The ball takes the card it comes down on, short of the cards is a do-over, and your best five cards make your hand.` },
+  glass: { name: 'Glass Field', balls: GLASS.BALLS, intro: () => `${GLASS.BALLS} balls each. Land on the glass and skip across it: every block the ball touches scores, then goes dark and comes back over your next two shots (half lit after one). Pink blocks multiply what comes after them; aqua ones boost the ball on.` },
+  bag: { name: 'Club Distances', balls: 0, intro: () => `${BAG_SHOTS} good shots with each club, driver to sand wedge. Press N to skip a club. Your numbers set the club picks after.` }
 };
 function newRangeGame(kind, opts = {}) {
   const gm = { kind, state: (opts.online ? [opts.online.nick] : playersList()).map(() => ({ shots: [], ci: 0, tries: 0, carries: [], spent: [], cards: [], balls: kind === 'glass' ? GLASS.BALLS : 0 })) };
@@ -2608,7 +2609,7 @@ function showRangeResults() {
   setTimeout(askUnsure, 1800);
   const gm = G.game, name = RANGE_GAMES[gm.kind].name;
   G.phase = 'card';
-  let html = `<h2>${esc(name)}: results</h2><div class="sc-scroll"><table class="card">`;
+  let html = `<h2>${esc(name)}: Results</h2><div class="sc-scroll"><table class="card">`;
   if (gm.kind === 'bag') {
     html += `<tr><th>Club</th>${G.players.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr>`;
     for (const id of BAG_ORDER) html += `<tr><td class="name">${clubById(id).name}</td>${G.players.map((p, i) => { const d = (gm.state[i].done || []).find(x => x.id === id); return `<td>${d && d.carry ? yds(d.carry) + ' ' + U() : '-'}</td>`; }).join('')}</tr>`;
@@ -2640,12 +2641,12 @@ function showRangeResults() {
     if (gm.week) html += weekPostHtml(gm);
   }
   // the last ball read wrongly ended the game: it can still be taken back from here (not once a score is posted)
-  if (canTakeBack()) html += `<div class="sc-undo"><button id="sc-notswing">Not a swing: take back the last ball (U)</button></div>`;
+  if (canTakeBack()) html += `<div class="sc-undo"><button id="sc-notswing">Not a Swing: Take Back the Last Ball (U)</button></div>`;
   $('sc-body').innerHTML = html;
   if ($('sc-notswing')) $('sc-notswing').onclick = () => notASwing();
   if (gm.week) weekPostHook(gm);
   if (G.pg) pgSend('pg-hi', {});
-  $('sc-next').textContent = 'Play again';
+  $('sc-next').textContent = 'Play Again';
   $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); startRound(PRACTICE_GAMES.includes(gm.kind) ? courseForGame(gm.kind) : RANGE, 'all', gm.kind, 0, gm.week ? { week: true, seed: gm.seed } : null); };
   $('sc-menu').onclick = () => { $('scorecard').classList.add('hidden'); quit(); };
   $('scorecard').classList.remove('hidden');
@@ -2794,13 +2795,16 @@ function whoColor(who) {
 // from the game code), at their own pace. Each shot is sent to the others; when a friend has hit, you watch their
 // shot before your next one, but never more than one between your own: any others waiting fly at the same moment,
 // as tracers. A waiting shot never cuts into a replay or a look round; it plays when you come back to your shot.
-const PG_INFO = { poker: { name: 'Golf poker' }, flags: { name: 'Flag stealing' }, glass: { name: 'Glass field', what: 'Land on the glass and skip across it. Every block you touch scores, then comes back over your next two shots; pink blocks multiply what comes after them.' } };
+// the pictures on the practice cards (tests/menuthumbs.cjs); loading=lazy keeps them until their screen shows
+for (const im of document.querySelectorAll('[data-thumb]')) if (MENU_THUMBS[im.dataset.thumb]) im.src = MENU_THUMBS[im.dataset.thumb];
+const PG_INFO = { poker: { name: 'Golf Poker' }, flags: { name: 'Flag Stealing' }, glass: { name: 'Glass Field', what: 'Land on the glass and skip across it. Every block you touch scores, then comes back over your next two shots; pink blocks multiply what comes after them.' } };
 let pgKind = 'glass', pgLobby = null;
 const pgSeed = code => { let h = 2166136261; for (const ch of String(code)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return 20000 + ((h >>> 0) % 900000); };
 function openPGame(kind) {
   pgKind = PG_INFO[kind] ? kind : 'glass';
   closePgLobby();
   $('pg-title').textContent = PG_INFO[pgKind].name;
+  for (const im of document.querySelectorAll('[data-thumb-pg]')) if (MENU_THUMBS[pgKind]) im.src = MENU_THUMBS[pgKind];
   $('pg-nick').value = meNick(); $('pg-msg').textContent = ''; $('pg-lobby').classList.add('hidden');
   show('scr-pgame');
   pgBoard();
@@ -2809,7 +2813,7 @@ async function pgBoard() {
   const el = $('pg-board'); el.innerHTML = '';
   try {
     const rows = await BOARD.practiceTop(pgKind, GLASS.weekSeed(), 5);
-    el.innerHTML = rows.length ? `<h3>This week's best</h3>` + rows.map(r => pgKind === 'poker' ? pokerBoardRow(r) : `<div class="lp"><span>${r.place}. <b>${esc(r.nickname)}</b> <span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || ''}</span></span><span>${(+r.score).toLocaleString()}</span></div>`).join('') : '<p class="small">No scores on this week\'s field yet. Set the first one.</p>';
+    el.innerHTML = rows.length ? `<h3>Weekly Challenge Leaders</h3>` + rows.map(r => pgKind === 'poker' ? pokerBoardRow(r) : `<div class="lp"><span>${r.place}. <b>${esc(r.nickname)}</b> <span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || ''}</span></span><span>${(+r.score).toLocaleString()}</span></div>`).join('') : '<p class="small">No Weekly Challenge scores yet this week. Set the first one.</p>';
   } catch (e) { el.innerHTML = BOARD.boardState === 'missing' ? '<p class="small">The weekly leaderboard needs one script run on the server first.</p>' : ''; }
 }
 function pgNick() {
@@ -2830,7 +2834,7 @@ function openPgLobby(code) {
   pgLobby = { code, nick, peers: {}, room: null };
   const el = $('pg-lobby'), link = pgLink(code);
   el.innerHTML = `<div class="lobby-top"><div><b>${esc(PG_INFO[pgKind].name)}</b><span class="small">Send the code or the link. Everyone gets the same field and winds.</span></div><div class="code">${code}</div></div>
-    <div class="row"><input id="pg-link" type="text" readonly value="${esc(link)}"><button id="pg-copy">Copy link</button>${navigator.share ? '<button id="pg-share">Share</button>' : ''}</div>
+    <div class="row"><input id="pg-link" type="text" readonly value="${esc(link)}"><button id="pg-copy">Copy Link</button>${navigator.share ? '<button id="pg-share">Share</button>' : ''}</div>
     <div id="pg-players" class="lobby-players"></div>
     <div class="row"><button id="pg-go" class="primary big">Start</button></div>`;
   el.classList.remove('hidden');
@@ -2847,7 +2851,7 @@ function openPgLobby(code) {
 function pgLobbyRender() {
   if (!pgLobby || !$('pg-players')) return;
   const ps = Object.entries(pgLobby.peers).filter(([n, p]) => Date.now() - p.at < 60000);
-  $('pg-players').innerHTML = `<h3>Here now</h3><div class="lp"><span><b>${esc(pgLobby.nick)}</b> (you)</span></div>` + ps.map(([n, p]) => `<div class="lp"><span><b>${esc(n)}</b> <span class="live">online</span></span><span>${p.n ? (p.done ? 'Finished · ' : 'Ball ' + (p.n + 1) + ' · ') + p.total.toLocaleString() : 'Ready'}</span></div>`).join('');
+  $('pg-players').innerHTML = `<h3>Here Now</h3><div class="lp"><span><b>${esc(pgLobby.nick)}</b> (you)</span></div>` + ps.map(([n, p]) => `<div class="lp"><span><b>${esc(n)}</b> <span class="live">online</span></span><span>${p.n ? (p.done ? 'Finished · ' : 'Ball ' + (p.n + 1) + ' · ') + p.total.toLocaleString() : 'Ready'}</span></div>`).join('');
 }
 function closePgLobby() { if (pgLobby && pgLobby.room) { try { pgLobby.room.close(); } catch (e) { } } pgLobby = null; }
 document.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => openPGame(b.dataset.pg));
@@ -2960,7 +2964,7 @@ function pgHudLines() {
 }
 // posting a weekly score from the results card: each player confirms the name it goes under
 function weekPostHtml(gm) {
-  return `<div class="pg-post"><h3>This week's leaderboard</h3>` + G.players.map((p, i) => `<div class="row"><input type="text" maxlength="16" data-pgn="${i}" value="${esc(isDefaultName(p.name) ? meNick() : BOARD.cleanNick(p.name))}" placeholder="Nickname"><button data-pgp="${i}">Post ${(bestOf(gm, gm.state[i]) || 0).toLocaleString()}</button></div>`).join('') + '<p class="small" id="pg-post-msg">Check the name your score goes under.</p><div id="pg-week-top"></div></div>';
+  return `<div class="pg-post"><h3>Weekly Challenge Leaderboard</h3>` + G.players.map((p, i) => `<div class="row"><input type="text" maxlength="16" data-pgn="${i}" value="${esc(isDefaultName(p.name) ? meNick() : BOARD.cleanNick(p.name))}" placeholder="Nickname"><button data-pgp="${i}">Post ${(bestOf(gm, gm.state[i]) || 0).toLocaleString()}</button></div>`).join('') + '<p class="small" id="pg-post-msg">Check the name your score goes under.</p><div id="pg-week-top"></div></div>';
 }
 function weekPostHook(gm) {
   const msg = $('pg-post-msg');
@@ -2971,7 +2975,7 @@ function weekPostHook(gm) {
     b.disabled = true; msg.textContent = 'Posting...';
     try {
       const st = gm.state[i], place = await BOARD.practicePost({ game: gm.kind, week: gm.seed, nickname: nick, input: matchInput(G.players[i]), shots: gm.kind === 'poker' ? POKER.postShots(st.cards) : st.shots, hand: gm.kind === 'poker' ? POKER.bestHand(st.cards) : null, seconds: (Date.now() - G.startedAt) / 1000 });
-      b.textContent = 'Posted'; msg.textContent = `${nick} is ${BOARD.ordinal(place)} this week.`; st.posted = true; G.undo = null; renderReads(); { const u = $('sc-notswing'); if (u) u.parentElement.remove(); }
+      b.textContent = 'Posted'; msg.textContent = `${nick} is ${BOARD.ordinal(place)} in this week's Weekly Challenge.`; st.posted = true; G.undo = null; renderReads(); { const u = $('sc-notswing'); if (u) u.parentElement.remove(); }
       const rows = await BOARD.practiceTop(gm.kind, gm.seed, 10);
       $('pg-week-top').innerHTML = rows.map(r => gm.kind === 'poker' ? pokerBoardRow(r) : `<div class="lp"><span>${r.place}. <b>${esc(r.nickname)}</b></span><span>${(+r.score).toLocaleString()}</span></div>`).join('');
     } catch (e) { b.disabled = false; msg.textContent = BOARD.boardState === 'missing' ? 'The weekly leaderboard needs its script run on the server first (supabase/practice-games.sql).' : e.message; }
@@ -3065,7 +3069,7 @@ function hud() {
     $('hud-sub').innerHTML = (g.kind === 'free' ? '' : `Spot ${Math.min(g.n, g.i + 1)} of ${g.n} · `) + (sp ? SPOT_SAY[sp.kind] : '') + ` · Shot ${G.strokes + 1}` + (g.kind === 'updown' && g.state[G.turn].res.length ? `<br>Up and downs: ${g.state[G.turn].res.filter(v => v != null && v <= 2).length} of ${g.state[G.turn].res.length}` : '');
     $('hud-player').textContent = P.name + (G.players.length > 1 && g.kind !== 'free' ? ' to play' : '');
   } else if (G.mode === 'range') {
-    $('hud-hole').textContent = 'Driving range';
+    $('hud-hole').textContent = 'Driving Range';
     $('hud-sub').innerHTML = G.rangeLog.length ? G.rangeLog.slice(0, 5).map(s => `${clubById(s.club).name}: ${yds(s.carry)} carry, ${s.label}`).join('<br>') : 'Swing away';
     $('hud-player').textContent = P.name;
   } else {
@@ -3360,7 +3364,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, #hu
 function renderPauseQuick() { const el = $('p-quick'); const draw = () => { el.innerHTML = ['sound', 'music', 'ambience', 'windNoise', 'wind'].map(ctrlHtml).join(''); bindCtrls(el, draw); }; draw(); }
 $('p-resume').onclick = resumeGame;
 $('p-card').onclick = () => { $('pause').classList.add('hidden'); showCardPeek(); };
-function showCardPeek() { const ph = G.phase; showCard(false); stopAuto(); $('sc-next').textContent = 'Back to the game'; $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); G.phase = ph; resumeGame(); }; }
+function showCardPeek() { const ph = G.phase; showCard(false); stopAuto(); $('sc-next').textContent = 'Back to the Game'; $('sc-next').onclick = () => { $('scorecard').classList.add('hidden'); G.phase = ph; resumeGame(); }; }
 $('p-skip').onclick = () => { $('pause').classList.add('hidden'); G.paused = false; if (G.mode === 'short') { resumeGame(); G.anim = null; shortNext(true); return; } if (G.mode === 'range') { if (G.game.kind === 'bag') { resumeGame(); bagNextClub(true); return; } resumeGame(); return; } G.anim = null; holeSpecs[G.hole] && (G.strokes = Math.max(G.strokes, holeSpecs[G.hole].par + 2)); holeOut(true); };
 $('p-setup').onclick = () => { $('pause').classList.add('hidden'); openSetup(); };
 $('p-settings').onclick = () => { $('pause').classList.add('hidden'); openSettings(); };
@@ -4011,31 +4015,31 @@ function renderCalib() {
   const swingsLine = (list, need, club) => `<div class="cal-swings">${Array.from({ length: Math.max(need, list.length) }, (_, i) => `<span class="${i < list.length ? 'on' : ''}">${i < list.length ? Math.round(list[i] * 10) / 10 : i + 1}</span>`).join('')}</div><p class="small">Make ${need} full, smooth ${club} swings at your normal pace. Hand speed shows in metres a second as the camera reads it.</p>`;
   if (CB.step === 'intro') {
     el.innerHTML = `
-      <h3>What are you swinging?</h3>
+      <h3>What Are You Swinging?</h3>
       <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${CB.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
       <p class="small">Each one gets its own calibration. The camera follows your hands, and they move faster with a light stick than with a real club.</p>
-      <h3>About you</h3>
+      <h3>About You</h3>
       <label class="field">Your height in cm <input id="cb-height" type="number" inputmode="numeric" placeholder="optional, e.g. 178" value="${esc(String(CB.height || ''))}"></label>
       <label class="field">How far your 7 iron really carries (${u}) <input id="cb-c7" type="number" inputmode="numeric" value="${esc(String(CB.carry7 || ''))}"></label>
       <label class="field">How far your driver carries (${u}) <input id="cb-cd" type="number" inputmode="numeric" placeholder="optional" value="${esc(String(CB.carryD || ''))}"></label>
       <p class="small">Not sure? Most players carry a 7 iron 130 to 160 yards. You can calibrate again any time.</p>
-      <div class="row"><button id="cb-go" class="primary">Start: 7 iron swings</button></div>`;
+      <div class="row"><button id="cb-go" class="primary">Start: 7 Iron Swings</button></div>`;
     el.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { CB.impl = b.dataset.impl; renderCalib(); });
     const keep = () => { CB.height = $('cb-height').value; CB.carry7 = $('cb-c7').value; CB.carryD = $('cb-cd').value; };
     ['cb-height', 'cb-c7', 'cb-cd'].forEach(id => $(id).oninput = keep);
     $('cb-go').onclick = () => { keep(); if (!(+CB.carry7 > 20)) { toast('Put in how far your 7 iron carries'); return; } CB.step = 's7'; CB.s7 = []; CB.rises = []; $('calib-msg').textContent = 'Stand still at address, then swing'; renderCalib(); };
   } else if (CB.step === 's7') {
-    el.innerHTML = `<h3>7 iron: swing ${Math.min(CB.s7.length + 1, 5)}</h3>${swingsLine(CB.s7, 5, '7 iron')}<div class="row"><button id="cb-redo">Start over</button></div>`;
+    el.innerHTML = `<h3>7 iron: swing ${Math.min(CB.s7.length + 1, 5)}</h3>${swingsLine(CB.s7, 5, '7 iron')}<div class="row"><button id="cb-redo">Start Over</button></div>`;
     $('cb-redo').onclick = () => { CB.s7 = []; renderCalib(); };
   } else if (CB.step === 'askD') {
-    el.innerHTML = `<h3>7 iron done</h3>${swingsLine(CB.s7, 5, '7 iron')}<p>Three driver swings make long clubs more accurate${+CB.carryD ? '' : ' (put in your driver carry first)'}.</p>
+    el.innerHTML = `<h3>7 Iron Done</h3>${swingsLine(CB.s7, 5, '7 iron')}<p>Three driver swings make long clubs more accurate${+CB.carryD ? '' : ' (put in your driver carry first)'}.</p>
       ${+CB.carryD ? '' : `<label class="field">Driver carry (${u}) <input id="cb-cd2" type="number" inputmode="numeric"></label>`}
-      <div class="row"><button id="cb-d" class="primary">Driver swings</button><button id="cb-skip">Skip, finish</button></div>${zonesOn() ? '<p class="small">It goes on by itself. Hold a hand up over your head to go now, or out to the side to wait.</p>' : ''}`;
+      <div class="row"><button id="cb-d" class="primary">Driver Swings</button><button id="cb-skip">Skip, Finish</button></div>${zonesOn() ? '<p class="small">It goes on by itself. Hold a hand up over your head to go now, or out to the side to wait.</p>' : ''}`;
     if ($('cb-cd2')) $('cb-cd2').oninput = () => { CB.carryD = $('cb-cd2').value; };
     $('cb-d').onclick = () => { if (!(+CB.carryD > 50)) { if ($('cb-cd2')) { toast('Put in how far your driver carries'); return; } } calibNext(); };
     $('cb-skip').onclick = () => { stopAuto(); CB.step = 'done'; finishCalib(); calibDoneAuto(); renderCalib(); };
   } else if (CB.step === 'sD') {
-    el.innerHTML = `<h3>Driver: swing ${Math.min(CB.sD.length + 1, 3)}</h3>${swingsLine(CB.sD, 3, 'driver')}<div class="row"><button id="cb-skip">Skip, finish</button></div>`;
+    el.innerHTML = `<h3>Driver: swing ${Math.min(CB.sD.length + 1, 3)}</h3>${swingsLine(CB.sD, 3, 'driver')}<div class="row"><button id="cb-skip">Skip, Finish</button></div>`;
     $('cb-skip').onclick = () => { CB.sD = []; CB.step = 'done'; finishCalib(); calibDoneAuto(); renderCalib(); };
   } else if (CB.step === 'done' && CB.result) {
     const p = CB.result, c = p.cal[CB.impl];
@@ -4045,7 +4049,7 @@ function renderCalib() {
       <p>Your ${c.n} swings were steady to about <b>±${sp}%</b>, so a normal 7 iron will read within about <b>±${carryWobble} ${u}</b> of ${CB.carry7}. ${sp > 6 ? 'That is a wide spread: a steadier camera, more light or smoother swings will tighten it.' : 'That is a good, steady reading.'}</p>
       <table class="cal-bag"><tr><th>Club</th><th>Carry</th></tr>${tab.filter(t => ['D', '3W', '4H', '5i', '7i', '9i', 'PW', 'SW'].includes(t.id)).map(t => `<tr><td>${clubById(t.id).name}</td><td>${calibUnits(t.carry)} ${u}</td></tr>`).join('')}</table>
       <p class="small">What the camera measures: how fast and on what path your hands move, your tempo and your body at impact. What it estimates: club speed, from your hands and this calibration. Only your own swings on a real course or a launch monitor can confirm the numbers.</p>
-      <div class="row"><button id="cb-close" class="primary">Done</button><button id="cb-again">Calibrate again</button></div>${zonesOn() ? '<p class="small">Hold a hand up over your head when you are done, or out to the side to keep reading.</p>' : ''}`;
+      <div class="row"><button id="cb-close" class="primary">Done</button><button id="cb-again">Calibrate Again</button></div>${zonesOn() ? '<p class="small">Hold a hand up over your head when you are done, or out to the side to keep reading.</p>' : ''}`;
     $('cb-close').onclick = () => { stopAuto(); closeCalib(); };
     $('cb-again').onclick = () => { stopAuto(); CB.step = 'intro'; renderCalib(); };
   }
@@ -4097,7 +4101,7 @@ function closeTraining() {
   clearInterval(TR.blockTimer); stopAuto();
   if (TR.on && TR.kept.length && !TR.result) finishTraining();   // stopping early keeps what's done
   TR.on = false; trainPrompt(''); $('calib-got').classList.remove('tr');
-  const h2 = document.querySelector('#scr-calib .bar h2'); if (h2) h2.textContent = 'Calibrate my swing';
+  const h2 = document.querySelector('#scr-calib .bar h2'); if (h2) h2.textContent = 'Calibrate My Swing';
   closeCalib();
 }
 // the next step of the session
@@ -4312,10 +4316,10 @@ function renderTrain() {
   if (TR.step === 'intro') {
     const p = trainProf(), done = p.trained ? `<p class="small">${esc(TR.player)} has trained ${p.trained.total || p.trained.swings} swings so far. More always helps.</p>` : '';
     el.innerHTML = `
-      <h3>Who's training?</h3><div class="choices three tr-who">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${n === TR.player ? TICK_SVG : ''}${esc(n)}</b></button>`).join('')}<button class="choice add" id="tr-add" aria-label="Add new player"><b>${PLUS_SVG}New player</b></button></div>
-      <h3>${esc(TR.player)}: what are you swinging?</h3>
+      <h3>Who's Training?</h3><div class="choices three tr-who">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${n === TR.player ? TICK_SVG : ''}${esc(n)}</b></button>`).join('')}<button class="choice add" id="tr-add" aria-label="Add new player"><b>${PLUS_SVG}New player</b></button></div>
+      <h3>${esc(TR.player)}: What Are You Swinging?</h3>
       <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${TR.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
-      <h3>How many swings?</h3>
+      <h3>How Many Swings?</h3>
       <div class="choices three">${[15, 30, 50].map(n => `<button class="choice" data-tier="${n}"><b>${n}</b><span>${n === 15 ? 'about 5 minutes' : n === 30 ? 'about 10 minutes' : 'about 15 minutes'}</span></button>`).join('')}</div>
       <p class="small">Stance, then swings, with two short breaks. Stopping early keeps what's done.</p>${done}`;
     el.querySelectorAll('[data-impl]').forEach(b => b.onclick = () => { TR.impl = b.dataset.impl; renderTrain(); });
@@ -4333,12 +4337,12 @@ function renderTrain() {
   const bar = `<div class="tr-bar"><i style="width:${(100 * TR.i / Math.max(1, TR.steps.length)).toFixed(1)}%"></i></div>`;
   if (TR.step === 'stance') {
     const st = TR.stance || {};
-    el.innerHTML = `<h3>Your stance</h3><p>${st.part === 'address' ? 'Set up to the ball as if aiming straight at the target, and hold still.' : st.part === 'left' ? 'Turn a little left, as if aiming left of the target.' : 'Now a little right.'}</p>
+    el.innerHTML = `<h3>Your Stance</h3><p>${st.part === 'address' ? 'Set up to the ball as if aiming straight at the target, and hold still.' : st.part === 'left' ? 'Turn a little left, as if aiming left of the target.' : 'Now a little right.'}</p>
       <p class="small">In play, every shot starts straight at the target, and turning your body from there turns the shot. Putts keep their own aim.</p><div class="row"><button id="tr-skip">Skip</button></div>`;
     $('tr-skip').onclick = () => { clearInterval(TR.stanceTimer); trainNext(); };
   } else if (TR.step === 'run') {
     const s = TR.steps[TR.i];
-    el.innerHTML = `<h3>Swing ${at + 1} of ${n}</h3>${bar}<p class="tr-ask">${TRAIN.ASK[s.kind]}</p><canvas id="tr-replay" class="tr-replay empty"></canvas><p class="small">If I didn't catch a swing, raise your left hand or press Missed it.</p><div class="row"><button id="tr-skip">Missed it</button><button id="tr-stop">Stop here</button></div>`;
+    el.innerHTML = `<h3>Swing ${at + 1} of ${n}</h3>${bar}<p class="tr-ask">${TRAIN.ASK[s.kind]}</p><canvas id="tr-replay" class="tr-replay empty"></canvas><p class="small">If I didn't catch a swing, raise your left hand or press Missed it.</p><div class="row"><button id="tr-skip">Missed It</button><button id="tr-stop">Stop Here</button></div>`;
     $('tr-skip').onclick = trainSkip; $('tr-stop').onclick = () => closeTraining();
   } else if (TR.step === 'review') {
     const r = TR.pending;
@@ -4349,11 +4353,11 @@ function renderTrain() {
   } else if (TR.step === 'block' || TR.step === 'ask') {
     const b = TR.block || {};
     el.innerHTML = `<h3>${b.kind === 'not' ? 'Not a swing' : 'Mix it up'}</h3>${bar}<p>${b.kind === 'not' ? 'Do what the picture says. None of it is a swing, so there\'s nothing to answer.' : 'Move around and swing whenever you like. If I think I saw a swing, I\'ll ask.'}</p>
-      <p class="tr-ask" id="tr-left"></p>${TR.step === 'ask' ? '<canvas id="tr-replay" class="tr-replay big empty"></canvas><div class="row"><button id="tr-yes" class="primary">Yes, a swing</button><button id="tr-no">No</button></div>' : ''}`;
+      <p class="tr-ask" id="tr-left"></p>${TR.step === 'ask' ? '<canvas id="tr-replay" class="tr-replay big empty"></canvas><div class="row"><button id="tr-yes" class="primary">Yes, a Swing</button><button id="tr-no">No</button></div>' : ''}`;
     if ($('tr-yes')) { $('tr-yes').onclick = () => trainAnswer(true); $('tr-no').onclick = () => trainAnswer(false); }
   } else if (TR.step === 'done') {
     const s = TR.result || TRAIN.sums(TR.kept, TR.falseMoves, TR.askedNo, TR.missed || 0);
-    el.innerHTML = `<h3>Training done</h3><p>${esc(TRAIN.endLine(s))}</p><div class="row"><button id="tr-close" class="primary">Done</button><button id="tr-more">Train more</button></div>`;
+    el.innerHTML = `<h3>Training Done</h3><p>${esc(TRAIN.endLine(s))}</p><div class="row"><button id="tr-close" class="primary">Done</button><button id="tr-more">Train More</button></div>`;
     $('tr-close').onclick = () => { stopAuto(); closeTraining(); };
     $('tr-more').onclick = () => { stopAuto(); TR.step = 'intro'; TR.result = null; renderTrain(); };
   }
@@ -4383,10 +4387,10 @@ function askUnsure() {
   const show = () => {
     if (i >= list.length) { done(); toast('Thanks. That helps me read your swing.'); return; }
     const u = list[i];
-    box.innerHTML = `<div class="unsure-card"><div class="bar"><h2>Is this a swing?</h2><span class="small">${i + 1} of ${list.length}</span></div>
+    box.innerHTML = `<div class="unsure-card"><div class="bar"><h2>Is This a Swing?</h2><span class="small">${i + 1} of ${list.length}</span></div>
       <p class="small">${esc(u.player)}: ${u.kind === 'reject' ? 'I didn\'t count this one.' : 'I counted this one.'}</p>
       <canvas class="tr-replay big empty"></canvas>
-      <div class="row"><button class="primary" data-a="yes">Yes, a swing</button><button data-a="no">No</button><button data-a="skip">Skip the rest</button></div></div>`;
+      <div class="row"><button class="primary" data-a="yes">Yes, a Swing</button><button data-a="no">No</button><button data-a="skip">Skip the Rest</button></div></div>`;
     drawJointClip(box.querySelector('canvas'), u.clip, () => box.isConnected && list[i] === u);
     box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       const a = b.dataset.a; if (a === 'skip') { done(); return; }
@@ -4407,7 +4411,7 @@ function renderMenu() {
   $('btn-be-camera').classList.toggle('hidden', !TOUCH);
   const box = $('menu-players');
   box.classList.add('hidden');
-  box.innerHTML = '<span class="small">Players:</span>' + playersList().map((n, i) => `<span class="chip">${esc(n)} <button data-del="${i}" title="Remove">×</button></span>`).join('') + '<button id="add-player">Add player</button>';
+  box.innerHTML = '<span class="small">Players:</span>' + playersList().map((n, i) => `<span class="chip">${esc(n)} <button data-del="${i}" title="Remove">×</button></span>`).join('') + '<button id="add-player">Add Player</button>';
   box.querySelectorAll('[data-rbdel]').forEach(b => b.onclick = () => { if (S.players.length > 1) { S.players.splice(+b.dataset.rbdel, 1); save(); renderMenu(); } });
   $('add-player').onclick = () => {
     const chip = document.createElement('span'); chip.className = 'chip';
@@ -4422,7 +4426,7 @@ function renderMenu() {
     if (got) {
       const d = got.d, who = d.players[d.turn] && d.players[d.turn].name, multi = d.players.length > 1;
       const where = d.pending ? `finished hole ${got.spec._no}` : `hole ${got.spec._no}, shot ${Math.round(d.strokes) + 1}`;
-      rb.innerHTML = `<div class="what"><b>Pick up your round</b><span>${esc(got.d.challenge ? chBoardName(got.d.challenge) : got.c.name)} · ${where}${multi && !d.pending ? ' · ' + esc(String(who || '')) + ' to play' : ''}</span></div><div class="acts"><button id="btn-resume" class="primary">Resume</button><button id="btn-resume-drop">Start fresh</button></div>`;
+      rb.innerHTML = `<div class="what"><b>Pick Up Your Round</b><span>${esc(got.d.challenge ? chBoardName(got.d.challenge) : got.c.name)} · ${where}${multi && !d.pending ? ' · ' + esc(String(who || '')) + ' to play' : ''}</span></div><div class="acts"><button id="btn-resume" class="primary">Resume</button><button id="btn-resume-drop">Start Fresh</button></div>`;
       rb.classList.remove('hidden');
       $('btn-resume').onclick = () => resumeRound();
       $('btn-resume-drop').onclick = () => { clearSaved(); renderMenu(); };
@@ -4444,7 +4448,7 @@ function renderChallenge() {
   const last = CH.challenge(-1);
   box.innerHTML = `<div class="mc-top"><div class="mc-what"><span class="mc-tag">${esc(ch.month)} challenge</span><b>${esc(ch.name)}</b>`
     + `<span class="mc-left">${ch.daysLeft === 1 ? 'Last day' : ch.daysLeft + ' days left'} · your best round counts</span></div>`
-    + `<div class="acts"><button id="mc-play" class="primary">Play the challenge</button><button id="mc-board">Leaderboard</button></div></div>`
+    + `<div class="acts"><button id="mc-play" class="primary">Play the Challenge</button><button id="mc-board">Leaderboard</button></div></div>`
     + `<div class="mc-leads" id="mc-leads">${online() ? 'Loading the leaders…' : ''}</div>`
     + (last ? `<div class="mc-last" id="mc-last"></div>` : '');
   box.classList.remove('hidden');
@@ -4492,7 +4496,7 @@ function renderCourses() {
   const list = [...COURSES, generateCourse(1, 9), generateCourse(2, 18), generateCourse(3, 9), generateCourse(4, 18), generateCourse(randomSeed, 9)];
   const card = (c, i) => `<button class="course" data-i="${i}">${courseStrip(c)}<b>${esc(c.name)}</b><span class="small">${esc(c.where)}</span><span class="meta">${c.holes.length} holes · par ${coursePar(c)} · ${S.units === 'yd' ? courseYards(c).toLocaleString() + ' yd' : Math.round(courseYards(c) * YD).toLocaleString() + ' m'}</span><span class="how">${esc(c.how)}</span><span class="rec" data-rec="${i}"></span></button>`;
   const groups = GROUPS.map(([id, name, sub]) => ({ id, name, sub, items: list.map((c, i) => [c, i]).filter(([c]) => courseGroup(c) === id) })).filter(g => g.items.length);
-  $('course-jump').innerHTML = groups.map(g => `<button data-jump="${g.id}">${g.name}</button>`).join('') + '<button data-jump="range">Practice range</button>';
+  $('course-jump').innerHTML = groups.map(g => `<button data-jump="${g.id}">${g.name}</button>`).join('') + '<button data-jump="range">Practice Range</button>';
   $('course-list').innerHTML = groups.map(g => `<section class="cgroup" id="cg-${g.id}"><h3>${g.name} <span class="small">${g.sub}</span></h3><div class="course-grid">${g.items.map(([c, i]) => card(c, i)).join('')}</div></section>`).join('');
   $('course-jump').querySelectorAll('[data-jump]').forEach(b => b.onclick = () => {
     if (b.dataset.jump === 'range') { backTo = 'scr-courses'; show('scr-range'); return; }
@@ -4585,43 +4589,43 @@ function setupSwing(sw, reading) {
 // Each setting: key, label, choices (or 'toggle' / 'slider'), a short help line, and when it applies.
 const isCam = () => S.input !== 'keyboard';
 const SET = {
-  readySound: ['Ready sound', [['pulse', 'Chime, then a pulse'], ['chime', 'Chime only'], ['off', 'Off']], 'Tells you the camera is ready for your swing, so you can keep your eyes on the ball. The pulse plays for as long as it is ready, and stops while you swing.', isCam],
-  input: ['How you swing', [['keyboard', 'Keyboard or touch'], ['camera', 'Camera reads my swing']]],
-  assist: ['Shot help', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'How much small misses are smoothed. Big mistakes still happen.'],
+  readySound: ['Ready Sound', [['pulse', 'Chime, then a pulse'], ['chime', 'Chime only'], ['off', 'Off']], 'Tells you the camera is ready for your swing, so you can keep your eyes on the ball. The pulse plays for as long as it is ready, and stops while you swing.', isCam],
+  input: ['How You Swing', [['keyboard', 'Keyboard or touch'], ['camera', 'Camera reads my swing']]],
+  assist: ['Shot Help', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'How much small misses are smoothed. Big mistakes still happen.'],
   hand: ['Golfer', [['right', 'Right-handed'], ['left', 'Left-handed']]],
   units: ['Distances', [['yd', 'Yards'], ['m', 'Metres']]],
   putting: ['Putting', [['auto', 'Putt for me on the green'], ['swing', 'I make the stroke']], null, isCam],
   gimme: ['Gimmes', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']], 'A ball that stops this close is picked up, and the tap-in counts as a stroke. A ball within 6 inches always drops in.'],
   ghosts: ['Ghosts', 'toggle', 'Small markers where the best few players on the leaderboard left each shot on this hole.'],
-  nearGreen: ['Short shots near the green', 'toggle', 'With the camera, within about 60 yards of the hole a full swing is cut down to the shot that\'s left: a three-quarter swing reaches the hole. Off: every swing is full length.', isCam],
-  aimGuide: ['Aim guide', [['full', 'Full: the ball\'s flight, wind and all'], ['line', 'Direction only: you judge the wind']], 'On the courses. The practice games always use direction only, and the monthly challenge always shows the full guide.'],
-  matchNudge: ['Match reminders', 'toggle', 'In an online match, a short note between shots when your friends are a hole or more ahead of you, or a hole back.'],
-  holeReplay: ['Hole-out replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
-  device: ['This device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
-  view: ['Camera position', [['face-on', 'In front of me'], ['down-the-line', 'Behind me']], 'In front works best: it must see you head to feet, and the club at the top.', isCam],
-  mirror: ['Mirror the preview', 'toggle', null, isCam],
-  facing: ['Phone camera', [['user', 'Front'], ['environment', 'Back (sharper)']], null, () => isCam() && S.device !== 'screen'],
-  model: ['Body tracking', [['full', 'Accurate'], ['lite', 'Fast']], 'Fast is for older laptops.', isCam],
-  readBall: ['Read the wiffle ball', 'toggle', 'Uses the ball to measure launch and line.', isCam],
-  replay: ['Swing replay', 'toggle', 'Slow motion after each swing. R plays it again.', isCam],
-  zones: ['Hand controls', 'toggle', 'Hold one hand up at a marked spot to aim, curve the shot, set spin or move on, with nothing to touch.', isCam],
-  autoNext: ['Move on by itself', 'toggle', 'With the camera, the scorecard and calibration go on to the next step after a few seconds.', isCam],
-  weather: ['Weather and light', [['changes', 'Changes each round'], ['clear', 'Always clear midday']], 'Morning, late afternoon or sunset light, and now and then haze, cloud, light rain or sea fog by the sea. Light rain makes fairways softer and greens slower.'],
+  nearGreen: ['Short Shots Near the Green', 'toggle', 'With the camera, within about 60 yards of the hole a full swing is cut down to the shot that\'s left: a three-quarter swing reaches the hole. Off: every swing is full length.', isCam],
+  aimGuide: ['Aim Guide', [['full', 'Full: the ball\'s flight, wind and all'], ['line', 'Direction only: you judge the wind']], 'On the courses. The practice games always use direction only, and the monthly challenge always shows the full guide.'],
+  matchNudge: ['Match Reminders', 'toggle', 'In an online match, a short note between shots when your friends are a hole or more ahead of you, or a hole back.'],
+  holeReplay: ['Hole-Out Replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
+  device: ['This Device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
+  view: ['Camera Position', [['face-on', 'In front of me'], ['down-the-line', 'Behind me']], 'In front works best: it must see you head to feet, and the club at the top.', isCam],
+  mirror: ['Mirror the Preview', 'toggle', null, isCam],
+  facing: ['Phone Camera', [['user', 'Front'], ['environment', 'Back (sharper)']], null, () => isCam() && S.device !== 'screen'],
+  model: ['Body Tracking', [['full', 'Accurate'], ['lite', 'Fast']], 'Fast is for older laptops.', isCam],
+  readBall: ['Read the Wiffle Ball', 'toggle', 'Uses the ball to measure launch and line.', isCam],
+  replay: ['Swing Replay', 'toggle', 'Slow motion after each swing. R plays it again.', isCam],
+  zones: ['Hand Controls', 'toggle', 'Hold one hand up at a marked spot to aim, curve the shot, set spin or move on, with nothing to touch.', isCam],
+  autoNext: ['Move On by Itself', 'toggle', 'With the camera, the scorecard and calibration go on to the next step after a few seconds.', isCam],
+  weather: ['Weather and Light', [['changes', 'Changes each round'], ['clear', 'Always clear midday']], 'Morning, late afternoon or sunset light, and now and then haze, cloud, light rain or sea fog by the sea. Light rain makes fairways softer and greens slower.'],
   wind: ['Wind', [['off', 'Off'], ['light', 'Light'], ['breezy', 'Breezy'], ['windy', 'Windy']], 'Each hole gets its own. Links and seaside courses blow a little harder.'],
   firm: ['Fairways', [['soft', 'Soft'], ['normal', 'Normal'], ['firm', 'Firm']], 'Firm fairways bounce and run.'],
-  greens: ['Green speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']]],
+  greens: ['Green Speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']]],
   sound: ['Sound', 'toggle'],
-  volSfx: ['Shots and the ball', 'slider'],
+  volSfx: ['Shots and the Ball', 'slider'],
   music: ['Music', 'toggle'], volMusic: ['Music volume', 'slider'],
-  ambience: ['Course sounds', 'toggle', 'Birds, water and wind.'], volAmb: ['Course sounds volume', 'slider'],
+  ambience: ['Course Sounds', 'toggle', 'Birds, water and wind.'], volAmb: ['Course sounds volume', 'slider'],
   // (in Settings each of these two shows its volume and its switch on one row, as in the sound panel on the course)
-  windNoise: ['Wind noise', 'toggle', 'Turn the wind off and keep the birds.'],
+  windNoise: ['Wind Noise', 'toggle', 'Turn the wind off and keep the birds.'],
   quality: ['Graphics', [[0.6, 'Fast'], [1, 'Normal'], [2, 'Best']], 'Fast suits older laptops and projectors.'],
-  flyover: ['Hole flyover', 'toggle', 'A look down each hole before you tee off.'],
-  jolt: ['Perfect-strike jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.'],
-  stanceAim: ['Stance aiming', 'toggle', 'Turn your stance at address and the aim line follows. Small wobbles are ignored, and it holds once you start back. Not for putts.', isCam],
-  stanceSens: ['Stance sensitivity', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'How far the aim line moves when you turn your stance. On Normal, turned 15 degrees it aims about 8; High is the old, quicker setting.', () => isCam() && S.stanceAim !== false],
-  speed: ['Speed readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
+  flyover: ['Hole Flyover', 'toggle', 'A look down each hole before you tee off.'],
+  jolt: ['Perfect-Strike Jolt', 'toggle', 'The screen shake, sparks and buzz on a perfect hit.'],
+  stanceAim: ['Stance Aiming', 'toggle', 'Turn your stance at address and the aim line follows. Small wobbles are ignored, and it holds once you start back. Not for putts.', isCam],
+  stanceSens: ['Stance Sensitivity', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'How far the aim line moves when you turn your stance. On Normal, turned 15 degrees it aims about 8; High is the old, quicker setting.', () => isCam() && S.stanceAim !== false],
+  speed: ['Speed Readout', 'toggle', 'A small line at the top of the screen: pictures drawn a second, the slowest one, and how long each look of the body tracking takes.']
 };
 // ---- Beginner, Intermediate and Advanced (Andrew, Dec 30: "keeping all the granular settings but having 'beginner
 // intermediate and advanced' quick settings that toggle a bunch of these"). A level sets only what makes the game
@@ -4760,10 +4764,10 @@ function renderSettings() {
   const cur = tabs.find(t => t[0] === setTab);
   let html = levelHtml('set-level') + `<div class="tabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-tab="${id}" class="${id === setTab ? 'on' : ''}">${name}</button>`).join('')}</div><div class="tab-body">`;
   html += cur[2].map(ctrlHtml).join('');
-  if (setTab === 'play') html += `<div class="set-row"><div class="set-l"><div class="set-name">Players</div><div class="help">Each golfer's name, hand, height, shot help, distances and calibration.</div></div><div class="set-c"><button id="set-players">Player setup</button></div></div>`;
-  if (setTab === 'swing') html += `<div class="set-row"><div class="set-l"><div class="set-name">Camera setup</div><div class="help">Pick which camera, mark the ball on the mat, and try a test swing.</div></div><div class="set-c"><button id="set-camsetup">Camera setup</button></div></div>`;
-  if (setTab === 'swing') html += `<div class="set-row" id="set-reads"><div class="set-l"><div class="set-name">Swing reader recordings</div><div class="help">Kept when you press Not a swing or Missed my swing: the last 20, on this device. Each holds about 10 seconds of the positions of your joints and what the reader decided. No pictures or video. <span class="rd-n"></span></div></div><div class="set-c"><button id="reads-save">Save as a file</button><button id="reads-clear">Delete</button></div></div>`;
-  if (setTab === 'play') html += `<div class="set-foot"><button id="set-reset">Reset settings to defaults</button><span class="help">Keeps your players, calibration and club distances.</span></div>`;
+  if (setTab === 'play') html += `<div class="set-row"><div class="set-l"><div class="set-name">Players</div><div class="help">Each golfer's name, hand, height, shot help, distances and calibration.</div></div><div class="set-c"><button id="set-players">Player Setup</button></div></div>`;
+  if (setTab === 'swing') html += `<div class="set-row"><div class="set-l"><div class="set-name">Camera setup</div><div class="help">Pick which camera, mark the ball on the mat, and try a test swing.</div></div><div class="set-c"><button id="set-camsetup">Camera Setup</button></div></div>`;
+  if (setTab === 'swing') html += `<div class="set-row" id="set-reads"><div class="set-l"><div class="set-name">Swing reader recordings</div><div class="help">Kept when you press Not a swing or Missed my swing: the last 20, on this device. Each holds about 10 seconds of the positions of your joints and what the reader decided. No pictures or video. <span class="rd-n"></span></div></div><div class="set-c"><button id="reads-save">Save as a File</button><button id="reads-clear">Delete</button></div></div>`;
+  if (setTab === 'play') html += `<div class="set-foot"><button id="set-reset">Reset Settings to Defaults</button><span class="help">Keeps your players, calibration and club distances.</span></div>`;
   html += '</div>';
   $('settings').innerHTML = html;
   $('settings').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { setTab = b.dataset.tab; renderSettings(); });
@@ -4837,11 +4841,11 @@ $('phone-stop').onclick = () => {
 // Calibration is offered only when the player hasn't done it, and can always be skipped.
 const ON_PHONE = TOUCH && Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600;
 const HOWS = {
-  webcam: { name: 'This computer\'s camera', line: 'Stand back and swing.', pic: 'cam' },
-  phone: { name: 'My phone as the camera', line: 'Your phone watches, this screen shows.', pic: 'phone' },
+  webcam: { name: 'This Computer\'s Camera', line: 'Stand back and swing.', pic: 'cam' },
+  phone: { name: 'My Phone as the Camera', line: 'Your phone watches, this screen shows.', pic: 'phone' },
   keys: { name: 'Keyboard', line: 'Space bar. No camera.', pic: 'keys' },
-  touch: { name: 'Tap to swing', line: 'Right here on this phone.', pic: 'touch' },
-  phonecam: { name: 'This phone\'s camera', line: 'Stand it up, step back, swing.', pic: 'stand' }
+  touch: { name: 'Tap to Swing', line: 'Right here on this phone.', pic: 'touch' },
+  phonecam: { name: 'This Phone\'s Camera', line: 'Stand it up, step back, swing.', pic: 'stand' }
 };
 // small line pictures for the choices (drawn here, our own)
 const PIC = {
@@ -4968,7 +4972,7 @@ function openPair(next) {
   else if (!room || roomCode !== S.room) openLink(S.room, 'screen');
   drawQR($('pair-qr'), phoneUrl(S.room));
   $('pair-code').textContent = S.room;
-  $('pair-alt').innerHTML = `No camera app on the phone? Open <b>${esc(location.host + location.pathname.replace(/index\.html$/, ''))}</b> on it, tap <b>Use this phone as the camera</b> and type the room code.${online() ? '' : ' (Test mode: only another tab of this browser can join.)'}`;
+  $('pair-alt').innerHTML = `No camera app on the phone? Open <b>${esc(location.host + location.pathname.replace(/index\.html$/, ''))}</b> on it, tap <b>Use This Phone as the Camera</b> and type the room code.${online() ? '' : ' (Test mode: only another tab of this browser can join.)'}`;
   pairT0 = performance.now(); pairLinkedAt = 0;
   clearInterval(pairTimer); pairTimer = setInterval(renderPair, 400);
   show('scr-pair'); renderPair();
@@ -5019,10 +5023,10 @@ async function openCheck() {
 }
 function checkFailed() {
   clearInterval(checkTimer2);
-  $('check-go').innerHTML = '<b>The camera didn\'t start.</b> Allow the camera in the browser (the camera sign in the address bar), then press Try again. Or play with the keyboard.';
-  $('check-start').textContent = 'Play with the keyboard';
+  $('check-go').innerHTML = '<b>The camera didn\'t start.</b> Allow the camera in the browser (the camera sign in the address bar), then press Try Again. Or play with the keyboard.';
+  $('check-start').textContent = 'Play with the Keyboard';
   $('check-start').onclick = () => { S.how = ON_PHONE ? 'touch' : 'keys'; S.input = 'keyboard'; save(); runHow(); };
-  $('check-calib').textContent = 'Try again'; $('check-calib').classList.remove('hidden');
+  $('check-calib').textContent = 'Try Again'; $('check-calib').classList.remove('hidden');
   $('check-calib').onclick = () => openCheck();
 }
 // what you're swinging is asked once per player, and calibration is offered once, both only for camera play
@@ -5038,7 +5042,7 @@ function renderCheckSide() {
   $('check-calib').classList.toggle('hidden', cal);
   $('check-calib').textContent = 'Swing Training first';
   $('check-calib').onclick = () => { clearInterval(checkTimer2); calibThen = () => openCheck(); openTraining(lead()); };
-  $('check-start').textContent = 'Start now';
+  $('check-start').textContent = 'Start Now';
   $('check-start').onclick = () => runHow();
   $('check-note').textContent = (S.device === 'screen' ? 'The phone shows its picture and the same checks. ' : '') + (cal ? '' : 'Calibrating once (about 2 minutes) makes your distances true to your swing. You can skip it, and do it any time in Player setup.');
 }
@@ -5108,7 +5112,7 @@ function renderPlayers() {
   const c7 = Math.round(clubDistances(p).find(c => c.id === '7i').carry / (yd ? YD : 1));
   const ft = p.heightCm ? Math.floor(p.heightCm / 2.54 / 12) : '', inch = p.heightCm ? Math.round(p.heightCm / 2.54 % 12) : '';
   const cal = calibrated(p), calInfo = cal ? Object.entries(p.cal).filter(([, c]) => c).map(([k, c]) => `${IMPLEMENTS[k] ? IMPLEMENTS[k].short : k}${c.at ? ', ' + new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}`).join(' · ') : '';
-  $('player-edit').innerHTML = `<div class="row"><button id="pe-back">All players</button></div>
+  $('player-edit').innerHTML = `<div class="row"><button id="pe-back">All Players</button></div>
     ${row('Name', `<input id="pe-name" type="text" maxlength="16" value="${esc(n)}" style="width:220px">`)}
     ${row('Golfer', seg('hand', [['right', 'Right-handed'], ['left', 'Left-handed']], p.hand))}
     ${row('Height', yd ? `<input id="pe-ft" type="number" min="3" max="7" value="${ft}" style="width:80px"> ft <input id="pe-in" type="number" min="0" max="11" value="${inch}" style="width:80px"> in` : `<input id="pe-cm" type="number" min="100" max="220" value="${p.heightCm || ''}" style="width:100px"> cm`, 'Helps the camera judge your swing before you calibrate.')}
@@ -5118,8 +5122,8 @@ function renderPlayers() {
     ${row('Clubs', 'The same for everyone', `A full driver carries about ${yd ? BAG_YDS + ' yards' : Math.round(BAG_YDS * YD) + ' metres'}, and the other clubs in proportion. How hard you swing still counts: it's measured against your own full swing.`)}
     <div class="set-block"><h3>Swing Training</h3><p class="help">${p.trained ? `${p.trained.total || p.trained.swings} swings trained, last on ${new Date(p.trained.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}. More always helps.` : cal ? 'Calibrated: ' + esc(calInfo) + '. Swing Training teaches the game your swing, chips and moves that aren\'t swings.' : 'Not done yet. 15 swings take about 5 minutes, and the game can be played without it.'}</p>
       <div class="row"><button id="pe-cal" class="${p.trained ? '' : 'primary'}">${p.trained ? 'Train more' : 'Start Swing Training'}</button></div></div>
-    <div class="set-block"><h3>What I've learned about your swing</h3>${d.lines.map(x => `<p class="help">${esc(x)}</p>`).join('')}${d.changed.map(x => `<p class="help learned">${esc(x)}</p>`).join('')}${d.facts ? `<p class="small">${esc(d.facts)}</p>` : ''}
-      <div class="row"><button id="pe-relearn">Start learning again</button>${p.bag && Object.keys(p.bag).length ? '<button id="pe-bag">Clear measured club distances</button>' : ''}</div></div>
+    <div class="set-block"><h3>What I've Learned About Your Swing</h3>${d.lines.map(x => `<p class="help">${esc(x)}</p>`).join('')}${d.changed.map(x => `<p class="help learned">${esc(x)}</p>`).join('')}${d.facts ? `<p class="small">${esc(d.facts)}</p>` : ''}
+      <div class="row"><button id="pe-relearn">Start Learning Again</button>${p.bag && Object.keys(p.bag).length ? '<button id="pe-bag">Clear Measured Club Distances</button>' : ''}</div></div>
     ${Object.keys(S.profiles).length > 1 ? `<div class="row"><button id="pe-del" class="${delArmed ? 'danger' : ''}">${delArmed ? 'Press again to delete ' + esc(n) : 'Delete this player'}</button></div>` : ''}`;
   const ed = $('player-edit');
   $('pe-back').onclick = () => { editing = null; renderPlayers(); };
@@ -5333,7 +5337,7 @@ async function openPhone() {
 }
 function renderPhoneJoin() {
   if (roomCode) { $('phone-info').textContent = 'Linking to the big screen...'; return; }
-  $('phone-info').innerHTML = `<b>Use this phone as the camera</b><br>On the big screen, pick a course and choose <b>My phone as the camera</b>. Point this phone's camera app at the code it shows, or type the room code here.<div class="row"><label>Room code <input id="phone-code" type="text" maxlength="4" autocapitalize="characters" style="width:110px;text-transform:uppercase" value="${esc(S.room || '')}"></label><button id="phone-join" class="primary">Link</button></div>`;
+  $('phone-info').innerHTML = `<b>Use This Phone as the Camera</b><br>On the big screen, pick a course and choose <b>My Phone as the Camera</b>. Point this phone's camera app at the code it shows, or type the room code here.<div class="row"><label>Room code <input id="phone-code" type="text" maxlength="4" autocapitalize="characters" style="width:110px;text-transform:uppercase" value="${esc(S.room || '')}"></label><button id="phone-join" class="primary">Link</button></div>`;
   $('phone-join').onclick = () => { const v = $('phone-code').value.trim().toUpperCase(); if (v.length !== 4) { toast('The code has 4 letters'); return; } S.room = v; save(); openLink(v, 'camera'); $('phone-info').textContent = 'Linking...'; };
 }
 function phoneFlash(t) { const el = $('phone-got'); if (!el) return; el.textContent = t; el.classList.remove('hidden'); clearTimeout(phoneFlash.t); phoneFlash.t = setTimeout(() => el.classList.add('hidden'), 1600); }
@@ -5503,7 +5507,7 @@ const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
 // one row: "Post as [name]  Post · Don't post"
 function postRowHtml(id, who, inp, auto, kb = 0, back = 0) {
   const nick = postName(who), dflt = isDefaultName(who);
-  return `<div class="post-row" data-pid="${esc(id)}"><b>${esc(who)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}${kbStar(kb, back)}</span><label class="post-as">Post as <input type="text" maxlength="16" value="${esc(nick)}" placeholder="${dflt ? 'Your name' : 'Nickname'}" aria-label="Name to show on the leaderboard" autocomplete="nickname"></label><button class="primary"${nick.length < 2 ? ' disabled' : ''}>Post</button><button class="link no-post">Don't post</button><span class="msg">${dflt ? 'Type the name to show on the leaderboard.' : auto && inp !== 'keys' ? 'The game putted for you, so this round goes with the keyboard rounds for now.' : ''}</span></div>`;
+  return `<div class="post-row" data-pid="${esc(id)}"><b>${esc(who)}</b><span class="badge ${inp}">${BOARD.BADGE[inp]}${kbStar(kb, back)}</span><label class="post-as">Post as <input type="text" maxlength="16" value="${esc(nick)}" placeholder="${dflt ? 'Your name' : 'Nickname'}" aria-label="Name to show on the leaderboard" autocomplete="nickname"></label><button class="primary"${nick.length < 2 ? ' disabled' : ''}>Post</button><button class="link no-post">Don't Post</button><span class="msg">${dflt ? 'Type the name to show on the leaderboard.' : auto && inp !== 'keys' ? 'The game putted for you, so this round goes with the keyboard rounds for now.' : ''}</span></div>`;
 }
 function boardPostHtml() {
   if (!online() || G.mode !== 'course') return '';
@@ -5515,7 +5519,7 @@ function boardPostHtml() {
     P.pendingId = addPending(P, i);
     return postRowHtml(P.pendingId, P.name, inp, !!(P.used && P.used.autoPutt), kbShots(P), P.takenBack || 0);
   }).join('');
-  return `<div class="post-box"><h3>Global leaderboard</h3>${rows}<div class="post-row"><button id="sc-board">See the leaderboard</button></div></div>`;
+  return `<div class="post-box"><h3>Global Leaderboard</h3>${rows}<div class="post-row"><button id="sc-board">See the Leaderboard</button></div></div>`;
 }
 // wire up every post row on the page: from the scorecard or from the menu's "rounds to post"
 function bindPostRows(root, after) {
@@ -5553,7 +5557,7 @@ function renderPendingPosts() {
   const box = $('post-pending'); if (!box) return;
   const l = online() ? pendingPosts() : [];
   if (!l.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="what"><b>Rounds to post</b><span>Finished, but not on the leaderboard yet.</span></div>` + l.map(x => `<div class="small">${esc(x.courseName)} · ${x.card.reduce((a, b) => a + (b || 0), 0)} strokes</div>` + postRowHtml(x.id, x.player, x.input, x.autoPutt, x.kb || 0, x.back || 0)).join('');
+  box.innerHTML = `<div class="what"><b>Rounds to Post</b><span>Finished, but not on the leaderboard yet.</span></div>` + l.map(x => `<div class="small">${esc(x.courseName)} · ${x.card.reduce((a, b) => a + (b || 0), 0)} strokes</div>` + postRowHtml(x.id, x.player, x.input, x.autoPutt, x.kb || 0, x.back || 0)).join('');
   box.classList.remove('hidden');
   bindPostRows(box, () => { if (!pendingPosts().length) setTimeout(renderPendingPosts, 2500); });
 }
@@ -5647,7 +5651,7 @@ function saveNick() {
 async function renderMyMatches() {
   const list = MATCH.myMatches(), el = $('on-list');
   if (!list.length) { el.innerHTML = ''; return; }
-  el.innerHTML = '<h3>Your matches</h3>' + list.map((m, i) => `<button class="match-row" data-mi="${i}"><b>${esc(m.name)}</b><span class="small">Code ${m.code} · ${m.holes || ''} holes · ${windWord(m.wind)}</span><span class="small st" data-mst="${m.code}"></span></button>`).join('');
+  el.innerHTML = '<h3>Your Matches</h3>' + list.map((m, i) => `<button class="match-row" data-mi="${i}"><b>${esc(m.name)}</b><span class="small">Code ${m.code} · ${m.holes || ''} holes · ${windWord(m.wind)}</span><span class="small st" data-mst="${m.code}"></span></button>`).join('');
   el.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => openLobby(list[+b.dataset.mi]));
   if (!MATCH.storeOn()) return;
   for (const m of list.slice(0, 6)) {
@@ -5716,9 +5720,9 @@ async function openLobby(m, note) {
   const link = MATCH.matchLink(m);
   const el = $('on-lobby');
   el.innerHTML = `<div class="lobby-top"><div><b>${esc(m.name)}</b><span class="small">${m.holes || ''} holes · ${windWord(m.wind)} · everyone plays the same course and wind</span></div><div class="code">${m.code}</div></div>
-    <div class="row"><input id="on-link" type="text" readonly value="${esc(link)}"><button id="on-copy">Copy link</button>${navigator.share ? '<button id="on-share">Share</button>' : ''}</div>
+    <div class="row"><input id="on-link" type="text" readonly value="${esc(link)}"><button id="on-copy">Copy Link</button>${navigator.share ? '<button id="on-share">Share</button>' : ''}</div>
     <div id="on-players" class="lobby-players"></div>
-    <div class="row"><button id="on-tee" class="primary big">Tee off</button><button id="on-close">Leave this page</button></div>`;
+    <div class="row"><button id="on-tee" class="primary big">Tee Off</button><button id="on-close">Leave This Page</button></div>`;
   el.classList.remove('hidden');
   onlineMsg(note || '');
   $('on-copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { $('on-link').select(); document.execCommand && document.execCommand('copy'); toast('Link copied'); } };

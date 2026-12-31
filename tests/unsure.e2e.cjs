@@ -25,7 +25,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(u.n === 1 && u.strokes === strokes0, `a swing far too slow didn't count, and is kept to ask about (${u.n} kept, strokes ${u.strokes})`);
   await p.evaluate(() => __golf.showCard(true)); await p.waitForTimeout(2600);
   const box = await p.evaluate(() => { const b = document.getElementById('unsure'); const c = b && b.querySelector('canvas'); return b ? { text: b.textContent, drawn: c && !c.classList.contains('empty') && c.width > 0 } : null; });
-  ok(box && /Is this a swing\?/.test(box.text) && /didn't count/.test(box.text) && box.drawn, `after the round it asks, with the stick figure replay (${box && box.text.replace(/\s+/g, ' ').slice(0, 90)}, replay ${box && box.drawn})`);
+  ok(box && /Is this a swing\?/i.test(box.text) && /didn't count/.test(box.text) && box.drawn, `after the round it asks, with the stick figure replay (${box && box.text.replace(/\s+/g, ' ').slice(0, 90)}, replay ${box && box.drawn})`);
   if (process.env.DBG) console.log(await p.evaluate(() => { const c = document.querySelector('#unsure canvas'); return JSON.stringify({ cw: c.width, ch: c.height, client: [c.clientWidth, c.clientHeight] }); }));
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/unsure.png' });
   await p.evaluate(() => document.querySelector('#unsure [data-a="yes"]').click()); await p.waitForTimeout(400);

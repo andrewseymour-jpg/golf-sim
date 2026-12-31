@@ -62,9 +62,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     const last = L[L.length - 1];
     ok(Math.abs(last.cups[0] - last.cupK) < 1e-6 && last.cupK === 1.25, `${name}: the hole is drawn at the size that catches the ball (${last.cupK} times a real hole)`);
     const drive = L.filter(q => q.tag === 'drive:shot');
-    // (Dec 30: one world size, so a far ball is small, held at 2.5 px across at least; the blue tracer shows the flight)
+    // (Dec 30: one world size, so a far ball is small, held at about 5.5 px across at least; the blue tracer shows the flight)
     const hpx = name === 'phone' ? 844 : 1080, minPx = Math.min(...drive.map(q => scr(q) * hpx));
-    ok(drive.length && minPx > 2.4, `${name}: the ball stays visible in flight (at least ${minPx.toFixed(1)} px across)`);
+    ok(drive.length && minPx > 4.5, `${name}: the ball stays visible in flight (at least ${minPx.toFixed(1)} px across)`);
     }   // (PXONLY: the putts below only)
     // putts of 6, 18 and 40 feet: the ball's width on screen, in pixels, from the strike to the drop
     for (const ft of [6, 18, 40]) {

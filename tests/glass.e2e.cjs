@@ -81,7 +81,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     if (await p.evaluate(() => __golf.G.phase === 'card' || !document.getElementById('scorecard').classList.contains('hidden'))) break;
   }
   const card = await p.evaluate(() => ({ shown: !document.getElementById('scorecard').classList.contains('hidden'), text: document.getElementById('sc-body').textContent, state: __golf.glassState() }));
-  ok(card.shown && /Glass field: results/.test(card.text) && /Total/.test(card.text), 'at the end the results card lists every ball and the totals');
+  ok(card.shown && /Glass field: results/i.test(card.text) && /Total/.test(card.text), 'at the end the results card lists every ball and the totals');
   ok(card.state.state.every(st => st.shots.length === st.balls && st.balls >= 8), `everyone played all their balls (${card.state.state.map(st => st.shots.length + '/' + st.balls).join(', ')})`);
   await p.evaluate(() => { document.getElementById('scorecard').classList.add('hidden'); __golf.quit && __golf.quit(); });
 

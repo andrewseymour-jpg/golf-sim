@@ -955,3 +955,35 @@ body.phone .lchip { font-size: 12.5px; padding: 2px 8px 2px 5px; }
 .info { position: relative; width: 36px; height: 36px; margin: -7px -6px -7px 2px; background: none; border: none; }
 .info::before { content: ''; position: absolute; left: 7px; top: 7px; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,0.1); border: 1px solid var(--line); box-sizing: border-box; }
 .info.on { background: none; } .info.on::before { background: rgba(255,255,255,0.22); }
+
+/* menus with pictures (Andrew, Dec 30): long lists are slim rows with a picture on the right; a pair is two squares */
+.choices.rows { display: flex; flex-direction: column; gap: 10px; }
+.choice.row-thumb { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 10px 10px 18px; min-height: 0; text-align: left; overflow: hidden; }
+.choice.row-thumb .ct { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.choice .thumb { display: block; width: 150px; height: 84px; object-fit: cover; border-radius: 12px; flex: none; background: rgba(255,255,255,0.06); box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
+.choices.squares { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; justify-content: start; }
+.choice.sq { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 8px 12px; text-align: left; min-height: 0; }
+.choice.sq .thumb { width: 100%; height: auto; aspect-ratio: 16 / 10; margin-bottom: 4px; }
+.choice.sq b, .choice.sq span { padding: 0 6px; }
+.sq-badge { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; padding: 4px; border-radius: 50%; background: rgba(20,30,28,0.75); fill: none; stroke: #ffe39a; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+body.phone .choice.row-thumb { padding: 8px 8px 8px 14px; }
+body.phone .choice .thumb { width: 112px; height: 70px; }
+body.phone .choices.squares { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.phone .choice.sq .thumb { width: 100%; height: auto; }
+/* the online box: a labelled name, then Start or Join with a code, clearly apart */
+.pg-online { display: flex; flex-direction: column; gap: 12px; }
+.fld { display: flex; flex-direction: column; gap: 4px; font-size: 0.9em; }
+.fld > span { opacity: 0.8; font-weight: 700; }
+.fld input { max-width: 260px; }
+.pg-or { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.pg-start, .pg-join { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.pg-start .small { align-self: center; opacity: 0.75; }
+.pg-join .fld input { width: 120px; letter-spacing: 0.2em; text-transform: uppercase; }
+.pg-sep { opacity: 0.6; font-weight: 700; align-self: center; }
+/* every screen's header: a clear gap under the title and Back before the first card */
+.panel > .bar { margin-bottom: 14px; }
+body.phone .panel > .bar { margin-bottom: 12px; }
+.choice.row-thumb .ct b { color: inherit; }
+body.phone .choice.sq b { font-size: 17px; }
+body.phone .pg-or { flex-direction: column; align-items: flex-start; }
+body.phone .pg-sep { align-self: flex-start; }

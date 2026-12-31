@@ -67,7 +67,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(bAfter.n === bBefore && bAfter.turn === 1, `Not a swing gives the card back and the ball to Bo (${bBefore} kept, turn ${bAfter.turn})`);
   for (let k = 0; k < 20; k++) { if (await S.evaluate(() => !document.getElementById('scorecard').classList.contains('hidden'))) break; await hit(S, k % 5, (k * 3) % 7); }
   const card = await S.evaluate(() => document.getElementById('sc-body').textContent);
-  ok(/Golf poker: results/.test(card), `the results card: ${card.replace(/\s+/g, ' ').slice(0, 160)}`);
+  ok(/Golf poker: results/i.test(card), `the results card: ${card.replace(/\s+/g, ' ').slice(0, 160)}`);
   const sum = await S.evaluate(() => __golf.G.game.state.map(st => [st.shots.reduce((a, b) => a + b, 0), __golf.POKER.bestHand(st.cards).score, st.cards.length]));
   ok(sum.every(([a, b, n]) => a === b && n === 7), `seven cards each, and the balls add up to the hand (${JSON.stringify(sum)})`);
   await S.close();
