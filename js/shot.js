@@ -6,17 +6,17 @@ import { flight, putt as rollPutt, greenRoll, puttSpeed } from './physics.js?v=f
 
 export const CLUBS = [
   { id: 'D',  name: 'Driver', k: 1.00, smash: 1.47, launch: 12.5, spin: 2700, loft: 10.5 },
-  { id: '3W', name: '3 wood', k: 0.95, smash: 1.45, launch: 11.5, spin: 3600, loft: 15 },
-  { id: '5W', name: '5 wood', k: 0.92, smash: 1.43, launch: 12.5, spin: 4200, loft: 19 },
+  { id: '3W', name: '3 Wood', k: 0.95, smash: 1.45, launch: 11.5, spin: 3600, loft: 15 },
+  { id: '5W', name: '5 Wood', k: 0.92, smash: 1.43, launch: 12.5, spin: 4200, loft: 19 },
   { id: '4H', name: 'Hybrid', k: 0.90, smash: 1.41, launch: 13, spin: 4500, loft: 22 },
-  { id: '5i', name: '5 iron', k: 0.87, smash: 1.37, launch: 13, spin: 5200, loft: 26 },
-  { id: '6i', name: '6 iron', k: 0.85, smash: 1.35, launch: 14.5, spin: 6000, loft: 30 },
-  { id: '7i', name: '7 iron', k: 0.83, smash: 1.33, launch: 16.5, spin: 6800, loft: 34 },
-  { id: '8i', name: '8 iron', k: 0.81, smash: 1.31, launch: 18.5, spin: 7600, loft: 38 },
-  { id: '9i', name: '9 iron', k: 0.79, smash: 1.28, launch: 21, spin: 8400, loft: 42 },
-  { id: 'PW', name: 'Pitching wedge', k: 0.77, smash: 1.25, launch: 24, spin: 9200, loft: 46 },
-  { id: 'GW', name: 'Gap wedge', k: 0.75, smash: 1.22, launch: 27, spin: 9800, loft: 50 },
-  { id: 'SW', name: 'Sand wedge', k: 0.73, smash: 1.18, launch: 31, spin: 10200, loft: 56 },
+  { id: '5i', name: '5 Iron', k: 0.87, smash: 1.37, launch: 13, spin: 5200, loft: 26 },
+  { id: '6i', name: '6 Iron', k: 0.85, smash: 1.35, launch: 14.5, spin: 6000, loft: 30 },
+  { id: '7i', name: '7 Iron', k: 0.83, smash: 1.33, launch: 16.5, spin: 6800, loft: 34 },
+  { id: '8i', name: '8 Iron', k: 0.81, smash: 1.31, launch: 18.5, spin: 7600, loft: 38 },
+  { id: '9i', name: '9 Iron', k: 0.79, smash: 1.28, launch: 21, spin: 8400, loft: 42 },
+  { id: 'PW', name: 'Pitching Wedge', k: 0.77, smash: 1.25, launch: 24, spin: 9200, loft: 46 },
+  { id: 'GW', name: 'Gap Wedge', k: 0.75, smash: 1.22, launch: 27, spin: 9800, loft: 50 },
+  { id: 'SW', name: 'Sand Wedge', k: 0.73, smash: 1.18, launch: 31, spin: 10200, loft: 56 },
   { id: 'P',  name: 'Putter', k: 0, smash: 0, launch: 0, spin: 0, loft: 3 }
 ];
 export const clubById = id => CLUBS.find(c => c.id === id) || CLUBS[6];
@@ -56,9 +56,9 @@ export function expectedClubSpeed(player, club) { return player.driverMph / MPH 
 // The camera follows your hands, not the club. A light stick lets the hands move faster for the same effort
 // than a real club does, and an empty-handed swing faster again, so each one gets its own scale.
 export const IMPLEMENTS = {
-  club:  { name: 'A real club (add a wiffle ball for the truest start line)', short: 'Real club', k: 1.0 },
-  stick: { name: 'Any stick: a broom, a stick or a trainer. The game takes it to reach the floor', short: 'Any stick', k: 0.9 },
-  air:   { name: 'Nothing (an air swing)', short: 'Air swing', k: 0.85 }
+  club:  { name: 'A real club (add a wiffle ball for the truest start line)', short: 'Real Club', k: 1.0 },
+  stick: { name: 'Any stick: a broom, a stick or a trainer. The game takes it to reach the floor', short: 'Any Stick', k: 0.9 },
+  air:   { name: 'Nothing (an air swing)', short: 'Air Swing', k: 0.85 }
 };
 // how club speed grows from wedge to driver for this player: k^g (g = 1 is the standard bag)
 export function lever(player, club) { return Math.pow(club.k, player.gamma || 1); }

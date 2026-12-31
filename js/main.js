@@ -10,7 +10,7 @@ import { gpuTimer } from './gputime.js?v=3a39ff99a2';
 import { bendDeg, bendLabel, bendName } from './shape.js?v=ac2b2d40c1';
 import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
-import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
+import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=65f5f5a601';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
 import { createView } from './render.js?v=9df5e7f6ae';
 import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
@@ -3137,7 +3137,7 @@ function hud() {
   // the practice games: only the keys that do something there (no auto club, mulligan or next spot)
   if (G && G.mode === 'range' && G.game && PRACTICE_GAMES.includes(G.game.kind)) $('hud-keys').textContent = (S.input === 'keyboard' ? 'Space: start, power, then contact' : 'Space: keyboard swing') + ' · drag to look · arrows aim · up/down club · W/S spin · R replay · P pause';
   if (S.input !== 'keyboard') $('hud-keys').textContent += ' · U not a swing · I missed my swing';
-  if ((+S.keysShots || 0) >= 20 && !keysOpen) $('hud-keys').textContent = 'H keys';
+  if ((+S.keysShots || 0) >= 20 && !keysOpen) $('hud-keys').textContent = 'H Keys';
   else if (keysOpen) $('hud-keys').textContent += ' · H hide';
   drawMinimap();
 }
@@ -4316,7 +4316,7 @@ function renderTrain() {
   if (TR.step === 'intro') {
     const p = trainProf(), done = p.trained ? `<p class="small">${esc(TR.player)} has trained ${p.trained.total || p.trained.swings} swings so far. More always helps.</p>` : '';
     el.innerHTML = `
-      <h3>Who's Training?</h3><div class="choices three tr-who">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${n === TR.player ? TICK_SVG : ''}${esc(n)}</b></button>`).join('')}<button class="choice add" id="tr-add" aria-label="Add new player"><b>${PLUS_SVG}New player</b></button></div>
+      <h3>Who's Training?</h3><div class="choices three tr-who">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${n === TR.player ? TICK_SVG : ''}${esc(n)}</b></button>`).join('')}<button class="choice add" id="tr-add" aria-label="Add New Player"><b>${PLUS_SVG}New Player</b></button></div>
       <h3>${esc(TR.player)}: What Are You Swinging?</h3>
       <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => impBtn(TR.impl === k, k, v)).join('')}</div>
       <h3>How Many Swings?</h3>
@@ -4598,7 +4598,7 @@ const SET = {
   gimme: ['Gimmes', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']], 'A ball that stops this close is picked up, and the tap-in counts as a stroke. A ball within 6 inches always drops in.'],
   ghosts: ['Ghosts', 'toggle', 'Small markers where the best few players on the leaderboard left each shot on this hole.'],
   nearGreen: ['Short Shots Near the Green', 'toggle', 'With the camera, within about 60 yards of the hole a full swing is cut down to the shot that\'s left: a three-quarter swing reaches the hole. Off: every swing is full length.', isCam],
-  aimGuide: ['Aim Guide', [['full', 'Full: the ball\'s flight, wind and all'], ['line', 'Direction only: you judge the wind']], 'On the courses. The practice games always use direction only, and the monthly challenge always shows the full guide.'],
+  aimGuide: ['Aim Guide', [['full', 'Full Guide'], ['line', 'Direction Only']], 'Full shows the ball\'s flight, wind and all; Direction only leaves the wind to you. On the courses. The practice games always use direction only, and the monthly challenge always shows the full guide.'],
   matchNudge: ['Match Reminders', 'toggle', 'In an online match, a short note between shots when your friends are a hole or more ahead of you, or a hole back.'],
   holeReplay: ['Hole-Out Replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
   device: ['This Device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
@@ -4694,7 +4694,7 @@ function levelChips() {
     ['fair', { soft: 'Soft fairways', normal: 'Normal fairways', firm: 'Firm fairways' }[v('firm')] || 'Fairways']
   ];
   if (isCam()) list.push(['putt', v('putting') === 'swing' ? 'You putt' : 'Auto putt'], ['near', v('nearGreen') ? 'Easy chips' : 'Full swings']);
-  return list.map(([k, t]) => `<span class="lchip" role="listitem">${lico(k)}${t}</span>`).join('');
+  return list.map(([k, t]) => `<span class="lchip" role="listitem">${lico(k)}${tc(t)}</span>`).join('');
 }
 function bindLevel(root, redraw) { root.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { applyLevel(b.dataset.level); redraw(); }); }
 const TABS = [
@@ -4714,7 +4714,7 @@ function ctrlHtml(k) {
   let c;
   if (opts === 'toggle') c = (SET_VOL[k] ? `<input type="range" min="0" max="100" step="5" data-vol="${SET_VOL[k]}" value="${Math.round((S[SET_VOL[k]] ?? 1) * 100)}" aria-label="${label} volume">` : '') + `<button class="sw ${ON(k) ? 'on' : ''}" data-tog="${k}" role="switch" aria-checked="${ON(k)}" aria-label="${label}"><span></span></button>`;
   else if (opts === 'slider') c = `<input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round((S[k] ?? 1) * 100)}" aria-label="${label}">`;
-  else c = `<div class="seg">${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(k === 'putting' ? (S.puttingSet ? S.putting : 'auto') : S[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  else c = `<div class="seg">${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(k === 'putting' ? (S.puttingSet ? S.putting : 'auto') : S[k]) === String(v) ? 'on' : ''}">${tc(t)}</button>`).join('')}</div>`;
   return `<div class="set-row"><div class="set-l"><div class="set-name">${label}${help ? `<button class="info" data-info aria-expanded="false" aria-label="About ${label}">i</button>` : ''}</div>${help ? `<div class="help hid">${help}</div>` : ''}</div><div class="set-c">${c}</div></div>`;
 }
 // what each change does at once, so a change made in the middle of a hole shows on the same shot
@@ -4879,6 +4879,10 @@ const IMP_SVG = {
   air: '<svg viewBox="0 0 40 40" aria-hidden="true" class="imp-ico"><path d="M14 22 V10 a2 2 0 0 1 4 0 V20 M18 19 V7 a2 2 0 0 1 4 0 V19 M22 19 V9 a2 2 0 0 1 4 0 V21 M26 21 V13 a2 2 0 0 1 4 0 V25 q0 9 -8 9 h-3 q-4 0 -7 -4 l-5 -7 a2 2 0 0 1 3 -2.6 L14 24"/></svg>'
 };
 const impBtn = (on, k, v) => `<button class="choice imp ${on ? 'on' : ''}" data-impl="${k}">${IMP_SVG[k] || ''}<b>${v.short}</b></button>`;
+// title case for buttons, chips and badges (Andrew, Dec 30: names and buttons are titles): small joining words and
+// units stay lower case, except as the first word; "Right-handed" becomes "Right-Handed"
+const TC_SMALL = new Set(['a', 'an', 'and', 'or', 'the', 'of', 'on', 'in', 'to', 'for', 'by', 'at', 'as', 'with', 'then', 'ft', 'yd', 'm', 'mph', 'km/h']);
+const tc = t => String(t).replace(/[A-Za-z][A-Za-z']*/g, (w, i) => (i > 0 && TC_SMALL.has(w.toLowerCase())) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1));
 const TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function addPlayerBox(btn, after) {
   const box = document.createElement('span'); box.className = 'add-who';
@@ -4907,7 +4911,7 @@ function renderHow() {
   const names = Object.keys(S.profiles || {});
   const who = $('how-who');
   if (names.length >= 1) {
-    who.innerHTML = '<span class="small">Who\'s playing?</span>' + names.map(n => `<button class="who ${S.players.includes(n) ? 'on' : ''}" data-who="${esc(n)}" aria-pressed="${S.players.includes(n)}">${S.players.includes(n) ? TICK_SVG : ''}${esc(n)}</button>`).join('') + `<button class="who add" id="how-add" aria-label="Add new player">${PLUS_SVG}<span>New player</span></button>`;
+    who.innerHTML = '<span class="small">Who\'s playing?</span>' + names.map(n => `<button class="who ${S.players.includes(n) ? 'on' : ''}" data-who="${esc(n)}" aria-pressed="${S.players.includes(n)}">${S.players.includes(n) ? TICK_SVG : ''}${esc(n)}</button>`).join('') + `<button class="who add" id="how-add" aria-label="Add New Player">${PLUS_SVG}<span>New Player</span></button>`;
     $('how-add').onclick = () => addPlayerBox($('how-add'), () => renderHow());
     who.querySelectorAll('[data-who]').forEach(b => b.onclick = () => {
       const n = b.dataset.who, i = S.players.indexOf(n);
@@ -5105,7 +5109,7 @@ function renderPlayers() {
   if (!editing) {
     $('players-list').innerHTML = 
       names.map(n => `<button class="player-card" data-edit="${esc(n)}"><b>${esc(n)}</b><span>${esc(playerLine(n))}</span><em>Edit</em></button>`).join('') +
-      (names.length < 8 ? '<button class="player-card add" id="pl-add"><b>+ New player</b></button>' : '');
+      (names.length < 8 ? '<button class="player-card add" id="pl-add"><b>+ New Player</b></button>' : '');
     $('players-list').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editing = b.dataset.edit; delArmed = false; renderPlayers(); });
     if ($('pl-add')) $('pl-add').onclick = () => {
       let i = names.length + 1, n = 'Player ' + i; while (S.profiles[n]) n = 'Player ' + (++i);
@@ -5115,7 +5119,7 @@ function renderPlayers() {
     return;
   }
   const n = editing, p = profile(n), d = describe(p), yd = S.units === 'yd';
-  const seg = (k, opts, cur) => `<div class="seg">${opts.map(([v, t]) => `<button data-pk="${k}" data-pv="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const seg = (k, opts, cur) => `<div class="seg">${opts.map(([v, t]) => `<button data-pk="${k}" data-pv="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${tc(t)}</button>`).join('')}</div>`;
   const row = (label, ctl, help) => `<div class="set-row"><div class="set-l"><div class="set-name">${label}</div>${help ? `<div class="help">${help}</div>` : ''}</div><div class="set-c">${ctl}</div></div>`;
   const c7 = Math.round(clubDistances(p).find(c => c.id === '7i').carry / (yd ? YD : 1));
   const ft = p.heightCm ? Math.floor(p.heightCm / 2.54 / 12) : '', inch = p.heightCm ? Math.round(p.heightCm / 2.54 % 12) : '';
