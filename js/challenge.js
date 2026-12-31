@@ -90,6 +90,9 @@ export function challenge(offset = 0, now = new Date()) {
   if (want < WEEK1 - 1) return null;
   return weekly(want, now);
 }
+// a challenge's leaderboard key: December's month (mc-2026-12) or a week's (wc-1000); their standings are grouped by
+// how each round was played
+export const isChallengeKey = k => /^(mc|wc)-/.test(String(k || ''));
 // a round in progress still belongs to the challenge it started in, even after midnight
 export const sameMonth = (ch, now = new Date()) => { const c = challenge(0, now); return !!c && c.key === ch.key; };
 export const samePeriod = sameMonth;

@@ -21,7 +21,7 @@ import * as SND from './sound.js?v=a7d2f5941f';
 // import * as CLOUD from './cloud.js?v=5fe4345a70';
 import * as BOARD from './board.js?v=38517382a9';
 import * as MATCH from './match.js?v=9a6df0343f';
-import * as CH from './challenge.js?v=0c1fb1062e';
+import * as CH from './challenge.js?v=74b7983c85';
 import * as MP from './meterpaint.js?v=baefc94b78';
 import * as RB from './replays.js?v=8041796cc3';
 import * as WX from './weather.js?v=81b9e9612c';
@@ -5625,7 +5625,7 @@ async function drawBoard() {
   body.innerHTML = '<p class="empty">Loading...</p>';
   try {
     const mine = new Set(Object.values(S.nicks || {}).map(n => n.toLowerCase()));
-    if (/^mc-/.test(at.key) && !boardIn) {
+    if (CH.isChallengeKey(at.key) && !boardIn) {
       // a challenge: each way of playing has its own standings, hardest first
       const parts = await Promise.all(['club', 'stick', 'keys'].map(inp => BOARD.topRounds(at.key, at.holes, inp, 10).then(rows => ({ inp, rows }))));
       if (at !== boardAt) return;

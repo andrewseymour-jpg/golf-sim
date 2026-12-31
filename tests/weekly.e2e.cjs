@@ -80,6 +80,32 @@ const SETTINGS = { device: 'solo', input: 'keyboard', how: 'keys', quality: 0, f
   ok(r.n === 3 && r.row && r.inside && !r.over, `phone: the three squares sit in one row, on the screen (${JSON.stringify(r)})`);
   await c.close();
 
+  // the boards: a week's golf standings are grouped by keyboard, stick and club, as December's are; a course's board is
+  // one list (the leaderboard server is faked: a round of each kind on every board)
+  async function board(iso, key) {
+    const c = await b.newContext({ viewport: { width: 1000, height: 660 } }); const p = await c.newPage(); p.setDefaultTimeout(120000);
+    p.on('pageerror', e => errs.push(e.message)); await p.clock.install({ time: new Date(iso) });
+    await p.route(/supabase/, r => r.abort());
+    await p.route(/supabase\.co\/rest\/v1\/rpc\/(\w+)/, r => {
+      const fn = r.request().url().match(/rpc\/(\w+)/)[1], q = JSON.parse(r.request().postData() || '{}');
+      if (fn !== 'hl_board_top') return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      const all = [['Kim', 'club', 36], ['Lee', 'stick', 38], ['Max', 'keys', 34]].filter(([, inp]) => !q.p_input || q.p_input === inp);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(all.map(([nickname, input, strokes], i) => ({ place: i + 1, nickname, input, strokes, par: 36, to_par: strokes - 36, card: [], pars: [], kb_shots: 0, taken_back: 0, level: null, played: new Date(iso).toISOString() }))) });
+    });
+    await p.addInitScript(s => localStorage.setItem('homelinks_v1', JSON.stringify(s)), SETTINGS);
+    await p.goto('http://localhost:8123/?keepq=1', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__golf, null, { timeout: 90000 }); await p.waitForTimeout(800);
+    await p.evaluate(k => { const ch = __golf.CH.challenge(0); if (k === 'challenge') document.getElementById('mc-board').click(); else __golf.openBoard(__golf.COURSES.find(c => c.id === 'eaglecrest'), k, 9, 'Owl'); }, key);
+    for (let k = 0; k < 40; k++) { await p.waitForTimeout(250); if (await p.evaluate(() => !/Loading/.test(document.getElementById('bd-body').textContent))) break; }
+    const r = await p.evaluate(() => ({ groups: [...document.querySelectorAll('#bd-body .bd-group .badge')].map(e => e.className.replace('badge', '').trim()), tables: document.querySelectorAll('#bd-body table').length, names: [...document.querySelectorAll('#bd-body td')].map(t => t.textContent).filter(t => /Kim|Lee|Max/.test(t)), title: document.querySelector('#bd-course option:checked') && document.querySelector('#bd-course option:checked').textContent }));
+    await c.close(); return r;
+  }
+  r = await board('2027-01-02T12:00:00-04:00', 'challenge');
+  ok(r.groups.join() === 'club,stick,keys' && r.tables === 3 && r.names.length === 3 && /Weekly Challenge: Margaree Bluffs, back 9/.test(r.title), `a week's golf board is grouped club, stick, keyboard (${JSON.stringify(r)})`);
+  r = await board('2026-12-31T12:00:00-04:00', 'challenge');
+  ok(r.groups.join() === 'club,stick,keys' && r.tables === 3 && /December Challenge: Holly Hills/.test(r.title), `December's board is grouped as before (${JSON.stringify(r)})`);
+  r = await board('2027-01-02T12:00:00-04:00', 'eaglecrest-v2:front');
+  ok(!r.groups.length && r.tables === 1 && r.names.length === 3, `a course's board stays one list (${JSON.stringify(r)})`);
+
   ok(!errs.length, `no page errors ${errs.slice(0, 2).join(' | ')}`);
   await b.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

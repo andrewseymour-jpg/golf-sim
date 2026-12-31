@@ -39,7 +39,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await p.fill('[data-pgn="0"]', 'Andrew'); await p.click('[data-pgp="0"]'); await p.waitForTimeout(800);
   const pb = posted[0] || {};
   ok(pb.p_game === 'glass' && pb.p_week === week && pb.p_nickname === 'Andrew' && pb.p_input === 'keys' && Array.isArray(pb.p_shots) && pb.p_shots.length >= 8, `it posts the score with each ball (${JSON.stringify(pb).slice(0, 160)})`);
-  ok(/2nd this week/.test(await p.textContent('#pg-post-msg')) && /Dana/.test(await p.textContent('#pg-week-top')), 'and shows the place and the week\'s best');
+  ok(/2nd in this week/.test(await p.textContent('#pg-post-msg')) && /Dana/.test(await p.textContent('#pg-week-top')), 'and shows the place and the week\'s best');
   await p.evaluate(() => { document.getElementById('scorecard').classList.add('hidden'); __golf.quit(); __golf.openPGame('glass'); }); await p.waitForTimeout(800);
   ok(/Dana/.test(await p.textContent('#pg-board')), 'the game page shows this week\'s best');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
