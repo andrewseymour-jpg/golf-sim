@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123d2a">
-<meta name="build" content="1231.0519">
+<meta name="build" content="1231.0659">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Cozy Links</title>
 <meta name="apple-mobile-web-app-title" content="Cozy Links">
@@ -12,7 +12,7 @@
 <meta property="og:title" content="Cozy Links">
 <meta property="og:description" content="A cozy home golf game: swing in front of a laptop webcam or an iPhone and play painted courses on a projector.">
 <meta name="description" content="A home golf simulator: swing in front of a laptop webcam or an iPhone and play low-poly courses on a projector.">
-<link rel="stylesheet" href="style.css?v=1a1597c6ae">
+<link rel="stylesheet" href="style.css?v=c691386852">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -122,8 +122,14 @@
   <div class="panel wide tall">
     <div class="bar"><h2>Play Online</h2><button class="back">Back</button></div>
     <p class="lead small">Same course and wind for everyone, live or in your own time.</p>
-    <div class="row"><label>Your Nickname <input id="on-nick" type="text" maxlength="16" autocomplete="nickname"></label></div>
-    <div class="row"><button id="on-new" class="primary">Start a Match</button><label>Match Code <input id="on-code" type="text" maxlength="5" placeholder="ABCDE" class="code-in" autocomplete="off" autocapitalize="characters"></label><button id="on-join">Join</button></div>
+    <div class="pg-online">
+      <label class="fld"><span>Your Name</span><input id="on-nick" type="text" placeholder="Nickname" maxlength="16" autocomplete="nickname"></label>
+      <div class="pg-or">
+        <div class="pg-start"><button id="on-new" class="primary">Start a Match</button><span class="small">Friends join with its code</span></div>
+        <div class="pg-sep" aria-hidden="true">or</div>
+        <div class="pg-join"><label class="fld"><span>Match Code</span><input id="on-code" type="text" maxlength="5" placeholder="ABCDE" class="code-in" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters"></label><button id="on-join">Join</button></div>
+      </div>
+    </div>
     <p id="on-msg" class="small on-msg"></p>
     <div id="on-lobby" class="lobby hidden"></div>
     <div id="on-list" class="match-list"></div>
@@ -384,6 +390,6 @@
   setTimeout(function () { if (!window.__golf) show(first ? 'Something went wrong while it was starting.' : 'It is taking far too long to start. Check the internet connection and try again.'); }, 15000);
 })();
 </script>
-<script type="module" src="js/main.js?v=c048819954"></script>
+<script type="module" src="js/main.js?v=696303dcd7"></script>
 </body>
 </html>

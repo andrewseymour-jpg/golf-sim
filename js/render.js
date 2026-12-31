@@ -2310,6 +2310,15 @@ export function createView(canvas, opts = {}) {
     trail.set(a, m);
   }
   // opts: { bend: the shape picked, -1 to 1 (+ starts left on screen and curls back right), hole: {x, z} to keep clear }
+  // the line's first stretch, eased so it runs smoothly off the tee (Dec 31: a raised tee's edge made it lumpy), never
+  // dipping under the ground
+  function smoothStart(a, raw, j12, lift = 0.15) {
+    const top = Math.min(AIM_N - 1, j12 + 4);
+    for (let pass = 0; pass < 3; pass++) {
+      const y = []; for (let i = 0; i <= top; i++) y.push(a[i * 3 + 1]);
+      for (let i = 1; i < top; i++) a[i * 3 + 1] = Math.max(raw[i] + lift * 0.8, (y[i - 1] + 2 * y[i] + y[i + 1]) / 4);
+    }
+  }
   function setAim(from, heading, dist, visible = true, putting = false, opts = null) {
     // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
     aimLine.visible = visible; target.visible = visible && !putting;
@@ -2317,7 +2326,7 @@ export function createView(canvas, opts = {}) {
     aimLine.material.uniforms.uWidth.value = putting ? 9 : 20;
     // (a putt fades in just past the ball and keeps clear of the cup only: a 6 ft putt's whole line used to sit inside
     // the fades, so it showed nothing)
-    aimLine.material.uniforms.uIn.value.set(0, putting ? 0.25 : 3.0);
+    aimLine.material.uniforms.uIn.value.set(0, putting ? 0.2 : 0.9);
     aimLine.material.uniforms.uClear.value.set(putting ? 0.12 : 0.9, putting ? 0.3 : 2.4);
     const a = aimArr, bend = opts && opts.bend ? Math.max(-1, Math.min(1, opts.bend)) : 0;
     // the shape: out the other side, then back to the line at the end (about how far out a full shot starts)
@@ -2325,7 +2334,10 @@ export function createView(canvas, opts = {}) {
     const rx = Math.cos(heading), rz = Math.sin(heading);
     // the line itself starts just ahead of the ball (a metre on full shots, a hand's width on putts), so nothing of it
     // is drawn at the ball (Dec 30: its wide start covered the ball on the tee)
-    const s0 = Math.min(dist * 0.3, putting ? 0.18 : 2.5);
+    const s0 = Math.min(dist * 0.3, putting ? 0.15 : 0.5);
+    // how far over the ground it floats: on a putt barely at all, as the camera is low and a raised line looked as if
+    // it started well short of the ball and ran on into the cup (Dec 31)
+    const lift = putting ? 0.025 : 0.15;
     for (let i = 0; i < AIM_N; i++) {
       const u = i / (AIM_N - 1), s = s0 + (dist - s0) * u, off = bulge * 4 * u * (1 - u) * (1 + 0.35 * (1 - 2 * u));
       const x = from.x + Math.sin(heading) * s + rx * off, z = from.z - Math.cos(heading) * s + rz * off;
@@ -2333,15 +2345,19 @@ export function createView(canvas, opts = {}) {
     }
     // the ground under it smoothed (a tee box's edge would kink it); it is drawn over the ground, so a dip is never seen
     { const raw = []; for (let i = 0; i < AIM_N; i++) raw.push(a[i * 3 + 1]);
-      for (let i = 0; i < AIM_N; i++) { let sm = 0, w = 0; for (let k = -5; k <= 5; k++) { const j = Math.max(0, Math.min(AIM_N - 1, i + k)); sm += raw[j]; w++; } a[i * 3 + 1] = Math.max(raw[i] - 0.1, sm / w) + 0.15; }
+      for (let i = 0; i < AIM_N; i++) { let sm = 0, w = 0; for (let k = -5; k <= 5; k++) { const j = Math.max(0, Math.min(AIM_N - 1, i + k)); sm += raw[j]; w++; } a[i * 3 + 1] = Math.max(raw[i] - 0.1, sm / w) + lift; }
       // off a raised tee, the first stretch runs straight down to the ground ahead rather than over the tee's edge
       // (from the height of the ball's own ground, not the ground where the line starts: off a raised tee that was lower
       // and the line's start folded back over the ball)
       const j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, dist) * (AIM_N - 1)));
-      if (j12 > 1) { const y0 = Math.max(raw[0], from.y - 0.02) + 0.15, y1 = a[j12 * 3 + 1]; for (let i = 0; i < j12; i++) a[i * 3 + 1] = Math.max(raw[i] + 0.15, y0 + (y1 - y0) * i / j12); } }
+      if (j12 > 1) { const y0 = Math.max(raw[0], from.y - 0.02) + lift, y1 = a[j12 * 3 + 1]; for (let i = 0; i < j12; i++) a[i * 3 + 1] = Math.max(raw[i] + lift, y0 + (y1 - y0) * i / j12); smoothStart(a, raw, j12, lift); } }
     aimLine.set(aimArr, AIM_N);
     const hole = opts && opts.hole;
-    aimLine.material.uniforms.uHole.value.set(hole ? hole.x : 0, hole ? 0 : -999, hole ? hole.z : 1e6);
+    // the line only keeps clear of the cup where it ends there: a chip whose line runs past the flag stays one piece
+    // (Dec 31: from the fringe it was cut in two round the hole)
+    let clearHole = !!hole;
+    if (hole && !putting) { const along = (hole.x - from.x) * Math.sin(heading) - (hole.z - from.z) * Math.cos(heading); if (along < dist - 1.5) clearHole = false; }
+    aimLine.material.uniforms.uHole.value.set(clearHole ? hole.x : 0, clearHole ? 0 : -999, clearHole ? hole.z : 1e6);
     const tx = from.x + Math.sin(heading) * dist, tz = from.z - Math.cos(heading) * dist;
     target.position.set(tx, H.height(tx, -tz) + 0.12, tz);
     aimMarkAt = { dist, hole: opts && opts.hole ? { x: opts.hole.x, z: opts.hole.z } : null }; scaleAimMark();
@@ -2425,7 +2441,7 @@ export function createView(canvas, opts = {}) {
     const gp = pts.map(p => ({ x: p.x, z: p.z })); if (!pr.out && pr.end) gp.push({ x: pr.end.x, z: pr.end.z });
     const cum = [0]; for (let i = 1; i < gp.length; i++) cum.push(cum[i - 1] + Math.hypot(gp[i].x - gp[i - 1].x, gp[i].z - gp[i - 1].z));
     const T = cum[cum.length - 1] || 1;
-    const s0 = Math.min(T * 0.3, 2.5);
+    const s0 = Math.min(T * 0.3, 0.5);
     for (let i = 0, k = 0; i < AIM_N; i++) {
       const s = s0 + (T - s0) * i / (AIM_N - 1); while (k < gp.length - 2 && cum[k + 1] < s) k++;
       const f = cum[k + 1] > cum[k] ? (s - cum[k]) / (cum[k + 1] - cum[k]) : 0, x = gp[k].x + (gp[k + 1].x - gp[k].x) * f, z = gp[k].z + (gp[k + 1].z - gp[k].z) * f;
@@ -2433,7 +2449,8 @@ export function createView(canvas, opts = {}) {
     }
     // off a raised tee, the first 12 m run from the tee's height down to the ground ahead (as setAim does)
     { const by = pts[0].y - 0.03, j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, T) * (AIM_N - 1)));
-      if (j12 > 1) { const y1 = aimArr[j12 * 3 + 1]; for (let i = 0; i < j12; i++) aimArr[i * 3 + 1] = Math.max(aimArr[i * 3 + 1], by + 0.15 + (y1 - by - 0.15) * i / j12); } }
+      if (j12 > 1) { const raw = []; for (let i = 0; i < AIM_N; i++) raw.push(aimArr[i * 3 + 1] - 0.15); const y1 = aimArr[j12 * 3 + 1]; for (let i = 0; i < j12; i++) aimArr[i * 3 + 1] = Math.max(aimArr[i * 3 + 1], by + 0.15 + (y1 - by - 0.15) * i / j12); smoothStart(aimArr, raw, j12); } }
+    aimLine.material.uniforms.uHole.value.set(0, -999, 1e6);
     aimLine.set(aimArr, AIM_N); aimLine.visible = true;
     // the landing mark where it comes down (a soft red when it would go out)
     const L = pr.land; target.position.set(L.x, groundY(L.x, -L.z) + 0.12, L.z); target.visible = true;
@@ -2987,6 +3004,22 @@ void main(){
     // aimed a touch down the hole, so the ball sits in clear view above the buttons (it was hidden behind
     // the aim buttons on a laptop screen) and a little more of the fairway shows
     wantLook.set(ball.x + Math.sin(heading) * L, ball.y + (putting ? -0.2 : perched ? -7 : tc && tc.look != null ? tc.look : onTee ? -3.6 : -2.5), ball.z - Math.cos(heading) * L);
+    // a putt of more than a few feet: tip and zoom so the ball sits just above the meter and the hole just under the
+    // top boxes, whatever the length (Dec 31: from 40 ft on a phone the hole was off the top of the picture)
+    if (putting && pd > 2) {
+      const hx = ball.x + Math.sin(heading) * pd, hz = ball.z - Math.cos(heading) * pd, hy = H.height(hx, -hz);
+      const flat = (x, z) => Math.hypot(x - wantPos.x, z - wantPos.z);
+      const tb = Math.atan2(ball.y - wantPos.y, flat(ball.x, ball.z)), thh = Math.atan2(hy - wantPos.y, flat(hx, hz));
+      const yb = 1 - 2 * Math.min(0.66, ballSafe - 0.06), yh = 1 - 2 * (camera.aspect < 1 ? 0.36 : 0.3);
+      let lo = tb, hi = thh, phi = (tb + thh) / 2;
+      for (let k = 0; k < 40; k++) { phi = (lo + hi) / 2; const r = Math.tan(tb - phi) / Math.tan(thh - phi); if (r < yb / yh) hi = phi; else lo = phi; }
+      const t = Math.tan(thh - phi) / yh;
+      if (t > 0.05 && isFinite(t)) {
+        zoomWant = Math.max(0.3, Math.min(1, (2 * Math.atan(t) * 180 / Math.PI) / baseFov));
+        const fd = 10, c = Math.cos(phi);
+        wantLook.set(wantPos.x + Math.sin(heading) * fd * c, wantPos.y + Math.sin(phi) * fd, wantPos.z - Math.cos(heading) * fd * c);
+      }
+    }
     lastAimBall = { x: ball.x, y: ball.y, z: ball.z }; keepBallInView(ball);
     camMode = 'aim'; look = null;
   }

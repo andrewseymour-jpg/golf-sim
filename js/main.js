@@ -12,7 +12,7 @@ import * as GLASS from './glass.js?v=4e7676ed6b';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=51ef31e3a8';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=46f87c97d8';
+import { createView } from './render.js?v=9df5e7f6ae';
 import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
@@ -27,7 +27,7 @@ import * as RB from './replays.js?v=69298aab41';
 import * as WX from './weather.js?v=81b9e9612c';
 import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
-import { MENU_THUMBS } from './menuthumbs.js?v=c3f03292e4';
+import { MENU_THUMBS } from './menuthumbs.js?v=c702d25cef';
 import { coverStart, coverStop } from './cover.js?v=1fb1af584b';
 import { learnAccepted, learnRejected, learnMulligan, learnNotSwing, learnMissed, limitsFor, describe, resetHabits } from './habits.js?v=c65c9394d3';
 import { stanceAim, aimFrom, createStanceLine } from './stance.js?v=00a7fa7346';
@@ -880,7 +880,7 @@ function placeForShot() {
   const putting = G.clubId === 'P';
   // a putt's line stops just short of the hole, so the line never covers the cup
   // any other club's line always runs out to its full carry, past the flag or water and all (the player judges power)
-  const show = putting ? Math.max(0.5, Math.min(distToPin() - Math.max(0.45, distToPin() * 0.25), 30)) : Math.min(clubCarry(G.clubId), 400);
+  const show = putting ? Math.max(0.5, Math.min(distToPin() - Math.max(0.3, Math.min(0.9, distToPin() * 0.08)), 30)) : Math.min(clubCarry(G.clubId), 400);
   // (the harder aim: a short line for direction only, no landing ring)
   // the ribbon bends with the shape picked (camera and touch play) and stays off the hole
   const aimOpts = { bend: putting || S.input === 'keyboard' ? 0 : G.bend || 0, hole: G.H.pin && G.mode !== 'range' ? { x: G.H.pin.x, z: -G.H.pin.d } : null };
@@ -2804,7 +2804,7 @@ function openPGame(kind) {
   pgKind = PG_INFO[kind] ? kind : 'glass';
   closePgLobby();
   $('pg-title').textContent = PG_INFO[pgKind].name;
-  for (const im of document.querySelectorAll('[data-thumb-pg]')) if (MENU_THUMBS[pgKind]) im.src = MENU_THUMBS[pgKind];
+  for (const im of document.querySelectorAll('[data-thumb-pg]')) { const src = (im.dataset.thumbPg === 'week' && MENU_THUMBS[pgKind + '-week']) || MENU_THUMBS[pgKind]; if (src) im.src = src; }
   $('pg-nick').value = meNick(); $('pg-msg').textContent = ''; $('pg-lobby').classList.add('hidden');
   show('scr-pgame');
   pgBoard();
@@ -4016,7 +4016,7 @@ function renderCalib() {
   if (CB.step === 'intro') {
     el.innerHTML = `
       <h3>What Are You Swinging?</h3>
-      <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${CB.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
+      <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => impBtn(CB.impl === k, k, v)).join('')}</div>
       <p class="small">Each one gets its own calibration. The camera follows your hands, and they move faster with a light stick than with a real club.</p>
       <h3>About You</h3>
       <label class="field">Your height in cm <input id="cb-height" type="number" inputmode="numeric" placeholder="optional, e.g. 178" value="${esc(String(CB.height || ''))}"></label>
@@ -4318,7 +4318,7 @@ function renderTrain() {
     el.innerHTML = `
       <h3>Who's Training?</h3><div class="choices three tr-who">${playersList().map(n => `<button class="choice ${n === TR.player ? 'on' : ''}" data-trp="${esc(n)}"><b>${n === TR.player ? TICK_SVG : ''}${esc(n)}</b></button>`).join('')}<button class="choice add" id="tr-add" aria-label="Add new player"><b>${PLUS_SVG}New player</b></button></div>
       <h3>${esc(TR.player)}: What Are You Swinging?</h3>
-      <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => `<button class="choice ${TR.impl === k ? 'on' : ''}" data-impl="${k}"><b>${v.short}</b></button>`).join('')}</div>
+      <div class="choices three">${Object.entries(IMPLEMENTS).map(([k, v]) => impBtn(TR.impl === k, k, v)).join('')}</div>
       <h3>How Many Swings?</h3>
       <div class="choices three">${[15, 30, 50].map(n => `<button class="choice" data-tier="${n}"><b>${n}</b><span>${n === 15 ? 'about 5 minutes' : n === 30 ? 'about 10 minutes' : 'about 15 minutes'}</span></button>`).join('')}</div>
       <p class="small">Stance, then swings, with two short breaks. Stopping early keeps what's done.</p>${done}`;
@@ -4871,6 +4871,14 @@ function playVia(go, what, opts) {
 // straight away without leaving the screen. A round holds 4 at most, so with 4 already in it the new player is kept
 // (in Player setup too) and shows untucked, to swap in with a tap.
 const PLUS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 5v14M5 12h14"/></svg>';
+// small pictures for what you swing (Dec 31: the three cards were bare words): a club with its head and a ball, a plain
+// stick, and an open hand
+const IMP_SVG = {
+  club: '<svg viewBox="0 0 40 40" aria-hidden="true" class="imp-ico"><path d="M27 4 L15 31"/><path d="M15 31 q-1.5 3.6 -6.5 3.2 q-2.2-0.3 -1.2-2.6 l2.1-1.5 z" class="fill"/><circle cx="31" cy="33" r="3" class="fill"/></svg>',
+  stick: '<svg viewBox="0 0 40 40" aria-hidden="true" class="imp-ico"><path d="M28 4 L12 36"/></svg>',
+  air: '<svg viewBox="0 0 40 40" aria-hidden="true" class="imp-ico"><path d="M14 22 V10 a2 2 0 0 1 4 0 V20 M18 19 V7 a2 2 0 0 1 4 0 V19 M22 19 V9 a2 2 0 0 1 4 0 V21 M26 21 V13 a2 2 0 0 1 4 0 V25 q0 9 -8 9 h-3 q-4 0 -7 -4 l-5 -7 a2 2 0 0 1 3 -2.6 L14 24"/></svg>'
+};
+const impBtn = (on, k, v) => `<button class="choice imp ${on ? 'on' : ''}" data-impl="${k}">${IMP_SVG[k] || ''}<b>${v.short}</b></button>`;
 const TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function addPlayerBox(btn, after) {
   const box = document.createElement('span'); box.className = 'add-who';
@@ -5914,7 +5922,7 @@ else { setDevice(S.device); show('scr-menu'); renderMenu(); }
 // test hooks (used by the automated browser tests)
 window.__golf = {
   startChallenge, challengeNow: () => { const ch = CH.challenge(0); challengeStart = ch; startRound(ch.course, ch.which); return ch; }, setting: k => setting(k), makeWind: () => makeWind(),
-  get G() { return G; }, get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), COURSES, generateCourse, RANGE,
+  get G() { return G; }, goal: () => goal(), get S() { return S; }, readyAt: () => { placeForShot(); ready(); }, rpWhy: () => ({ can: canReplayShot(), cur: current, m: M.phase, shown: rpShown }), get autoNext() { return autoNext; }, zoneLabels, handsFree, get CB() { return CB; }, courseT: () => courseT, callout: (t, k, ms) => callout(t, k, ms), COURSES, generateCourse, RANGE,
   startRound: (i, which, game, opts) => startRound(i === 'range' ? RANGE : i === 'practice' ? PRACTICE : i === 'field' ? FIELD : i === 'table' ? TABLE : i === 'short' ? SHORT : (typeof i === 'number' ? COURSES[i] : i), which || 'all', game, 0, opts || null),
   camSwing: p => { const prof = profile(curPlayer().name), club = clubById(G.clubId); onSwing({ handSpeed: expectedClubSpeed(prof, club) * p / (swingFactor(prof) * lever(prof, club)), scaled: true, full: p > 0.7, tempo: 3, backswing: 0.9, downswing: 0.3, rise: p * 3, handDip: 0, lift: 0, headLift: 0, sway: 0.15, handLead: 0, shOpen: 0.9, hipOpen: 0.6, pathDeg: 0, early: 0.2, putt: false }, null, 'test'); },
   nearFull: () => nearFull(), nearFactor: () => nearFactor(), openSettings: t => openSettings(t), notASwing: () => notASwing(), readsWhy: () => ({ can: canTakeBack(), cur: current }),

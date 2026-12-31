@@ -987,3 +987,8 @@ body.phone .panel > .bar { margin-bottom: 12px; }
 body.phone .choice.sq b { font-size: 17px; }
 body.phone .pg-or { flex-direction: column; align-items: flex-start; }
 body.phone .pg-sep { align-self: flex-start; }
+/* what you swing: a small picture over each word (Dec 31) */
+.choice.imp { align-items: center; text-align: center; gap: 4px; }
+.imp-ico { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+.imp-ico .fill { fill: currentColor; stroke: none; }
+body.phone .imp-ico { width: 28px; height: 28px; }
