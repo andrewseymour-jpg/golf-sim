@@ -2112,7 +2112,7 @@ export function createView(canvas, opts = {}) {
     // (every ball in view is one size, the player's own: see ballSize(); the colour is a thin ring on the ground and
     // the name tag, never anything that reads as a bigger ball)
     const ballGeo = new THREE.SphereGeometry(1, 12, 8), ringGeo = new THREE.RingGeometry(0.46, 0.5, 40);
-    for (const m of list.slice(0, 48)) {
+    for (const m of list.slice(0, 64)) {
       const y = H.height(m.x, m.d);
       const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, fog: false })); b.userData.kind = 'ghost';
       b.userData.op = 0.6; b.userData.at = { x: m.x, y }; addEdge(b, 0.25); b.position.set(m.x, y + ballSize(), -m.d); b.scale.setScalar(ballSize()); ghostG.add(b); otherBalls.push(b);

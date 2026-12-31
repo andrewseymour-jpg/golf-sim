@@ -12,18 +12,19 @@ import * as GLASS from './glass.js?v=2ce9798e4c';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=65f5f5a601';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=8b321926b8';
+import { createView } from './render.js?v=c405a8ed57';
 import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
 import * as SND from './sound.js?v=a7d2f5941f';
 // (cloud saves on hold: js/cloud.js is not loaded)
 // import * as CLOUD from './cloud.js?v=5fe4345a70';
-import * as BOARD from './board.js?v=38517382a9';
-import * as MATCH from './match.js?v=9a6df0343f';
-import * as CH from './challenge.js?v=74b7983c85';
+import * as BOARD from './board.js?v=228a77f05e';
+import * as MATCH from './match.js?v=feb8c8a43e';
+import * as CH from './challenge.js?v=f7f1a31063';
+import * as LV from './levels.js?v=8187429488';
 import * as MP from './meterpaint.js?v=baefc94b78';
-import * as RB from './replays.js?v=8041796cc3';
+import * as RB from './replays.js?v=347bea9b53';
 import * as WX from './weather.js?v=81b9e9612c';
 import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
@@ -689,23 +690,46 @@ function leaveBankReplay() {
   quit();
   openBank();
 }
-// ---------- ghosts: where the best few players on this course's leaderboard left each shot on this hole ----------
-const GHOST_COLORS = ['#ffd75e', '#8fe3ff', '#ff9fc4', '#b8f28a'], ghostCache = new Map(), GHOST_KEEP = 3 * 60 * 1000, ghostShow = { pending: false, until: 0 };
-// a posted round changes the best few on its board: its ghosts are read again
-function forgetGhosts(boardKey) { for (const k of [...ghostCache.keys()]) if (k.startsWith(boardKey + '|')) ghostCache.delete(k); }
+// ---------- ghosts: the five best plays of this hole (Andrew, Dec 31: "The best 5 performing times a hole was
+// played, under the same skill level and conditions should show as ghost balls"; "their entire set of shots for that
+// hole would be shown"; with multiple birdies, "the ranking should be determined by who had the best overall score in
+// that round"). A play counts when it was at the level this round counts as, the same way of playing (keyboard,
+// stick, club and ball), the same wind, greens and fairways settings (not the exact wind on the hole), on a hole of
+// the same shape (its print), from any board: the course, a nine, three holes or a weekly challenge. Fewest strokes on
+// the hole first, then the better round to par, then the newer round. Rounds from before Dec 31 have no level, so
+// they're not among them. Until the server has the new functions (supabase/all-time.sql), the old ghosts show. ----
+const GHOST_COLORS = ['#ffd75e', '#8fe3ff', '#ff9fc4', '#b8f28a', '#ffb37a'], ghostCache = new Map(), GHOST_KEEP = 3 * 60 * 1000, ghostShow = { pending: false, until: 0 };
+let holeGhostsMissing = false;
+// a hole's print: its course (and layout) and the shape of the hole; December's Holly Hills kept its old ponds
+function holePrintOf(spec) {
+  const id = BOARD.boardKey(course, 'all').split(':')[0];
+  return `${id}.${RB.holePrint(spec)}${CH.keepsOldWater(course.id) ? '.w0' : ''}`.toLowerCase().replace(/[^a-z0-9._:-]/g, '').slice(0, 48);
+}
+// the conditions that change how a hole plays: the wind, greens and fairways settings (a challenge's are locked), wet
+function condKey() {
+  const ch = G && G.challenge, w = ch ? CH.LOCK.wind : S.wind || 'off', g = ch ? CH.LOCK.greens : S.greens || 'medium', f = ch ? CH.LOCK.firm : S.firm || 'normal';
+  return `w:${w},g:${g},f:${f}` + (G && WX.isWet(G.cond) ? ',wet' : '');
+}
+// the way this player is playing, as the boards count it
+const ghostInput = P => roundInput(P) || (S.input === 'keyboard' ? 'keys' : G.clubBall === true ? 'club' : 'stick');
+// a posted round changes the best few: its ghosts are read again
+function forgetGhosts(boardKey) { ghostCache.clear(); }
 function showGhosts(i) {
   view.setGhosts(null);
   if (!G || G.mode !== 'course' || !G.boardKey || S.ghosts === false || !online() || G.match) return;
-  const key = `${G.boardKey}|${holeSpecs.length}|${i}`, draw = rows => {
+  const P = curPlayer(), spec = holeSpecs[i], print = holePrintOf(spec), input = ghostInput(P), level = LV.easiest(LV.ORDER.includes(P.lvl) ? P.lvl : null, levelOfPlayer(P)), cond = condKey();
+  const key = holeGhostsMissing ? `${G.boardKey}|${holeSpecs.length}|${i}` : `${print}|${input}|${level}|${cond}`, draw = rows => {
     if (!G || G.hole !== i || G.mode !== 'course' || S.ghosts === false) return;
     const list = [];
-    rows.forEach((r, k) => (r.shots || []).forEach((pt, n) => { if (Array.isArray(pt) && isFinite(pt[0]) && isFinite(pt[1])) list.push({ x: +pt[0], d: +pt[1], name: r.nickname, n: n + 1, color: GHOST_COLORS[k % 4] }); }));
+    rows.forEach((r, k) => (r.shots || []).forEach((pt, n) => { if (Array.isArray(pt) && isFinite(pt[0]) && isFinite(pt[1])) list.push({ x: +pt[0], d: +pt[1], name: r.nickname, n: n + 1, color: GHOST_COLORS[k % GHOST_COLORS.length] }); }));
     view.setGhosts(list);
   };
   // (kept a few minutes, so a friend's new round comes in during a session; a round posted from here clears it at once)
   const hit = ghostCache.get(key);
   if (hit && Date.now() - hit.at < GHOST_KEEP) { draw(hit.rows); return; }
-  BOARD.ghosts(G.boardKey, holeSpecs.length, i + 1, 4).then(rows => { ghostCache.set(key, { rows, at: Date.now() }); draw(rows); }).catch(() => { if (hit) draw(hit.rows); });
+  const old = () => BOARD.ghosts(G.boardKey, holeSpecs.length, i + 1, 4);
+  const get = holeGhostsMissing ? old() : BOARD.holeGhosts(print, input, level, cond, 5).catch(e => { if (BOARD.boardState !== 'missing') throw e; holeGhostsMissing = true; return old(); });
+  get.then(rows => { ghostCache.set(key, { rows, at: Date.now() }); draw(rows); }).catch(() => { if (hit) draw(hit.rows); });
 }
 function startTurn(intro) {
   G.ball = { x: 0, d: 0 }; G.prev = null; G.strokes = 0; G.aim = 0; G.bend = 0; G.spin = 0; G.lastShot = null; G.autoClub = true;
@@ -1129,14 +1153,18 @@ function findHoleOut(shot, start, h, env, base) {
 // How each shot was played, easiest first: keyboard or touch, any stick, a real club with a ball the camera saw.
 // A round is labelled by the easiest way used in it, so no score can claim a harder badge than it earned.
 const INPUTS = ['keys', 'stick', 'club'];
-// the level each player's round is played at: the level of the settings at each shot, or Custom once they differ
-// or change partway (the board shows it beside the score; supabase/levels.sql)
-function levelOfPlayer(P) {
+// the level each player's round counts as (Andrew, Dec 31): the easiest level found among the settings that change how
+// hard it is (js/levels.js), at any point in the round. A challenge counts its own locked settings.
+function levelVals(P) {
   const a = (P && (P.assist || (S.profiles[P.name] && S.profiles[P.name].assist))) || 'medium';
-  for (const [key, L] of Object.entries(LEVELS)) if (Object.entries(L).every(([k, v]) => k === 'assist' ? a === v : String(levelValue(k)) === String(v))) return key;
-  return 'custom';
+  if (G && G.challenge) return { aimGuide: 'full', wind: CH.LOCK.wind, gimme: CH.LOCK.gimme, assist: CH.LOCK.assist, greens: CH.LOCK.greens, firm: CH.LOCK.firm, putting: CH.LOCK.putting, nearGreen: G.challenge.ym !== '2026-12' };
+  return { aimGuide: S.aimGuide || 'full', wind: S.wind || 'off', gimme: S.gimme, assist: a, greens: S.greens || 'medium', firm: S.firm || 'normal', putting: levelValue('putting'), nearGreen: levelValue('nearGreen') };
 }
-function noteLevel(P) { if (!P || !G || G.challenge) return; const lv = levelOfPlayer(P); P.lvl = P.lvl == null || P.lvl === lv ? lv : 'custom'; }
+const levelMode = () => G && G.mode === 'range' && G.game && PRACTICE_GAMES.includes(G.game.kind) ? 'game' : 'course';
+function levelOfPlayer(P, mode = levelMode()) { return LV.levelOf(levelVals(P), LV.keysFor(mode, S.input !== 'keyboard')) || 'intermediate'; }
+function noteLevel(P) { if (!P || !G) return; P.lvl = LV.easiest(LV.ORDER.includes(P.lvl) ? P.lvl : null, levelOfPlayer(P)); }
+// the level a score would count as with today's settings, for the line under the levels: the easiest of the players
+const levelCounts = () => LV.easiest(...playersList().map(n => levelOfPlayer({ name: n }, 'course')));
 let keysOpen = false;   // the in-play key list, opened with H after the first 20 shots
 function noteInput(sw, reading, club) {
   if ((+S.keysShots || 0) < 20) S.keysShots = (+S.keysShots || 0) + 1;
@@ -2974,7 +3002,7 @@ function weekPostHook(gm) {
     if (nick.length < 2 || isDefaultName(nick)) { msg.textContent = 'Pick a nickname of 2 to 16 letters or numbers first.'; inp.focus(); return; }
     b.disabled = true; msg.textContent = 'Posting...';
     try {
-      const st = gm.state[i], place = await BOARD.practicePost({ game: gm.kind, week: gm.seed, nickname: nick, input: matchInput(G.players[i]), shots: gm.kind === 'poker' ? POKER.postShots(st.cards) : st.shots, hand: gm.kind === 'poker' ? POKER.bestHand(st.cards) : null, seconds: (Date.now() - G.startedAt) / 1000 });
+      const st = gm.state[i], place = await BOARD.practicePost({ game: gm.kind, week: gm.seed, nickname: nick, input: matchInput(G.players[i]), level: LV.ORDER.includes(G.players[i].lvl) ? G.players[i].lvl : levelOfPlayer(G.players[i], 'game'), shots: gm.kind === 'poker' ? POKER.postShots(st.cards) : st.shots, hand: gm.kind === 'poker' ? POKER.bestHand(st.cards) : null, seconds: (Date.now() - G.startedAt) / 1000 });
       b.textContent = 'Posted'; msg.textContent = `${nick} is ${BOARD.ordinal(place)} in this week's Weekly Challenge.`; st.posted = true; G.undo = null; renderReads(); { const u = $('sc-notswing'); if (u) u.parentElement.remove(); }
       const rows = await BOARD.practiceTop(gm.kind, gm.seed, 10);
       $('pg-week-top').innerHTML = rows.map(r => gm.kind === 'poker' ? pokerBoardRow(r) : `<div class="lp"><span>${r.place}. <b>${esc(r.nickname)}</b></span><span>${(+r.score).toLocaleString()}</span></div>`).join('');
@@ -4643,11 +4671,7 @@ const SET = {
 // easier or harder; every setting stays in its tab, and a change by hand afterwards reads as Custom. Nothing changes
 // until a level is tapped. Shot help is each player's own (Player setup), so a level sets it for every player on this
 // device; the rest are this device's settings. The challenge keeps its own locked settings whatever the level.
-const LEVELS = {
-  beginner: { aimGuide: 'full', wind: 'off', gimme: 1.5, assist: 'high', greens: 'slow', firm: 'soft', putting: 'auto', nearGreen: true },
-  intermediate: { aimGuide: 'full', wind: 'light', gimme: 0.9, assist: 'medium', greens: 'medium', firm: 'normal', putting: 'auto', nearGreen: true },
-  advanced: { aimGuide: 'line', wind: 'windy', gimme: 0, assist: 'low', greens: 'fast', firm: 'firm', putting: 'swing', nearGreen: false }
-};
+const LEVELS = LV.LEVELS;
 const LEVEL_NAME = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' };
 const LEVEL_SAYS = {
   beginner: 'Full aim guide, no wind, 5 ft gimmes, high shot help, slow greens, soft fairways, putts played for you, short swings near the green.',
@@ -4679,7 +4703,8 @@ function levelHtml(id) {
   let says = now === 'custom' ? (id === 'set-level' ? 'Custom: set by hand in the tabs below. Tap a level to set them all at once.' : 'Custom: set by hand in Settings. Tap a level to set them all at once.') : LEVEL_NAME[now] + ': ' + LEVEL_SAYS[now];
   if (!isCam()) says = says.replace(', putts played for you', '');
   if (G && G.challenge) says += ' The challenge keeps its own locked settings.';
-  return `<div class="level-row" id="${id}"><span class="level-l">Level</span><div class="seg">${Object.keys(LEVELS).map(k => `<button data-level="${k}" class="${now === k ? 'on' : ''}">${LEVEL_NAME[k]}</button>`).join('')}<button class="custom ${now === 'custom' ? 'on' : ''}" disabled>Custom</button></div><div class="level-chips" role="list" aria-label="${esc(says)}">${chips}</div></div>`;
+  const counts = now === 'custom' && !(G && G.challenge) ? levelCounts() : null;
+  return `<div class="level-row" id="${id}"><span class="level-l">Level</span><div class="seg">${Object.keys(LEVELS).map(k => `<button data-level="${k}" class="${now === k ? 'on' : ''}">${LEVEL_NAME[k]}</button>`).join('')}<button class="custom ${now === 'custom' ? 'on' : ''}" disabled>Custom</button></div><div class="level-chips" role="list" aria-label="${esc(says)}">${chips}</div>${counts ? `<div class="level-counts">Scores count as <b>${LEVEL_NAME[counts]}</b></div>` : ''}</div>`;
 }
 const LI = {
   aim: '<path d="M4 18c4-10 12-12 16-12"/><circle cx="20" cy="6" r="1.8" class="f"/>',
@@ -5523,7 +5548,7 @@ function addPending(P, i) {
   const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
   l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
     courseName: G.challenge ? chBoardName(G.challenge) : course.name + partName(course, G.which),
-    input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), level: G.challenge ? null : P.lvl || null, card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null, title: G.challenge ? G.challenge.title : null });
+    input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), level: LV.ORDER.includes(P.lvl) ? P.lvl : null, cond: condKey(), prints: holeSpecs.map(holePrintOf), card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null, title: G.challenge ? G.challenge.title : null });
   setPending(l); return id;
 }
 const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
@@ -5561,7 +5586,7 @@ function bindPostRows(root, after) {
       if (isDefaultName(nick)) { msg.textContent = 'Use your own name, not a stand-in like Player 1.'; inp.focus(); return; }
       inp.value = nick; btn.disabled = true; no.disabled = true; msg.className = 'msg'; msg.textContent = 'Posting...';
       try {
-        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0, back: rec.back || 0, level: rec.level || null }), place = res.place;
+        const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0, back: rec.back || 0, level: rec.level || null, cond: rec.cond || null, prints: rec.prints || null }), place = res.place;
         rememberPostName(rec.player, nick); dropPending(id); forgetGhosts(rec.key);
         const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.title ? 'in the ' + rec.title : rec.month ? 'in the ' + rec.month + ' Challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
         if (P) P.posted = done;
@@ -5584,7 +5609,7 @@ function renderPendingPosts() {
   box.classList.remove('hidden');
   bindPostRows(box, () => { if (!pendingPosts().length) setTimeout(renderPendingPosts, 2500); });
 }
-let boardList = [], boardIn = '', boardAt = null;
+let boardList = [], boardIn = '', boardLv = '', boardAt = null, boardShown = 25;
 function courseRecords(list) {
   list.forEach(async (c, i) => {
     try {
@@ -5594,51 +5619,113 @@ function courseRecords(list) {
     } catch (e) { }
   });
 }
+// The leaderboards (Andrew, Dec 31: "all scores ever achieved should go on leaderboard for the games or courses", and
+// beside keyboard, stick or club, the level each score counts as). A course or nine shows every round ever posted on
+// it, its weekly challenge rounds included (supabase/all-time.sql), best first, 25 at a time. The weekly challenge
+// keeps its own board, each player's best, grouped by way of playing. Golf Poker, the Glass Field and Flag Stealing
+// show every score ever posted, any week.
+const GAME_BOARDS = [['poker', 'Golf Poker'], ['glass', 'Glass Field'], ['flags', 'Flag Stealing']];
+// the challenge boards that played a course's nine (or a nine-hole course): their rounds go on its all-time board too
+function challengeKeysFor(c, which) {
+  return CH.pastChallenges().filter(ch => ch.course.id === c.id && (ch.which === which || (ch.which === 'all' && which === 'all' && c.holes.length <= 9))).map(ch => ch.key);
+}
 function boardChoices() {
   const out = [];
-  // this challenge and the one before first, then every course
-  for (const ch of [CH.challenge(0), CH.challenge(-1)]) if (ch) out.push({ key: ch.key, holes: ch.holes, name: chBoardName(ch) });
+  // this week's challenge and last week's first, then the games, then every course
+  for (const ch of [CH.challenge(0), CH.challenge(-1)]) if (ch) out.push({ kind: 'challenge', key: ch.key, holes: ch.holes, name: chBoardName(ch) });
+  for (const [g, name] of GAME_BOARDS) out.push({ kind: 'game', game: g, key: 'game:' + g, name: `${name} (all time)` });
   const list = boardList.length ? boardList : COURSES;
+  const add = (c, which, holes, name) => { const key = BOARD.boardKey(c, which); out.push({ kind: 'course', key, keys: [key, ...challengeKeysFor(c, which)], holes, name }); };
   for (const c of list) {
-    out.push({ key: BOARD.boardKey(c, 'all'), holes: c.holes.length, name: `${c.name} (${c.holes.length} holes)` });
+    add(c, 'all', c.holes.length, `${c.name} (${c.holes.length} holes)`);
     if (c.holes.length >= 18) {
-      out.push({ key: BOARD.boardKey(c, 'front'), holes: 9, name: `${c.name}, front 9` }); out.push({ key: BOARD.boardKey(c, 'back'), holes: 9, name: `${c.name}, back 9` });
+      add(c, 'front', 9, `${c.name}, front 9`); add(c, 'back', 9, `${c.name}, back 9`);
       // each stretch of three has its own board, so a 3-hole score is never set beside a full round
-      for (let k = 1; k <= 6; k++) out.push({ key: BOARD.boardKey(c, 't' + k), holes: 3, name: c.name + partName(c, 't' + k) });
+      for (let k = 1; k <= 6; k++) add(c, 't' + k, 3, c.name + partName(c, 't' + k));
     }
   }
   return out;
 }
 function openBoard(c, key, holes, name) {
   const ch = boardChoices();
-  if (key && !ch.some(x => x.key === key)) ch.unshift({ key, holes, name: name || (c ? c.name : key) });
-  boardAt = ch.find(x => x.key === key) || boardAt || ch[0];
+  if (key && !ch.some(x => x.key === key)) ch.unshift({ kind: CH.isChallengeKey(key) ? 'challenge' : 'course', key, keys: [key], holes, name: name || (c ? c.name : key) });
+  boardAt = ch.find(x => x.key === key) || boardAt || ch[0]; boardShown = 25;
   $('bd-course').innerHTML = ch.map((x, i) => `<option value="${i}"${x.key === boardAt.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
-  $('bd-course').onchange = () => { boardAt = ch[+$('bd-course').value]; drawBoard(); };
-  document.querySelectorAll('#bd-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.in === boardIn); b.onclick = () => { boardIn = b.dataset.in; document.querySelectorAll('#bd-tabs button').forEach(x => x.classList.toggle('on', x === b)); drawBoard(); }; });
+  $('bd-course').onchange = () => { boardAt = ch[+$('bd-course').value]; boardShown = 25; drawBoard(); };
+  document.querySelectorAll('#bd-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.in === boardIn); b.onclick = () => { boardIn = b.dataset.in; boardShown = 25; document.querySelectorAll('#bd-tabs button').forEach(x => x.classList.toggle('on', x === b)); drawBoard(); }; });
+  document.querySelectorAll('#bd-lv button').forEach(b => { b.classList.toggle('on', b.dataset.lv === boardLv); b.onclick = () => { boardLv = b.dataset.lv; boardShown = 25; document.querySelectorAll('#bd-lv button').forEach(x => x.classList.toggle('on', x === b)); drawBoard(); }; });
   $('bd-close').onclick = () => $('board').classList.add('hidden');
   $('board').classList.remove('hidden');
   drawBoard();
 }
+// a score's level, small beside its way of playing (rounds from before Dec 31 have none)
+const lvlBadge = lv => BOARD.LEVEL[lv] && lv !== 'custom' ? `<span class="lvl lvl-${lv}" title="${BOARD.LEVEL[lv]}" aria-label="Level: ${BOARD.LEVEL[lv]}"><span class="lvl-w">${BOARD.LEVEL[lv]}</span><span class="lvl-s">${BOARD.LEVEL_SHORT[lv]}</span></span>` : '';
+const shortDate = d => { try { const t = new Date(d + 'T12:00:00'); return t.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); } catch (e) { return ''; } };
+const TROPHY_MINI = '<svg class="bd-wk" viewBox="0 0 24 24" aria-label="Weekly challenge round"><path d="M7 4h10v3a5 5 0 0 1-10 0z M12 12v4 M8.5 20h7 M10 16h4l.6 4h-5.2z"/></svg>';
+// cache of loaded rows per board and filter, so Show More doesn't load them again
+const boardRows = new Map();
+async function boardPage(at, need) {
+  const k = `${at.key}|${boardIn}|${boardLv}`, have = boardRows.get(k) || { rows: [], total: null, at: Date.now() };
+  if (Date.now() - have.at > 60000) { have.rows = []; have.total = null; have.at = Date.now(); }
+  // a game's list comes in one go (Golf Poker puts it in poker order itself); a course's 100 rounds at a time
+  while ((have.total == null || have.rows.length < Math.min(need, have.total))) {
+    const off = have.rows.length, r = at.kind === 'game' ? await BOARD.practiceAll(at.game, boardIn || null, boardLv || null, 0, 500) : await BOARD.allRounds(at.keys, at.holes, boardIn || null, boardLv || null, off, 100);
+    if (at.kind === 'game') { have.rows = r.rows; have.total = r.rows.length; break; }
+    have.rows = have.rows.concat(r.rows); have.total = r.total; if (!r.rows.length) break;
+  }
+  boardRows.set(k, have); return have;
+}
+function gameRowHtml(game, r, mine) {
+  if (game === 'poker') return pokerBoardRow({ ...r, nickname: r.nickname }).replace('</b> <span class="badge', `</b>${lvlBadge(r.level)} <span class="badge`).replace('class="lp pk-lp"', `class="lp pk-lp${mine ? ' me' : ''}"`);
+  return `<div class="lp${mine ? ' me' : ''}"><span>${r.place}. <b>${esc(r.nickname)}</b> <span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || ''}</span>${lvlBadge(r.level)}</span><span class="lp-when small">${shortDate(r.played)}</span><b>${(+r.score).toLocaleString()}</b></div>`;
+}
 async function drawBoard() {
   const at = boardAt, body = $('bd-body'); if (!at) return;
-  body.innerHTML = '<p class="empty">Loading...</p>';
+  $('bd-lv').classList.toggle('hidden', at.kind === 'challenge');
+  $('bd-help').textContent = at.kind === 'challenge' ? 'This week\'s best round per player, by way of playing.' : 'Every score posted, best first, with the level it counts as.';
+  if (!body.children.length || body.dataset.at !== at.key) body.innerHTML = '<p class="empty">Loading...</p>';
+  body.dataset.at = at.key;
   try {
     const mine = new Set(Object.values(S.nicks || {}).map(n => n.toLowerCase()));
-    if (CH.isChallengeKey(at.key) && !boardIn) {
+    if (at.kind === 'challenge' && !boardIn) {
       // a challenge: each way of playing has its own standings, hardest first
       const parts = await Promise.all(['club', 'stick', 'keys'].map(inp => BOARD.topRounds(at.key, at.holes, inp, 10).then(rows => ({ inp, rows }))));
       if (at !== boardAt) return;
       const any = parts.some(x => x.rows.length);
-      body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
+      body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? ' <span class="small">auto putts</span>' : ''}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
         : '<p class="empty">No rounds posted for this challenge yet. Finish the challenge round and post it from the final scorecard.</p>';
       return;
     }
-    const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
+    if (at.kind === 'challenge') {
+      const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
+      if (at !== boardAt) return;
+      body.innerHTML = rows.length ? courseTable(rows, mine, false) : '<p class="empty">No rounds posted for this challenge yet.</p>';
+      return;
+    }
+    let page;
+    try { page = await boardPage(at, boardShown); }
+    catch (e) {
+      if (BOARD.boardState !== 'missing') throw e;
+      // the server doesn't have the all-time lists yet (supabase/all-time.sql): the best round per player, as before
+      if (at !== boardAt) return;
+      if (at.kind === 'game') { body.innerHTML = '<p class="empty">The all-time list shows once the new leaderboard script is run on the server. This week\'s best are on the game\'s own page.</p>'; return; }
+      const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
+      if (at !== boardAt) return;
+      body.innerHTML = (rows.length ? courseTable(rows, mine, false) : '<p class="empty">No rounds posted here yet.</p>') + '<p class="small bd-note">Each player\'s best round for now. Every round shows once the new leaderboard script is run on the server.</p>';
+      return;
+    }
     if (at !== boardAt) return;
-    body.innerHTML = rows.length ? `<table><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th></tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span>${BOARD.LEVEL[r.level] ? `<span class="lvl lvl-${r.level}" title="${BOARD.LEVEL[r.level]}" aria-label="Level: ${BOARD.LEVEL[r.level]}"><span class="lvl-w">${BOARD.LEVEL[r.level]}</span><span class="lvl-s">${BOARD.LEVEL_SHORT[r.level]}</span></span>` : ''}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`
-      : `<p class="empty">No rounds posted here yet${boardIn ? ' with ' + BOARD.BADGE[boardIn].toLowerCase() : ''}. Finish a round and post it from the final scorecard.</p>`;
+    const rows = page.rows.slice(0, boardShown), more = Math.max(0, page.total - rows.length);
+    const what = [boardIn ? BOARD.BADGE[boardIn].toLowerCase() : '', boardLv ? BOARD.LEVEL[boardLv] : ''].filter(Boolean).join(', ');
+    if (!rows.length) { body.innerHTML = `<p class="empty">No ${at.kind === 'game' ? 'scores' : 'rounds'} posted here yet${what ? ' (' + what + ')' : ''}.</p>`; return; }
+    body.innerHTML = (at.kind === 'game' ? `<div class="bd-game">${rows.map(r => gameRowHtml(at.game, r, mine.has(String(r.nickname).toLowerCase()))).join('')}</div>` : courseTable(rows, mine, true))
+      + `<div class="bd-foot"><span class="small">${rows.length} of ${page.total}</span>${more ? `<button id="bd-more">Show ${Math.min(25, more)} More</button>` : ''}</div>`;
+    if ($('bd-more')) $('bd-more').onclick = () => { boardShown += 25; drawBoard(); };
   } catch (e) { if (at === boardAt) body.innerHTML = `<p class="empty">${esc(e.message)}. The game works the same without it.</p>`; }
+}
+// one table of rounds: place, name, way of playing and level, score, to par, and (all time) the date
+function courseTable(rows, mine, dated) {
+  return `<table class="bd-all"><tr><th>#</th><th>Nickname</th><th>Played with</th><th class="n">Score</th><th class="n">To par</th>${dated ? '<th class="n bd-date">Date</th>' : ''}</tr>${rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${CH.isChallengeKey(r.course) ? TROPHY_MINI : ''}${r.auto_putt ? ' <span class="small">auto putts</span>' : ''}</td><td><span class="badge ${esc(r.input)}">${BOARD.BADGE[r.input] || esc(r.input)}</span>${lvlBadge(r.level)}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td>${dated ? `<td class="n bd-date small">${shortDate(r.played)}</td>` : ''}</tr>`).join('')}</table>`;
 }
 $('btn-board').onclick = () => openBoard(null, null, null);
 

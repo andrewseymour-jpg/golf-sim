@@ -15,7 +15,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = path.dirname(h
 const args = process.argv.slice(2), all = args.includes('--all'), only = args.filter(a => !a.startsWith('--'));
 const SLOW_UNIT = ['drop.test.mjs', 'greens.test.mjs'], REPORT = ['courses.test.mjs', 'water.test.mjs'];
 // the browser tests in the quick set: every input with every mode first, then the ones each part of play has
-const QUICK_E2E = ['weekly', 'modes', 'kbputt', 'notswing', 'notswing-games', 'handoff', 'turns', 'holes', 'resume', 'cardreplay', 'holeout', 'ready', 'meter', 'short', 'rings', 'shape', 'aim', 'poker', 'flags', 'glass', 'stance', 'layout', 'ballsize', 'pokerwall', 'training', 'unsure', 'balls', 'pokerswap', 'cupdrop', 'pokerturns'];
+const QUICK_E2E = ['weekly', 'alltime', 'levelboard', 'levels', 'glass-week', 'modes', 'kbputt', 'notswing', 'notswing-games', 'handoff', 'turns', 'holes', 'resume', 'cardreplay', 'holeout', 'ready', 'meter', 'short', 'rings', 'shape', 'aim', 'poker', 'flags', 'glass', 'stance', 'layout', 'ballsize', 'pokerwall', 'training', 'unsure', 'balls', 'pokerswap', 'cupdrop', 'pokerturns'];
 const files = readdirSync(here);
 let units = files.filter(f => f.endsWith('.test.mjs')), e2e = files.filter(f => f.endsWith('.e2e.cjs'));
 if (only.length) { const m = f => only.some(o => f.includes(o)); units = units.filter(m); e2e = e2e.filter(m); }

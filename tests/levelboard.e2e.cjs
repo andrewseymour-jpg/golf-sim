@@ -20,6 +20,7 @@ const ROWS = [{ place: 1, nickname: 'Kim', input: 'stick', strokes: 33, to_par: 
       const reply = (c, d) => route.fulfill({ status: c, contentType: 'application/json', body: JSON.stringify(d) });
       if (fn === 'hl_board_submit') { p.posts.push(body); if (old && body.p_level != null) return reply(404, { message: 'Could not find the function public.hl_board_submit in the schema cache' }); return reply(200, 2); }
       if (fn === 'hl_board_top') return reply(200, ROWS);
+      if (fn === 'hl_board_all') return reply(200, ROWS.map(r => ({ ...r, total: ROWS.length, course: 'eaglecrest-v2:front' })));
       return reply(200, []); });
     await p.addInitScript(s => localStorage.setItem('homelinks_v1', JSON.stringify(s)), init || { device: 'solo', input: 'keyboard', quality: 0, flyover: false, players: ['Ann'], sound: false, profiles: { Ann: { name: 'Ann', assist: 'medium' } } });
     await p.goto('http://localhost:8123/?keepq=1'); await p.waitForFunction(() => window.__golf); await p.waitForTimeout(500);
@@ -37,21 +38,21 @@ const ROWS = [{ place: 1, nickname: 'Kim', input: 'stick', strokes: 33, to_par: 
     if (!old) {
       await p.evaluate(() => { __golf.S.wind = 'off'; __golf.applySetting('wind'); __golf.keyboardSwing(0.4, 0, 'good'); }); await p.waitForFunction(() => __golf.G.phase === 'ready', null, { timeout: 60000 });
       const lv2 = await p.evaluate(() => __golf.G.players[0].lvl);
-      ok(lv2 === 'custom', `turning the wind off partway makes it Custom (${lv2})`);
+      ok(lv2 === 'beginner', `turning the wind off partway counts the round as Beginner, the easiest level used (${lv2})`);
     }
     await p.evaluate(() => { const P = __golf.G.players[0]; P.scores = [4, 3, 5, 4, 4, 5, 3, 4, 4]; window.__golfStopAt = null; __golf.showCard(true); }); await p.waitForTimeout(500);
     await p.fill('.post-row input', 'Annie'); await p.click('.post-row button.primary'); await p.waitForTimeout(900);
-    const want = old ? 'advanced' : 'custom', last = p.posts[p.posts.length - 1], msg = await p.textContent('.post-row .msg');
-    if (old) ok(p.posts.length === 2 && p.posts[0].p_level === want && last.p_level == null && /Posted as Annie/.test(msg), `old server: tries the level once, then posts as before ("${msg.slice(0, 50)}")`);
-    else ok(p.posts.length === 1 && last.p_level === want && /Posted as Annie/.test(msg), `posts with level ${last && last.p_level} ("${msg.slice(0, 50)}")`);
+    const want = old ? 'advanced' : 'beginner', last = p.posts[p.posts.length - 1], msg = await p.textContent('.post-row .msg');
+    if (old) ok(p.posts.length === 3 && p.posts[0].p_level === want && p.posts[0].p_cond && p.posts[1].p_level === want && p.posts[1].p_cond == null && last.p_level == null && /Posted as Annie/.test(msg), `old server: tries the new script's post, then the level only, then posts as before ("${msg.slice(0, 50)}")`);
+    else ok(p.posts.length === 1 && last.p_level === want && /^w:off,g:fast,f:firm/.test(last.p_cond || '') && Array.isArray(last.p_prints) && last.p_prints.length === 9 && last.p_prints.every(x => /^eaglecrest-v2\.[a-z0-9]+$/.test(x)) && /Posted as Annie/.test(msg), `posts with level ${last && last.p_level}, conditions ${last && last.p_cond} and the holes' prints ("${msg.slice(0, 50)}")`);
     ok(!p.errs.length, 'no page errors ' + p.errs.join(' | '));
     await c.close();
   }
-  // ---- the challenge posts no level
+  // ---- the challenge counts as its locked settings' level
   { const { c, p } = await page(1280, 720, false, false);
     await p.evaluate(() => __golf.challengeNow()); await p.waitForFunction(() => __golf.G && __golf.G.phase === 'ready', null, { timeout: 60000 });
     await p.evaluate(() => { window.__golfFast = 8; __golf.keyboardSwing(0.5, 0, 'good'); }); await p.waitForFunction(() => __golf.G.phase === 'ready', null, { timeout: 60000 });
-    ok(await p.evaluate(() => __golf.G.players[0].lvl == null), 'a monthly challenge round keeps no level');
+    ok(await p.evaluate(() => __golf.G.players[0].lvl === 'intermediate'), 'a challenge round counts its locked settings: Intermediate');
     await c.close(); }
   // ---- the boards, phone and big screen
   for (const [name, w, h, phone] of [['phone', 390, 664, true], ['projector', 1920, 1080, false]]) {
@@ -59,7 +60,7 @@ const ROWS = [{ place: 1, nickname: 'Kim', input: 'stick', strokes: 33, to_par: 
     await p.evaluate(() => __golf.openBoard(__golf.COURSES.find(c => c.id === 'eaglecrest'), 'eaglecrest-v2:front', 9, null)); await p.waitForTimeout(800);
     const r = await p.evaluate(() => { const t = document.querySelector('#bd-body table'); const tr = t.getBoundingClientRect(), box = document.getElementById('bd-body').getBoundingClientRect();
       return { n: document.querySelectorAll('#bd-body .lvl').length, words: [...document.querySelectorAll('#bd-body .lvl')].map(e => e.innerText.trim()), wide: Math.round(tr.width - box.width), labels: [...document.querySelectorAll('#bd-body .lvl')].every(e => /Level: /.test(e.getAttribute('aria-label'))) }; });
-    ok(r.n === 4 && r.labels && r.wide <= 1, `${name}: 4 level badges, old score none, table fits (${JSON.stringify(r)})`);
+    ok(r.n === 3 && r.labels && r.wide <= 1, `${name}: 3 level badges, the old score and an old Custom none, table fits (${JSON.stringify(r)})`);
     await p.screenshot({ path: `/tmp/gl/lv/board-${name}.png` });
     await p.evaluate(() => { document.getElementById('board').classList.add('hidden'); const ch = __golf.challengeInfo ? null : null; });
     await p.evaluate(() => __golf.openBoard(null, 'mc-2026-12', 9, null)); await p.waitForTimeout(800);

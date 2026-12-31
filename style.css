@@ -1010,3 +1010,19 @@ body.phone .mc .mc-sq .sq-badge { width: 16px; height: 16px; }
 body.phone .mc .mc-hint { display: none; }
 body.phone .mc .mc-sq { padding: 5px 5px 8px; gap: 2px; }
 body.phone .mc-head { margin-bottom: 8px; }
+/* all-time boards (Dec 31): a level filter, dates, a small trophy on weekly challenge rounds, and Show More */
+.bd-lv { margin-top: 6px; }
+.bd-lv button { font-size: 13px; padding: 6px 10px; min-height: 34px; }
+.bd-wk { width: 14px; height: 14px; margin-left: 5px; vertical-align: -2px; fill: none; stroke: #ffe39a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bd-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 2px 4px; }
+.bd-foot button { padding: 8px 14px; min-height: 40px; }
+.bd-note { margin-top: 8px; opacity: 0.8; }
+.bd-game .lp { display: flex; align-items: center; gap: 10px; }
+.bd-game .lp > span:first-child { flex: 1; min-width: 0; }
+.bd-game .lp.me, table.bd-all tr.me td { background: rgba(255, 216, 74, 0.12); }
+.lp-when { opacity: 0.7; white-space: nowrap; }
+.level-counts { margin-top: 6px; font-size: 14px; opacity: 0.9; }
+body.phone .bd-date { display: none; }
+body.phone .bd-lv button { font-size: 12px; padding: 5px 8px; }
+body.phone .bd-lv { display: grid; grid-template-columns: minmax(0,0.95fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr); gap: 4px; }
+body.phone .bd-lv button { padding: 5px 1px; font-size: 11.5px; letter-spacing: -0.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

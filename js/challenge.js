@@ -93,6 +93,10 @@ export function challenge(offset = 0, now = new Date()) {
 // a challenge's leaderboard key: December's month (mc-2026-12) or a week's (wc-1000); their standings are grouped by
 // how each round was played
 export const isChallengeKey = k => /^(mc|wc)-/.test(String(k || ''));
+// every challenge so far, newest first: this week's, last week's ... back to December's month
+export function pastChallenges(now = new Date(), most = 200) {
+  const out = []; for (let k = 0; k > -most; k--) { const c = challenge(k, now); if (!c) break; out.push(c); } return out;
+}
 // a round in progress still belongs to the challenge it started in, even after midnight
 export const sameMonth = (ch, now = new Date()) => { const c = challenge(0, now); return !!c && c.key === ch.key; };
 export const samePeriod = sameMonth;
