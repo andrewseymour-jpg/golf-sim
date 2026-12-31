@@ -77,7 +77,7 @@ export function cleanCond(c) {
   if (c.cid != null) out.cid = String(c.cid).replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
   if (c.which != null) out.which = ['all', 'front', 'back', 't1', 't2', 't3', 't4', 't5', 't6'].includes(c.which) ? c.which : 'all';
   if (c.gen && Number.isFinite(c.gen.seed) && Number.isFinite(c.gen.n)) out.gen = { seed: c.gen.seed, n: c.gen.n };
-  if (c.ym != null) out.ym = String(c.ym).replace(/[^0-9-]/g, '').slice(0, 8);
+  if (c.ym != null) out.ym = String(c.ym).replace(/[^0-9w-]/g, '').slice(0, 8);
   if (Number.isFinite(c.idx)) out.idx = Math.max(0, Math.min(17, Math.round(c.idx)));
   return out;
 }

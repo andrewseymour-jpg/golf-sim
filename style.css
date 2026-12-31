@@ -992,3 +992,21 @@ body.phone .pg-sep { align-self: flex-start; }
 .imp-ico { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
 .imp-ico .fill { fill: currentColor; stroke: none; }
 body.phone .imp-ico { width: 28px; height: 28px; }
+/* the week's three challenges on the main menu (Dec 31): golf, Golf Poker and Glass Field as picture squares */
+.mc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.mc-head h3 { margin: 0; font-size: 18px; }
+.mc-head .mc-left { display: inline; flex: 1; font-size: 14px; }
+.mc .mc-boardbtn { padding: 6px 12px; min-height: 36px; font-size: 14px; }
+.mc .choices.mc-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mc .mc-sq { padding: 6px 6px 10px; min-height: 0; }
+.mc .mc-sq b { font-size: 16px; }
+.mc .mc-sq span { font-size: 12px; line-height: 1.3; }
+.mc .mc-sq .thumb { aspect-ratio: 16 / 9; }
+body.phone .mc .choices.mc-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+body.phone .mc .mc-sq b { font-size: 13px; }
+body.phone .mc .mc-sq span { font-size: 11px; }
+body.phone .mc .mc-sq .sq-badge { width: 16px; height: 16px; }
+.mc .mc-hint { font-style: normal; }
+body.phone .mc .mc-hint { display: none; }
+body.phone .mc .mc-sq { padding: 5px 5px 8px; gap: 2px; }
+body.phone .mc-head { margin-bottom: 8px; }

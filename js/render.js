@@ -7,10 +7,10 @@ import { buildMoose, animateMoose, MOOSE_LEGS } from './moose.js?v=360172b885';
 import { createThemeFx } from './themefx.js?v=dbd36c4095';
 import { moodWith } from './weather.js?v=81b9e9612c';
 import { gullGeometry, gullFlight, softShadow } from './gull.js?v=f49910128d';
-import { MOOSE_SCALE, pondR, pondK } from './course.js?v=ea5a6dfae0';
+import { MOOSE_SCALE, pondR, pondK } from './course.js?v=6ec44e2b31';
 import { buildCardRoom } from './cardroom.js?v=84bfe6d4d6';
 import { buildWarehouse, ROOM } from './warehouse.js?v=9c9234bdbb';
-import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=4e7676ed6b';
+import { GF, TIERS, SPECIAL, tileX, tileD } from './glass.js?v=2ce9798e4c';
 
 const C = c => new THREE.Color(c);
 // a little richer than the flat course colours

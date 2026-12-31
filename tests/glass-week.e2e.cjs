@@ -19,7 +19,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await p.goto('http://localhost:8123/?keepq=1', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__golf, null, { timeout: 60000 });
   await p.evaluate(() => { window.__golfConfig && 0; });
   const week = await p.evaluate(() => __golf.GLASS.weekSeed());
-  ok(week === 1000 + Math.floor((Date.now() - Date.UTC(2026, 11, 28)) / (7 * 864e5)), `this week's field is number ${week}`);
+  // (weeks change at midnight on Monday in Halifax, Dec 31: with the golf challenge)
+  const hfx = (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day); })();
+  ok(week === 1000 + Math.floor((hfx - Date.UTC(2026, 11, 28)) / (7 * 864e5)), `this week's field is number ${week}`);
   await p.evaluate(w => __golf.startRound('practice', 'all', 'glass', { week: true, seed: w }), week);
   for (let k = 0; k < 200; k++) { await p.waitForTimeout(150); if (await p.evaluate(() => __golf.G.phase) === 'ready') break; }
   const f1 = await p.evaluate(() => __golf.glassState().seed);

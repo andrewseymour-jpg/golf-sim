@@ -1,18 +1,18 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
-import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=ea5a6dfae0';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=062203accd';
+import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=6ec44e2b31';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=dd0b53bdf2';
 import * as POKER from './poker.js?v=282eb1d75e';
-import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js?v=19b2ae1211';
+import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js?v=0a08b8e290';
 import * as F from './formats.js?v=fc71cbe89c';
 import { createCalm } from './calm.js?v=064b0c9c2d';
 import * as TRAIN from './training.js?v=8c02a2b8b3';
 import { gpuTimer } from './gputime.js?v=3a39ff99a2';
 import { bendDeg, bendLabel, bendName } from './shape.js?v=ac2b2d40c1';
-import * as GLASS from './glass.js?v=4e7676ed6b';
+import * as GLASS from './glass.js?v=2ce9798e4c';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=65f5f5a601';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=9df5e7f6ae';
+import { createView } from './render.js?v=8b321926b8';
 import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
@@ -21,9 +21,9 @@ import * as SND from './sound.js?v=a7d2f5941f';
 // import * as CLOUD from './cloud.js?v=5fe4345a70';
 import * as BOARD from './board.js?v=38517382a9';
 import * as MATCH from './match.js?v=9a6df0343f';
-import * as CH from './challenge.js?v=b633e33a4e';
+import * as CH from './challenge.js?v=0c1fb1062e';
 import * as MP from './meterpaint.js?v=baefc94b78';
-import * as RB from './replays.js?v=69298aab41';
+import * as RB from './replays.js?v=8041796cc3';
 import * as WX from './weather.js?v=81b9e9612c';
 import { PAD_COL } from './props.js?v=d10893dc62';
 import { THUMBS } from './thumbs.js?v=ffd23e9787';
@@ -292,7 +292,7 @@ function startRound(c, which, game, startHole = 0, opts = null) {
     matchStart = null;
   }
   if (!c.range && !c.short && !G.match && (challengeStart || (resuming && resuming.challenge))) {
-    // the monthly challenge: its own board, stroke play, and every setting that changes a score locked (CH.LOCK)
+    // the challenge (weekly from 2027): its own board, stroke play, and every setting that changes a score locked (CH.LOCK)
     const ch = challengeStart || resuming.challenge;
     G.challenge = ch; G.boardKey = ch.key; G.format = 'stroke';
     setConditions({ firm: CH.LOCK.firm, greens: CH.LOCK.greens });
@@ -316,7 +316,7 @@ function startRound(c, which, game, startHole = 0, opts = null) {
   }
   // how the players in the room take turns (Andrew, Dec 29): shot by shot ("turns": everyone tees off, then the
   // farthest from the hole plays; Skins plays this way too) or the whole hole each, as before. Not for one player, an
-  // online match or the monthly challenge, which play as they always have.
+  // online match or the challenge, which play as they always have.
   G.style = 'hole';
   if (G.mode === 'course' && G.players.length > 1 && !G.match && !G.challenge) {
     const st = resuming ? resuming.style : styleStart;
@@ -338,7 +338,7 @@ function curPlayer() { return G.players[G.turn]; }
 const GLASS_WIND = 5;
 const isGlass = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'glass');
 // the practice games, and the courses for anyone who picks it, show only a short line for direction: no flight, no
-// landing spot, and nothing that allows for the wind (the monthly challenge keeps the full guide for everyone)
+// landing spot, and nothing that allows for the wind (the challenge keeps the full guide for everyone)
 const PRACTICE_GAMES = ['glass', 'flags', 'poker'];
 const courseForGame = k => k === 'glass' ? PRACTICE : k === 'poker' ? TABLE : FIELD;
 const isFlags = () => !!(G && G.mode === 'range' && G.game && G.game.kind === 'flags');
@@ -359,7 +359,7 @@ function loadHole(i) {
   endReplays();
   G.hole = i; G.lastRec = null; G.holeRecs = []; G.cardRP = null;
   const spec = holeSpecs[i];
-  const tide = G.challenge || !G.cond ? 0 : window.__tide != null ? window.__tide : G.cond.tide || 0;   // (none on a monthly challenge; __tide: tests)
+  const tide = G.challenge || !G.cond ? 0 : window.__tide != null ? window.__tide : G.cond.tide || 0;   // (none on a challenge; __tide: tests)
   const H = buildHole({ ...spec, ...(CH.keepsOldWater(course.id) ? { _keepWater: true } : {}), ...(tide ? { _tide: tide } : {}) }, course.style, spec._no, (course.seed || 1) * 1000 + spec._no);
   G.wind = makeWind();
   if (resuming && resuming.wind && typeof resuming.wind === 'object' && isFinite(resuming.wind.speed)) G.wind = resuming.wind;
@@ -376,7 +376,7 @@ function loadHole(i) {
   // with no flyover card, the tide is said once a round, on the first hole with a beach
   if (H.tideBeach && !S.flyover && !G.tideSaid && G.mode === 'course') { G.tideSaid = true; const t = WX.tideWords(H.tide); setTimeout(() => toast(t.charAt(0).toUpperCase() + t.slice(1)), 1200); }
   G.H = H; G.env = worldEnv(H); G.env.cupScale = cupScale(); view.setCupScale && view.setCupScale(G.env.cupScale);
-  if (CH.keepsOldWater(course.id)) G.env.noKick = true;   // (this month's challenge keeps the bounce it opened with)
+  if (CH.keepsOldWater(course.id)) G.env.noKick = true;   // (December's challenge keeps the bounce it opened with)
   // a course can change the air (the Mars course: lower gravity, thinner air)
   if (course && course.air) { G.env.g = 9.81 * course.air.g; G.env.rho = 1.2 * course.air.rho; }
   // the glass field: the ball meets the blocks' tops, and the blocks are drawn
@@ -1833,10 +1833,10 @@ function command(c) {
   if (c === 'autoClub') { G.autoClub = true; placeForShot(); hud(); }
   if (c === 'spinCycle' && G.clubId !== 'P') { G.spin = G.spin === 1 ? -1 : (G.spin || 0) + 1; placeForShot(); hud(); }
   if ((c === 'spinUp' || c === 'spinDown') && G.clubId !== 'P') { G.spin = Math.max(-1, Math.min(1, (G.spin || 0) + (c === 'spinDown' ? 1 : -1))); placeForShot(); hud(); }
-  if ((c === 'bendL' || c === 'bendR' || c === 'spinCycle') && shapeLocked() && S.input !== 'keyboard') { toast('This month\'s challenge is played without picked shapes or spin'); return; }
+  if ((c === 'bendL' || c === 'bendR' || c === 'spinCycle') && shapeLocked() && S.input !== 'keyboard') { toast('The challenge is played without picked shapes or spin'); return; }
   if ((c === 'bendL' || c === 'bendR') && G.clubId !== 'P' && S.input !== 'keyboard') { bendStep(c === 'bendL' ? BEND_TAP : -BEND_TAP); }
   if (c === 'practice') { G.practice = !G.practice; if (G.practice) CALM.say('Practice swing: this one won\'t count', 'go'); else CALM.fresh(); sendState(); }
-  if (c === 'mulligan' && G.challenge) { toast('No mulligans in the monthly challenge'); return; }
+  if (c === 'mulligan' && G.challenge) { toast('No mulligans in the challenge'); return; }
   if (c === 'mulligan' && G.prev && G.mode === 'course') {
     { const n = curPlayer().name, p = profile(n); learnMulligan(p, performance.now() / 1000); S.profiles[n] = p; applyLimits(); }
     curPlayer().mull = true; { const sh = curPlayer().shots && curPlayer().shots[G.hole]; if (sh && sh.length) sh.pop(); } G.ball = { ...G.prev }; G.strokes = Math.max(0, G.strokes - 1); G.prev = null; hideResult(); G.aim = 0; G.bend = 0; G.spin = 0; G.autoClub = true; placeForShot(); toast('Mulligan: take it again'); hud();
@@ -2316,12 +2316,12 @@ function applyConditions() {
   const ms = lockedSetup(), base = ms && ms.firm ? { firm: ms.firm, greens: ms.greens } : { firm: S.firm, greens: S.greens };
   setConditions(G && WX.isWet(G.cond) ? WX.wetConditions(base.firm, base.greens) : base);
 }
-// the conditions everyone shares: an online match's, or the monthly challenge's
+// the conditions everyone shares: an online match's, or the challenge's
 function lockedSetup() { return G ? (G.match ? G.match.setup : G.challenge ? G.challenge.setup : null) : null; }
 // a setting as it counts for this round: the challenge locks the ones that change a score
 const setting = k => G && G.challenge && k in CH.LOCK ? CH.LOCK[k] : S[k];
 // how putts are played. Camera play putts by itself once the ball is on the green, unless the player has picked
-// "I make the stroke" in Settings since this came in; keyboard play always putts by hand; the monthly challenge is
+// "I make the stroke" in Settings since this came in; keyboard play always putts by hand; the challenge is
 // locked to making every putt
 function puttMode() {
   if (G && G.challenge) return CH.LOCK.putting;
@@ -2332,7 +2332,7 @@ const lockProf = p => G && G.challenge ? { ...p, assist: CH.LOCK.assist, gimme: 
 function makeWind() {
   const ms = lockedSetup();
   if (ms) {
-    // everyone in a match, or in this month's challenge, gets the same wind on each hole
+    // everyone in a match, or in the challenge, gets the same wind on each hole
     const lvl = WIND_LEVELS[ms.wind]; if (!lvl) return { speed: 0, dir: 0, base: 0, baseDir: 0 };
     const R = MATCH.rng(ms.seed * 7919 + (holeSpecs[G.hole] ? holeSpecs[G.hole]._no : 0)), k = course && (course.style === 'links' || course.style === 'coastal') ? 1.2 : 1;
     const sp = (lvl[0] + R() * (lvl[1] - lvl[0])) * k, dir = R() * Math.PI * 2;
@@ -3454,7 +3454,7 @@ function loadSaved() {
     // start the saved hole again from its tee, rather than drop the round or leave the ball where the hole has moved
     // a round saved on an older layout of a redesigned course (its holes reordered and rebuilt) can't be carried on fairly
     if (d.challenge) {
-      // a challenge round carries on only within its month, on the same course
+      // a challenge round carries on only within its own week (or December's month), on the same course
       const ch = CH.challenge(0); if (!ch || ch.key !== d.challenge || ch.course.id !== c.id) return bad();
       d.challenge = ch;
     } else if (d.boardKey && d.boardKey !== BOARD.boardKey(c, d.which)) return bad();
@@ -4437,22 +4437,33 @@ function renderMenu() {
   $('menu-note').textContent = S.how === 'keys' ? 'Space to swing · arrows aim · up and down change club' : 'F for full screen';
   renderLink();
 }
-// ---- the monthly challenge on the main menu: the course, the days left, the leaders, last month's winners ----
+// ---- the week's challenges on the main menu (Andrew, Dec 31: "add a weekly poker and glass games to the main screen,
+// make the round of golf 9 holes and make it weekly too"): three squares, the golf nine, Golf Poker and the Glass
+// Field, each straight into its weekly game; the golf leaders and last week's winners under them ----
 function startChallenge(ch) {
-  playVia(async () => { await camForPlay(); challengeStart = ch; startRound(ch.course, ch.which); }, 'Monthly challenge · ' + ch.name);
+  playVia(async () => { await camForPlay(); challengeStart = ch; startRound(ch.course, ch.which); }, ch.title + ' · ' + ch.name);
 }
-const chBoardName = ch => `${ch.month} challenge: ${ch.name}`;
+const chBoardName = ch => `${ch.title}: ${ch.name}`;
+function startWeekGame(kind) { pgKind = kind; backTo = 'scr-menu'; pgStart({ week: true, seed: GLASS.weekSeed() }); }
+const TROPHY_SVG = '<svg class="sq-badge" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v3a5 5 0 0 1-10 0z M7 5H4.5a2.5 2.5 0 0 0 2.6 3.6 M17 5h2.5a2.5 2.5 0 0 1-2.6 3.6 M12 12v4 M8.5 20h7 M10 16h4l.6 4h-5.2z"/></svg>';
 function renderChallenge() {
   const box = $('mc-box'), ch = CH.challenge(0); if (!box) return;
   if (!ch) { box.classList.add('hidden'); return; }
-  const last = CH.challenge(-1);
-  box.innerHTML = `<div class="mc-top"><div class="mc-what"><span class="mc-tag">${esc(ch.month)} challenge</span><b>${esc(ch.name)}</b>`
-    + `<span class="mc-left">${ch.daysLeft === 1 ? 'Last day' : ch.daysLeft + ' days left'} · your best round counts</span></div>`
-    + `<div class="acts"><button id="mc-play" class="primary">Play the Challenge</button><button id="mc-board">Leaderboard</button></div></div>`
-    + `<div class="mc-leads" id="mc-leads">${online() ? 'Loading the leaders…' : ''}</div>`
+  const last = CH.challenge(-1), left = ch.daysLeft === 1 ? 'Last day' : ch.daysLeft + ' days left';
+  const golfPic = THUMBS[ch.course.id];
+  const sq = (id, pic, b, sub) => `<button class="choice sq mc-sq" id="${id}" aria-label="${b}${ch.weekly || id !== 'mc-play' ? ', weekly challenge' : ', ' + esc(ch.title)}"><img class="thumb" alt="" decoding="async" width="160" height="100"${pic ? ` src="${pic}"` : ''}>${TROPHY_SVG}<b>${b}</b><span>${sub}</span></button>`;
+  // (until midnight tonight, Dec 31, the golf square is still December's month on Holly Hills; the games are weekly)
+  box.innerHTML = `<div class="mc-head"><h3>${ch.weekly ? 'This Week' : 'Challenges'}</h3><span class="mc-left">${ch.weekly ? left : ''}</span><button id="mc-board" class="mc-boardbtn">Leaderboard</button></div>`
+    + `<div class="choices squares mc-row">`
+    + sq('mc-play', golfPic, 'Golf', esc(ch.name) + (ch.weekly ? '' : ` · ${ch.month}, ${left.toLowerCase()}`))
+    + sq('mc-poker', MENU_THUMBS['poker-week'] || MENU_THUMBS.poker, 'Golf Poker', '<i class="mc-hint">Best hand wins</i>')
+    + sq('mc-glass', MENU_THUMBS['glass-week'] || MENU_THUMBS.glass, 'Glass Field', '<i class="mc-hint">Top score wins</i>')
+    + `</div><div class="mc-leads" id="mc-leads">${online() ? 'Loading the leaders…' : ''}</div>`
     + (last ? `<div class="mc-last" id="mc-last"></div>` : '');
   box.classList.remove('hidden');
   $('mc-play').onclick = () => startChallenge(ch);
+  $('mc-poker').onclick = () => startWeekGame('poker');
+  $('mc-glass').onclick = () => startWeekGame('glass');
   $('mc-board').onclick = () => openBoard(ch.course, ch.key, ch.holes, chBoardName(ch));
   if (!online()) return;
   const lead = async (c, el, label) => {
@@ -4462,10 +4473,10 @@ function renderChallenge() {
     if (!el) return;
     if (failed && !got.length) { el.innerHTML = ''; return; }
     el.innerHTML = got.length ? `<span class="small">${label}</span>` + got.map(x => `<span class="mc-lead"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span> ${esc(x.r.nickname)} ${BOARD.toPar(x.r.to_par)}</span>`).join('')
-      : (label.startsWith('Leaders') ? '<span class="small">No rounds yet this month. Set the first score.</span>' : '');
+      : (label.startsWith('Golf') ? `<span class="small">No golf rounds yet ${ch.weekly ? 'this week' : 'this month'}. Set the first score.</span>` : '');
   };
-  lead(ch, $('mc-leads'), 'Leaders:');
-  if (last) lead(last, $('mc-last'), `${last.month} winners:`);
+  lead(ch, $('mc-leads'), 'Golf leaders:');
+  if (last) lead(last, $('mc-last'), last.lastTitle + ':');
 }
 $('btn-play').onclick = () => { matchPick = null; renderCourses(); backTo = 'scr-menu'; show('scr-courses'); };
 $('btn-practice').onclick = () => { backTo = 'scr-menu'; show('scr-practice'); };
@@ -4598,7 +4609,7 @@ const SET = {
   gimme: ['Gimmes', [[0, 'None'], [0.6, '2 ft'], [0.9, '3 ft'], [1.5, '5 ft']], 'A ball that stops this close is picked up, and the tap-in counts as a stroke. A ball within 6 inches always drops in.'],
   ghosts: ['Ghosts', 'toggle', 'Small markers where the best few players on the leaderboard left each shot on this hole.'],
   nearGreen: ['Short Shots Near the Green', 'toggle', 'With the camera, within about 60 yards of the hole a full swing is cut down to the shot that\'s left: a three-quarter swing reaches the hole. Off: every swing is full length.', isCam],
-  aimGuide: ['Aim Guide', [['full', 'Full Guide'], ['line', 'Direction Only']], 'Full shows the ball\'s flight, wind and all; Direction only leaves the wind to you. On the courses. The practice games always use direction only, and the monthly challenge always shows the full guide.'],
+  aimGuide: ['Aim Guide', [['full', 'Full Guide'], ['line', 'Direction Only']], 'Full shows the ball\'s flight, wind and all; Direction only leaves the wind to you. On the courses. The practice games always use direction only, and the challenge always shows the full guide.'],
   matchNudge: ['Match Reminders', 'toggle', 'In an online match, a short note between shots when your friends are a hole or more ahead of you, or a hole back.'],
   holeReplay: ['Hole-Out Replays', 'toggle', 'Watch it again from by the hole when you hole out from off the green.'],
   device: ['This Device', [['solo', 'Camera and game'], ['screen', 'Big screen only'], ['camera', 'Phone camera']], 'Big screen only: your phone is the camera.', isCam],
@@ -4631,7 +4642,7 @@ const SET = {
 // intermediate and advanced' quick settings that toggle a bunch of these"). A level sets only what makes the game
 // easier or harder; every setting stays in its tab, and a change by hand afterwards reads as Custom. Nothing changes
 // until a level is tapped. Shot help is each player's own (Player setup), so a level sets it for every player on this
-// device; the rest are this device's settings. The monthly challenge keeps its own locked settings whatever the level.
+// device; the rest are this device's settings. The challenge keeps its own locked settings whatever the level.
 const LEVELS = {
   beginner: { aimGuide: 'full', wind: 'off', gimme: 1.5, assist: 'high', greens: 'slow', firm: 'soft', putting: 'auto', nearGreen: true },
   intermediate: { aimGuide: 'full', wind: 'light', gimme: 0.9, assist: 'medium', greens: 'medium', firm: 'normal', putting: 'auto', nearGreen: true },
@@ -4667,7 +4678,7 @@ function levelHtml(id) {
   const chips = levelChips();
   let says = now === 'custom' ? (id === 'set-level' ? 'Custom: set by hand in the tabs below. Tap a level to set them all at once.' : 'Custom: set by hand in Settings. Tap a level to set them all at once.') : LEVEL_NAME[now] + ': ' + LEVEL_SAYS[now];
   if (!isCam()) says = says.replace(', putts played for you', '');
-  if (G && G.challenge) says += ' The monthly challenge keeps its own locked settings.';
+  if (G && G.challenge) says += ' The challenge keeps its own locked settings.';
   return `<div class="level-row" id="${id}"><span class="level-l">Level</span><div class="seg">${Object.keys(LEVELS).map(k => `<button data-level="${k}" class="${now === k ? 'on' : ''}">${LEVEL_NAME[k]}</button>`).join('')}<button class="custom ${now === 'custom' ? 'on' : ''}" disabled>Custom</button></div><div class="level-chips" role="list" aria-label="${esc(says)}">${chips}</div></div>`;
 }
 const LI = {
@@ -5213,7 +5224,7 @@ function learnFromReject(reason, e) {
 // learns that read was false. In the range, the short game and the practice games the shot stands (a game's balls
 // count the same for everyone) and the read is kept for checking. Missed my swing is for a real swing the camera
 // didn't take. Both keep the last 10 seconds of the reader's joint positions (never a picture): see reads.js.
-// The monthly challenge allows two taken back a round, so it can't be a free do-over; every taken-back shot shows
+// The challenge allows two taken back a round, so it can't be a free do-over; every taken-back shot shows
 // on the leaderboard ("*1 shot taken back").
 const CH_TAKE_BACK = 2;
 let lastReject = null;
@@ -5247,7 +5258,7 @@ async function keepRead(kind, said) {
 async function notASwing() {
   if (!canTakeBack()) return;
   const u = G.undo, P = (u && G.players[u.turn]) || curPlayer(), course = G.mode === 'course';
-  if (course && G.challenge && (P.takenBack || 0) >= CH_TAKE_BACK) { toast(`The monthly challenge allows ${CH_TAKE_BACK} shots taken back a round`, 2600); return; }
+  if (course && G.challenge && (P.takenBack || 0) >= CH_TAKE_BACK) { toast(`The challenge allows ${CH_TAKE_BACK} shots taken back a round`, 2600); return; }
   const shot = G.lastShot, said = { label: shot && shot.label || '', power: shot && shot.power != null ? +shot.power.toFixed(3) : null, reader: u.sw };
   G.undo = null;
   { const n = P ? P.name : habitPlayer(), p = profile(n); learnNotSwing(p, performance.now() / 1000, u.learnT); S.profiles[n] = p; applyLimits(); }
@@ -5487,7 +5498,7 @@ function boardEligible(P) {
   if (P.scores.filter(x => x != null).length !== holeSpecs.length) return 'not finished';
   if ((P.picked || []).some(Boolean)) return 'a hole was picked up';
   if (P.mull) return 'a mulligan was used';
-  if (G.challenge && !CH.sameMonth(G.challenge)) return `the ${G.challenge.month} challenge ended during the round`;
+  if (G.challenge && !CH.sameMonth(G.challenge)) return `the ${G.challenge.title} ended during the round`;
   if (!roundInput(P)) return 'no shots recorded';
   return '';
 }
@@ -5504,7 +5515,7 @@ function rememberPostName(name, nick) {
   S.nicks = S.nicks || {}; S.nicks[name] = nick; if (S.profiles && S.profiles[name]) S.profiles[name].nick = nick; save();
 }
 // A finished round waits here until each player posts it or chooses not to, so it isn't lost if the page closes
-// before they've confirmed their name. Kept for 14 days; a challenge round only until its month ends.
+// before they've confirmed their name. Kept for 14 days; a challenge round only until its week ends.
 const PKEY = 'homelinks_pending_v1';
 const pendingPosts = () => { try { const l = JSON.parse(localStorage.getItem(PKEY) || '[]'); return Array.isArray(l) ? l.filter(x => Date.now() - x.at < 14 * 864e5 && (!x.ym || (CH.challenge(0) && CH.challenge(0).ym === x.ym))) : []; } catch (e) { return []; } };
 const setPending = l => { try { localStorage.setItem(PKEY, JSON.stringify(l.slice(-12))); } catch (e) { } };
@@ -5512,7 +5523,7 @@ function addPending(P, i) {
   const id = `${G.startedAt}-${i}`, l = pendingPosts().filter(x => x.id !== id);
   l.push({ id, at: Date.now(), player: P.name, key: G.boardKey, ym: G.challenge ? G.challenge.ym : null,
     courseName: G.challenge ? chBoardName(G.challenge) : course.name + partName(course, G.which),
-    input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), level: G.challenge ? null : P.lvl || null, card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null });
+    input: roundInput(P), kb: kbShots(P), back: P.takenBack || 0, autoPutt: !!(P.used && P.used.autoPutt), level: G.challenge ? null : P.lvl || null, card: P.scores.slice(0, holeSpecs.length), shots: holeSpecs.map((h, k) => (P.shots && P.shots[k] || []).slice(0, 12)), pars: holeSpecs.map(h => h.par), seconds: (Date.now() - G.startedAt) / 1000, month: G.challenge ? G.challenge.month : null, title: G.challenge ? G.challenge.title : null });
   setPending(l); return id;
 }
 const dropPending = id => setPending(pendingPosts().filter(x => x.id !== id));
@@ -5552,7 +5563,7 @@ function bindPostRows(root, after) {
       try {
         const res = await BOARD.postRound({ course: rec.key, courseName: rec.courseName, nickname: nick, input: rec.input, card: rec.card, pars: rec.pars, seconds: rec.seconds, autoPutt: rec.autoPutt, shots: rec.shots, kb: rec.kb || 0, back: rec.back || 0, level: rec.level || null }), place = res.place;
         rememberPostName(rec.player, nick); dropPending(id); forgetGhosts(rec.key);
-        const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.month ? 'in the ' + rec.month + ' challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
+        const done = `Posted as ${nick}: ${BOARD.ordinal(place)} ${rec.title ? 'in the ' + rec.title : rec.month ? 'in the ' + rec.month + ' Challenge' : 'on this course'}` + (res.board === 'keys' && rec.input !== 'keys' ? ', with the keyboard rounds, because the game putted for you (the leaderboard can\'t note automatic putts yet).' : res.noted ? ', noted as automatic putts.' : '.');
         if (P) P.posted = done;
         msg.className = 'msg good'; msg.textContent = done; inp.disabled = true; btn.remove(); no.remove();
         if (after) after();
@@ -5585,7 +5596,7 @@ function courseRecords(list) {
 }
 function boardChoices() {
   const out = [];
-  // this month's challenge and last month's first, then every course
+  // this challenge and the one before first, then every course
   for (const ch of [CH.challenge(0), CH.challenge(-1)]) if (ch) out.push({ key: ch.key, holes: ch.holes, name: chBoardName(ch) });
   const list = boardList.length ? boardList : COURSES;
   for (const c of list) {
@@ -5615,12 +5626,12 @@ async function drawBoard() {
   try {
     const mine = new Set(Object.values(S.nicks || {}).map(n => n.toLowerCase()));
     if (/^mc-/.test(at.key) && !boardIn) {
-      // a monthly challenge: each way of playing has its own standings, hardest first
+      // a challenge: each way of playing has its own standings, hardest first
       const parts = await Promise.all(['club', 'stick', 'keys'].map(inp => BOARD.topRounds(at.key, at.holes, inp, 10).then(rows => ({ inp, rows }))));
       if (at !== boardAt) return;
       const any = parts.some(x => x.rows.length);
       body.innerHTML = any ? parts.filter(x => x.rows.length).map(x => `<h3 class="bd-group"><span class="badge ${x.inp}">${BOARD.BADGE[x.inp]}</span></h3><table><tr><th>#</th><th>Nickname</th><th class="n">Score</th><th class="n">To par</th></tr>${x.rows.map(r => `<tr class="${mine.has(String(r.nickname).toLowerCase()) ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.nickname)}${r.auto_putt ? " <span class=\"small\">auto putts</span>" : ""}</td><td class="n">${r.strokes}${kbStar(Math.max(0, Math.round(+r.kb_shots || 0)), Math.max(0, Math.round(+r.taken_back || 0)))}</td><td class="n"><b>${BOARD.toPar(r.to_par)}</b></td></tr>`).join('')}</table>`).join('')
-        : '<p class="empty">No rounds posted this month yet. Finish the challenge round and post it from the final scorecard.</p>';
+        : '<p class="empty">No rounds posted for this challenge yet. Finish the challenge round and post it from the final scorecard.</p>';
       return;
     }
     const rows = await BOARD.topRounds(at.key, at.holes, boardIn || null, 25);
@@ -5932,7 +5943,7 @@ window.__golf = {
   nearFull: () => nearFull(), nearFactor: () => nearFactor(), openSettings: t => openSettings(t), notASwing: () => notASwing(), readsWhy: () => ({ can: canTakeBack(), cur: current }),
   pgPack: (p) => pgPack(G.lastRec, p || 0), pgUnpack: s => pgUnpack(s),
   pgState: () => G && G.pg ? { code: G.pg.code, nick: G.pg.nick, peers: G.pg.peers, queue: G.pg.queue.length, watching: G.pg.watching, watchedAt: G.pg.watchedAt, status: G.pg.status } : null, openPGame, pgLobby: () => pgLobby, pgSeed,
-  ballInfo: () => view.ballInfo(), POKER, GLASS, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
+  ballInfo: () => view.ballInfo(), POKER, GLASS, CH, glassState: () => isGlass() ? { seed: G.game.seed, turn: G.turn, state: G.game.state.map(st => ({ shots: st.shots.slice(), balls: st.balls, spent: st.spent.length })), view: view.glassInfo(), wind: G.wind, aim: hardAim(), preview: !!G.preview } : null,
   BOARD, openBoard, onReject: (t, r, e) => onReject(t, r, e), zoneFire: (id, rep) => zoneFire(id, rep), zoneShow: (id, k) => zoneShow(id, k), showCard: f => showCard(f), swing: (s, r) => onSwing(s, r, 'test'), askClubBall, answerClubBall, roundInput, keyboardSwing, meterPress, M, CZ, contactTime, contactAt, command, skip: () => view.skipFly(),
   groundArrow, PERF, tracker: () => tracker, openCalib, openTraining, levelNow, levelOfPlayer: P => levelOfPlayer(P), settingFor: k => setting(k), LEVELS, TR, view, setDevice, EVENTS, showReplay, RP, windRel, clubTable, goal,
   puttScale, startGame: k => startRound(RANGE, "all", k),

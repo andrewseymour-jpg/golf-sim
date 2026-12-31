@@ -3,8 +3,16 @@
     "course": "Holly Hills",
     "fp": "dbb7c1d2-30070"
   },
-  "2027-01": {
+  "w1000": {
     "course": "Margaree Bluffs, back 9",
-    "fp": "99487e91-31951"
+    "fp": "8e4a3ff5-31951"
+  },
+  "w1001": {
+    "course": "Parrot Falls",
+    "fp": "5438c121-29313"
+  },
+  "w1002": {
+    "course": "Owl's Perch Pines, front 9",
+    "fp": "b0b86381-30670"
   }
 }

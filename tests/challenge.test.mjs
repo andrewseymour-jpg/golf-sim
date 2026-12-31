@@ -1,4 +1,4 @@
-// A monthly challenge must play the same from its first day to its last. This takes a fingerprint of this month's
+// A challenge (December's month, then each week's nine) must play the same from its first day to its last. This takes a fingerprint of this month's
 // and next month's challenge: the holes, the locked settings, whether it rains, the shape of the ground and what's
 // on it along each hole, and where a set of standard shots and putts come to rest. Each month's fingerprint is
 // kept in tests/challenge-lock.json the first time it's seen; after that, any change to a course, the physics,
@@ -22,7 +22,7 @@ function fingerprint(ch) {
   const parts = [JSON.stringify({ lock: LOCK, wet: isWet(ch.cond), seed: ch.setup.seed, specs })];
   for (const spec of specs) {
     // the game keeps a course's old ponds through a month it's the challenge for (keepsOldWater), so do the same
-    const mid = new Date(`${ch.ym}-15T16:00:00Z`), keep = keepsOldWater(c.id, mid);
+    const mid = new Date(ch.mid), keep = keepsOldWater(c.id, mid);
     const H = buildHole(keep ? { ...spec, _keepWater: true } : spec, c.style, spec._no, (c.seed || 1) * 1000 + spec._no), env = worldEnv(H);
     const out = [r3(H.pin.x), r3(H.pin.d)];
     // the ground and what it is, on a band either side of the line from the tee to the pin
@@ -49,8 +49,10 @@ function fingerprint(ch) {
   for (let i = 0; i < str.length; i++) { a ^= str.charCodeAt(i); a = Math.imul(a, b) >>> 0; }
   return a.toString(16).padStart(8, '0') + '-' + str.length;
 }
-for (const off of [0, 1]) {
-  const ch = challenge(off); if (!ch) continue;
+// this one and the next, from today, from the last day of December and from the first weeks of 2027
+const seen = new Set();
+for (const at of [new Date(), new Date('2026-12-31T12:00:00-04:00'), new Date('2027-01-02T12:00:00-04:00'), new Date('2027-01-05T12:00:00-04:00')]) for (const off of [0, 1]) {
+  const ch = challenge(off, at); if (!ch || seen.has(ch.ym)) continue; seen.add(ch.ym);
   const fp = fingerprint(ch);
   if (!saved[ch.ym]) { saved[ch.ym] = { course: ch.name, fp }; added++; console.log(`recorded ${ch.ym} ${ch.name}: ${fp}`); }
   else if (saved[ch.ym].fp !== fp) { fails++; console.log(`FAIL ${ch.ym} ${ch.name}: the challenge would play differently (was ${saved[ch.ym].fp}, now ${fp})`); }

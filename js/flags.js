@@ -1,6 +1,6 @@
 // Flag stealing's rules (moved out of main.js, Dec 30): where the flags stand, the points for a claim, who holds each
 // flag, and a player's own best. The game's screens and its online play stay in main.js.
-import * as GLASS from './glass.js?v=4e7676ed6b';
+import * as GLASS from './glass.js?v=2ce9798e4c';
 export function makeFlags(seed) {
   const R = GLASS.rng(seed * 7 + 3), out = [];
   const bands = [[42, 62], [60, 85], [82, 108], [105, 130], [128, 152], [148, 172], [168, 192], [185, 212]];

@@ -8,6 +8,7 @@
 // with the high blocks lying where that shot's skips will touch down. The routes are evened out so several plans
 // score about the same, and no single shot or club wins it. Pure code (no THREE, no DOM): the simulation in tests
 // uses it as is.
+import { weekNo } from './week.js?v=ebb5fb7fd5';
 
 // (Andrew, Dec 29 after playing it: bigger tiles, a deeper field) 11 by 50 tiles of 7.5 m, out to 384 m; the warehouse's
 // far wall stands at WALL
@@ -237,8 +238,6 @@ export function windFor(seed, ball, max = 6) {
   const sp = Math.pow(R(), 0.8) * max, dir = R() * Math.PI * 2;
   return { speed: sp, dir, base: sp, baseDir: dir };
 }
-// one field a week for the leaderboard: the week's number since the first Monday of 2027
-export function weekSeed(now = Date.now()) {
-  const t0 = Date.UTC(2026, 11, 28);   // a Monday
-  return 1000 + Math.floor((now - t0) / (7 * 864e5));
-}
+// one field a week for the leaderboard: the week's number, counted from Monday, December 28, 2026, and changing at
+// midnight on Monday in Halifax, with the golf challenge (week.js; it changed at midnight UTC until Dec 31)
+export function weekSeed(now = Date.now()) { return weekNo(now); }

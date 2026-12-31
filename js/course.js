@@ -470,7 +470,7 @@ export function buildHole(spec, styleName, holeNo, seed) {
   // with cliffs on both sides the green is out on a point: past the green both coasts turn in and meet at a tip
   for (const z of sides) z.point = cliffy(z) && sides.some(o => o !== z && cliffy(o) && o.side === -z.side && o.s1 >= total);
   const crest = (z, s) => Math.max(-1, Math.min(0.4, 0.7 * Math.sin(s / 27 + z.ph) + 0.4 * Math.sin(s / 9.7 + 2 * z.ph) + 0.2 * Math.sin(s / 4.3) - 0.25));   // mostly broken down, so the face shows from the fairway
-  // the tide (one for the round, none on the monthly challenges): on a beach the sea's edge moves out at low tide,
+  // the tide (one for the round, none on the challenges): on a beach the sea's edge moves out at low tide,
   // leaving a wide strip of sand to play from, and in at high tide, to about half the beach. A cliff's foot changes
   // nothing in play, so only beaches move. tide: +1 low, 0 middle, -1 high
   const tide = Math.max(-1, Math.min(1, +spec._tide || 0));
