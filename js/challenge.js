@@ -6,7 +6,7 @@
 // golf 9 holes and make it weekly too instead of monthly"): always nine holes, a new course or nine each week,
 // changing at midnight on Monday in Halifax with Golf Poker and the Glass Field (week.js). The first week is short:
 // Friday, January 1 to Sunday, January 3.
-import { COURSES } from './courses.js?v=dd0b53bdf2';
+import { COURSES } from './courses.js?v=62d7adb5ff';
 import { halifaxDate, weekNo, weekDaysLeft } from './week.js?v=ebb5fb7fd5';
 
 const TZ = 'America/Halifax';
@@ -55,6 +55,8 @@ export const NEW_WATER_FROM = { holly: '2027-01' };
 export function keepsOldWater(courseId, now = new Date()) { const f = NEW_WATER_FROM[courseId]; if (!f) return false; const t = halifaxNow(now); return ymKey(t.y, t.m) < f; }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const partOf = which => which === 'front' ? ', front 9' : which === 'back' ? ', back 9' : '';
+// a course's name as it was in a given month (Holly Hills was renamed Snow Globe Hills once December's challenge on it ended)
+export const nameIn = (c, ym) => c.was && ym < c.was.until ? c.was.name : c.name;
 // a month's challenge (only December 2026 now); null outside the plan
 function monthly(y, m, t) {
   const idx = (y - FIRST.y) * 12 + (m - FIRST.m); if (idx < 0 || idx >= PLAN.length) return null;
@@ -62,7 +64,7 @@ function monthly(y, m, t) {
   const ym = ymKey(y, m), daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate(), on = t && t.y === y && t.m === m;
   return {
     ym, y, m, month: MONTHS[m - 1], title: MONTHS[m - 1] + ' Challenge', lastTitle: MONTHS[m - 1] + ' winners', mid: `${ym}-15T16:00:00Z`,
-    course: c, which, name: c.name + partOf(which), key: 'mc-' + ym, holes: which === 'all' ? c.holes.length : 9,
+    course: c, which, name: nameIn(c, ym) + partOf(which), key: 'mc-' + ym, holes: which === 'all' ? c.holes.length : 9,
     setup: { ...LOCK, seed: y * 100 + m, code: 'mc' + ym }, cond: { ...cond },
     daysLeft: on ? daysIn - t.d + 1 : 0, weekly: false,
   };

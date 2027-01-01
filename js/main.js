@@ -1,6 +1,6 @@
 // Cozy Links (first called Home Links; saved keys still say homelinks so nothing is lost): screens, game flow, scoring, and the link between phone and big screen.
 import { buildHole, worldEnv, aimPoint, YD, coursePar, courseYards, STYLES, dropNear } from './course.js?v=6ec44e2b31';
-import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=dd0b53bdf2';
+import { COURSES, generateCourse, RANGE, SHORT, PRACTICE, FIELD, TABLE } from './courses.js?v=62d7adb5ff';
 import * as POKER from './poker.js?v=282eb1d75e';
 import { makeFlags, flagPts, flagHolders, ownBest } from './flags.js?v=0a08b8e290';
 import * as F from './formats.js?v=fc71cbe89c';
@@ -21,7 +21,7 @@ import * as SND from './sound.js?v=a7d2f5941f';
 // import * as CLOUD from './cloud.js?v=5fe4345a70';
 import * as BOARD from './board.js?v=228a77f05e';
 import * as MATCH from './match.js?v=feb8c8a43e';
-import * as CH from './challenge.js?v=f7f1a31063';
+import * as CH from './challenge.js?v=3573724730';
 import * as LV from './levels.js?v=8187429488';
 import * as MP from './meterpaint.js?v=baefc94b78';
 import * as RB from './replays.js?v=347bea9b53';

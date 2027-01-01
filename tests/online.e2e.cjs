@@ -20,9 +20,9 @@ const SET = n => ({ device: 'solo', input: 'keyboard', quality: 0, flyover: fals
   };
   const waitReady = async p => { for (let k = 0; k < 200; k++) { await p.evaluate(() => { const s = document.getElementById('scr-how'); if (s && s.classList.contains('on')) document.querySelector('[data-how="keys"]').click(); }); const ph = await p.evaluate(() => __golf.G && __golf.G.phase); if (ph === 'intro') await p.keyboard.press('Space'); if (ph === 'ready') return true; await p.waitForTimeout(150); } return false; };
   const A = await page('Ann', 'http://localhost:8123/?keepq=1&local=1');
-  // Ann starts a match on Holly Hills (9 holes)
+  // Ann starts a match on Snow Globe Hills (9 holes)
   await A.click('#btn-online'); await A.fill('#on-nick', 'Ann'); await A.click('#on-new'); await A.waitForTimeout(400);
-  const hi = await A.evaluate(() => [...document.querySelectorAll('#course-list .course b')].findIndex(e => /Holly/.test(e.textContent)));
+  const hi = await A.evaluate(() => [...document.querySelectorAll('#course-list .course b')].findIndex(e => /Snow Globe/.test(e.textContent)));
   await A.click(`#course-list .course >> nth=${hi}`); await A.waitForTimeout(800);
   const code = (await A.textContent('#on-lobby .code')).trim(), link = await A.inputValue('#on-link');
   ok(/^[A-Z]{5}$/.test(code) && link.includes('match=' + code), `match made: code ${code}, link carries it`);

@@ -52,7 +52,7 @@ require('fs').mkdirSync(SHOTS, { recursive: true });
     console.log('  presses, keyboard: ' + c.n);
     // next time: keyboard first, marked Last time
     await p.evaluate(() => __golf.quit()); await p.waitForTimeout(500);
-    await pickCourse(p, 'Holly', { n: 0 });
+    await pickCourse(p, 'Snow Globe', { n: 0 });
     const first = await p.evaluate(() => { const e = document.querySelector('#how-cards [data-how]'); return e.dataset.how + ':' + e.classList.contains('last') + ':' + /Last time/.test(e.textContent); });
     ok(first === 'keys:true:true', `the last way is offered first next time, marked "Last time" (${first})`);
     await ctx.close();

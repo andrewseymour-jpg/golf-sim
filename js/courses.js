@@ -214,8 +214,8 @@ export const COURSES = [
     ]
   },
   {
-    id: 'holly', layout: 2, name: 'Holly Hills', where: 'A Christmas course · 9 holes', style: 'winter', theme: 'christmas',
-    how: 'A made-up Christmas course: snow in the rough, snowdrifts for bunkers, and frozen ponds the ball skates across. Snowmen, candy canes, presents and a gingerbread house are solid, so the ball bounces off them. Every hole has a safe way round.',
+    id: 'holly', layout: 2, name: 'Snow Globe Hills', was: { name: 'Holly Hills', until: '2027-01' }, where: 'A snowy winter course · 9 holes', style: 'winter', theme: 'christmas',
+    how: 'A made-up winter course, like the inside of a snow globe: snow in the rough, snowdrifts for bunkers, and frozen ponds the ball skates across. Snowmen, candy canes, presents and a gingerbread house are solid, so the ball bounces off them. Every hole has a safe way round.',
     holes: [
       { par: 4, yd: 372, name: 'The Big Snowman', note: 'A big snowman stands in the left half of the landing area, and the hole bends gently right past him. Go right for the open line, or carry him to shorten it.', hz: [{ t: 'prop', kind: 'snowman', at: 240, side: -8, s: 1.9 }, { t: 'gbunker', pos: 'L', r: 5 }, { t: 'prop', kind: 'gifts', green: true, pos: 'BR', gap: 5 }], legs: [[250, 14]], green: { r: 16, shape: 1.33, rot: 0.16, tilt: [-0.0116, -0.0027], ff: 0.4 } },
       { par: 4, yd: 364, name: 'Frozen Stream', legs: [[250, -16]], note: 'A frozen stream cuts across the fairway on a slant, so the longer you go left the further you carry. A drive that lands on the ice skates on.', hz: [{ t: 'prop', kind: 'gifts', at: 318, side: -4, s: 1.4 }, { t: 'pond', at: 238, side: 0, rx: 52, rd: 8, rot: 0.55, ice: true }, { t: 'bunker', at: 200, side: 18, r: 6 }, { t: 'gbunker', pos: 'FL', r: 5 }], green: { r: 15, shape: 1.37, rot: -0.28, tilt: [-0.0104, 0.0046] } },
