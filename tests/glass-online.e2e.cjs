@@ -57,9 +57,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await B.evaluate(() => { __golf.view.look.end(); __golf.readyAt(); }); await B.waitForTimeout(800);
   const noRepeat = await B.evaluate(() => ({ ph: __golf.G.phase, q: __golf.pgState().queue }));
   ok(noRepeat.ph === 'ready' && noRepeat.q === 2, 'he has already watched one since his last shot, so he can hit now: no second watch in a row');
+  // (the watch is noted in the page itself: on a busy machine it can start and end while the test waits for his shot)
+  await B.evaluate(() => { window.__seen = { watch: false, q: null, trails: 0 }; window.__seenT = setInterval(() => { if (__golf.G && __golf.G.phase === 'watch') { const s = window.__seen; s.watch = true; s.q = __golf.pgState().queue; s.trails = Math.max(s.trails, __golf.view.peerTrailsLive()); } }, 40); });
   await shoot(B, '7i', 0.95);
-  let w2 = null; for (let k = 0; k < 60; k++) { await B.waitForTimeout(150); w2 = await B.evaluate(() => ({ ph: __golf.G.phase, q: __golf.pgState().queue, trails: __golf.view.peerTrailsLive() })); if (w2.ph === 'watch') break; }
-  ok(w2.ph === 'watch' && w2.q === 0 && w2.trails >= 1, `after his shot, both of Ann's play in one watch, the second as a tracer (${JSON.stringify(w2)})`);
+  let w2 = null; for (let k = 0; k < 60; k++) { await B.waitForTimeout(150); w2 = await B.evaluate(() => ({ ...window.__seen, ph: __golf.G.phase })); if (w2.watch && w2.trails >= 1) break; }
+  await B.evaluate(() => clearInterval(window.__seenT));
+  ok(w2.watch && w2.q === 0 && w2.trails >= 1, `after his shot, both of Ann's play in one watch, the second as a tracer (${JSON.stringify(w2)})`);
   for (let k = 0; k < 120; k++) { await B.waitForTimeout(150); if (await B.evaluate(() => __golf.G.phase === 'ready')) break; }
   // Ann sees Bo's shot too
   await A.bringToFront(); await A.evaluate(() => { window.__golfFast = 4; }); let wa = null; for (let k = 0; k < 80; k++) { await A.waitForTimeout(150); wa = await A.evaluate(() => ({ ph: __golf.G.phase, peers: __golf.pgState().peers })); if (wa.ph === 'watch' || (wa.peers.Bo && wa.peers.Bo.n >= 1 && wa.ph === 'ready' && k > 40)) break; }
