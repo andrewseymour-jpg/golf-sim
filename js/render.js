@@ -2350,14 +2350,19 @@ export function createView(canvas, opts = {}) {
     aimLine.material.uniforms.uWidth.value = 9;
     // (it fades in just past the ball and keeps clear of the cup only: a 6 ft putt's whole line used to sit inside
     // the fades, so it showed nothing)
-    aimLine.material.uniforms.uIn.value.set(0, 0.2);
+    aimLine.material.uniforms.uIn.value.set(0, putting ? 0.2 : 0.5);
     aimLine.material.uniforms.uClear.value.set(0.12, 0.3);
     const bend = opts && opts.bend ? Math.max(-1, Math.min(1, opts.bend)) : 0;
     // the shape: out the other side, then back to the line at the end (about how far out a full shot starts)
     const bulge = -Math.sign(bend) * Math.pow(Math.abs(bend), 0.8) * Math.min(dist * 0.06, 14);
-    // the line starts a hand's width ahead of the ball, so nothing of it is drawn at the ball, and floats barely over
-    // the ground (Dec 30 and 31)
-    fillPath(aimArr, from, heading, dist, Math.min(L * 0.3, 0.15), L, 0.025, bulge);
+    // the line starts a hand's width ahead of the ball on a putt, and half a metre out on any other shot, fading in,
+    // so from behind a teed-up ball nothing of it shows under or behind the ball (Jan 2: it ran down through the ball
+    // on the tee); it floats barely over the ground (Dec 30 and 31)
+    fillPath(aimArr, from, heading, dist, Math.min(L * 0.3, putting ? 0.15 : 0.5), L, 0.025, bulge);
+    // off a raised tee (or any ball above the ground ahead) the short line stays level with the ball, like a laser, so it
+    // points out from the ball rather than down the slope and back under it on screen (Jan 2); over rising ground it
+    // keeps to the ground
+    if (!putting) { const yb = from.y - 0.02; for (let i = 0; i < AIM_N; i++) aimArr[i * 3 + 1] = Math.max(aimArr[i * 3 + 1], yb); }
     // the whole shot's line, for the white arch over it in camera and touch play
     fillPath(fullArr, from, heading, dist, Math.min(dist * 0.3, 0.5), dist, 0.15, bulge);
     aimLine.set(aimArr, AIM_N);
