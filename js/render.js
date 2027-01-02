@@ -237,7 +237,7 @@ export function createView(canvas, opts = {}) {
     m.needsUpdate = true;
     return base;
   })();
-  const aimArr = new Float32Array(AIM_N * 3);
+  const aimArr = new Float32Array(AIM_N * 3), fullArr = new Float32Array(AIM_N * 3);   // (fullArr: the shot's whole ground line, under the white arch; not drawn)
   scene.add(aimLine);
   // the landing mark at the end of the ribbon: a soft pastel disc with a bright ring and a cool edge, flat on the ground
   const aimMarkTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 108; const g = c.getContext('2d');
@@ -2319,44 +2319,53 @@ export function createView(canvas, opts = {}) {
       for (let i = 1; i < top; i++) a[i * 3 + 1] = Math.max(raw[i] + lift * 0.8, (y[i - 1] + 2 * y[i] + y[i + 1]) / 4);
     }
   }
-  function setAim(from, heading, dist, visible = true, putting = false, opts = null) {
-    // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
-    aimLine.visible = visible; target.visible = visible && !putting;
-    if (!visible || !H) return;
-    aimLine.material.uniforms.uWidth.value = putting ? 9 : 20;
-    // (a putt fades in just past the ball and keeps clear of the cup only: a 6 ft putt's whole line used to sit inside
-    // the fades, so it showed nothing)
-    aimLine.material.uniforms.uIn.value.set(0, putting ? 0.2 : 0.9);
-    aimLine.material.uniforms.uClear.value.set(putting ? 0.12 : 0.9, putting ? 0.3 : 2.4);
-    const a = aimArr, bend = opts && opts.bend ? Math.max(-1, Math.min(1, opts.bend)) : 0;
-    // the shape: out the other side, then back to the line at the end (about how far out a full shot starts)
-    const bulge = -Math.sign(bend) * Math.pow(Math.abs(bend), 0.8) * Math.min(dist * 0.06, 14);
+  // a line along the ground from sa to sb metres out, lifted over the smoothed ground, bending by bulge over the shot's
+  // whole length (dist)
+  function fillPath(a, from, heading, dist, sa, sb, lift, bulge) {
     const rx = Math.cos(heading), rz = Math.sin(heading);
-    // the line itself starts just ahead of the ball (a metre on full shots, a hand's width on putts), so nothing of it
-    // is drawn at the ball (Dec 30: its wide start covered the ball on the tee)
-    const s0 = Math.min(dist * 0.3, putting ? 0.15 : 0.5);
-    // how far over the ground it floats: on a putt barely at all, as the camera is low and a raised line looked as if
-    // it started well short of the ball and ran on into the cup (Dec 31)
-    const lift = putting ? 0.025 : 0.15;
     for (let i = 0; i < AIM_N; i++) {
-      const u = i / (AIM_N - 1), s = s0 + (dist - s0) * u, off = bulge * 4 * u * (1 - u) * (1 + 0.35 * (1 - 2 * u));
+      const s = sa + (sb - sa) * i / (AIM_N - 1), u = Math.max(0, Math.min(1, s / Math.max(0.1, dist))), off = bulge * 4 * u * (1 - u) * (1 + 0.35 * (1 - 2 * u));
       const x = from.x + Math.sin(heading) * s + rx * off, z = from.z - Math.cos(heading) * s + rz * off;
       a[i * 3] = x; a[i * 3 + 1] = H.height(x, -z); a[i * 3 + 2] = z;
     }
     // the ground under it smoothed (a tee box's edge would kink it); it is drawn over the ground, so a dip is never seen
-    { const raw = []; for (let i = 0; i < AIM_N; i++) raw.push(a[i * 3 + 1]);
-      for (let i = 0; i < AIM_N; i++) { let sm = 0, w = 0; for (let k = -5; k <= 5; k++) { const j = Math.max(0, Math.min(AIM_N - 1, i + k)); sm += raw[j]; w++; } a[i * 3 + 1] = Math.max(raw[i] - 0.1, sm / w) + lift; }
-      // off a raised tee, the first stretch runs straight down to the ground ahead rather than over the tee's edge
-      // (from the height of the ball's own ground, not the ground where the line starts: off a raised tee that was lower
-      // and the line's start folded back over the ball)
-      const j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, dist) * (AIM_N - 1)));
-      if (j12 > 1) { const y0 = Math.max(raw[0], from.y - 0.02) + lift, y1 = a[j12 * 3 + 1]; for (let i = 0; i < j12; i++) a[i * 3 + 1] = Math.max(raw[i] + lift, y0 + (y1 - y0) * i / j12); smoothStart(a, raw, j12, lift); } }
+    const raw = []; for (let i = 0; i < AIM_N; i++) raw.push(a[i * 3 + 1]);
+    for (let i = 0; i < AIM_N; i++) { let sm = 0, w = 0; for (let k = -5; k <= 5; k++) { const j = Math.max(0, Math.min(AIM_N - 1, i + k)); sm += raw[j]; w++; } a[i * 3 + 1] = Math.max(raw[i] - 0.1, sm / w) + lift; }
+    // off a raised tee, the first stretch runs straight down to the ground ahead rather than over the tee's edge
+    // (from the height of the ball's own ground, not the ground where the line starts: off a raised tee that was lower
+    // and the line's start folded back over the ball)
+    const j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, sb - sa) * (AIM_N - 1)));
+    if (j12 > 1) { const y0 = Math.max(raw[0], from.y - 0.02) + lift, y1 = a[j12 * 3 + 1]; for (let i = 0; i < j12; i++) a[i * 3 + 1] = Math.max(raw[i] + lift, y0 + (y1 - y0) * i / j12); smoothStart(a, raw, j12, lift); }
+  }
+  // the blue line: on every shot but a putt a short line for direction only, about 14 m, drawn as on the practice
+  // games (Andrew, Jan 1: "The way it's shown in poker and the glass game, apply that style for all modes and games");
+  // the white arch and the landing mark still show the whole shot where the aim guide gives them. A putt's line runs
+  // on to just short of the cup. opts.noRing: no landing mark (practice games, Direction Only).
+  const AIM_SHORT = 14;
+  function setAim(from, heading, dist, visible = true, putting = false, opts = null) {
+    // a putt shows only its line: a landing ring a metre past the cup looked like a big chalk circle
+    aimLine.visible = visible; target.visible = visible && !putting && !(opts && opts.noRing);
+    if (!visible || !H) return;
+    const L = putting ? dist : Math.min(AIM_SHORT, dist);
+    aimLine.material.uniforms.uWidth.value = 9;
+    // (it fades in just past the ball and keeps clear of the cup only: a 6 ft putt's whole line used to sit inside
+    // the fades, so it showed nothing)
+    aimLine.material.uniforms.uIn.value.set(0, 0.2);
+    aimLine.material.uniforms.uClear.value.set(0.12, 0.3);
+    const bend = opts && opts.bend ? Math.max(-1, Math.min(1, opts.bend)) : 0;
+    // the shape: out the other side, then back to the line at the end (about how far out a full shot starts)
+    const bulge = -Math.sign(bend) * Math.pow(Math.abs(bend), 0.8) * Math.min(dist * 0.06, 14);
+    // the line starts a hand's width ahead of the ball, so nothing of it is drawn at the ball, and floats barely over
+    // the ground (Dec 30 and 31)
+    fillPath(aimArr, from, heading, dist, Math.min(L * 0.3, 0.15), L, 0.025, bulge);
+    // the whole shot's line, for the white arch over it in camera and touch play
+    fillPath(fullArr, from, heading, dist, Math.min(dist * 0.3, 0.5), dist, 0.15, bulge);
     aimLine.set(aimArr, AIM_N);
     const hole = opts && opts.hole;
     // the line only keeps clear of the cup where it ends there: a chip whose line runs past the flag stays one piece
     // (Dec 31: from the fringe it was cut in two round the hole)
     let clearHole = !!hole;
-    if (hole && !putting) { const along = (hole.x - from.x) * Math.sin(heading) - (hole.z - from.z) * Math.cos(heading); if (along < dist - 1.5) clearHole = false; }
+    if (hole && !putting) { const along = (hole.x - from.x) * Math.sin(heading) - (hole.z - from.z) * Math.cos(heading); if (along < L - 1.5) clearHole = false; }
     aimLine.material.uniforms.uHole.value.set(clearHole ? hole.x : 0, clearHole ? 0 : -999, clearHole ? hole.z : 1e6);
     const tx = from.x + Math.sin(heading) * dist, tz = from.z - Math.cos(heading) * dist;
     target.position.set(tx, H.height(tx, -tz) + 0.12, tz);
@@ -2427,31 +2436,17 @@ export function createView(canvas, opts = {}) {
     target.material.color.set(0xffffff);
     if (!pr || !H) return;
     if (pr.hts) {
-      // the arch over the ribbon already drawn: its ground points, lifted by the flight's height at that share
+      // the arch over the shot's whole ground line: its points, lifted by the flight's height at that share
       const m = Math.min(120, AIM_N), b3 = arcArr;
       const at = u => { let lo = 0; while (lo < pr.hts.length - 2 && pr.hts[lo + 1][0] < u) lo++; const A = pr.hts[lo], B = pr.hts[Math.min(pr.hts.length - 1, lo + 1)]; const f = B[0] > A[0] ? Math.max(0, Math.min(1, (u - A[0]) / (B[0] - A[0]))) : 0; return A[1] + (B[1] - A[1]) * f; };
-      for (let i = 0; i < m; i++) { const u = i / (m - 1), j = Math.round(u * (AIM_N - 1)) * 3; b3[i * 3] = aimArr[j]; b3[i * 3 + 1] = aimArr[j + 1] - 0.15 + at(u); b3[i * 3 + 2] = aimArr[j + 2]; }
+      for (let i = 0; i < m; i++) { const u = i / (m - 1), j = Math.round(u * (AIM_N - 1)) * 3; b3[i * 3] = fullArr[j]; b3[i * 3 + 1] = fullArr[j + 1] - 0.15 + at(u); b3[i * 3 + 2] = fullArr[j + 2]; }
       arcLine.set(arcArr, m); arcLine.visible = true;
       return;
     }
     const pts = pr.pts, n = Math.min(120, pts.length), b2 = arcArr;
     for (let i = 0; i < n; i++) { const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))]; b2[i * 3] = p.x; b2[i * 3 + 1] = p.y; b2[i * 3 + 2] = p.z; }
     arcLine.set(arcArr, n); arcLine.visible = true;
-    // the ribbon along the ground under the flight to the landing, then on along the roll
-    const gp = pts.map(p => ({ x: p.x, z: p.z })); if (!pr.out && pr.end) gp.push({ x: pr.end.x, z: pr.end.z });
-    const cum = [0]; for (let i = 1; i < gp.length; i++) cum.push(cum[i - 1] + Math.hypot(gp[i].x - gp[i - 1].x, gp[i].z - gp[i - 1].z));
-    const T = cum[cum.length - 1] || 1;
-    const s0 = Math.min(T * 0.3, 0.5);
-    for (let i = 0, k = 0; i < AIM_N; i++) {
-      const s = s0 + (T - s0) * i / (AIM_N - 1); while (k < gp.length - 2 && cum[k + 1] < s) k++;
-      const f = cum[k + 1] > cum[k] ? (s - cum[k]) / (cum[k + 1] - cum[k]) : 0, x = gp[k].x + (gp[k + 1].x - gp[k].x) * f, z = gp[k].z + (gp[k + 1].z - gp[k].z) * f;
-      aimArr[i * 3] = x; aimArr[i * 3 + 1] = groundY(x, -z) + 0.15; aimArr[i * 3 + 2] = z;
-    }
-    // off a raised tee, the first 12 m run from the tee's height down to the ground ahead (as setAim does)
-    { const by = pts[0].y - 0.03, j12 = Math.min(AIM_N - 1, Math.round(12 / Math.max(0.1, T) * (AIM_N - 1)));
-      if (j12 > 1) { const raw = []; for (let i = 0; i < AIM_N; i++) raw.push(aimArr[i * 3 + 1] - 0.15); const y1 = aimArr[j12 * 3 + 1]; for (let i = 0; i < j12; i++) aimArr[i * 3 + 1] = Math.max(aimArr[i * 3 + 1], by + 0.15 + (y1 - by - 0.15) * i / j12); smoothStart(aimArr, raw, j12); } }
-    aimLine.material.uniforms.uHole.value.set(0, -999, 1e6);
-    aimLine.set(aimArr, AIM_N); aimLine.visible = true;
+    // (the blue line stays the short one that setAim drew: Jan 1, the same as on the practice games)
     // the landing mark where it comes down (a soft red when it would go out)
     const L = pr.land; target.position.set(L.x, groundY(L.x, -L.z) + 0.12, L.z); target.visible = true;
     if (pr.out) target.material.color.set(0xff8a7a);
@@ -3366,6 +3361,7 @@ void main(){
     // a ball just hit the moose at (x, d): it stops and gives the ball a look
     mooseLook(x, d) { if (!H || !H.mooseAt) return; const at = H.mooseAt(courseT); let bi = 0, bd = 1e9; at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.d - d); if (q < bd) { bd = q; bi = i; } }); mooseLook = { i: bi, x, d, t: courseT }; },
     aimPts: () => { const o = []; for (let i = 0; i < AIM_N; i++) o.push({ x: aimArr[i * 3], z: aimArr[i * 3 + 2] }); return o; },
+    fullPts: () => { const o = []; for (let i = 0; i < AIM_N; i++) o.push({ x: fullArr[i * 3], z: fullArr[i * 3 + 2] }); return o; },
     setGlass, glassHit, setGlassSpent, glassInfo: () => glassM ? { n: glassF.tiles.length, spent: glassSpent.size, icons: glassIcons ? glassIcons.children.filter(m => m.visible).length : 0, glow: glassGlow.filter(q => q.life > 0).length } : null,
     build, unloadHole, wallRipple, setCupScale, ballInfo, setBall, setFlagIn, setTrail, setAim, setMarks, setGhosts, setGhostFade, setPeers, peerShot, clearPeers, peerCount: () => peerL.length, peerTrailsLive: () => peerTrails.filter(q => q.live).length, ghostFade: () => ghostA, ghostCount: () => ghostG ? ghostG.children.length / 3 : 0, setWind, golfer, burst, divotMark, setPreview, impact, groundY: (x, d) => groundY(x, d), aimCamera, followCamera, landingCamera, shotCamera, flyover, snapCamera, update, resize,
     get flying() { return !!fly; },

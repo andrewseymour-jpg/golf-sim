@@ -12,7 +12,7 @@ import * as GLASS from './glass.js?v=2ce9798e4c';
 import { flight, bounceRoll, padLaunch, putt as rollPutt, setConditions, puttSpeed, CUP_R } from './physics.js?v=fffd6c067b';
 import { CLUBS, clubById, defaultPlayer, makeShot, makePutt, autoCalibrate, selfCorrect, learnSwing, learnRise, FULL_RISE_FLOOR, clubDistances, expectedClubSpeed, swingFactor, lever, bodyScale, calibrateFrom, IMPLEMENTS, robust, standardBag } from './shot.js?v=65f5f5a601';
 import { greenSlopeAt, puttClimb } from './slope.js?v=b01965b5c4';
-import { createView } from './render.js?v=c405a8ed57';
+import { createView } from './render.js?v=267b6bf103';
 import { createTracker, listCameras, errText } from './tracker.js?v=400faf3ce7';
 import { BUILD } from './build.js?v=27f3dca8b0';
 import { openRoom, newCode, online } from './net.js?v=a340f4b2b0';
@@ -903,12 +903,13 @@ function placeForShot() {
   const h = heading();
   const putting = G.clubId === 'P';
   // a putt's line stops just short of the hole, so the line never covers the cup
-  // any other club's line always runs out to its full carry, past the flag or water and all (the player judges power)
+  // any other club's blue line is a short one for direction (Jan 1), and its landing mark sits at the full carry, past the
+  // flag or water and all (the player judges power)
   const show = putting ? Math.max(0.5, Math.min(distToPin() - Math.max(0.3, Math.min(0.9, distToPin() * 0.08)), 30)) : Math.min(clubCarry(G.clubId), 400);
   // (the harder aim: a short line for direction only, no landing ring)
   // the ribbon bends with the shape picked (camera and touch play) and stays off the hole
   const aimOpts = { bend: putting || S.input === 'keyboard' ? 0 : G.bend || 0, hole: G.H.pin && G.mode !== 'range' ? { x: G.H.pin.x, z: -G.H.pin.d } : null };
-  if (hardAim() && !putting) view.setAim({ x: b.x, y, z: -b.d }, h, 14, true, true, { hole: aimOpts.hole });
+  if (hardAim() && !putting) view.setAim({ x: b.x, y, z: -b.d }, h, 14, true, false, { hole: aimOpts.hole, noRing: true });
   else view.setAim({ x: b.x, y, z: -b.d }, h, putting ? show : Math.max(2, show), true, putting, aimOpts);
   // while looking around, aim, club and shape changes update the lines in place and the camera stays put
   if (!view.look.on) view.aimCamera({ x: b.x, y, z: -b.d }, h, putting, distToPin());
@@ -6036,7 +6037,7 @@ window.__golf = {
   puttScale, startGame: k => startRound(RANGE, "all", k),
   applySetting: k => applySetting(k), MATCH, openOnline, openLobby, newMatch, teeOff, peerMarkers: () => peerMarkers(), matchNudge: () => matchNudge(), cleanPos, cleanFlight, matchHudHtml, myCard, kbShots,
   playVia, openPair, openCheck, openPlayers, limitsFor, applyLimits, readyState: () => SND.readyState(),
-  goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; }, specsNow: () => holeSpecs.map(h => h._no), partName: (c, w) => partName(c, w), turnsMove: () => turnsMove(), peerMarkersNow: () => peerMarkers(), askStyle: go => askStyle(go), cardReplays: () => cardReplays(), canSaveReplay: () => canSaveReplay(), get lastPath() { return G && G.lastFlight; }, placeForShot: () => placeForShot(), aimPts: () => view.aimPts(),
+  goHole: i => { G.hole = i; loadHole(i); }, resumeRound, loadSaved, saveRound, clearSaved, renderMenu: () => renderMenu(), quit: () => quit(), headingNow: () => heading(), refreshPreview: () => showPreview(), get lastLand() { return G && G.lastLand; }, specsNow: () => holeSpecs.map(h => h._no), partName: (c, w) => partName(c, w), turnsMove: () => turnsMove(), peerMarkersNow: () => peerMarkers(), askStyle: go => askStyle(go), cardReplays: () => cardReplays(), canSaveReplay: () => canSaveReplay(), get lastPath() { return G && G.lastFlight; }, placeForShot: () => placeForShot(), aimPts: () => view.aimPts(), fullPts: () => view.fullPts(),
   simLand: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const r = simKb(p); G.clubId = keep; return { carry: r.carry, vel: r.f.vel, t: r.f.t, shot: { speed: r.shot.ballSpeed, launch: r.shot.launch, dir: r.shot.dir, back: r.shot.back, side: r.shot.side } }; },
   simCarry: (id, p = 1) => { const keep = G.clubId; G.clubId = id; const c = simKb(p).carry; G.clubId = keep; return c; },
   // tests only: the power a sensible player would judge for this shot (the game itself never suggests one)

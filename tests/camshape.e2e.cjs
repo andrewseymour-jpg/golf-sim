@@ -65,11 +65,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
       const s0 = await p.evaluate(() => 0);
       const noSpin = await shotWith(0, 0), back = await shotWith(0, 1);
       ok(noSpin && back && back.rest < noSpin.rest - 0.5, `back spin picked stops the ball sooner (${noSpin ? yd(noSpin.rest) : '?'} to ${back ? yd(back.rest) : '?'} yards)`);
-      // the ribbon bends with the shape
-      const rb = await p.evaluate(() => { const G = __golf.G; G.ball = { x: 0, d: 0 }; G.clubId = '7i'; G.bend = 0.5; __golf.placeForShot(); const a = __golf.aimPts(); G.bend = 0; __golf.placeForShot(); const s = __golf.aimPts(); return { a, s }; });
+      // the white arch's ground line bends with the shape (the blue line is a short one for direction since Jan 1)
+      const rb = await p.evaluate(() => { const G = __golf.G; G.ball = { x: 0, d: 0 }; G.clubId = '7i'; G.bend = 0.5; __golf.placeForShot(); const a = __golf.fullPts(); G.bend = 0; __golf.placeForShot(); const s = __golf.fullPts(); return { a, s }; });
       const mid = rb.a.length >> 1;
-      ok(rb.a.length > 10 && Math.hypot(rb.a[mid].x - rb.s[mid].x, rb.a[mid].z - rb.s[mid].z) > 1, `the aim ribbon bends at Fade 50% (${rb.a.length ? Math.hypot(rb.a[mid].x - rb.s[mid].x, rb.a[mid].z - rb.s[mid].z).toFixed(1) : '?'} m at its middle)`);
-      ok(rb.a[mid].x < rb.s[mid].x === (await p.evaluate(() => Math.cos(__golf.headingNow()) > 0)), 'a fade ribbon starts out to the left on screen');
+      ok(rb.a.length > 10 && Math.hypot(rb.a[mid].x - rb.s[mid].x, rb.a[mid].z - rb.s[mid].z) > 1, `the shot's line bends at Fade 50% (${rb.a.length ? Math.hypot(rb.a[mid].x - rb.s[mid].x, rb.a[mid].z - rb.s[mid].z).toFixed(1) : '?'} m at its middle)`);
+      ok(rb.a[mid].x < rb.s[mid].x === (await p.evaluate(() => Math.cos(__golf.headingNow()) > 0)), 'a fade starts out to the left on screen');
     }
     ok(!errs.length, `${hand}: no page errors` + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
     await ctx.close();
